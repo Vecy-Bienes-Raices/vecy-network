@@ -254,6 +254,7 @@ export class JaniaMatchBot {
   private isLoggedOut: boolean = false;
   private authKeyMemoryCache: Map<string, any> = new Map();
   private msgRetryCounterMap: Map<string, { val: unknown; exp: number }> = new Map();
+  private participatingGroupsCache: { data: any[]; fetchedAt: number } | null = null;
 
   public getHealthSnapshot() {
     const isEventBufferStuck = Boolean(this.sock?.ev?.isBuffering?.());
@@ -787,6 +788,132 @@ export class JaniaMatchBot {
         if (first) this.humanManualMessageIds.delete(first);
       }
     }
+  }
+
+  public isGroupInManualTakeover(chatId: string): boolean {
+    if (!chatId) return false;
+    const ts = this.groupHumanTakeoverMap.get(chatId) || 0;
+    return ts > 0 && Date.now() - ts < 30 * 60 * 1000;
+  }
+
+  public releaseManualGroupTakeover(chatId: string): void {
+    if (chatId) {
+      this.groupHumanTakeoverMap.delete(chatId);
+    }
+  }
+
+  public getActiveTakeoverJids(): string[] {
+    const now = Date.now();
+    const active: string[] = [];
+    for (const [jid, ts] of Array.from(this.groupHumanTakeoverMap.entries())) {
+      if (now - ts < 30 * 60 * 1000) {
+        active.push(jid);
+      }
+    }
+    return active;
+  }
+
+  public getPassiveGroupContextList(chatId: string): Array<{ senderName: string; text: string; timestamp: number }> {
+    const list = this.groupRecentContextMap.get(chatId) || [];
+    const now = Date.now();
+    return list.filter((item) => now - item.timestamp < 30 * 60 * 1000);
+  }
+
+  public getInboxLiveSnapshot() {
+    let hasQr = Boolean((global as any).janiaBotQr);
+    if (!hasQr) {
+      try {
+        hasQr =
+          fs.existsSync(path.join(process.cwd(), this.qrFileName)) ||
+          fs.existsSync(path.join(process.cwd(), 'client', 'public', 'qr-match.png'));
+      } catch (_) {}
+    }
+    return {
+      ...this.getHealthSnapshot(),
+      isLoggedOut: this.isLoggedOut,
+      phone: this.sock?.user?.id ? cleanJid(this.sock.user.id).split('@')[0] : '573192919978',
+      hasQr,
+      activeTakeoverJids: this.getActiveTakeoverJids(),
+    };
+  }
+
+  public async listParticipatingGroupsCached(forceRefresh: boolean = false): Promise<{
+    groups: Array<{
+      id: string;
+      subject: string;
+      creation?: number;
+      owner?: string;
+      participantsCount: number;
+      admins: string[];
+    }>;
+    fromCache: boolean;
+  }> {
+    const now = Date.now();
+    const minCacheMs = forceRefresh ? 15_000 : 60_000;
+    if (this.participatingGroupsCache && now - this.participatingGroupsCache.fetchedAt < minCacheMs) {
+      return { groups: this.participatingGroupsCache.data, fromCache: true };
+    }
+    if (!this.isReady || !this.sock || typeof this.sock.groupFetchAllParticipating !== 'function') {
+      return { groups: this.participatingGroupsCache?.data || [], fromCache: true };
+    }
+
+    try {
+      const participating: any = await Promise.race([
+        this.sock.groupFetchAllParticipating(),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 10_000)),
+      ]);
+      if (!participating || typeof participating !== 'object') {
+        return { groups: this.participatingGroupsCache?.data || [], fromCache: true };
+      }
+
+      const groups = Object.values(participating).map((g: any) => ({
+        id: cleanJid(g.id),
+        subject: String(g.subject || g.id || 'Grupo WhatsApp'),
+        creation: g.creation,
+        owner: g.owner,
+        participantsCount: Array.isArray(g.participants) ? g.participants.length : 0,
+        admins: Array.isArray(g.participants)
+          ? g.participants
+              .filter((p: any) => p.admin === 'admin' || p.admin === 'superadmin')
+              .map((p: any) => String(p.id || '').split('@')[0])
+              .slice(0, 20)
+          : [],
+      }));
+
+      this.participatingGroupsCache = { data: groups, fetchedAt: Date.now() };
+      return { groups, fromCache: false };
+    } catch (err: any) {
+      console.warn('[JANIA-INBOX] Error listando grupos participantes:', err?.message || err);
+      return { groups: this.participatingGroupsCache?.data || [], fromCache: true };
+    }
+  }
+
+  public async sendAdminInboxMessage(
+    chatJid: string,
+    text: string,
+    opts: { adminEmail: string; activateTakeover?: boolean; allowExternalGroup?: boolean },
+  ) {
+    const targetJid = cleanJid(chatJid);
+    const isGroup = targetJid.endsWith('@g.us');
+    const isOfficial =
+      targetJid === this.targetGroupId ||
+      targetJid === this.buzonGroupId ||
+      targetJid === this.circuloGroupId ||
+      Boolean(resolveOfficialVecyGroupKey(targetJid));
+
+    const sent = await this.queuedSend(targetJid, text, {
+      allowDirectMessage: true,
+      allowGroupMessage: isOfficial || Boolean(opts.allowExternalGroup),
+      allowExternalGroupResponse: Boolean(opts.allowExternalGroup),
+      sentByAdmin: true,
+      sentByAdminEmail: opts.adminEmail,
+    });
+
+    if (sent && isGroup && opts.activateTakeover !== false) {
+      this.registerManualGroupTakeover(targetJid, sent?.key?.id);
+    }
+
+    return sent;
   }
 
   /**
@@ -1874,6 +2001,29 @@ export class JaniaMatchBot {
               if (msgId && !this.botSentMessageIds.has(msgId)) {
                 this.registerManualGroupTakeover(chatId, msgId);
                 console.log(`[JANIA-HUMAN-TAKEOVER] 🛡️ Intervención manual detectada desde la cuenta de JanIA (${senderId}) en el grupo ${chatId} (msgId=${msgId}). JanIA guarda silencio absoluto.`);
+                const manualText =
+                  rawMsg?.conversation ||
+                  rawMsg?.extendedTextMessage?.text ||
+                  rawMsg?.imageMessage?.caption ||
+                  rawMsg?.documentMessage?.caption ||
+                  rawMsg?.videoMessage?.caption ||
+                  '';
+                if (manualText.trim()) {
+                  void import('./whatsappInboxService')
+                    .then(({ recordInboundWhatsAppInboxMessage }) =>
+                      recordInboundWhatsAppInboxMessage({
+                        chatJid: chatId,
+                        chatTitle: groupSubject || undefined,
+                        waMessageId: msgId || null,
+                        senderJid: senderId,
+                        senderName: msg.pushName || 'Administrador WhatsApp',
+                        direction: 'outbound_admin',
+                        messageType: 'text',
+                        body: manualText.trim(),
+                      }),
+                    )
+                    .catch(() => {});
+                }
               }
               continue;
             }
@@ -2077,6 +2227,44 @@ export class JaniaMatchBot {
             // 🛡️ DESCARTAR MENSAJES VACÍOS SIN TEXTO NI MULTIMEDIA:
             if (!body.trim() && !hasRawMedia) {
               continue;
+            }
+
+            // 📥 Bandeja JanIA Live (non-blocking, fail-safe): registrar mensaje de grupo en tiempo real
+            {
+              const inboxPhone = senderId.endsWith('@s.whatsapp.net')
+                ? senderId.split('@')[0].split(':')[0]
+                : this.resolvePhoneForLid(senderId);
+              const inboxMsgType = isAudioPTT
+                ? 'audio'
+                : rawMsg?.imageMessage || imageBufferImmediate
+                  ? 'image'
+                  : rawMsg?.documentMessage || pdfBufferImmediate
+                    ? 'document'
+                    : rawMsg?.videoMessage
+                      ? 'video'
+                      : 'text';
+              const quotedContextRaw =
+                rawMsg?.extendedTextMessage?.contextInfo?.quotedMessage?.conversation ||
+                rawMsg?.extendedTextMessage?.contextInfo?.quotedMessage?.extendedTextMessage?.text ||
+                null;
+              void import('./whatsappInboxService')
+                .then(({ recordInboundWhatsAppInboxMessage }) =>
+                  recordInboundWhatsAppInboxMessage({
+                    chatJid: chatId,
+                    chatTitle: groupName,
+                    participantsCount: Array.isArray(meta?.participants) ? meta.participants.length : 0,
+                    waMessageId: msgId || null,
+                    senderJid: senderId,
+                    senderName: msg.pushName || null,
+                    senderPhone: inboxPhone || null,
+                    direction: 'inbound',
+                    messageType: inboxMsgType,
+                    body: body.trim() || `[${inboxMsgType}]`,
+                    hasMedia: hasRawMedia,
+                    quotedText: quotedContextRaw,
+                  }),
+                )
+                .catch(() => {});
             }
 
             const isPossibleListing =
@@ -2585,6 +2773,24 @@ export class JaniaMatchBot {
     // 💾 REGISTRO PERSISTENTE DEL MENSAJE DEL USUARIO EN POSTGRESQL (Doctrina v32.53):
     // Garantiza que JanIA recuerde todo el contexto del día hasta las 23:59 incluso ante reinicios de PM2
     await this.logToDb(senderId, 'user', body);
+
+    // 📥 Bandeja JanIA Live (non-blocking, fail-safe): registrar DM entrante en tiempo real
+    void import('./whatsappInboxService')
+      .then(({ recordInboundWhatsAppInboxMessage }) =>
+        recordInboundWhatsAppInboxMessage({
+          chatJid: senderId,
+          chatTitle: userName || rawPhone,
+          waMessageId: mainMsg?.key?.id || null,
+          senderJid: senderId,
+          senderName: userName,
+          senderPhone: rawPhone || null,
+          direction: 'inbound',
+          messageType: isAudioPTT ? 'audio' : imageBuffer ? 'image' : pdfBuffer ? 'document' : 'text',
+          body: body.trim() || '[Multimedia]',
+          hasMedia: Boolean(isAudioPTT || imageBuffer || pdfBuffer),
+        }),
+      )
+      .catch(() => {});
 
     // 🌟 REACCIÓN EMPÁTICA CONTEXTUAL INMEDIATA EN DMs:
     // JanIA reacciona de inmediato con un emoji acorde al contenido exacto del mensaje (predial 🏛️, cédula 🛡️, asesoría ⚖️, saludo 👋, etc.)
@@ -4975,6 +5181,42 @@ Aquí tienes el contacto directo del aliado que ofrece la propiedad:
           this.botSentMessageIds.add(sent.key.id);
           if (sent.message) {
             this.saveMessageToStore(sent.key.id, sent.message);
+          }
+          if (!isNewsletter) {
+            const outBody =
+              typeof messagePayload.text === 'string'
+                ? messagePayload.text
+                : typeof messagePayload.caption === 'string'
+                  ? messagePayload.caption
+                  : messagePayload.audio
+                    ? '[Nota de Voz JanIA]'
+                    : messagePayload.document
+                      ? `[Documento: ${messagePayload.fileName || 'archivo'}]`
+                      : messagePayload.image
+                        ? '[Imagen]'
+                        : '';
+            const outType = messagePayload.audio
+              ? 'audio'
+              : messagePayload.document
+                ? 'document'
+                : messagePayload.image
+                  ? 'image'
+                  : 'text';
+            if (outBody) {
+              void import('./whatsappInboxService')
+                .then(({ recordOutboundWhatsAppInboxMessage }) =>
+                  recordOutboundWhatsAppInboxMessage({
+                    chatJid: targetJid,
+                    waMessageId: sent.key.id,
+                    direction: options.sentByAdmin ? 'outbound_admin' : 'outbound_bot',
+                    messageType: outType,
+                    body: outBody,
+                    hasMedia: Boolean(messagePayload.audio || messagePayload.document || messagePayload.image),
+                    sentByAdminEmail: options.sentByAdminEmail || null,
+                  }),
+                )
+                .catch(() => {});
+            }
           }
         }
         await delay(1000);

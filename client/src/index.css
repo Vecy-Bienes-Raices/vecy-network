@@ -1087,3 +1087,55 @@ progress.vecy-loading-spinner:indeterminate {
   filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%) saturate(80%);
 }
 
+/* ============================================================================
+   BANDEJA JANIA (WHATSAPP LIVE) — Scrollbar moderno & Pestañas Accesibles (v34.48)
+   ============================================================================ */
+.vecy-inbox-scroller {
+  --scrollbar-thumb: rgba(191, 149, 63, 0.55);
+  --scrollbar-track: rgba(255, 255, 255, 0.04);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-width: thin;
+}
+
+@supports not (scrollbar-color: auto) {
+  .vecy-inbox-scroller {
+    scrollbar-width: auto;
+  }
+  .vecy-inbox-scroller::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  .vecy-inbox-scroller::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 9999px;
+  }
+  .vecy-inbox-scroller::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+}
+
+.vecy-inbox-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.375rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.vecy-inbox-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.vecy-inbox-tab {
+  position: relative;
+  flex: none;
+}
+
+.vecy-inbox-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0.5rem 0;
+  border-block-end: 2px solid #bf953f;
+  border-radius: 9999px;
+}
+

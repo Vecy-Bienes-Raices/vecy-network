@@ -330,6 +330,13 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
+### 🔖 v34.48 — Noviembre 2026
+- **Bandeja JanIA (WhatsApp Live) en `/admin` (`v34.48.0`):**
+  - `drizzle/0019_whatsapp_live_inbox.sql` + `drizzle/schema.ts`: tablas `whatsapp_inbox_chats` y `whatsapp_inbox_messages` con DDL idempotente en tiempo de arranque (`ensureWhatsAppInboxSchema`) para compatibilidad automática con PM2 reload.
+  - `server/_core/whatsappInboxService.ts` + `server/_core/whatsapp-match.ts` + `server/routers/whatsappInbox.ts`: captura fire-and-forget no bloqueante en grupos/DMs/salientes, caché 60s/10s de `groupFetchAllParticipating`, Control Humano 30 min (`isGroupInManualTakeover`/`releaseManualGroupTakeover`), vista de ofertas y demandas captadas por grupo y router `whatsappInbox` exclusivo `adminProcedure` con guarda explícita para grupos externos (`assertExternalGroupSendAllowed`).
+  - `client/src/components/admin/AdminWhatsAppInbox.tsx` + `client/src/pages/Admin.tsx` + `client/src/index.css`: interfaz maestro-detalle Dark Luxury Gold en `/admin` con sondeo Live 8s, pestañas accesibles (`focusgroup`), scrollbar tematizado (`scrollbar-color`/`scrollbar-width`) y diálogo nativo `<dialog closedby="any">` para telemetría Baileys, QR y pairing code.
+  - Gobernanza y Pruebas: `whatsappLiveInboxV34_48.test.ts` (`$0 COP`), semilla `seed-bandeja-jania-whatsapp-live-admin-v34-48`, **Suite 234** en `regression.test.ts` y bump `v34.48` (`34.48.0`).
+
 ### 🔖 v34.45 — Noviembre 2026
 - **Corrección Encabezado `from` `@vecygroup.com` en SMTP Propio (Brevo) y Limpieza Visual Webmail (`v34.45.0`):**
   - `server/_core/emailAutomationEngine.ts` + `server/routers/emailAutomation.ts`: `resolveCustomSmtpSenderEmail` y `formatEmailFromHeader` separan el login técnico `auth.user` (`c4ad31001@smtp-brevo.com`) del remitente visible `Vecy Bienes Raíces <notificaciones@vecygroup.com>` (priorizando `replyToEmail` cuando pertenece a `@vecygroup.com`), saneando además `upsertAccount` y `email_accounts` en PostgreSQL.

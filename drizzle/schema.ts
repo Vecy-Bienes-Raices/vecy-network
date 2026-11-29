@@ -1129,3 +1129,56 @@ export const agentLegalToolLogs = pgTable("agent_legal_tool_logs", {
 
 export type AgentLegalToolLog = typeof agentLegalToolLogs.$inferSelect;
 export type InsertAgentLegalToolLog = typeof agentLegalToolLogs.$inferInsert;
+
+/**
+ * Bandeja JanIA (WhatsApp Live) en /admin — Chats (Grupos Oficiales, Externos y DMs) — v34.48
+ */
+export const whatsappInboxChats = pgTable("whatsapp_inbox_chats", {
+  jid: varchar("jid", { length: 255 }).primaryKey(),
+  chatType: varchar("chat_type", { length: 20 }).default("dm").notNull(), // 'official_group' | 'external_group' | 'dm'
+  officialGroupKey: varchar("official_group_key", { length: 20 }), // 'grupo1' | 'grupo2' | 'grupo3' | null
+  title: varchar("title", { length: 255 }).notNull(),
+  phone: varchar("phone", { length: 50 }),
+  participantsCount: integer("participants_count").default(0).notNull(),
+  isBlacklisted: boolean("is_blacklisted").default(false).notNull(),
+  isMutedForBot: boolean("is_muted_for_bot").default(false).notNull(),
+  unreadCount: integer("unread_count").default(0).notNull(),
+  lastMessagePreview: text("last_message_preview"),
+  lastMessageSender: varchar("last_message_sender", { length: 255 }),
+  lastMessageDirection: varchar("last_message_direction", { length: 20 }).default("inbound").notNull(),
+  lastMessageAt: timestamp("last_message_at").defaultNow().notNull(),
+  metadata: jsonb("metadata").default({}),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (table) => [
+  index("idx_wa_inbox_chats_type").on(table.chatType),
+  index("idx_wa_inbox_chats_last_msg").on(table.lastMessageAt),
+]);
+
+export type WhatsappInboxChat = typeof whatsappInboxChats.$inferSelect;
+export type InsertWhatsappInboxChat = typeof whatsappInboxChats.$inferInsert;
+
+/**
+ * Bandeja JanIA (WhatsApp Live) en /admin — Mensajes en Tiempo Real — v34.48
+ */
+export const whatsappInboxMessages = pgTable("whatsapp_inbox_messages", {
+  id: serial("id").primaryKey(),
+  chatJid: varchar("chat_jid", { length: 255 }).notNull(),
+  waMessageId: varchar("wa_message_id", { length: 255 }),
+  senderJid: varchar("sender_jid", { length: 255 }),
+  senderName: varchar("sender_name", { length: 255 }),
+  senderPhone: varchar("sender_phone", { length: 50 }),
+  direction: varchar("direction", { length: 20 }).default("inbound").notNull(), // 'inbound' | 'outbound_bot' | 'outbound_admin'
+  messageType: varchar("message_type", { length: 30 }).default("text").notNull(), // 'text' | 'image' | 'audio' | 'document' | 'video' | 'system'
+  body: text("body").notNull(),
+  hasMedia: boolean("has_media").default(false).notNull(),
+  quotedText: text("quoted_text"),
+  metadata: jsonb("metadata").default({}),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => [
+  index("idx_wa_inbox_messages_chat_created").on(table.chatJid, table.createdAt),
+  index("idx_wa_inbox_messages_created").on(table.createdAt),
+]);
+
+export type WhatsappInboxMessage = typeof whatsappInboxMessages.$inferSelect;
+export type InsertWhatsappInboxMessage = typeof whatsappInboxMessages.$inferInsert;

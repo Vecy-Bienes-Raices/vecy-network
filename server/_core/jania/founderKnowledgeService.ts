@@ -1202,6 +1202,18 @@ export const SEED_TEACHINGS: FounderTeaching[] = [
       "v34.47: Brochure técnico A4 estructurado en PDF/pantalla, diálogo nativo Compartir Propiedad y reparación OpenGraph en ogMetaService para miniaturas en WhatsApp y redes sociales.",
     createdAt: "2026-11-29T00:55:00.000Z",
     active: true
+  },
+  {
+    id: "seed-bandeja-jania-whatsapp-live-admin-v34-48",
+    founderName: "Eduardo Rivera",
+    phoneOrJid: "573192919978@s.whatsapp.net",
+    topic: "Bandeja JanIA (WhatsApp Live) en /admin con Control Humano y Diagnóstico Baileys (v34.48)",
+    directive:
+      "El panel /admin incluye la pestaña 'Bandeja JanIA' (AdminWhatsAppInbox) respaldada por el router admin-only whatsappInbox y tablas whatsapp_inbox_chats / whatsapp_inbox_messages. Permite a los superadministradores revisar en vivo los grupos oficiales (G1, G2, G3), grupos externos y DMs captados por Baileys, consultar las ofertas y demandas extraídas por JanIA en cada grupo, activar o liberar Control Humano (pausando a JanIA 30 minutos cuando interviene un humano), enviar mensajes manuales con confirmación obligatoria para grupos externos en Modo Ingesta Fantasma y supervisar la salud de Baileys (QR y código de emparejamiento de 8 dígitos).",
+    rawText:
+      "v34.48: Bandeja JanIA (WhatsApp Live) en /admin para monitorear grupos oficiales/externos/DMs, revisar capturas y controlar sesión Baileys sin alterar el motor anti-ban.",
+    createdAt: "2026-11-29T15:35:00.000Z",
+    active: true
   }
 ];
 

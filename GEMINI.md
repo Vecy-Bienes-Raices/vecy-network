@@ -1,4 +1,16 @@
-### 🚀 ESTADO ACTIVO DEL SISTEMA (v34.47.0 — 2026-11-29)
+### 🚀 ESTADO ACTIVO DEL SISTEMA (v34.48.0 — 2026-11-29)
+- **JanIA Server & Web Portal:** `v34.48` (`34.48.0`) — **Bandeja JanIA (WhatsApp Live) en `/admin` con Control Humano y Diagnóstico Baileys**.
+- **Base de Datos y Servicio (`drizzle/0019_whatsapp_live_inbox.sql`, `drizzle/schema.ts`, `server/_core/whatsappInboxService.ts`):**
+  - Nuevas tablas aditivas `whatsapp_inbox_chats` y `whatsapp_inbox_messages` con inicialización DDL idempotente (`ensureWhatsAppInboxSchema`) para auto-creación en producción sin migración manual previa.
+  - Ring buffer en memoria + PostgreSQL + fallback a `conversations`/`messages` legadas + conteo directo de ofertas (`properties`) y demandas (`requirements`) capturadas por cada grupo.
+- **Integración Baileys No-Bloqueante y RBAC Admin (`server/_core/whatsapp-match.ts`, `server/routers/whatsappInbox.ts`, `server/routers.ts`):**
+  - Hooks fire-and-forget (`void ...catch(() => {})`) en grupos entrantes, DMs entrantes, intervenciones humanas y envíos salientes (`queuedSend`), sin alterar la máquina de estados, ACKs ni anti-ban de Baileys.
+  - Caché de grupos participantes (`listParticipatingGroupsCached`, 60s TTL / 10s timeout), Control Humano (`isGroupInManualTakeover` / `releaseManualGroupTakeover` 30 min) y router `whatsappInbox` protegido al 100% con `adminProcedure` (incluyendo bloqueo explícito para grupos externos si no hay `confirmExternalGroup: true`).
+- **UI `/admin` (`client/src/components/admin/AdminWhatsAppInbox.tsx`, `client/src/pages/Admin.tsx`, `client/src/index.css`):**
+  - Pestaña `"Bandeja JanIA"` y acceso directo al pulsar el indicador verde `JanIA` en la barra superior: vista maestro-detalle responsiva (Todos, Oficiales G1/G2/G3, Externos, DMs, Sin leer), pestañas `Chat en Vivo`, `Capturas JanIA` e `Info del Grupo`, pausa/reactivación de JanIA, diálogo nativo `<dialog closedby="any">` para telemetría Baileys, QR y código de vinculación de 8 dígitos.
+- **Gobernanza y Regresión:** Semilla `seed-bandeja-jania-whatsapp-live-admin-v34-48`, `whatsappLiveInboxV34_48.test.ts`, **Suite 234** en `regression.test.ts`, bump `v34.48` (`34.48.0`).
+
+### 📦 HISTÓRICO RECIENTE (v34.47.0 — 2026-11-29)
 - **JanIA Server & Web Portal:** `v34.47` (`34.47.0`) — **Brochure Técnico A4 PDF Ejecutivo, Diálogo Compartir y Reparación OpenGraph WhatsApp/Redes** (100% aditivo sin modificar `server/_core/whatsapp-match.ts`).
 - **Brochure Técnico A4 (`PropertyBrochurePdf.tsx` + `UnbrandedFicha.tsx`):**
   - Vista estructurada A4 (`210mm`) con **Página 1 Portada** (`REF`, `BROCHURE TÉCNICO`, foto enmarcada, título, ubicación y precio), **Página 2** (`1. Descripción` + características internas | `Especificaciones Clave` + cuadro dorado `Valor Comercial`), **Página 3** (`2. Entorno y Características Externas` | `3. Ubicación y Entorno` + `4. Gestión y Visitas`), y **Páginas 4+** (`GALERÍA VISUAL` en grilla 2×2 con 4 fotos por página A4).

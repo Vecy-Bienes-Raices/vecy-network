@@ -7,6 +7,18 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 📅 [2026-11-29] — JanIA v34.48: Bandeja JanIA (WhatsApp Live) en `/admin` con Control Humano y Diagnóstico Baileys (v34.48 - 34.48.0)
+
+#### 1. Solicitud de Eduardo A. Rivera y Diagnóstico Técnico
+- Eduardo solicitó priorizar la **Bandeja JanIA (WhatsApp Live)** en `/admin` para revisar hoy mismo sus grupos de WhatsApp (oficiales y externos), DMs y estado de la sesión de Baileys antes de que caduque la vinculación Multi-Device.
+- Se verificó que `whatsapp-match.ts` ya contaba con `groupFetchAllParticipating()`, `groupHumanTakeoverMap`, `getHealthSnapshot()`, `getPairingCode()` y `qr-match.png`, pero carecía de un módulo persistente de bandeja de mensajes en vivo, caché protegida de grupos, router tRPC `adminProcedure` y vista dedicada en `/admin`.
+
+#### 2. Acciones Ejecutadas en `v34.48`
+1. **Esquema y Servicio (`drizzle/0019_whatsapp_live_inbox.sql`, `drizzle/schema.ts`, `server/_core/whatsappInboxService.ts`):** creadas las tablas `whatsapp_inbox_chats` y `whatsapp_inbox_messages` con inicialización DDL idempotente (`ensureWhatsAppInboxSchema`), ring buffer en memoria, sincronización cacheada de grupos (`syncParticipatingGroupsFromBot`), cruce de ofertas y demandas capturadas por grupo (`properties`/`requirements`), bloqueo de envío a grupos externos sin confirmación explícita (`assertExternalGroupSendAllowed`) y soporte de QR/código de vinculación.
+2. **Hooks Baileys y Router Admin (`server/_core/whatsapp-match.ts`, `server/routers/whatsappInbox.ts`, `server/routers.ts`):** añadidos helpers de solo lectura/control humano en `JaniaMatchBot`, hooks fire-and-forget no bloqueantes en mensajes entrantes y salientes, y router `whatsappInbox` blindado con `adminProcedure`.
+3. **Frontend `/admin` (`client/src/components/admin/AdminWhatsAppInbox.tsx`, `client/src/pages/Admin.tsx`, `client/src/index.css`):** agregada pestaña `"Bandeja JanIA"`, acceso directo al hacer clic en el indicador `JanIA` en la cabecera, vista maestro-detalle responsiva con filtros (`Todos`, `Oficiales`, `Externos`, `DMs`, `Sin leer`), pestañas internas `Chat en Vivo`, `Capturas JanIA` e `Info del Grupo`, toggle de Control Humano 30 min y diálogo nativo `<dialog closedby="any">` para salud Baileys, QR y código de 8 dígitos.
+4. **Gobernanza y Pruebas:** `server/__tests__/whatsappLiveInboxV34_48.test.ts`, **Suite 234** en `regression.test.ts`, semilla `seed-bandeja-jania-whatsapp-live-admin-v34-48` y bump oficial a `v34.48` (`34.48.0`).
+
 ### 📅 [2026-11-23] — JanIA v34.45: Corrección Encabezado `from` `@vecygroup.com` en SMTP Propio (Brevo) y Limpieza Visual Webmail (v34.45 - 34.45.0)
 
 #### 1. Diagnóstico y Solicitud

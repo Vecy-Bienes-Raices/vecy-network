@@ -16879,9 +16879,44 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-brochure-a4-pdf-og-whatsapp-fix-v34-47",
       );
       expect(seed47?.active).toBe(true);
-      expect(VECY_VERSION).toBe("v34.47");
+      expect(VECY_VERSION).toMatch(/^v34\.(?:4[7-9]|[5-9]\d)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toBe("34.47.0");
+      expect(pkg.version).toMatch(/^34\.(?:4[7-9]|[5-9]\d)\.\d+$/);
+    });
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // SUITE 234: BANDEJA JANIA (WHATSAPP LIVE) EN /ADMIN (v34.48)
+  // ═══════════════════════════════════════════════════════════════════════
+  describe("Suite 234 — Bandeja JanIA (WhatsApp Live) en /admin (v34.48)", () => {
+    it("1. Verifica whatsappInboxService, router admin-only y UI integrada en Admin.tsx", async () => {
+      const fs = await import("fs");
+      const path = await import("path");
+      const serviceSrc = fs.readFileSync(path.resolve("server/_core/whatsappInboxService.ts"), "utf-8");
+      const routerSrc = fs.readFileSync(path.resolve("server/routers/whatsappInbox.ts"), "utf-8");
+      const uiSrc = fs.readFileSync(path.resolve("client/src/components/admin/AdminWhatsAppInbox.tsx"), "utf-8");
+      const adminSrc = fs.readFileSync(path.resolve("client/src/pages/Admin.tsx"), "utf-8");
+
+      expect(serviceSrc).toContain("ensureWhatsAppInboxSchema");
+      expect(serviceSrc).toContain("assertExternalGroupSendAllowed");
+      expect(routerSrc).toContain("adminProcedure");
+      expect(routerSrc).not.toContain("publicProcedure");
+      expect(uiSrc).toContain('closedby="any"');
+      expect(adminSrc).toContain("whatsapp_inbox");
+    });
+
+    it("2. Verifica semilla v34.48 y versión oficial v34.48 (34.48.0)", async () => {
+      const fs = await import("fs");
+      const { SEED_TEACHINGS } = await import("../_core/jania/founderKnowledgeService");
+      const { VECY_VERSION } = await import("../../shared/const");
+
+      const seed48 = SEED_TEACHINGS.find(
+        (t) => t.id === "seed-bandeja-jania-whatsapp-live-admin-v34-48",
+      );
+      expect(seed48?.active).toBe(true);
+      expect(VECY_VERSION).toBe("v34.48");
+      const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
+      expect(pkg.version).toBe("34.48.0");
     });
   });
 });

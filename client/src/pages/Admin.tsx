@@ -5,7 +5,7 @@ import { getLoginUrl, VECY_VERSION } from '@/const';
 import { ADMIN_EMAILS_LIST, isAdminUser } from '../../../shared/authRouting';
 import AuthLoadingScreen from '@/components/AuthLoadingScreen';
 import {
-  LogOut, Home, Building2, Menu, X, Shield, Sparkles, ClipboardList, Radio, PanelLeftClose, RefreshCw, CalendarCheck, Mail, Activity
+  LogOut, Home, Building2, Menu, X, Shield, Sparkles, ClipboardList, Radio, PanelLeftClose, RefreshCw, CalendarCheck, Mail, Activity, MessageSquare
 } from 'lucide-react';
 import { trpc } from '@/lib/trpc';
 import { getColombiaCurrentDateString } from '@/lib/dateUtils';
@@ -14,6 +14,7 @@ import { getColombiaCurrentDateString } from '@/lib/dateUtils';
 const AdminProperties = lazy(() => import('@/components/admin/AdminProperties'));
 const AdminRequirements = lazy(() => import('@/components/admin/AdminRequirements'));
 const AdminMatches = lazy(() => import('@/components/admin/AdminMatches'));
+const AdminWhatsAppInbox = lazy(() => import('@/components/admin/AdminWhatsAppInbox'));
 const AdminAgenda = lazy(() => import('@/components/admin/AdminAgenda'));
 const EmailAutomationPanel = lazy(() => import('@/components/crm/EmailAutomationPanel'));
 const AdminTelemetry = lazy(() => import('@/components/admin/AdminTelemetry'));
@@ -31,12 +32,13 @@ const tabs = [
   { id: 'properties', label: 'Inmuebles', icon: Building2 },
   { id: 'requirements', label: 'Requerimientos', icon: ClipboardList },
   { id: 'matches', label: 'Coincidencias', icon: Sparkles },
+  { id: 'whatsapp_inbox', label: 'Bandeja JanIA', icon: MessageSquare },
   { id: 'agenda', label: 'Citas y Agenda', icon: CalendarCheck },
   { id: 'emails', label: 'Correos Certificados', icon: Mail },
   { id: 'telemetry', label: 'Telemetría API', icon: Activity },
 ];
 
-function BotStatusWidget() {
+function BotStatusWidget({ onOpenInbox }: { onOpenInbox?: () => void }) {
   const { data: status, isLoading, isError, refetch } = trpc.janIA.getBotStatus.useQuery(undefined, {
     refetchInterval: 300000, // Refrescar suavemente cada 5 minutos
     staleTime: 120000,
@@ -68,8 +70,13 @@ function BotStatusWidget() {
 
   return (
     <div className="flex items-center gap-2">
-      {/* Indicador luminoso de conexión y versión oficial */}
-      <div className="flex items-center gap-2 bg-zinc-900/90 border border-[#00ff66]/20 px-3 py-1.5 rounded-xl text-xs backdrop-blur-md shadow-[0_0_10px_rgba(0,255,102,0.1)] shrink-0">
+      {/* Indicador luminoso de conexión y versión oficial — clic abre Bandeja JanIA Live */}
+      <button
+        type="button"
+        onClick={onOpenInbox}
+        title="Abrir Bandeja JanIA (WhatsApp Live)"
+        className="flex items-center gap-2 bg-zinc-900/90 border border-[#00ff66]/20 hover:border-[#00ff66]/50 px-3 py-1.5 rounded-xl text-xs backdrop-blur-md shadow-[0_0_10px_rgba(0,255,102,0.1)] shrink-0 transition-colors cursor-pointer"
+      >
         <span className={`w-2.5 h-2.5 rounded-full ${status.isReady ? 'bg-[#00ff66] shadow-[0_0_12px_#00ff66] animate-pulse' : 'bg-red-500 shadow-[0_0_10px_#ef4444]'}`} />
         <span className={`font-bold ${status.isReady ? 'text-[#00ff66] drop-shadow-[0_0_6px_rgba(0,255,102,0.6)]' : 'text-red-400 drop-shadow-[0_0_6px_rgba(239,68,68,0.6)]'}`}>
           JanIA {status.isReady ? '' : '(Desconectada)'}
@@ -77,7 +84,7 @@ function BotStatusWidget() {
         <span className="text-[10px] text-amber-400 font-mono font-black border-l border-white/10 pl-2">
           {VECY_VERSION}
         </span>
-      </div>
+      </button>
     </div>
   );
 }
@@ -96,7 +103,7 @@ export default function Admin() {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<string>(() => {
     if (typeof window === 'undefined') return 'matches';
-    const validTabs = ['properties', 'requirements', 'matches', 'agenda', 'emails', 'telemetry'];
+    const validTabs = ['properties', 'requirements', 'matches', 'whatsapp_inbox', 'agenda', 'emails', 'telemetry'];
     const urlTab = new URLSearchParams(window.location.search).get('tab');
     if (urlTab && validTabs.includes(urlTab)) {
       return urlTab;
@@ -226,13 +233,14 @@ export default function Admin() {
   const renderContent = () => {
     let Component;
     switch (activeTab) {
-      case 'properties':    Component = <AdminProperties />; break;
-      case 'requirements':  Component = <AdminRequirements />; break;
-      case 'matches':       Component = <AdminMatches />; break;
-      case 'agenda':        Component = <AdminAgenda />; break;
-      case 'emails':        Component = <div className="pt-6"><EmailAutomationPanel /></div>; break;
-      case 'telemetry':     Component = <AdminTelemetry />; break;
-      default:              Component = <AdminProperties />; break;
+      case 'properties':     Component = <AdminProperties />; break;
+      case 'requirements':   Component = <AdminRequirements />; break;
+      case 'matches':        Component = <AdminMatches />; break;
+      case 'whatsapp_inbox': Component = <AdminWhatsAppInbox />; break;
+      case 'agenda':         Component = <AdminAgenda />; break;
+      case 'emails':         Component = <div className="pt-6"><EmailAutomationPanel /></div>; break;
+      case 'telemetry':      Component = <AdminTelemetry />; break;
+      default:               Component = <AdminProperties />; break;
     }
 
     return (
@@ -448,7 +456,7 @@ export default function Admin() {
 
           <div className="flex items-center justify-between sm:justify-end gap-3 sm:gap-6 w-full sm:w-auto">
             {/* BOT STATUS INDICATOR */}
-            <BotStatusWidget />
+            <BotStatusWidget onOpenInbox={() => handleSelectTab('whatsapp_inbox')} />
             
             <div className="hidden lg:block text-right border-l border-border pl-6">
               <p className="text-xs font-bold uppercase tracking-widest text-primary">Sistema Activo</p>
