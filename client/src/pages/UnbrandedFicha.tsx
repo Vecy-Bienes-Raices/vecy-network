@@ -577,10 +577,26 @@ export default function UnbrandedFicha({
 
   const nextSlide = () => setCurrentSlide((prev) => (prev === images.length - 1 ? 0 : prev + 1));
   const prevSlide = () => setCurrentSlide((prev) => (prev === 0 ? images.length - 1 : prev - 1));
+  const gallerySwipeHandlers = {
+    onTouchStart: (e: React.TouchEvent) => {
+      touchStartX.current = e.targetTouches[0].clientX;
+    },
+    onTouchMove: (e: React.TouchEvent) => {
+      touchEndX.current = e.targetTouches[0].clientX;
+    },
+    onTouchEnd: () => {
+      if (touchStartX.current === null || touchEndX.current === null) return;
+      const diff = touchStartX.current - touchEndX.current;
+      if (diff > 40) nextSlide();
+      else if (diff < -40) prevSlide();
+      touchStartX.current = null;
+      touchEndX.current = null;
+    },
+  };
 
   return (
     <div
-      className="min-h-screen font-['Outfit',sans-serif] antialiased transition-colors duration-300 py-6 sm:py-10 px-3 sm:px-6 print:bg-white print:p-0"
+      className="min-h-screen overflow-x-hidden print:overflow-visible font-['Outfit',sans-serif] antialiased transition-colors duration-300 py-6 sm:py-10 px-3 sm:px-6 print:bg-white print:p-0"
       style={{ background: palette.pageBg }}
     >
       {/* ══════════════════════════════════════════════════════════════════ */}
@@ -779,24 +795,24 @@ export default function UnbrandedFicha({
       {/* ══════════════════════════════════════════════════════════════════ */}
       {viewMode === 'brochure' ? (
         <div className="w-full max-w-[210mm] mx-auto space-y-5 print:max-w-none print:space-y-0">
-          <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 print:hidden">
             <button
               type="button"
               onClick={() => {
                 setViewMode('web');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className="px-5 py-2.5 rounded-full bg-zinc-900 hover:bg-zinc-800 border border-white/15 text-white text-xs font-black uppercase tracking-wider flex items-center gap-2 shadow-lg cursor-pointer"
+              className="w-full sm:w-auto justify-center px-5 py-2.5 rounded-full bg-zinc-900 hover:bg-zinc-800 border border-white/15 text-white text-xs font-black uppercase tracking-wider flex items-center gap-2 shadow-lg cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" />
               <span>Volver al Inmueble</span>
             </button>
 
-            <div className="flex items-center gap-2.5">
+            <div className="grid grid-cols-2 sm:flex sm:items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => setVisitorShareOpen(true)}
-                className="px-4 py-2.5 rounded-full bg-zinc-900 hover:bg-zinc-800 border border-white/15 text-white text-xs font-bold uppercase tracking-wider flex items-center gap-2 shadow-lg cursor-pointer"
+                className="justify-center px-4 py-2.5 rounded-full bg-zinc-900 hover:bg-zinc-800 border border-white/15 text-white text-xs font-bold uppercase tracking-wider flex items-center gap-2 shadow-lg cursor-pointer"
               >
                 <Share2 className="w-4 h-4 text-[#d4af37]" />
                 <span>Compartir</span>
@@ -805,7 +821,7 @@ export default function UnbrandedFicha({
               <button
                 type="button"
                 onClick={handlePrint}
-                className="px-6 py-2.5 rounded-full bg-gradient-to-b from-[#FFD700] via-[#FDB931] to-[#DAA520] text-[#3E2723] text-xs font-black uppercase tracking-wider flex items-center gap-2 shadow-lg hover:scale-[1.02] transition-transform cursor-pointer"
+                className="justify-center px-6 py-2.5 rounded-full bg-gradient-to-b from-[#FFD700] via-[#FDB931] to-[#DAA520] text-[#3E2723] text-xs font-black uppercase tracking-wider flex items-center gap-2 shadow-lg hover:scale-[1.02] transition-transform cursor-pointer"
               >
                 <Download className="w-4 h-4" />
                 <span>Descargar en PDF</span>
@@ -905,7 +921,7 @@ export default function UnbrandedFicha({
               </span>
             </div>
 
-            <h1 className="text-2xl sm:text-3xl md:text-4xl font-black uppercase tracking-tight leading-tight">
+            <h1 className="text-2xl sm:text-3xl md:text-4xl font-black uppercase tracking-tight leading-tight break-words">
               {cleanTitle}
             </h1>
 
@@ -921,7 +937,7 @@ export default function UnbrandedFicha({
             </div>
           </div>
 
-          <div className={`lg:col-span-1 rounded-2xl p-5 space-y-2.5 text-right ${palette.subCardClass}`}>
+          <div className={`lg:col-span-1 rounded-2xl p-5 space-y-2.5 text-left lg:text-right ${palette.subCardClass}`}>
             <div className="flex items-center justify-between lg:justify-end gap-3">
               <span className={`text-[11px] font-black uppercase tracking-wider ${palette.mutedText}`}>
                 Modalidad:
@@ -932,7 +948,7 @@ export default function UnbrandedFicha({
             </div>
 
             <div>
-              <p className="text-3xl sm:text-4xl font-black leading-none" style={{ color: palette.primary }}>
+              <p className="text-2xl sm:text-3xl md:text-4xl font-black leading-none break-words" style={{ color: palette.primary }}>
                 {property.price > 0
                   ? `$${Number(property.price).toLocaleString('es-CO')}`
                   : 'Consultar'}
@@ -1017,21 +1033,8 @@ export default function UnbrandedFicha({
 
               {/* Visor interactivo pantalla */}
               <div
-                className="relative w-full aspect-[4/3] sm:aspect-[16/10] rounded-2xl overflow-hidden bg-black/40 select-none print:hidden"
-                onTouchStart={(e) => {
-                  touchStartX.current = e.targetTouches[0].clientX;
-                }}
-                onTouchMove={(e) => {
-                  touchEndX.current = e.targetTouches[0].clientX;
-                }}
-                onTouchEnd={() => {
-                  if (touchStartX.current === null || touchEndX.current === null) return;
-                  const diff = touchStartX.current - touchEndX.current;
-                  if (diff > 40) nextSlide();
-                  else if (diff < -40) prevSlide();
-                  touchStartX.current = null;
-                  touchEndX.current = null;
-                }}
+                className="relative w-full aspect-[4/3] sm:aspect-[16/10] rounded-2xl overflow-hidden bg-black/40 select-none touch-pan-y print:hidden"
+                {...gallerySwipeHandlers}
               >
                 <img
                   src={activeImg}
@@ -1196,7 +1199,7 @@ export default function UnbrandedFicha({
             locality={property.locality || undefined}
             city={property.city || 'Bogotá, D.C.'}
             radius={500}
-            className="h-80 w-full"
+            className="h-64 sm:h-80 w-full"
             neutralMode={brandMode === 'neutral'}
             darkTheme={isDarkSkin}
           />
@@ -1204,14 +1207,14 @@ export default function UnbrandedFicha({
 
         {/* 8. ACCIONES DE BROCHURE, COMPARTIR E IMPRIMIR PDF (CERO LOGO / CERO FOOTER VECY) */}
         <section className={`rounded-3xl p-5 sm:p-6 space-y-4 print:hidden ${palette.cardClass}`}>
-          <div className="flex flex-wrap items-center justify-center gap-3">
+          <div className="grid grid-cols-1 sm:flex sm:flex-wrap sm:items-center sm:justify-center gap-3">
             <button
               type="button"
               onClick={() => {
                 setViewMode('brochure');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className="px-7 py-3.5 rounded-full bg-gradient-to-b from-[#FF8C00] via-[#FF6F00] to-[#E65100] text-white font-black text-xs sm:text-sm uppercase tracking-wider shadow-lg hover:scale-[1.02] transition-transform flex items-center gap-2 cursor-pointer"
+              className="w-full sm:w-auto justify-center px-7 py-3.5 rounded-full bg-gradient-to-b from-[#FF8C00] via-[#FF6F00] to-[#E65100] text-white font-black text-xs sm:text-sm uppercase tracking-wider shadow-lg hover:scale-[1.02] transition-transform flex items-center gap-2 cursor-pointer"
             >
               <FileText className="w-4 h-4" />
               <span>Ver Brochure Técnico Completo</span>
@@ -1220,7 +1223,7 @@ export default function UnbrandedFicha({
             <button
               type="button"
               onClick={() => setVisitorShareOpen(true)}
-              className="px-7 py-3.5 rounded-full bg-gradient-to-b from-[#FFD700] via-[#FDB931] to-[#DAA520] text-[#3E2723] font-black text-xs sm:text-sm uppercase tracking-wider shadow-lg hover:scale-[1.02] transition-transform flex items-center gap-2 cursor-pointer"
+              className="w-full sm:w-auto justify-center px-7 py-3.5 rounded-full bg-gradient-to-b from-[#FFD700] via-[#FDB931] to-[#DAA520] text-[#3E2723] font-black text-xs sm:text-sm uppercase tracking-wider shadow-lg hover:scale-[1.02] transition-transform flex items-center gap-2 cursor-pointer"
             >
               <Share2 className="w-4 h-4" />
               <span>Compartir Ficha</span>
@@ -1229,7 +1232,7 @@ export default function UnbrandedFicha({
             <button
               type="button"
               onClick={handlePrint}
-              className="px-6 py-3.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 font-black text-xs sm:text-sm uppercase tracking-wider flex items-center gap-2 transition-colors cursor-pointer"
+              className="w-full sm:w-auto justify-center px-6 py-3.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 font-black text-xs sm:text-sm uppercase tracking-wider flex items-center gap-2 transition-colors cursor-pointer"
             >
               <Printer className="w-4 h-4" />
               <span>Imprimir / PDF</span>
@@ -1489,7 +1492,7 @@ export default function UnbrandedFicha({
         ref={lightboxDialogRef}
         {...({ closedby: 'any' } as any)}
         aria-labelledby={lightboxTitleId}
-        className="vecy-native-modal m-auto w-full max-w-5xl rounded-2xl bg-black/95 border border-white/15 p-3 sm:p-4 text-white shadow-2xl"
+        className="vecy-native-modal m-auto w-[calc(100%-1rem)] sm:w-[calc(100%-2rem)] max-w-5xl rounded-2xl bg-black/95 border border-white/15 p-3 sm:p-4 text-white shadow-2xl"
       >
         <div className="flex items-center justify-between pb-3">
           <h2 id={lightboxTitleId} className="text-xs font-bold uppercase tracking-wider text-zinc-300 truncate pr-4">
@@ -1517,7 +1520,10 @@ export default function UnbrandedFicha({
           </div>
         </div>
 
-        <div className="relative flex items-center justify-center min-h-[55vh] max-h-[80vh]">
+        <div
+          className="relative flex items-center justify-center min-h-[55vh] max-h-[80vh] select-none touch-pan-y"
+          {...gallerySwipeHandlers}
+        >
           <img
             src={activeImg}
             alt={`${cleanTitle} - Ampliada ${currentSlide + 1}`}

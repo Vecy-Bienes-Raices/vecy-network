@@ -86,7 +86,7 @@ export default function PropertyBrochurePdf({
       {/* PÁGINA 1: PORTADA EJECUTIVA A4                                  */}
       {/* ════════════════════════════════════════════════════════════════ */}
       <article className="brochure-a4-page bg-white text-zinc-900 rounded-md shadow-2xl p-6 sm:p-[16mm_18mm] flex flex-col justify-between">
-        <header className="flex items-center justify-between gap-4 border-b pb-3 border-zinc-200">
+        <header className="flex flex-wrap items-center justify-between gap-2 sm:gap-4 border-b pb-3 border-zinc-200">
           <span className="text-[10px] font-extrabold uppercase tracking-[3.5px] text-zinc-400">
             REF: {refCode}
           </span>
@@ -117,7 +117,7 @@ export default function PropertyBrochurePdf({
               {property?.tipoExacto || categoryConfig.badgeText} · {txLabel}
             </span>
             <h1
-              className="text-3xl sm:text-4xl font-extrabold tracking-tight uppercase pt-1"
+              className="text-2xl sm:text-4xl font-extrabold tracking-tight uppercase pt-1"
               style={{ color: darkTitle }}
             >
               BROCHURE TÉCNICO
@@ -142,7 +142,7 @@ export default function PropertyBrochurePdf({
           </div>
 
           <div className="space-y-2 pt-2">
-            <h2 className="text-lg sm:text-xl font-bold uppercase tracking-[3px] text-zinc-800">
+            <h2 className="text-base sm:text-xl font-bold uppercase tracking-[2px] sm:tracking-[3px] text-zinc-800 break-words">
               {cleanTitle}
             </h2>
             {locationLine && (
@@ -153,7 +153,7 @@ export default function PropertyBrochurePdf({
             )}
             <div className="pt-1">
               <span
-                className="inline-block px-5 py-2 rounded-lg text-lg sm:text-xl font-black tracking-tight border"
+                className="inline-block px-5 py-2 rounded-lg text-base sm:text-xl font-black tracking-tight border"
                 style={{ backgroundColor: '#fff8e7', borderColor: accent, color: '#92400e' }}
               >
                 {priceText}
@@ -162,7 +162,7 @@ export default function PropertyBrochurePdf({
           </div>
         </div>
 
-        <footer className="border-t pt-3 border-zinc-200 flex items-center justify-between text-[9px] font-bold uppercase tracking-[2px] text-zinc-400">
+        <footer className="border-t pt-3 border-zinc-200 flex flex-wrap print:flex-nowrap items-center justify-between gap-x-3 gap-y-1 text-[9px] font-bold uppercase tracking-[1.5px] sm:tracking-[2px] text-zinc-400">
           <span>{brandFooterLabel}</span>
           <span>PÁGINA 01 DE {totalPagesStr} · REF: {refCode}</span>
         </footer>
@@ -219,7 +219,7 @@ export default function PropertyBrochurePdf({
                     <span className="text-zinc-600 font-medium">
                       {s.icon} {s.label}
                     </span>
-                    <strong className="font-bold text-zinc-900 text-right">{s.value}</strong>
+                    <strong className="font-bold text-zinc-900 text-right min-w-0 break-words">{s.value}</strong>
                   </li>
                 ))}
                 <li className="py-2 flex items-center justify-between gap-3">
@@ -229,7 +229,7 @@ export default function PropertyBrochurePdf({
               </ul>
 
               <div
-                className="p-3.5 rounded-xl border flex items-center justify-between gap-2 mt-3"
+                className="p-3.5 rounded-xl border flex flex-wrap items-center justify-between gap-2 mt-3"
                 style={{ backgroundColor: '#fff8e7', borderColor: accent }}
               >
                 <span className="text-xs font-bold text-zinc-700">💰 Valor Comercial</span>
@@ -239,7 +239,7 @@ export default function PropertyBrochurePdf({
               </div>
 
               {property?.rentPrice && (
-                <div className="p-3 rounded-xl border border-emerald-300 bg-emerald-50 flex items-center justify-between gap-2">
+                <div className="p-3 rounded-xl border border-emerald-300 bg-emerald-50 flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-bold text-emerald-800">🔑 Canon Arriendo</span>
                   <strong className="text-sm font-black text-emerald-900">
                     ${Number(property.rentPrice).toLocaleString('es-CO')} COP
@@ -250,7 +250,7 @@ export default function PropertyBrochurePdf({
           </div>
         </div>
 
-        <footer className="border-t pt-3 border-zinc-200 flex items-center justify-between text-[9px] font-bold uppercase tracking-[2px] text-zinc-400">
+        <footer className="border-t pt-3 border-zinc-200 flex flex-wrap print:flex-nowrap items-center justify-between gap-x-3 gap-y-1 text-[9px] font-bold uppercase tracking-[1.5px] sm:tracking-[2px] text-zinc-400">
           <span>{brandFooterLabel}</span>
           <span>PÁGINA 02 DE {totalPagesStr} · REF: {refCode}</span>
         </footer>
@@ -337,27 +337,27 @@ export default function PropertyBrochurePdf({
                   )}
                 </div>
               ) : (
-                <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-4 flex items-center justify-between gap-4">
-                  <div className="space-y-1.5 text-xs text-zinc-700">
+                <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-4 flex flex-col sm:flex-row print:flex-row sm:items-center print:items-center justify-between gap-4">
+                  <div className="space-y-1.5 text-xs text-zinc-700 min-w-0">
                     <p className="font-black text-zinc-900 uppercase tracking-wide">
                       {brandMode === 'branded' ? agencyName || 'Portafolio Inmobiliario' : 'VECY BIENES RAÍCES'}
                     </p>
                     {(customPhone || brandMode === 'vecy') && (
                       <p className="flex items-center gap-1.5 font-semibold">
-                        <Phone className="w-3.5 h-3.5" style={{ color: accent }} />
+                        <Phone className="w-3.5 h-3.5 shrink-0" style={{ color: accent }} />
                         <span>{brandMode === 'vecy' ? '+57 316 656 9719' : customPhone}</span>
                       </p>
                     )}
                     {(customEmail || brandMode === 'vecy') && (
                       <p className="flex items-center gap-1.5 font-semibold">
-                        <Mail className="w-3.5 h-3.5" style={{ color: accent }} />
-                        <span>{brandMode === 'vecy' ? 'comercial@vecy.co' : customEmail}</span>
+                        <Mail className="w-3.5 h-3.5 shrink-0" style={{ color: accent }} />
+                        <span className="break-all">{brandMode === 'vecy' ? 'comercial@vecy.co' : customEmail}</span>
                       </p>
                     )}
                     {brandMode === 'branded' && customWebsite && (
                       <p className="flex items-center gap-1.5 font-semibold">
-                        <Globe className="w-3.5 h-3.5" style={{ color: accent }} />
-                        <span>{customWebsite}</span>
+                        <Globe className="w-3.5 h-3.5 shrink-0" style={{ color: accent }} />
+                        <span className="break-all">{customWebsite}</span>
                       </p>
                     )}
                   </div>
@@ -373,7 +373,7 @@ export default function PropertyBrochurePdf({
           </div>
         </div>
 
-        <footer className="border-t pt-3 border-zinc-200 flex items-center justify-between text-[9px] font-bold uppercase tracking-[2px] text-zinc-400">
+        <footer className="border-t pt-3 border-zinc-200 flex flex-wrap print:flex-nowrap items-center justify-between gap-x-3 gap-y-1 text-[9px] font-bold uppercase tracking-[1.5px] sm:tracking-[2px] text-zinc-400">
           <span>{brandFooterLabel}</span>
           <span>PÁGINA 03 DE {totalPagesStr} · REF: {refCode}</span>
         </footer>
@@ -412,7 +412,7 @@ export default function PropertyBrochurePdf({
               </div>
             </div>
 
-            <footer className="border-t pt-3 border-zinc-200 flex items-center justify-between text-[9px] font-bold uppercase tracking-[2px] text-zinc-400">
+            <footer className="border-t pt-3 border-zinc-200 flex flex-wrap print:flex-nowrap items-center justify-between gap-x-3 gap-y-1 text-[9px] font-bold uppercase tracking-[1.5px] sm:tracking-[2px] text-zinc-400">
               <span>{brandFooterLabel}</span>
               <span>PÁGINA {pageNumStr} DE {totalPagesStr} · REF: {refCode}</span>
             </footer>

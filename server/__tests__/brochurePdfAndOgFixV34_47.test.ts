@@ -86,6 +86,8 @@ describe("v34.47 — Brochure Técnico A4 PDF, Modal Compartir y Fix OpenGraph W
     expect(src).toContain("210mm");
     expect(src).toContain("brochure-a4-page");
     expect(src).toContain("DOCUMENTO TÉCNICO INMOBILIARIO");
+    expect(src).toContain("flex-wrap print:flex-nowrap");
+    expect(src).toContain("flex-col sm:flex-row print:flex-row");
   });
 
   it("4. UnbrandedFicha integra PropertyBrochurePdf, botón Ver Brochure Técnico Completo y diálogo nativo de compartir", () => {
@@ -95,6 +97,10 @@ describe("v34.47 — Brochure Técnico A4 PDF, Modal Compartir y Fix OpenGraph W
     expect(fichaSrc).toContain("Compartir Ficha");
     expect(fichaSrc).toContain("closedby");
     expect(fichaSrc).toContain("break-after");
+    expect(fichaSrc).toContain("overflow-x-hidden");
+    expect(fichaSrc).toContain("text-left lg:text-right");
+    expect(fichaSrc).toContain("w-full sm:w-auto justify-center");
+    expect(fichaSrc).toContain("touch-pan-y");
   });
 
   it("5. Verifica versión oficial v34.47 (34.47.0)", () => {
