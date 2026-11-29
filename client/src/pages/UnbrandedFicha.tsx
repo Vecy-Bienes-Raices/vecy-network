@@ -4,11 +4,14 @@ import { trpc } from '@/lib/trpc';
 import { propertiesDatabase } from '@/lib/properties';
 import NeighborhoodMap from '@/components/NeighborhoodMap';
 import PropertyShareSheetModal from '@/components/PropertyShareSheetModal';
+import PropertyBrochurePdf from '@/components/PropertyBrochurePdf';
 import {
+  ArrowLeft,
   ChevronLeft,
   ChevronRight,
   Download,
   EyeOff,
+  FileText,
   Palette,
   Sparkles,
   Share2,
@@ -185,17 +188,25 @@ export default function UnbrandedFicha({
   const [customLogo, setCustomLogo] = useState<string>('');
   const [showCustomizer, setShowCustomizer] = useState<boolean>(false);
   const [includeQrInPdf, setIncludeQrInPdf] = useState<boolean>(brandMode !== 'neutral');
+  const [viewMode, setViewMode] = useState<'web' | 'brochure'>(() =>
+    searchParams.get('view') === 'brochure' ? 'brochure' : 'web',
+  );
   const [studioShareOpen, setStudioShareOpen] = useState<boolean>(false);
+  const [visitorShareOpen, setVisitorShareOpen] = useState<boolean>(false);
   const [copiedCleanLink, setCopiedCleanLink] = useState<boolean>(false);
+  const [copiedShareText, setCopiedShareText] = useState<boolean>(false);
   const [currentSlide, setCurrentSlide] = useState<number>(0);
   const [lightboxOpen, setLightboxOpen] = useState<boolean>(false);
 
   const touchStartX = useRef<number | null>(null);
   const touchEndX = useRef<number | null>(null);
   const lightboxDialogRef = useRef<HTMLDialogElement | null>(null);
+  const visitorShareDialogRef = useRef<HTMLDialogElement | null>(null);
   const lightboxTitleId = useId();
+  const visitorShareTitleId = useId();
 
   useNativeDialogDismiss(lightboxDialogRef, lightboxOpen, () => setLightboxOpen(false));
+  useNativeDialogDismiss(visitorShareDialogRef, visitorShareOpen, () => setVisitorShareOpen(false));
 
   // 1. Consulta en tiempo real a PostgreSQL
   const { data: dbProperty, isLoading: loadingProp } = trpc.properties.getById.useQuery(
@@ -764,9 +775,69 @@ export default function UnbrandedFicha({
       )}
 
       {/* ══════════════════════════════════════════════════════════════════ */}
-      {/* LIENZO PRINCIPAL LIMPIO (ESTÉTICA DARK LUXURY GOLD / WASI)        */}
+      {/* MODO BROCHURE TÉCNICO EJECUTIVO A4 (VISTA PREVIA E IMPRESIÓN PDF) */}
       {/* ══════════════════════════════════════════════════════════════════ */}
-      <main id="export-container" className="w-full max-w-6xl mx-auto space-y-6 print:max-w-none print:space-y-4">
+      {viewMode === 'brochure' ? (
+        <div className="w-full max-w-[210mm] mx-auto space-y-5 print:max-w-none print:space-y-0">
+          <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
+            <button
+              type="button"
+              onClick={() => {
+                setViewMode('web');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="px-5 py-2.5 rounded-full bg-zinc-900 hover:bg-zinc-800 border border-white/15 text-white text-xs font-black uppercase tracking-wider flex items-center gap-2 shadow-lg cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Volver al Inmueble</span>
+            </button>
+
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setVisitorShareOpen(true)}
+                className="px-4 py-2.5 rounded-full bg-zinc-900 hover:bg-zinc-800 border border-white/15 text-white text-xs font-bold uppercase tracking-wider flex items-center gap-2 shadow-lg cursor-pointer"
+              >
+                <Share2 className="w-4 h-4 text-[#d4af37]" />
+                <span>Compartir</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handlePrint}
+                className="px-6 py-2.5 rounded-full bg-gradient-to-b from-[#FFD700] via-[#FDB931] to-[#DAA520] text-[#3E2723] text-xs font-black uppercase tracking-wider flex items-center gap-2 shadow-lg hover:scale-[1.02] transition-transform cursor-pointer"
+              >
+                <Download className="w-4 h-4" />
+                <span>Descargar en PDF</span>
+              </button>
+            </div>
+          </div>
+
+          <PropertyBrochurePdf
+            property={property}
+            brandMode={brandMode}
+            refCode={refCode}
+            cleanTitle={cleanTitle}
+            cleanDescription={cleanDescription}
+            specs={specs}
+            categoryConfig={categoryConfig}
+            primaryColor={palette.primary}
+            secondaryColor={palette.secondary}
+            agencyName={palette.headerBrand}
+            customLogo={customLogo || undefined}
+            customPhone={customPhone || undefined}
+            customEmail={customEmail || undefined}
+            customWebsite={customWebsite || undefined}
+            includeQr={includeQrInPdf}
+            qrImageUrl={qrImageUrl}
+          />
+        </div>
+      ) : (
+        <>
+          {/* ══════════════════════════════════════════════════════════════════ */}
+          {/* LIENZO PRINCIPAL LIMPIO (ESTÉTICA DARK LUXURY GOLD / WASI)        */}
+          {/* ══════════════════════════════════════════════════════════════════ */}
+          <main id="export-container" className="w-full max-w-6xl mx-auto space-y-6 print:hidden">
         {/* 1. ENCABEZADO DE MARCA (SOLO EN MODO CON MARCA O VECY — NUNCA EN NEUTRAL) */}
         {brandMode !== 'neutral' && (
           <header
@@ -1131,11 +1202,43 @@ export default function UnbrandedFicha({
           />
         </section>
 
-        {/* 8. BARRA LIMPIA DE COMPARTIR E IMPRIMIR ESTILO WASI (CERO LOGO / CERO FOOTER VECY) */}
-        <section className={`rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 print:hidden ${palette.cardClass}`}>
-          <div className="flex flex-wrap items-center gap-2">
+        {/* 8. ACCIONES DE BROCHURE, COMPARTIR E IMPRIMIR PDF (CERO LOGO / CERO FOOTER VECY) */}
+        <section className={`rounded-3xl p-5 sm:p-6 space-y-4 print:hidden ${palette.cardClass}`}>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setViewMode('brochure');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="px-7 py-3.5 rounded-full bg-gradient-to-b from-[#FF8C00] via-[#FF6F00] to-[#E65100] text-white font-black text-xs sm:text-sm uppercase tracking-wider shadow-lg hover:scale-[1.02] transition-transform flex items-center gap-2 cursor-pointer"
+            >
+              <FileText className="w-4 h-4" />
+              <span>Ver Brochure Técnico Completo</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setVisitorShareOpen(true)}
+              className="px-7 py-3.5 rounded-full bg-gradient-to-b from-[#FFD700] via-[#FDB931] to-[#DAA520] text-[#3E2723] font-black text-xs sm:text-sm uppercase tracking-wider shadow-lg hover:scale-[1.02] transition-transform flex items-center gap-2 cursor-pointer"
+            >
+              <Share2 className="w-4 h-4" />
+              <span>Compartir Ficha</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handlePrint}
+              className="px-6 py-3.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 font-black text-xs sm:text-sm uppercase tracking-wider flex items-center gap-2 transition-colors cursor-pointer"
+            >
+              <Printer className="w-4 h-4" />
+              <span>Imprimir / PDF</span>
+            </button>
+          </div>
+
+          <div className={`flex flex-wrap items-center justify-center gap-2 pt-3 border-t ${isDarkSkin ? 'border-white/10' : 'border-zinc-200'}`}>
             <span className={`text-xs font-bold uppercase tracking-wider mr-1 ${palette.mutedText}`}>
-              Compartir:
+              Compartir rápido:
             </span>
             <a
               href={`https://api.whatsapp.com/send?text=${encodeURIComponent(shareMessage)}`}
@@ -1186,16 +1289,6 @@ export default function UnbrandedFicha({
               <span>{copiedCleanLink ? '¡Enlace Copiado!' : 'Copiar Enlace'}</span>
             </button>
           </div>
-
-          <button
-            type="button"
-            onClick={handlePrint}
-            className="px-5 py-2.5 rounded-xl font-black text-xs uppercase tracking-wider text-black shadow-md flex items-center gap-2 transition-transform hover:scale-[1.02] cursor-pointer"
-            style={{ backgroundColor: palette.primary === '#0f766e' ? '#18181b' : palette.primary, color: palette.primary === '#0f766e' ? '#ffffff' : '#000000' }}
-          >
-            <Printer className="w-4 h-4" />
-            <span>Imprimir / PDF</span>
-          </button>
         </section>
 
         {/* 9. PIE INFORMATIVO: EN NEUTRAL SOLO TEXTO DISCRETO SIN CONTACTO; EN BRANDED/VECY DATOS DE CONTACTO */}
@@ -1265,7 +1358,117 @@ export default function UnbrandedFicha({
             )}
           </footer>
         )}
-      </main>
+          </main>
+
+          {/* Brochure A4 oculto en pantalla y activado al pulsar Imprimir / Ctrl+P */}
+          <div className="hidden print:block">
+            <PropertyBrochurePdf
+              property={property}
+              brandMode={brandMode}
+              refCode={refCode}
+              cleanTitle={cleanTitle}
+              cleanDescription={cleanDescription}
+              specs={specs}
+              categoryConfig={categoryConfig}
+              primaryColor={palette.primary}
+              secondaryColor={palette.secondary}
+              agencyName={palette.headerBrand}
+              customLogo={customLogo || undefined}
+              customPhone={customPhone || undefined}
+              customEmail={customEmail || undefined}
+              customWebsite={customWebsite || undefined}
+              includeQr={includeQrInPdf}
+              qrImageUrl={qrImageUrl}
+            />
+          </div>
+        </>
+      )}
+
+      {/* MODAL NATIVO COMPARTIR PROPIEDAD (WHATSAPP, FACEBOOK, X, LINKEDIN, COPIAR TEXTO/ENLACE) */}
+      <dialog
+        ref={visitorShareDialogRef}
+        {...({ closedby: 'any' } as any)}
+        aria-labelledby={visitorShareTitleId}
+        className="vecy-native-modal m-auto w-[calc(100%-1.5rem)] max-w-sm rounded-2xl border border-zinc-200 bg-white p-6 text-zinc-900 shadow-2xl"
+      >
+        <div className="space-y-3">
+          <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
+            <h2 id={visitorShareTitleId} className="text-base font-black text-zinc-900">
+              Compartir Propiedad
+            </h2>
+            <button
+              type="button"
+              onClick={() => visitorShareDialogRef.current?.close()}
+              className="p-1.5 rounded-lg hover:bg-zinc-100 text-zinc-500 cursor-pointer"
+              aria-label="Cerrar"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <a
+            href={`https://api.whatsapp.com/send?text=${encodeURIComponent(shareMessage)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full py-3 px-4 rounded-xl bg-[#E6FFFA] hover:bg-[#CCFBF1] text-[#075E54] font-semibold text-sm flex items-center justify-center gap-2.5 transition-colors"
+          >
+            <FaWhatsapp className="w-4 h-4" />
+            <span>WhatsApp</span>
+          </a>
+
+          <a
+            href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(cleanTrackedUrl)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full py-3 px-4 rounded-xl bg-[#EBF8FF] hover:bg-[#DBEAFE] text-[#1877F2] font-semibold text-sm flex items-center justify-center gap-2.5 transition-colors"
+          >
+            <FaFacebook className="w-4 h-4" />
+            <span>Facebook</span>
+          </a>
+
+          <a
+            href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(cleanTitle)}&url=${encodeURIComponent(cleanTrackedUrl)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full py-3 px-4 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-900 font-semibold text-sm flex items-center justify-center gap-2.5 transition-colors"
+          >
+            <FaXTwitter className="w-4 h-4" />
+            <span>X (Twitter)</span>
+          </a>
+
+          <a
+            href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(cleanTrackedUrl)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full py-3 px-4 rounded-xl bg-[#E6F6FF] hover:bg-[#D1ECFF] text-[#0A66C2] font-semibold text-sm flex items-center justify-center gap-2.5 transition-colors"
+          >
+            <FaLinkedin className="w-4 h-4" />
+            <span>LinkedIn</span>
+          </a>
+
+          <button
+            type="button"
+            onClick={() => {
+              navigator.clipboard.writeText(shareMessage).catch(() => {});
+              setCopiedShareText(true);
+              setTimeout(() => setCopiedShareText(false), 2000);
+            }}
+            className="w-full py-3 px-4 rounded-xl bg-[#FFFAF0] hover:bg-[#FEF3C7] text-[#8F5E16] border border-dashed border-[#D4AF37] font-semibold text-sm flex items-center justify-center gap-2.5 transition-colors cursor-pointer"
+          >
+            {copiedShareText ? <CheckCheck className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+            <span>{copiedShareText ? '¡Texto + Enlace Copiado!' : 'Copiar Texto + Enlace (Redes)'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleCopyCleanUrl}
+            className="w-full py-2.5 px-4 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white font-semibold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-colors cursor-pointer"
+          >
+            {copiedCleanLink ? <CheckCheck className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+            <span>{copiedCleanLink ? '¡Solo Enlace Copiado!' : 'Copiar Solo Enlace'}</span>
+          </button>
+        </div>
+      </dialog>
 
       {/* MODAL STUDIO COMPARTIR (SOLO EN MODO STUDIO) */}
       {isStudioMode && (
@@ -1345,27 +1548,35 @@ export default function UnbrandedFicha({
 
       <style>{`
         @media print {
-          @page { size: A4 portrait; margin: 12mm; }
-          body, #export-container {
+          @page { size: A4 portrait; margin: 0; }
+          body {
             background: #ffffff !important;
-            color: #000000 !important;
+            color: #111827 !important;
             padding: 0 !important;
             margin: 0 !important;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
           }
           .print\\:hidden { display: none !important; }
-          .ficha-card {
-            background: #ffffff !important;
-            color: #111827 !important;
-            box-shadow: none !important;
-            border: 1px solid #e4e4e7 !important;
-            break-inside: avoid !important;
-            page-break-inside: avoid !important;
+          #brochure-export-container {
+            width: 210mm !important;
+            max-width: none !important;
+            margin: 0 !important;
           }
-          .ficha-card * {
-            color: #111827 !important;
-            border-color: #e4e4e7 !important;
+          .brochure-a4-page {
+            width: 210mm !important;
+            height: 296mm !important;
+            min-height: 296mm !important;
+            margin: 0 !important;
+            border-radius: 0 !important;
+            box-shadow: none !important;
+            overflow: hidden !important;
+            page-break-after: always !important;
+            break-after: page !important;
+          }
+          .brochure-last-page {
+            page-break-after: auto !important;
+            break-after: auto !important;
           }
         }
       `}</style>

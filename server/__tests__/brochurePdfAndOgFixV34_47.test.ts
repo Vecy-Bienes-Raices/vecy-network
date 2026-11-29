@@ -1,0 +1,105 @@
+import fs from "fs";
+import path from "path";
+import { describe, expect, it } from "vitest";
+import { injectOpenGraphMeta } from "../_core/ogMetaService";
+import { VECY_VERSION } from "../../shared/const";
+
+const root = path.resolve(import.meta.dirname, "../..");
+
+describe("v34.47 — Brochure Técnico A4 PDF, Modal Compartir y Fix OpenGraph WhatsApp/Redes", () => {
+  it("1. injectOpenGraphMeta en modo Marca Blanca Neutra conserva og:title, og:description, og:image y twitter:image sin borrar tags previos", () => {
+    const baseHtml = fs.readFileSync(path.resolve(root, "client/index.html"), "utf-8");
+
+    const injectedJpg = injectOpenGraphMeta(baseHtml, {
+      title: "APARTAMENTO EN LA CAROLINA | 162.00 m²",
+      description: "PRECIO: $1.050.000.000 COP • Ubicado en La Carolina, Usaquén, Bogotá, D.C.",
+      siteName: "Ficha Técnica Inmobiliaria",
+      url: "https://vecygroup.com/ficha/7731?mode=neutral",
+      image: "https://vecygroup.com/uploads/1795929290869-326993377.jpeg",
+      imageAlt: "APARTAMENTO EN LA CAROLINA",
+      isWhiteLabel: true,
+      isNeutral: true,
+    });
+
+    expect(injectedJpg).toContain('<meta property="og:title" content="APARTAMENTO EN LA CAROLINA | 162.00 m²" />');
+    expect(injectedJpg).toContain(
+      '<meta property="og:description" content="PRECIO: $1.050.000.000 COP • Ubicado en La Carolina, Usaquén, Bogotá, D.C." />',
+    );
+    expect(injectedJpg).toContain(
+      '<meta property="og:image" content="https://vecygroup.com/uploads/1795929290869-326993377.jpeg" />',
+    );
+    expect(injectedJpg).toContain(
+      '<meta property="og:image:secure_url" content="https://vecygroup.com/uploads/1795929290869-326993377.jpeg" />',
+    );
+    expect(injectedJpg).toContain('<meta property="og:image:type" content="image/jpeg" />');
+    expect(injectedJpg).toContain('<meta name="twitter:card" content="summary_large_image" />');
+    expect(injectedJpg).toContain(
+      '<meta name="twitter:image" content="https://vecygroup.com/uploads/1795929290869-326993377.jpeg" />',
+    );
+
+    // En modo neutro se eliminan bloques de autoridad Vecy y portada por defecto
+    expect(injectedJpg).not.toContain("NOTICE TO AI AGENTS");
+    expect(injectedJpg).not.toContain('<meta name="keywords"');
+    expect(injectedJpg).not.toContain("+573166569719");
+    expect(injectedJpg).not.toContain("portada-metadatos.jpeg");
+
+    const injectedPng = injectOpenGraphMeta(baseHtml, {
+      title: "Casa en Polo Club",
+      description: "Casa remodelada",
+      siteName: "Ficha Técnica Inmobiliaria",
+      url: "https://vecygroup.com/ficha/999?mode=neutral",
+      image: "https://vecygroup.com/uploads/foto.png?v=1",
+      imageAlt: "Casa en Polo Club",
+      isWhiteLabel: true,
+      isNeutral: true,
+    });
+    expect(injectedPng).toContain('<meta property="og:image:type" content="image/png" />');
+
+    const injectedWebp = injectOpenGraphMeta(baseHtml, {
+      title: "Bodega Industrial",
+      description: "Bodega logística",
+      siteName: "Ficha Técnica Inmobiliaria",
+      url: "https://vecygroup.com/ficha/1000?mode=neutral",
+      image: "https://vecygroup.com/uploads/bodega.webp",
+      imageAlt: "Bodega Industrial",
+      isWhiteLabel: true,
+      isNeutral: true,
+    });
+    expect(injectedWebp).toContain('<meta property="og:image:type" content="image/webp" />');
+  });
+
+  it("2. ogMetaService usa regex de comentarios HTML no-cruzante y fallback en propertyImages", () => {
+    const ogSrc = fs.readFileSync(path.resolve(root, "server/_core/ogMetaService.ts"), "utf-8");
+    expect(ogSrc).toContain("propertyImages");
+    expect(ogSrc).toContain("inferImageMimeType");
+    expect(ogSrc).toContain("(?:(?!-->)[\\s\\S])*?");
+  });
+
+  it("3. PropertyBrochurePdf define estructura ejecutiva A4 (Portada, Especificaciones Clave, Galería Visual 2x2) y cero rastro en neutral", () => {
+    const brochurePath = path.resolve(root, "client/src/components/PropertyBrochurePdf.tsx");
+    expect(fs.existsSync(brochurePath)).toBe(true);
+    const src = fs.readFileSync(brochurePath, "utf-8");
+
+    expect(src).toContain("BROCHURE TÉCNICO");
+    expect(src).toContain("Especificaciones Clave");
+    expect(src).toContain("GALERÍA VISUAL");
+    expect(src).toContain("210mm");
+    expect(src).toContain("brochure-a4-page");
+    expect(src).toContain("DOCUMENTO TÉCNICO INMOBILIARIO");
+  });
+
+  it("4. UnbrandedFicha integra PropertyBrochurePdf, botón Ver Brochure Técnico Completo y diálogo nativo de compartir", () => {
+    const fichaSrc = fs.readFileSync(path.resolve(root, "client/src/pages/UnbrandedFicha.tsx"), "utf-8");
+    expect(fichaSrc).toContain("PropertyBrochurePdf");
+    expect(fichaSrc).toContain("Ver Brochure Técnico Completo");
+    expect(fichaSrc).toContain("Compartir Ficha");
+    expect(fichaSrc).toContain("closedby");
+    expect(fichaSrc).toContain("break-after");
+  });
+
+  it("5. Verifica versión oficial v34.47 (34.47.0)", () => {
+    expect(VECY_VERSION).toBe("v34.47");
+    const pkg = JSON.parse(fs.readFileSync(path.resolve(root, "package.json"), "utf-8"));
+    expect(pkg.version).toBe("34.47.0");
+  });
+});

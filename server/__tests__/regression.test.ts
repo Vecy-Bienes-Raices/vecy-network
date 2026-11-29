@@ -16845,9 +16845,43 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-white-label-fichas-por-categoria-wasi-netlify-v34-46",
       );
       expect(seed46?.active).toBe(true);
-      expect(VECY_VERSION).toBe("v34.46");
+      expect(VECY_VERSION).toMatch(/^v34\.(?:4[6-9]|[5-9]\d)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toBe("34.46.0");
+      expect(pkg.version).toMatch(/^34\.(?:4[6-9]|[5-9]\d)\.\d+$/);
+    });
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // SUITE 233: BROCHURE TÉCNICO A4 PDF, MODAL COMPARTIR Y FIX OPENGRAPH (v34.47)
+  // ═══════════════════════════════════════════════════════════════════════
+  describe("Suite 233 — Brochure Técnico A4 PDF, Diálogo Compartir y Fix OpenGraph WhatsApp/Redes (v34.47)", () => {
+    it("1. Verifica ogMetaService seguro y PropertyBrochurePdf integrado en UnbrandedFicha", async () => {
+      const fs = await import("fs");
+      const path = await import("path");
+      const ogSrc = fs.readFileSync(path.resolve("server/_core/ogMetaService.ts"), "utf-8");
+      const brochureSrc = fs.readFileSync(path.resolve("client/src/components/PropertyBrochurePdf.tsx"), "utf-8");
+      const fichaSrc = fs.readFileSync(path.resolve("client/src/pages/UnbrandedFicha.tsx"), "utf-8");
+
+      expect(ogSrc).toContain("(?:(?!-->)[\\s\\S])*?");
+      expect(ogSrc).toContain("propertyImages");
+      expect(brochureSrc).toContain("BROCHURE TÉCNICO");
+      expect(brochureSrc).toContain("GALERÍA VISUAL");
+      expect(fichaSrc).toContain("Ver Brochure Técnico Completo");
+      expect(fichaSrc).toContain("PropertyBrochurePdf");
+    });
+
+    it("2. Verifica semilla v34.47 y versión oficial v34.47 (34.47.0)", async () => {
+      const fs = await import("fs");
+      const { SEED_TEACHINGS } = await import("../_core/jania/founderKnowledgeService");
+      const { VECY_VERSION } = await import("../../shared/const");
+
+      const seed47 = SEED_TEACHINGS.find(
+        (t) => t.id === "seed-brochure-a4-pdf-og-whatsapp-fix-v34-47",
+      );
+      expect(seed47?.active).toBe(true);
+      expect(VECY_VERSION).toBe("v34.47");
+      const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
+      expect(pkg.version).toBe("34.47.0");
     });
   });
 });

@@ -184,7 +184,9 @@ es, cotizaciones y contratación personalizada con Eduardo y Jani en VECY BIENES
 - **Prohibición Absoluta de Duplicar o Forzar Saludos**: JAMÁS volver a reenviar manualmente o forzar un segundo saludo si ya se emitió uno en una conversación. Lo que quedó, quedó.
 - **Preservación de la Identidad de IA Pura**: Forzar correcciones o dobles saludos hace que JanIA se perciba como un bot rígido o manipulado externamente. JanIA debe operar con autonomía orgánica total, esperando siempre la respuesta del usuario para continuar la conversación con fluidez y naturalidad.
 
-## 🔖 VERSIÓN ACTUAL: v34.46 — Noviembre 2026
+## 🔖 VERSIÓN ACTUAL: v34.47 — Noviembre 2026
+- **v34.47.0 (`v34.47`):** **Brochure Técnico A4 PDF Ejecutivo (`PropertyBrochurePdf.tsx`), Diálogo Nativo Compartir y Reparación OpenGraph WhatsApp/Redes (`ogMetaService.ts`)** — ver `brochurePdfAndOgFixV34_47.test.ts`, `Suite 233` en `regression.test.ts` y semilla `seed-brochure-a4-pdf-og-whatsapp-fix-v34-47`.
+- **v34.46.0 (`v34.46`):** Motor de Fichas Técnicas por Categoría y Marca Blanca Real 100% Cero Rastro (`whiteLabelFichaAndStoreV34_46.test.ts`, `Suite 232`).
 
 ### Novedades v34.46 (Motor de Fichas Técnicas por Categoría + Marca Blanca Real 100% Cero Rastro):
 - **Plantillas por Categoría y Sanitización (`shared/propertyFichaTemplates.ts`, `shared/whitelabel.ts`):**

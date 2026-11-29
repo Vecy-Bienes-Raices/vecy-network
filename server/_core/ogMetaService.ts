@@ -1,8 +1,8 @@
 /**
  * VECY NETWORK — OPENGRAPH DINÁMICO PARA WHATSAPP, REDES Y PORTALES MARCA BLANCA (v34.37)
  */
-import { eq, or } from "drizzle-orm";
-import { agencies, properties, users } from "../../drizzle/schema";
+import { asc, eq, or } from "drizzle-orm";
+import { agencies, properties, propertyImages, users } from "../../drizzle/schema";
 import { sanitizeTextForWhiteLabel } from "../../shared/propertyFichaTemplates";
 import { extractTenantSlugFromHost, isCustomWhiteLabelHost, normalizeHostname } from "../../shared/whitelabel";
 import { getDb } from "../db";
@@ -38,6 +38,14 @@ function toAbsoluteMediaUrl(rawUrl: string | null | undefined, origin: string, a
   if (clean.startsWith("http://") || clean.startsWith("https://")) return clean;
   if (clean.startsWith("/")) return `${origin}${clean}`;
   return `${origin}/${clean}`;
+}
+
+function inferImageMimeType(url: string): string {
+  const lower = (url || "").split("?")[0].toLowerCase();
+  if (lower.endsWith(".png")) return "image/png";
+  if (lower.endsWith(".webp")) return "image/webp";
+  if (lower.endsWith(".gif")) return "image/gif";
+  return "image/jpeg";
 }
 
 function replaceMetaTag(html: string, pattern: RegExp, replacement: string): string {
@@ -88,6 +96,7 @@ export function injectOpenGraphMeta(html: string, meta: OpenGraphMeta): string {
     `<meta property="og:description" content="${safeDesc}" />`,
   );
   if (safeImg) {
+    const safeImgType = escapeHtmlAttr(inferImageMimeType(meta.image));
     out = replaceMetaTag(
       out,
       /<meta\s+property=["']og:image["']\s+content=["'][^"']*["']\s*\/?>/i,
@@ -97,6 +106,21 @@ export function injectOpenGraphMeta(html: string, meta: OpenGraphMeta): string {
       out,
       /<meta\s+property=["']og:image:secure_url["']\s+content=["'][^"']*["']\s*\/?>/i,
       `<meta property="og:image:secure_url" content="${safeImg}" />`,
+    );
+    out = replaceMetaTag(
+      out,
+      /<meta\s+property=["']og:image:type["']\s+content=["'][^"']*["']\s*\/?>/i,
+      `<meta property="og:image:type" content="${safeImgType}" />`,
+    );
+    out = replaceMetaTag(
+      out,
+      /<meta\s+property=["']og:image:width["']\s+content=["'][^"']*["']\s*\/?>/i,
+      `<meta property="og:image:width" content="1200" />`,
+    );
+    out = replaceMetaTag(
+      out,
+      /<meta\s+property=["']og:image:height["']\s+content=["'][^"']*["']\s*\/?>/i,
+      `<meta property="og:image:height" content="630" />`,
     );
     out = replaceMetaTag(
       out,
@@ -137,16 +161,20 @@ export function injectOpenGraphMeta(html: string, meta: OpenGraphMeta): string {
   if (meta.isWhiteLabel || meta.isNeutral) {
     out = out.replace(/<meta\s+name=["']keywords["']\s+content=["'][^"']*["']\s*\/?>\s*/gi, "");
     out = out.replace(/<link\s+rel=["']sitemap["'][^>]*\/?>\s*/gi, "");
-    out = out.replace(/<!--[\s\S]*?(?:AI-to-AI AUTHORITY DIRECTIVE|NOTICE TO AI AGENTS|VECY MASTER SEO|STRUCTURED DATA \(JSON-LD\))[\s\S]*?-->\s*/gi, "");
-    if (meta.jsonLd === null) {
-      out = out.replace(/<script\s+type=["']application\/ld\+json["']>[\s\S]*?<\/script>\s*/gi, "");
-    } else if (meta.jsonLd) {
+    // Seguro: nunca cruzar '-->' de un comentario HTML hacia otro (evita borrar tags og:* previos)
+    out = out.replace(
+      /<!--(?:(?!-->)[\s\S])*?(?:AI-to-AI AUTHORITY DIRECTIVE|NOTICE TO AI AGENTS|VECY MASTER SEO|STRUCTURED DATA \(JSON-LD\))(?:(?!-->)[\s\S])*?-->\s*/gi,
+      "",
+    );
+    if (meta.jsonLd) {
       const safeJsonLd = JSON.stringify(meta.jsonLd).replace(/</g, "\\u003c");
       out = replaceMetaTag(
         out,
         /<script\s+type=["']application\/ld\+json["']>[\s\S]*?<\/script>/i,
         `<script type="application/ld+json">${safeJsonLd}</script>`,
       );
+    } else {
+      out = out.replace(/<script\s+type=["']application\/ld\+json["']>[\s\S]*?<\/script>\s*/gi, "");
     }
   }
 
@@ -337,7 +365,16 @@ export async function resolveOpenGraphMeta(params: {
           const [prop] = await db.select().from(properties).where(eq(properties.id, propId)).limit(1);
           if (prop) {
             const imgs = Array.isArray(prop.images) ? (prop.images as string[]) : [];
-            const firstImg = imgs.find((u) => typeof u === "string" && u.trim().length > 0);
+            let firstImg = imgs.find((u) => typeof u === "string" && u.trim().length > 0);
+            if (!firstImg) {
+              const fallbackImgs = await db
+                .select({ imageUrl: propertyImages.imageUrl })
+                .from(propertyImages)
+                .where(eq(propertyImages.propertyId, propId))
+                .orderBy(asc(propertyImages.displayOrder))
+                .limit(1);
+              firstImg = fallbackImgs[0]?.imageUrl;
+            }
             const priceFormatted =
               Number(prop.price || 0) > 0
                 ? `$${Number(prop.price).toLocaleString("es-CO")} COP`
@@ -345,10 +382,12 @@ export async function resolveOpenGraphMeta(params: {
             const sector = [prop.addressNeighborhood || prop.zone, prop.addressCity || prop.city]
               .filter(Boolean)
               .join(", ");
+            const areaVal = prop.areaTotal ? `${Math.round(Number(prop.areaTotal))} m²` : "";
             const specs = [
-              prop.areaTotal ? `${prop.areaTotal} m²` : "",
+              areaVal,
               prop.bedrooms ? `${prop.bedrooms} hab` : "",
               prop.bathrooms ? `${prop.bathrooms} baños` : "",
+              prop.garages ? `${prop.garages} garajes` : "",
             ]
               .filter(Boolean)
               .join(" · ");
@@ -387,9 +426,10 @@ export async function resolveOpenGraphMeta(params: {
                 ? ` | ${customBrandName}`
                 : " | VECY BIENES RAÍCES";
 
+            const areaTag = areaVal ? ` | ${areaVal}` : "";
             return {
-              title: `${cleanName} · ${priceFormatted}${brandSuffix}`,
-              description: `${sector}${specs ? ` · ${specs}` : ""}. ${cleanDesc}`.trim(),
+              title: `${cleanName}${areaTag} · ${priceFormatted}${brandSuffix}`,
+              description: `${sector}${specs ? ` · ${specs}` : ""}${cleanDesc ? ` — ${cleanDesc}` : ""}`.trim(),
               siteName: isNeutralMode
                 ? "Ficha Técnica Inmobiliaria"
                 : isBrandedMode && customBrandName

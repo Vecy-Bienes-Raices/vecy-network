@@ -1,4 +1,14 @@
-### 🚀 ESTADO ACTIVO DEL SISTEMA (v34.46.0 — 2026-11-28)
+### 🚀 ESTADO ACTIVO DEL SISTEMA (v34.47.0 — 2026-11-29)
+- **JanIA Server & Web Portal:** `v34.47` (`34.47.0`) — **Brochure Técnico A4 PDF Ejecutivo, Diálogo Compartir y Reparación OpenGraph WhatsApp/Redes** (100% aditivo sin modificar `server/_core/whatsapp-match.ts`).
+- **Brochure Técnico A4 (`PropertyBrochurePdf.tsx` + `UnbrandedFicha.tsx`):**
+  - Vista estructurada A4 (`210mm`) con **Página 1 Portada** (`REF`, `BROCHURE TÉCNICO`, foto enmarcada, título, ubicación y precio), **Página 2** (`1. Descripción` + características internas | `Especificaciones Clave` + cuadro dorado `Valor Comercial`), **Página 3** (`2. Entorno y Características Externas` | `3. Ubicación y Entorno` + `4. Gestión y Visitas`), y **Páginas 4+** (`GALERÍA VISUAL` en grilla 2×2 con 4 fotos por página A4).
+  - Toggle `"Ver Brochure Técnico Completo"`, diálogo nativo `<dialog closedby="any">` (`Compartir Propiedad`) y `@media print` A4 dedicado (`hidden print:block`) con 0% marcas/contactos de Vecy en `mode=neutral`.
+- **OpenGraph WhatsApp / Facebook / X / LinkedIn (`server/_core/ogMetaService.ts`):**
+  - Corregido regex de limpieza de comentarios HTML para nunca cruzar `-->` hacia bloques previos (preservando `og:title`, `og:description`, `og:image`, `og:image:secure_url`, `og:image:type` y `twitter:image` en modo `neutral` y Marca Blanca).
+  - Añadido fallback a tabla `propertyImages` en `resolveOpenGraphMeta` e inferencia dinámica `inferImageMimeType`.
+- **Gobernanza y Regresión:** Semilla `seed-brochure-a4-pdf-og-whatsapp-fix-v34-47`, `brochurePdfAndOgFixV34_47.test.ts`, **Suite 233** en `regression.test.ts`, bump `v34.47` (`34.47.0`).
+
+### 🚀 HISTORIAL RECIENTE (v34.46.0 — 2026-11-28)
 - **JanIA Server & Web Portal:** `v34.46` (`34.46.0`) — **Motor de Fichas Técnicas por Categoría (estilo Netlify + Wasi) y Marca Blanca Real 100% Cero Rastro** (100% aditivo sin modificar `server/_core/whatsapp-match.ts`).
   1. **Motor Isomórfico por Categoría y Sanitización (`shared/propertyFichaTemplates.ts`, `shared/whitelabel.ts`):**
      - Adaptación automática de encabezados, cuadros técnicos (`buildCategorySpecs`) y tarjetas KPI de 4 métricas (`buildCardSummaryMetrics`) para las 8 categorías inmobiliarias (`apartment`, `house`, `warehouse`, `land`, `farm`, `office`, `commercial`, `building_hotel`) cubriendo los 19 tipos exactos (eliminando campos fijos residenciales en Lotes, Bodegas, Oficinas, Locales y Fincas).

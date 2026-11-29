@@ -182,7 +182,7 @@ describe("v34.46 — Fichas Técnicas por Categoría, Marca Blanca Real 100% Cer
         name: "Apartamento en San Patricio",
       },
     });
-    const neutralHtmlWithoutCanonical = neutralHtml.replace("https://vecygroup.com/ficha/42?mode=neutral", "");
+    const neutralHtmlWithoutCanonical = neutralHtml.replaceAll("https://vecygroup.com/ficha/42?mode=neutral", "");
     expect(neutralHtmlWithoutCanonical.toLowerCase()).not.toContain("vecy");
     expect(neutralHtml).not.toContain("+573166569719");
     expect(neutralHtml).not.toContain("portada-metadatos.jpeg");
@@ -225,8 +225,8 @@ describe("v34.46 — Fichas Técnicas por Categoría, Marca Blanca Real 100% Cer
     expect(mapSrc).toContain("tile.openstreetmap.org");
     expect(mapSrc).not.toContain("basemaps.cartocdn.com");
 
-    expect(VECY_VERSION).toBe("v34.46");
+    expect(VECY_VERSION).toMatch(/^v34\.(?:4[6-9]|[5-9]\d)$/);
     const pkg = JSON.parse(fs.readFileSync(path.resolve(root, "package.json"), "utf-8"));
-    expect(pkg.version).toBe("34.46.0");
+    expect(pkg.version).toMatch(/^34\.(?:4[6-9]|[5-9]\d)\.\d+$/);
   });
 });

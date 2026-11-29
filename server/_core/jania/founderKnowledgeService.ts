@@ -1190,6 +1190,18 @@ export const SEED_TEACHINGS: FounderTeaching[] = [
       "v34.46: Motor de fichas técnicas por categoría y marca blanca real 100% cero rastro (sin logos, menú ni contacto) en tienda, detalles, micrositios y OpenGraph.",
     createdAt: "2026-11-28T22:40:00.000Z",
     active: true
+  },
+  {
+    id: "seed-brochure-a4-pdf-og-whatsapp-fix-v34-47",
+    founderName: "Eduardo Rivera",
+    phoneOrJid: "573192919978@s.whatsapp.net",
+    topic: "Brochure Técnico A4 PDF Ejecutivo, Modal Compartir y Fix OpenGraph WhatsApp/Redes (v34.47)",
+    directive:
+      "Todas las fichas de propiedades (/ficha/:id) integran el componente PropertyBrochurePdf con formato A4 ejecutivo limpio (Portada con REF/título/precio/foto enmarcada, Descripción + Especificaciones Clave, Entorno + Ubicación + Visitas y Galería Visual 2x2), usable tanto desde 'Ver Brochure Técnico Completo' como al imprimir/guardar en PDF, manteniendo modo Marca Blanca Neutra 100% libre de logos o contactos de Vecy. En server/_core/ogMetaService.ts el strip de comentarios HTML nunca cruza '-->' para garantizar que og:title, og:description, og:image y twitter:image lleguen íntegros a WhatsApp, Facebook, X y LinkedIn con fallback en propertyImages.",
+    rawText:
+      "v34.47: Brochure técnico A4 estructurado en PDF/pantalla, diálogo nativo Compartir Propiedad y reparación OpenGraph en ogMetaService para miniaturas en WhatsApp y redes sociales.",
+    createdAt: "2026-11-29T00:55:00.000Z",
+    active: true
   }
 ];
 
