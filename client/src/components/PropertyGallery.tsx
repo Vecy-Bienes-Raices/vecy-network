@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, type TouchEvent } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 
 interface PropertyGalleryProps {
@@ -16,6 +16,8 @@ export default function PropertyGallery({ images: rawImages, propertyName }: Pro
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const touchStartX = useRef<number | null>(null);
+  const touchEndX = useRef<number | null>(null);
 
   useEffect(() => {
     if (selectedIndex >= images.length) {
@@ -52,13 +54,33 @@ export default function PropertyGallery({ images: rawImages, propertyName }: Pro
     setSelectedIndex((prev) => (prev === images.length - 1 ? 0 : prev + 1));
   };
 
+  const swipeHandlers = {
+    onTouchStart: (e: TouchEvent<HTMLDivElement>) => {
+      touchStartX.current = e.targetTouches[0].clientX;
+    },
+    onTouchMove: (e: TouchEvent<HTMLDivElement>) => {
+      touchEndX.current = e.targetTouches[0].clientX;
+    },
+    onTouchEnd: () => {
+      if (touchStartX.current === null || touchEndX.current === null) return;
+      const diff = touchStartX.current - touchEndX.current;
+      if (diff > 40) handleNext();
+      else if (diff < -40) handlePrevious();
+      touchStartX.current = null;
+      touchEndX.current = null;
+    },
+  };
+
   return (
     <>
       {/* Galería Principal */}
-      <div className="space-y-4">
+      <div className="space-y-3 sm:space-y-4 min-w-0 w-full max-w-full overflow-hidden">
         {/* Imagen Principal */}
-        <div className="relative w-full h-96 md:h-[500px] rounded-2xl overflow-hidden group cursor-pointer card-float"
-          onClick={() => setIsFullscreen(true)}>
+        <div
+          className="relative w-full aspect-[4/3] sm:aspect-auto sm:h-96 md:h-[500px] rounded-2xl overflow-hidden group cursor-pointer card-float select-none touch-pan-y"
+          onClick={() => setIsFullscreen(true)}
+          {...swipeHandlers}
+        >
           <img
             src={images[selectedIndex]}
             alt={`${propertyName} - Vista ${selectedIndex + 1}`}
@@ -66,15 +88,16 @@ export default function PropertyGallery({ images: rawImages, propertyName }: Pro
           />
           
           {/* Overlay con controles */}
-          <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors duration-300 flex items-center justify-between p-4">
+          <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors duration-300 flex items-center justify-between p-2.5 sm:p-4">
             <button
               onClick={(e) => {
                 e.stopPropagation();
                 handlePrevious();
               }}
               className="bg-black/50 hover:bg-accent hover:text-black transition-all duration-300 rounded-full p-2 glow-gold"
+              aria-label="Foto anterior"
             >
-              <ChevronLeft className="w-6 h-6" />
+              <ChevronLeft className="w-5 h-5 sm:w-6 sm:h-6" />
             </button>
             <button
               onClick={(e) => {
@@ -82,19 +105,20 @@ export default function PropertyGallery({ images: rawImages, propertyName }: Pro
                 handleNext();
               }}
               className="bg-black/50 hover:bg-accent hover:text-black transition-all duration-300 rounded-full p-2 glow-gold"
+              aria-label="Siguiente foto"
             >
-              <ChevronRight className="w-6 h-6" />
+              <ChevronRight className="w-5 h-5 sm:w-6 sm:h-6" />
             </button>
           </div>
 
           {/* Indicador de imagen */}
-          <div className="absolute bottom-4 left-1/2 transform -translate-x-1/2 bg-black/70 px-4 py-2 rounded-full text-white text-sm font-semibold">
+          <div className="absolute bottom-3 sm:bottom-4 left-1/2 transform -translate-x-1/2 bg-black/70 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full text-white text-xs sm:text-sm font-semibold">
             {selectedIndex + 1} / {images.length}
           </div>
         </div>
 
         {/* Miniaturas Carousel */}
-        <div className="relative flex items-center gap-2">
+        <div className="relative flex items-center gap-2 min-w-0 w-full max-w-full">
           {/* Botón Prev Miniaturas */}
           <button 
             onClick={() => scrollThumbnails('left')}
@@ -106,13 +130,13 @@ export default function PropertyGallery({ images: rawImages, propertyName }: Pro
           {/* Contenedor Scrollable */}
           <div 
             ref={scrollContainerRef}
-            className="flex-1 flex gap-3 overflow-x-auto snap-x snap-mandatory py-2 px-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
+            className="flex-1 min-w-0 flex gap-2 sm:gap-3 overflow-x-auto snap-x snap-mandatory py-2 px-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
           >
             {images.map((image, idx) => (
               <button
                 key={idx}
                 onClick={() => setSelectedIndex(idx)}
-                className={`relative shrink-0 w-24 h-24 md:w-28 md:h-28 rounded-xl overflow-hidden transition-all duration-300 snap-center ${
+                className={`relative shrink-0 w-16 h-16 sm:w-24 sm:h-24 md:w-28 md:h-28 rounded-xl overflow-hidden transition-all duration-300 snap-center ${
                   idx === selectedIndex
                     ? 'ring-2 ring-accent glow-gold scale-105'
                     : 'opacity-60 hover:opacity-100 hover:scale-105'
@@ -139,15 +163,19 @@ export default function PropertyGallery({ images: rawImages, propertyName }: Pro
 
       {/* Modal Fullscreen */}
       {isFullscreen && (
-        <div className="fixed inset-0 z-50 bg-black/95 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/95 flex items-center justify-center p-2 sm:p-4">
           <button
             onClick={() => setIsFullscreen(false)}
-            className="absolute top-4 right-4 bg-accent text-black p-2 rounded-full hover:scale-110 transition-transform duration-300 glow-gold"
+            className="absolute top-3 right-3 sm:top-4 sm:right-4 bg-accent text-black p-2 rounded-full hover:scale-110 transition-transform duration-300 glow-gold z-10"
+            aria-label="Cerrar galería"
           >
-            <X className="w-6 h-6" />
+            <X className="w-5 h-5 sm:w-6 sm:h-6" />
           </button>
 
-          <div className="relative w-full h-full flex items-center justify-center max-w-6xl">
+          <div
+            className="relative w-full h-full flex items-center justify-center max-w-6xl select-none touch-pan-y"
+            {...swipeHandlers}
+          >
             <img
               src={images[selectedIndex]}
               alt={`${propertyName} - Vista ${selectedIndex + 1}`}
@@ -157,15 +185,17 @@ export default function PropertyGallery({ images: rawImages, propertyName }: Pro
             {/* Controles Fullscreen */}
             <button
               onClick={handlePrevious}
-              className="absolute left-4 bg-accent text-black p-3 rounded-full hover:scale-110 transition-transform duration-300 glow-gold"
+              className="absolute left-2 sm:left-4 bg-accent text-black p-2 sm:p-3 rounded-full hover:scale-110 transition-transform duration-300 glow-gold"
+              aria-label="Imagen anterior"
             >
-              <ChevronLeft className="w-8 h-8" />
+              <ChevronLeft className="w-6 h-6 sm:w-8 sm:h-8" />
             </button>
             <button
               onClick={handleNext}
-              className="absolute right-4 bg-accent text-black p-3 rounded-full hover:scale-110 transition-transform duration-300 glow-gold"
+              className="absolute right-2 sm:right-4 bg-accent text-black p-2 sm:p-3 rounded-full hover:scale-110 transition-transform duration-300 glow-gold"
+              aria-label="Imagen siguiente"
             >
-              <ChevronRight className="w-8 h-8" />
+              <ChevronRight className="w-6 h-6 sm:w-8 sm:h-8" />
             </button>
 
             {/* Indicador Fullscreen */}

@@ -142,11 +142,11 @@ export default function Properties() {
   const totalPages = catalogData?.totalPages ?? 1;
 
   return (
-    <div className="min-h-screen bg-background text-foreground selection:bg-primary/30">
+    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-background text-foreground selection:bg-primary/30">
       <Navbar />
 
       {/* ── HERO SECTION GOLD LUXURY ── */}
-      <section className="relative pt-36 pb-16 overflow-hidden border-b border-white/5 bg-gradient-to-b from-black via-zinc-950 to-background">
+      <section className="relative pt-28 sm:pt-36 pb-12 sm:pb-16 overflow-hidden border-b border-white/5 bg-gradient-to-b from-black via-zinc-950 to-background">
         <NetworkBackground />
         {/* Glow de fondo */}
         <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-[650px] h-[320px] bg-primary/10 rounded-full blur-[120px] pointer-events-none" />
@@ -159,15 +159,15 @@ export default function Properties() {
             </div>
 
             <h1 className="flex flex-col items-center mb-6">
-              <span className="font-['Audiowide'] text-white text-5xl sm:text-6xl md:text-7xl lg:text-8xl tracking-[0.16em] uppercase leading-none drop-shadow-[0_4px_30px_rgba(255,255,255,0.2)]">
+              <span className="font-['Audiowide'] text-white text-3xl sm:text-5xl md:text-7xl lg:text-8xl tracking-[0.1em] sm:tracking-[0.16em] uppercase leading-none drop-shadow-[0_4px_30px_rgba(255,255,255,0.2)]">
                 TIENDA DE
               </span>
-              <span className="font-['Audiowide'] text-gradient-gold text-2xl sm:text-3xl md:text-4xl lg:text-5xl tracking-[0.25em] uppercase leading-tight mt-3">
+              <span className="font-['Audiowide'] text-gradient-gold text-2xl sm:text-3xl md:text-4xl lg:text-5xl tracking-[0.2em] sm:tracking-[0.25em] uppercase leading-tight mt-3">
                 OFERTAS
               </span>
             </h1>
 
-            <p className="vecy-subtitle max-w-2xl mx-auto mb-10 text-lg sm:text-xl md:text-2xl leading-relaxed text-zinc-300">
+            <p className="vecy-subtitle max-w-2xl mx-auto mb-10 text-base sm:text-xl md:text-2xl leading-relaxed text-zinc-300">
               Explora inventario inmobiliario verificado en tiempo real. Contacta captadores oficiales, coordina visitas y cierra negocios con respaldo legal.
               <span className="text-white font-bold block mt-3 uppercase tracking-widest text-xs sm:text-sm">
                 Inmuebles Auditados con Respaldo Jurídico
@@ -175,7 +175,7 @@ export default function Properties() {
             </p>
 
             {/* ── Contador de Ofertas Auditadas y Acción Principal Contextual Única ── */}
-            <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-4">
+            <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4">
               <div className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-zinc-900/90 border border-white/10 shadow-lg backdrop-blur-md">
                 <Home className="w-4 h-4 text-primary" />
                 <span className="text-xs font-black uppercase tracking-widest text-zinc-300">
@@ -188,7 +188,7 @@ export default function Properties() {
 
               <button
                 onClick={() => handleOpenPublishOffer('text')}
-                className="btn-gold px-7 py-3.5 text-xs tracking-widest uppercase font-black gap-2.5 inline-flex items-center shadow-[0_0_30px_rgba(212,175,55,0.4)] hover:scale-105 transition-all cursor-pointer"
+                className="btn-gold w-full sm:w-auto justify-center px-7 py-3.5 text-xs tracking-widest uppercase font-black gap-2.5 inline-flex items-center shadow-[0_0_30px_rgba(212,175,55,0.4)] hover:scale-105 transition-all cursor-pointer"
                 title="Publicar nuevo inmueble u oferta con asistencia instantánea de JanIA"
               >
                 <PlusCircle className="w-4 h-4 text-black" />
@@ -197,7 +197,7 @@ export default function Properties() {
 
               <button
                 onClick={() => handleOpenPublishOffer('url')}
-                className="btn-gold-outline px-6 py-3.5 text-xs tracking-widest uppercase font-black gap-2 inline-flex items-center hover:scale-105 transition-all cursor-pointer"
+                className="btn-gold-outline w-full sm:w-auto justify-center px-6 py-3.5 text-xs tracking-widest uppercase font-black gap-2 inline-flex items-center hover:scale-105 transition-all cursor-pointer"
                 title="Importar ficha técnica desde Wasi, Habi, Fincaraíz, Metrocuadrado, Qrador u otros portales"
               >
                 <Link2 className="w-4 h-4 text-primary" />
@@ -447,7 +447,7 @@ export default function Properties() {
             </div>
           ) : (
             <>
-              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-8">
                 {paginatedProperties.map((prop, idx) => {
                   const images = prop.images as string[] | null;
                   const area = prop.areaTotal ? Number(prop.areaTotal) : 0;

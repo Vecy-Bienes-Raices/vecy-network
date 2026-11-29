@@ -130,7 +130,7 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
 
   return (
     <div
-      className={`min-h-screen ${isMinimalLight ? 'bg-zinc-50 text-zinc-900' : 'bg-zinc-950 text-white'} ${isEditorial ? "font-['Plus_Jakarta_Sans',serif]" : "font-['Outfit',sans-serif]"}`}
+      className={`min-h-screen w-full max-w-full overflow-x-hidden ${isMinimalLight ? 'bg-zinc-50 text-zinc-900' : 'bg-zinc-950 text-white'} ${isEditorial ? "font-['Plus_Jakarta_Sans',serif]" : "font-['Outfit',sans-serif]"}`}
       style={{
         ['--brand-primary' as any]: primaryColor,
         ['--brand-secondary' as any]: secondaryColor,
@@ -144,31 +144,31 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
         className="sticky top-0 z-40 border-b border-white/10 backdrop-blur-xl"
         style={{ backgroundColor: `${secondaryColor}f2` }}
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 min-h-16 sm:h-20 py-2 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
             {agent.customLogoUrl ? (
               <img
                 src={agent.customLogoUrl}
                 alt={agencyName}
-                className="h-12 max-w-[160px] object-contain rounded-lg bg-white/5 p-1"
+                className="h-9 sm:h-12 max-w-[110px] sm:max-w-[160px] shrink-0 object-contain rounded-lg bg-white/5 p-1"
               />
             ) : (
               <div
-                className="w-11 h-11 rounded-xl flex items-center justify-center font-black text-lg text-white shadow-lg"
+                className="w-9 h-9 sm:w-11 sm:h-11 shrink-0 rounded-xl flex items-center justify-center font-black text-sm sm:text-lg text-white shadow-lg"
                 style={{ backgroundColor: primaryColor }}
               >
                 {agencyName.substring(0, 2).toUpperCase()}
               </div>
             )}
-            <div>
-              <h1 className="text-lg sm:text-xl font-black tracking-tight text-white leading-none">
+            <div className="min-w-0">
+              <h1 className="text-sm sm:text-xl font-black tracking-tight text-white leading-none truncate">
                 {agencyName}
               </h1>
-              <p className="text-[11px] text-zinc-300 mt-1 hidden sm:block">{slogan}</p>
+              <p className="text-[11px] text-zinc-300 mt-1 hidden sm:block truncate">{slogan}</p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -179,7 +179,7 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
                 });
                 setShareOpen(true);
               }}
-              className="px-3.5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider bg-white/10 hover:bg-white/20 text-white flex items-center gap-1.5 cursor-pointer"
+              className="px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-xl font-bold text-[11px] sm:text-xs uppercase tracking-wider bg-white/10 hover:bg-white/20 text-white flex items-center gap-1.5 cursor-pointer"
               title="Compartir enlace marca blanca"
             >
               <Share2 className="w-3.5 h-3.5" />
@@ -188,7 +188,7 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
 
             <a
               href={`/agenda?agentId=${agent.id}`}
-              className="px-4 py-2.5 rounded-xl font-black text-xs uppercase tracking-wider text-white shadow-lg flex items-center gap-2 transition-transform hover:scale-105"
+              className="px-2.5 sm:px-4 py-2 sm:py-2.5 rounded-xl font-black text-[11px] sm:text-xs uppercase tracking-wider text-white shadow-lg flex items-center gap-1.5 sm:gap-2 transition-transform hover:scale-105"
               style={{ backgroundColor: primaryColor }}
             >
               <CalendarCheck className="w-4 h-4" />
@@ -200,7 +200,7 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
                 href={`https://wa.me/${contactPhone.replace(/\D/g, '')}`}
                 target="_blank"
                 rel="noreferrer"
-                className="px-4 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider bg-emerald-600 hover:bg-emerald-500 text-white flex items-center gap-1.5"
+                className="px-2.5 sm:px-4 py-2 sm:py-2.5 rounded-xl font-bold text-[11px] sm:text-xs uppercase tracking-wider bg-emerald-600 hover:bg-emerald-500 text-white flex items-center gap-1.5"
               >
                 <Phone className="w-3.5 h-3.5" />
                 <span className="hidden md:inline">WhatsApp Directo</span>
@@ -214,7 +214,7 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
       {/* HERO BANNER CON COLORES DE LA MARCA DEL SUSCRIPTOR                 */}
       {/* ══════════════════════════════════════════════════════════════════ */}
       <section
-        className="py-14 px-4 border-b border-white/10 relative overflow-hidden"
+        className="py-10 sm:py-14 px-4 border-b border-white/10 relative overflow-hidden"
         style={{
           background: `radial-gradient(circle at top right, ${primaryColor}45 0%, ${secondaryColor} 70%, #09090b 100%)`,
         }}
@@ -225,7 +225,7 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
             <span>Portafolio Inmobiliario Verificado</span>
           </div>
 
-          <h2 className="text-3xl sm:text-5xl font-black tracking-tight max-w-3xl mx-auto leading-tight">
+          <h2 className="text-2xl sm:text-5xl font-black tracking-tight max-w-3xl mx-auto leading-tight break-words">
             Encuentra tu próximo inmueble con <span style={{ color: primaryColor }}>{agencyName}</span>
           </h2>
           <p className="text-zinc-300 text-sm sm:text-base max-w-2xl mx-auto">
@@ -284,7 +284,7 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
           </div>
 
           {showNetworkCatalog && (
-            <div className={`inline-flex p-1 rounded-xl border ${isMinimalLight ? 'bg-zinc-200/80 border-zinc-300' : 'bg-zinc-900 border-white/10'}`}>
+            <div className={`flex flex-wrap sm:inline-flex w-full sm:w-auto max-w-full p-1 rounded-xl border gap-1 ${isMinimalLight ? 'bg-zinc-200/80 border-zinc-300' : 'bg-zinc-900 border-white/10'}`}>
               {[
                 { id: 'all', label: `Todo (${(properties || []).length})` },
                 { id: 'own', label: `Portafolio Propio (${ownCount})` },
@@ -294,7 +294,7 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
                   key={tab.id}
                   type="button"
                   onClick={() => setCatalogScope(tab.id as any)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  className={`flex-1 sm:flex-none text-center px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                     catalogScope === tab.id
                       ? 'text-white shadow'
                       : isMinimalLight
@@ -353,24 +353,24 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
                       <div className="absolute top-3 right-3 px-2.5 py-1 rounded-full text-[9px] font-black uppercase tracking-wider bg-black/75 text-white border border-white/15">
                         {prop.isOwnProperty ? 'Propio' : 'Red Aliada'}
                       </div>
-                      <div className="absolute bottom-3 right-3 px-3.5 py-1.5 rounded-xl bg-black/85 backdrop-blur-md text-white font-black text-base border border-white/15">
+                      <div className="absolute bottom-3 right-3 px-3 py-1.5 rounded-xl bg-black/85 backdrop-blur-md text-white font-black text-sm sm:text-base max-w-[calc(100%-1.5rem)] truncate border border-white/15">
                         ${Number(prop.price || 0).toLocaleString('es-CO')} COP
                       </div>
                     </div>
 
-                    <div className="p-5 space-y-3">
-                      <div className="flex items-center gap-1.5 text-xs text-zinc-400 font-semibold">
-                        <MapPin className="w-3.5 h-3.5" style={{ color: primaryColor }} />
-                        <span>{prop.addressNeighborhood || prop.zone}, {prop.city || 'Bogotá'}</span>
+                    <div className="p-4 sm:p-5 space-y-3">
+                      <div className="flex items-center gap-1.5 text-xs text-zinc-400 font-semibold min-w-0">
+                        <MapPin className="w-3.5 h-3.5 shrink-0" style={{ color: primaryColor }} />
+                        <span className="truncate">{prop.addressNeighborhood || prop.zone}, {prop.city || 'Bogotá'}</span>
                       </div>
 
                       <h4 className={`text-base font-extrabold line-clamp-2 leading-snug ${isMinimalLight ? 'text-zinc-900' : 'text-white'}`}>
                         {prop.name}
                       </h4>
 
-                      <div className={`grid grid-cols-4 gap-2 pt-2 border-t text-center text-xs ${isMinimalLight ? 'border-zinc-200' : 'border-white/10'}`}>
+                      <div className={`grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t text-center text-xs ${isMinimalLight ? 'border-zinc-200' : 'border-white/10'}`}>
                         {kpiMetrics.map((metric, idx) => (
-                          <div key={idx}>
+                          <div key={idx} className="min-w-0">
                             <span className="text-[10px] text-zinc-500 block truncate">{metric.label}</span>
                             <strong className={`block truncate ${isMinimalLight ? 'text-zinc-900' : 'text-white'}`}>{metric.value}</strong>
                           </div>
@@ -380,17 +380,17 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
                   </div>
 
                   {/* Botonera Dual de Ficha Con Marca / Marca Blanca Neutra / Agenda Pro */}
-                  <div className="p-5 pt-0 space-y-2">
+                  <div className="p-4 sm:p-5 pt-0 space-y-2">
                     <div className="grid grid-cols-2 gap-2">
                       <a
                         href={brandedFichaUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="py-2 px-3 rounded-xl text-[10px] font-black uppercase tracking-wider text-white flex items-center justify-center gap-1.5 shadow"
+                        className="py-2 px-2 sm:px-3 text-center rounded-xl text-[10px] font-black uppercase tracking-wider text-white flex items-center justify-center gap-1.5 shadow"
                         style={{ backgroundColor: primaryColor }}
                         title="Abrir Ficha con Marca y Colores de esta Agencia"
                       >
-                        <Download className="w-3.5 h-3.5" />
+                        <Download className="w-3.5 h-3.5 shrink-0" />
                         <span>Ficha Con Marca</span>
                       </a>
 
@@ -398,39 +398,39 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
                         href={neutralFichaUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="py-2 px-3 rounded-xl text-[10px] font-black uppercase tracking-wider bg-zinc-800 hover:bg-zinc-700 text-zinc-200 flex items-center justify-center gap-1.5 border border-white/10"
+                        className="py-2 px-2 sm:px-3 text-center rounded-xl text-[10px] font-black uppercase tracking-wider bg-zinc-800 hover:bg-zinc-700 text-zinc-200 flex items-center justify-center gap-1.5 border border-white/10"
                         title="Abrir Ficha 100% Neutra Sin Contactos ni Colores para Terceros"
                       >
-                        <EyeOff className="w-3.5 h-3.5" />
+                        <EyeOff className="w-3.5 h-3.5 shrink-0" />
                         <span>Ficha Sin Marca</span>
                       </a>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
                       <a
                         href={detailUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="py-2 px-2 rounded-xl text-[10px] font-bold uppercase tracking-wider bg-white/5 hover:bg-white/10 text-white flex items-center justify-center gap-1 border border-white/10"
+                        className="py-2 px-1.5 sm:px-2 rounded-xl text-[10px] font-bold uppercase tracking-wider bg-white/5 hover:bg-white/10 text-white flex items-center justify-center gap-1 border border-white/10"
                       >
-                        <ExternalLink className="w-3.5 h-3.5" />
+                        <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                         <span>Detalles</span>
                       </a>
 
                       <button
                         type="button"
                         onClick={() => setShareProperty(prop)}
-                        className="py-2 px-2 rounded-xl text-[10px] font-bold uppercase tracking-wider bg-white/5 hover:bg-white/10 text-amber-300 flex items-center justify-center gap-1 border border-white/10 cursor-pointer"
+                        className="py-2 px-1.5 sm:px-2 rounded-xl text-[10px] font-bold uppercase tracking-wider bg-white/5 hover:bg-white/10 text-amber-300 flex items-center justify-center gap-1 border border-white/10 cursor-pointer"
                       >
-                        <Share2 className="w-3.5 h-3.5" />
+                        <Share2 className="w-3.5 h-3.5 shrink-0" />
                         <span>Compartir</span>
                       </button>
 
                       <a
                         href={agendaUrl}
-                        className="py-2 px-2 rounded-xl text-[10px] font-black uppercase tracking-wider bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 flex items-center justify-center gap-1"
+                        className="py-2 px-1.5 sm:px-2 rounded-xl text-[10px] font-black uppercase tracking-wider bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 flex items-center justify-center gap-1"
                       >
-                        <CalendarCheck className="w-3.5 h-3.5" />
+                        <CalendarCheck className="w-3.5 h-3.5 shrink-0" />
                         <span>Agendar</span>
                       </a>
                     </div>

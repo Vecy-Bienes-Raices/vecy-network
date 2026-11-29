@@ -108,6 +108,21 @@ describe("v34.47 — Brochure Técnico A4 PDF, Modal Compartir y Fix OpenGraph W
 
     const mapSrc = fs.readFileSync(path.resolve(root, "client/src/components/NeighborhoodMap.tsx"), "utf-8");
     expect(mapSrc).toContain("position: 'bottomleft'");
+
+    const detailSrc = fs.readFileSync(path.resolve(root, "client/src/pages/PropertyDetail.tsx"), "utf-8");
+    expect(detailSrc).toContain("grid-cols-1 lg:grid-cols-3");
+    expect(detailSrc).toContain("overflow-x-hidden");
+
+    const gallerySrc = fs.readFileSync(path.resolve(root, "client/src/components/PropertyGallery.tsx"), "utf-8");
+    expect(gallerySrc).toContain("touch-pan-y");
+    expect(gallerySrc).toContain("aspect-[4/3]");
+
+    const micrositeSrc = fs.readFileSync(path.resolve(root, "client/src/pages/AgentMicrosite.tsx"), "utf-8");
+    expect(micrositeSrc).toContain("overflow-x-hidden");
+    expect(micrositeSrc).toContain("grid-cols-2 sm:grid-cols-4");
+
+    const propertiesSrc = fs.readFileSync(path.resolve(root, "client/src/pages/Properties.tsx"), "utf-8");
+    expect(propertiesSrc).toContain("grid-cols-1 md:grid-cols-2 lg:grid-cols-3");
   });
 
   it("5. Verifica versión oficial v34.47 (34.47.0)", () => {

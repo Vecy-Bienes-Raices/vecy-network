@@ -191,12 +191,12 @@ export default function PropertyDetail() {
     (anyProp.externalUrl && typeof anyProp.externalUrl === 'string' && anyProp.externalUrl.toLowerCase().includes('.pdf') ? anyProp.externalUrl : null);
 
   return (
-    <div className="min-h-screen bg-background text-foreground selection:bg-primary/30 relative">
+    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-background text-foreground selection:bg-primary/30 relative">
       <Navbar />
 
       {/* Indicador de Modo White-Label (Solo visible en Stealth) */}
       {isStealth && (
-        <div className="fixed top-0 left-0 w-full z-50 bg-emerald-700/90 backdrop-blur-md py-2 px-4 flex items-center justify-between border-b border-white/10 shadow-2xl">
+        <div className="fixed top-0 left-0 w-full z-50 bg-emerald-700/90 backdrop-blur-md py-2 px-4 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 shadow-2xl">
           <div className="flex items-center gap-2 text-white font-bold text-[10px] uppercase tracking-widest">
             <ShieldAlert className="w-4 h-4" />
             Vistazo Protegido — Sin Información de Contacto Vecy
@@ -222,7 +222,7 @@ export default function PropertyDetail() {
         {/* ══════════════════════════════════════════════════════════════════ */}
         <ScrollReveal delay={0.1}>
           <div className="mb-8">
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
               <button 
                 onClick={() => navigate('/ofertas')}
                 className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-primary text-xs font-black uppercase tracking-widest transition-all cursor-pointer border border-white/10"
@@ -237,10 +237,10 @@ export default function PropertyDetail() {
               </span>
             </div>
 
-            <div className="grid lg:grid-cols-3 gap-6 items-start bg-zinc-900/80 p-6 sm:p-8 rounded-3xl border border-white/10 shadow-2xl backdrop-blur-xl">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6 items-start bg-zinc-900/80 p-4 sm:p-8 rounded-2xl sm:rounded-3xl border border-white/10 shadow-2xl backdrop-blur-xl overflow-hidden">
               {/* Izquierda: Título y Ubicación */}
-              <div className="lg:col-span-2 space-y-3">
-                <div className="flex items-center gap-2">
+              <div className="min-w-0 lg:col-span-2 space-y-2.5 sm:space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-sm bg-primary inline-block" />
                   <span className="text-xs font-black uppercase tracking-widest text-primary">
                     {displayType}
@@ -252,13 +252,13 @@ export default function PropertyDetail() {
                   )}
                 </div>
 
-                <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-white uppercase tracking-tight font-display leading-tight">
+                <h1 className="text-lg sm:text-3xl md:text-4xl font-extrabold text-white uppercase tracking-tight font-display leading-snug break-words">
                   {property.name}
                 </h1>
 
-                <div className="flex items-center gap-2 text-zinc-300 text-xs sm:text-sm font-semibold">
-                  <MapPin className="w-4 h-4 text-primary shrink-0" />
-                  <span>
+                <div className="flex items-start gap-2 text-zinc-300 text-xs sm:text-sm font-semibold">
+                  <MapPin className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+                  <span className="min-w-0 break-words">
                     {property.addressNeighborhood ? `${property.addressNeighborhood}, ` : ''}
                     {property.addressLocality ? `${property.addressLocality}, ` : (property.zone ? `${property.zone}, ` : '')}
                     {property.addressCity || property.city || 'Bogotá D.C.'}
@@ -271,7 +271,7 @@ export default function PropertyDetail() {
               </div>
 
               {/* Derecha: Negocio y Precio */}
-              <div className="lg:col-span-1 bg-black/70 p-5 rounded-2xl border border-white/10 space-y-3 text-right">
+              <div className="min-w-0 lg:col-span-1 bg-black/70 p-4 sm:p-5 rounded-2xl border border-white/10 space-y-3 text-left lg:text-right">
                 <div className="flex items-center justify-between lg:justify-end gap-3">
                   <span className="text-[11px] font-black uppercase tracking-wider text-zinc-400">Modalidad:</span>
                   <span className={`px-3 py-1 rounded-md text-xs font-black uppercase tracking-wider shadow-lg ${transactionInfo.className}`}>
@@ -280,7 +280,7 @@ export default function PropertyDetail() {
                 </div>
 
                 <div>
-                  <p className="text-3xl sm:text-4xl font-black text-primary leading-none">
+                  <p className="text-2xl sm:text-3xl md:text-4xl font-black text-primary leading-none break-words">
                     ${Number(property.price).toLocaleString('es-CO')}
                   </p>
                   <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mt-1">COP</p>
@@ -310,12 +310,12 @@ export default function PropertyDetail() {
             </div>
 
             {/* Botonera de Acción Rápida */}
-            <div className="flex flex-wrap gap-3 mt-6">
+            <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-2.5 sm:gap-3 mt-5 sm:mt-6">
               <button
                 onClick={() => {
                   navigate(`/agenda/${property.id}?nombre=${encodeURIComponent(property.name)}&codigo=${encodeURIComponent(refCode)}`);
                 }}
-                className="btn-gold px-8 py-3.5 shadow-[0_0_25px_rgba(191,149,63,0.4)] hover:scale-105 transition-all font-black tracking-widest text-xs uppercase text-black inline-flex items-center gap-2 cursor-pointer"
+                className="btn-gold w-full sm:w-auto justify-center px-8 py-3.5 shadow-[0_0_25px_rgba(191,149,63,0.4)] hover:scale-105 transition-all font-black tracking-widest text-xs uppercase text-black inline-flex items-center gap-2 cursor-pointer"
                 title="Agendar visita oficial con Vecy Agenda"
               >
                 <CalendarCheck className="w-4 h-4 text-black animate-pulse" />
@@ -324,7 +324,7 @@ export default function PropertyDetail() {
 
               <button
                 onClick={() => setIsEditModalOpen(true)}
-                className="py-3.5 px-6 bg-white/10 hover:bg-white/20 border border-white/20 text-white rounded-xl transition-all inline-flex items-center gap-2 font-black tracking-widest text-xs uppercase cursor-pointer"
+                className="w-full sm:w-auto justify-center py-3.5 px-6 bg-white/10 hover:bg-white/20 border border-white/20 text-white rounded-xl transition-all inline-flex items-center gap-2 font-black tracking-widest text-xs uppercase cursor-pointer"
                 title="Editar datos, fotos o precios del inmueble"
               >
                 <Edit2 className="w-4 h-4 text-primary" />
@@ -333,7 +333,7 @@ export default function PropertyDetail() {
 
               <button
                 onClick={() => setShareSheetOpen(true)}
-                className="py-3.5 px-6 bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-white rounded-xl transition-all inline-flex items-center gap-2 font-black tracking-widest text-xs uppercase cursor-pointer"
+                className="w-full sm:w-auto justify-center py-3.5 px-6 bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-white rounded-xl transition-all inline-flex items-center gap-2 font-black tracking-widest text-xs uppercase cursor-pointer"
                 title="Compartir ficha Sin Marca, Con Mi Marca o Web Oficial"
               >
                 <Share2 className="w-4 h-4 text-amber-400" />
@@ -345,7 +345,7 @@ export default function PropertyDetail() {
                   href={pdfUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="py-3.5 px-6 bg-gradient-to-r from-red-950/60 via-zinc-900 to-black hover:from-red-900/80 hover:to-zinc-900 border border-red-500/40 hover:border-red-400 text-red-300 hover:text-white rounded-xl transition-all inline-flex items-center gap-2 font-black tracking-widest text-xs uppercase shadow-[0_0_20px_rgba(239,68,68,0.25)]"
+                  className="w-full sm:w-auto justify-center py-3.5 px-6 bg-gradient-to-r from-red-950/60 via-zinc-900 to-black hover:from-red-900/80 hover:to-zinc-900 border border-red-500/40 hover:border-red-400 text-red-300 hover:text-white rounded-xl transition-all inline-flex items-center gap-2 font-black tracking-widest text-xs uppercase shadow-[0_0_20px_rgba(239,68,68,0.25)]"
                   title="Ver o descargar Ficha Técnica Oficial en PDF"
                 >
                   <FileDown className="w-4 h-4 text-red-400 animate-pulse" />
@@ -358,7 +358,7 @@ export default function PropertyDetail() {
                   <a
                     href={`/ficha/${property.id}?mode=branded${effectiveAgentId ? `&agentId=${effectiveAgentId}` : ''}${refToken ? `&ref=${refToken}` : ''}&studio=1`} 
                     target="_blank" rel="noreferrer"
-                    className="py-3.5 px-5 bg-sky-950/70 hover:bg-sky-900/80 border border-sky-500/40 text-sky-200 hover:text-white rounded-xl transition-all inline-flex items-center gap-2 font-black tracking-widest text-xs uppercase"
+                    className="w-full sm:w-auto justify-center py-3.5 px-5 bg-sky-950/70 hover:bg-sky-900/80 border border-sky-500/40 text-sky-200 hover:text-white rounded-xl transition-all inline-flex items-center gap-2 font-black tracking-widest text-xs uppercase"
                     title="Abrir Brochure editable con Tu Marca, Logo y Colores (Estilo Wasi)"
                   >
                     <Palette className="w-4 h-4 text-sky-400" />
@@ -368,7 +368,7 @@ export default function PropertyDetail() {
                   <a
                     href={`/ficha/${property.id}?mode=neutral${refToken ? `&ref=${refToken}` : ''}&studio=1`} 
                     target="_blank" rel="noreferrer"
-                    className="py-3.5 px-5 bg-black border border-white/15 hover:border-primary/50 text-white rounded-xl transition-all inline-flex items-center gap-2 font-black tracking-widest text-xs uppercase"
+                    className="w-full sm:w-auto justify-center py-3.5 px-5 bg-black border border-white/15 hover:border-primary/50 text-white rounded-xl transition-all inline-flex items-center gap-2 font-black tracking-widest text-xs uppercase"
                     title="Abrir Brochure Marca Blanca 100% Neutro (Sin contactos ni colores para enviar a terceros)"
                   >
                     <EyeOff className="w-4 h-4 text-zinc-300" />
@@ -383,9 +383,9 @@ export default function PropertyDetail() {
         {/* ══════════════════════════════════════════════════════════════════ */}
         {/* 2. GALERÍA FOTOGRÁFICA & TOUR VIRTUAL                            */}
         {/* ══════════════════════════════════════════════════════════════════ */}
-        <div className="grid lg:grid-cols-3 gap-8 mb-12 animate-fade-in">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8 mb-10 sm:mb-12 animate-fade-in">
           {property.videoUrl && (
-            <ScrollReveal direction="left" delay={0.2} className="lg:col-span-1">
+            <ScrollReveal direction="left" delay={0.2} className="min-w-0 w-full lg:col-span-1">
               <div className="flex flex-col">
                 <h3 className="text-xs font-black text-white mb-4 uppercase tracking-[0.25em] flex items-center gap-2">
                   <div className="w-2 h-2 rounded-full bg-red-500 animate-pulse" /> Tour Virtual
@@ -403,7 +403,7 @@ export default function PropertyDetail() {
             </ScrollReveal>
           )}
 
-          <div className={`${property.videoUrl ? 'lg:col-span-2' : 'lg:col-span-3'}`}>
+          <div className={`min-w-0 w-full ${property.videoUrl ? 'lg:col-span-2' : 'lg:col-span-3'}`}>
             <ScrollReveal delay={0.3}>
               <h3 className="text-xs font-black text-white mb-4 uppercase tracking-[0.25em] flex items-center gap-2">
                 <Sparkles className="w-3.5 h-3.5 text-primary" /> Galería Fotográfica del Inmueble
@@ -417,33 +417,34 @@ export default function PropertyDetail() {
         {/* 3. DETALLES DEL INMUEBLE ADAPTADOS A SU CATEGORÍA                 */}
         {/* ══════════════════════════════════════════════════════════════════ */}
         <ScrollReveal delay={0.2}>
-          <div className="vecy-card-apple p-6 sm:p-8 mb-12">
-            <h3 className="text-lg font-black text-white uppercase tracking-wider mb-6 flex items-center gap-2 border-b border-white/10 pb-3">
-              <span className="text-primary">🔎</span> Detalles del Inmueble ({displayType})
+          <div className="vecy-card-apple p-4 sm:p-8 mb-10 sm:mb-12">
+            <h3 className="text-sm sm:text-lg font-black text-white uppercase tracking-wider mb-5 sm:mb-6 flex items-center gap-2 border-b border-white/10 pb-3">
+              <span className="text-primary">🔎</span>
+              <span className="min-w-0 break-words">Detalles del Inmueble ({displayType})</span>
             </h3>
 
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs">
-              <div className="p-3.5 bg-white/[0.02] rounded-xl border border-white/5 space-y-1">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-4 text-xs">
+              <div className="min-w-0 p-3 sm:p-3.5 bg-white/[0.02] rounded-xl border border-white/5 space-y-1">
                 <span className="text-[10px] text-zinc-400 uppercase tracking-wider block font-bold">Precio</span>
-                <span className="font-extrabold text-sm text-primary">
+                <span className="font-extrabold text-xs sm:text-sm text-primary block break-words">
                   ${Number(property.price).toLocaleString('es-CO')}
                 </span>
               </div>
 
               {buildCategorySpecs(property).map((spec) => (
-                <div key={spec.key} className="p-3.5 bg-white/[0.02] rounded-xl border border-white/5 space-y-1">
+                <div key={spec.key} className="min-w-0 p-3 sm:p-3.5 bg-white/[0.02] rounded-xl border border-white/5 space-y-1">
                   <span className="text-[10px] text-zinc-400 uppercase tracking-wider block font-bold">
                     {spec.icon} {spec.label}
                   </span>
-                  <span className="text-white font-extrabold text-sm truncate block" title={spec.value}>
+                  <span className="text-white font-extrabold text-xs sm:text-sm break-words block" title={spec.value}>
                     {spec.value}
                   </span>
                 </div>
               ))}
 
-              <div className="p-3.5 bg-white/[0.02] rounded-xl border border-white/5 space-y-1">
+              <div className="min-w-0 p-3 sm:p-3.5 bg-white/[0.02] rounded-xl border border-white/5 space-y-1">
                 <span className="text-[10px] text-zinc-400 uppercase tracking-wider block font-bold">Tipo de Inmueble</span>
-                <span className="text-white font-extrabold text-sm">
+                <span className="text-white font-extrabold text-xs sm:text-sm break-words block">
                   {displayType}
                 </span>
               </div>
@@ -454,15 +455,15 @@ export default function PropertyDetail() {
         {/* ══════════════════════════════════════════════════════════════════ */}
         {/* 4. DOS COLUMNAS CLARAS: INTERNAS & EXTERNAS (ESTILO DOCTRINAL)    */}
         {/* ══════════════════════════════════════════════════════════════════ */}
-        <div className="grid md:grid-cols-2 gap-8 mb-12">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-8 mb-10 sm:mb-12">
           {/* Columna A: Características Internas */}
-          <ScrollReveal direction="left">
-            <div className="vecy-card-apple p-6 sm:p-8 h-full">
-              <h4 className="text-base font-black text-white uppercase tracking-wider mb-4 flex items-center justify-between border-b border-white/10 pb-3">
-                <span className="flex items-center gap-2">
+          <ScrollReveal direction="left" className="min-w-0">
+            <div className="vecy-card-apple p-4 sm:p-8 h-full">
+              <h4 className="text-sm sm:text-base font-black text-white uppercase tracking-wider mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+                <span className="flex items-center gap-2 min-w-0 break-words">
                   <span>🏠</span> Características Internas
                 </span>
-                <span className="text-[10px] text-primary font-black px-2 py-0.5 rounded bg-primary/10">
+                <span className="text-[10px] text-primary font-black px-2 py-0.5 rounded bg-primary/10 shrink-0">
                   {internalFeaturesList.length} Registradas
                 </span>
               </h4>
@@ -470,9 +471,9 @@ export default function PropertyDetail() {
               {internalFeaturesList.length > 0 ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {internalFeaturesList.map((feat, idx) => (
-                    <div key={idx} className="flex items-center gap-2 text-zinc-300 text-xs py-1">
-                      <CheckCircle2 className="w-4 h-4 text-primary shrink-0" />
-                      <span className="font-medium">{feat}</span>
+                    <div key={idx} className="flex items-start gap-2 text-zinc-300 text-xs py-1">
+                      <CheckCircle2 className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+                      <span className="font-medium min-w-0 break-words">{feat}</span>
                     </div>
                   ))}
                 </div>
@@ -483,13 +484,13 @@ export default function PropertyDetail() {
           </ScrollReveal>
 
           {/* Columna B: Características Externas */}
-          <ScrollReveal direction="right">
-            <div className="vecy-card-apple p-6 sm:p-8 h-full">
-              <h4 className="text-base font-black text-white uppercase tracking-wider mb-4 flex items-center justify-between border-b border-white/10 pb-3">
-                <span className="flex items-center gap-2">
+          <ScrollReveal direction="right" className="min-w-0">
+            <div className="vecy-card-apple p-4 sm:p-8 h-full">
+              <h4 className="text-sm sm:text-base font-black text-white uppercase tracking-wider mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+                <span className="flex items-center gap-2 min-w-0 break-words">
                   <span>🏢</span> Características Externas
                 </span>
-                <span className="text-[10px] text-primary font-black px-2 py-0.5 rounded bg-primary/10">
+                <span className="text-[10px] text-primary font-black px-2 py-0.5 rounded bg-primary/10 shrink-0">
                   {externalFeaturesList.length} Registradas
                 </span>
               </h4>
@@ -497,9 +498,9 @@ export default function PropertyDetail() {
               {externalFeaturesList.length > 0 ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {externalFeaturesList.map((feat, idx) => (
-                    <div key={idx} className="flex items-center gap-2 text-zinc-300 text-xs py-1">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                      <span className="font-medium">{feat}</span>
+                    <div key={idx} className="flex items-start gap-2 text-zinc-300 text-xs py-1">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                      <span className="font-medium min-w-0 break-words">{feat}</span>
                     </div>
                   ))}
                 </div>
@@ -514,11 +515,11 @@ export default function PropertyDetail() {
         {/* 5. DESCRIPCIÓN COMPLETA DEL INMUEBLE                              */}
         {/* ══════════════════════════════════════════════════════════════════ */}
         <ScrollReveal delay={0.2}>
-          <div className="vecy-card-apple p-6 sm:p-8 mb-12">
-            <h3 className="text-lg font-black text-white uppercase tracking-wider mb-4 border-b border-white/10 pb-3 flex items-center gap-2">
+          <div className="vecy-card-apple p-4 sm:p-8 mb-10 sm:mb-12">
+            <h3 className="text-sm sm:text-lg font-black text-white uppercase tracking-wider mb-4 border-b border-white/10 pb-3 flex items-center gap-2">
               <span className="text-primary">📝</span> Descripción del Inmueble
             </h3>
-            <p className="text-zinc-300 leading-relaxed text-sm whitespace-pre-wrap font-sans">
+            <p className="text-zinc-300 leading-relaxed text-sm whitespace-pre-wrap break-words font-sans">
               {property.description || property.rawText || 'Sin descripción detallada disponible.'}
             </p>
           </div>
@@ -540,18 +541,18 @@ export default function PropertyDetail() {
         {/* ══════════════════════════════════════════════════════════════════ */}
         {/* 6. UBICACIÓN ESTRATÉGICA & VECY AGENDA FORM PROMINENTE            */}
         {/* ══════════════════════════════════════════════════════════════════ */}
-        <div className="grid lg:grid-cols-3 gap-8 mb-16">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8 mb-14 sm:mb-16">
           {/* Mapa */}
-          <div className="lg:col-span-2">
+          <div className="min-w-0 lg:col-span-2">
             <ScrollReveal direction="left">
-              <div className="vecy-card-apple p-6 sm:p-8 h-full">
-                <h3 className="text-base font-black text-white uppercase tracking-wider mb-4 flex items-center gap-2">
-                  <MapPin className="w-4 h-4 text-primary" /> Ubicación del Inmueble
+              <div className="vecy-card-apple p-4 sm:p-8 h-full">
+                <h3 className="text-sm sm:text-base font-black text-white uppercase tracking-wider mb-4 flex items-center gap-2">
+                  <MapPin className="w-4 h-4 text-primary shrink-0" /> Ubicación del Inmueble
                 </h3>
                 <p className="text-xs text-zinc-400 mb-4">
                   Zona geográfica verificada por el captador oficial de Vecy Bienes Raíces.
                 </p>
-                <div className="h-80 rounded-2xl overflow-hidden border border-white/10">
+                <div className="h-64 sm:h-80 rounded-2xl overflow-hidden border border-white/10">
                   <NeighborhoodMap 
                     lat={Number(property.latitude) || 4.6980} 
                     lng={Number(property.longitude) || -74.0540} 
@@ -559,7 +560,7 @@ export default function PropertyDetail() {
                     locality={property.addressLocality || undefined}
                     city={property.addressCity || property.city || 'Bogotá D.C.'}
                     radius={500}
-                    className="h-80 w-full"
+                    className="h-64 sm:h-80 w-full"
                   />
                 </div>
               </div>
@@ -567,9 +568,9 @@ export default function PropertyDetail() {
           </div>
 
           {/* Tarjeta de Agendamiento Directo */}
-          <div className="lg:col-span-1">
+          <div className="min-w-0 lg:col-span-1">
             <ScrollReveal direction="right">
-              <div className="vecy-card-apple p-6 sm:p-8 bg-gradient-to-b from-primary/10 via-zinc-900 to-black border-primary/30 flex flex-col justify-between h-full space-y-6">
+              <div className="vecy-card-apple p-5 sm:p-8 bg-gradient-to-b from-primary/10 via-zinc-900 to-black border-primary/30 flex flex-col justify-between h-full space-y-6">
                 <div>
                   <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/20 text-primary text-[10px] font-black uppercase tracking-widest mb-3">
                     <CalendarCheck className="w-3.5 h-3.5 animate-pulse" /> Visita Oficial

@@ -357,14 +357,14 @@ export default function PropertyCard({
       </div>
 
       {/* ── Contenido Estructurado Fiel a Wix Eduardo ── */}
-      <div className="p-5 flex-1 flex flex-col justify-between">
+      <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between min-w-0">
         <div>
           {/* Precio Gold Luxury Sobrio y Distinguido */}
-          <div className="flex items-baseline gap-1.5 mb-2">
+          <div className="flex flex-wrap items-baseline gap-1.5 mb-2">
             {Number(price) > 0 ? (
               <>
-                <span className="text-2xl sm:text-3xl font-black text-primary">$</span>
-                <span className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+                <span className="text-xl sm:text-3xl font-black text-primary">$</span>
+                <span className="text-xl sm:text-3xl font-black text-white tracking-tight break-words">
                   {formatPriceNumber(price)}
                 </span>
                 <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider ml-1">COP</span>
@@ -398,7 +398,7 @@ export default function PropertyCard({
           <div className="border-b border-white/10 my-3" />
 
           {/* Grilla de 4 Especificaciones adaptadas a la categoría del inmueble */}
-          <div className="grid grid-cols-4 gap-2 text-center pt-1 pb-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center pt-1 pb-3">
             {buildCardSummaryMetrics({
               propertyType,
               transactionType,
@@ -412,9 +412,9 @@ export default function PropertyCard({
               city: rawCity,
               amenities,
             }).map((metric, idx) => (
-              <div key={idx}>
+              <div key={idx} className="min-w-0">
                 <p className="text-[10px] text-zinc-400 font-semibold uppercase tracking-wider truncate">{metric.label}</p>
-                <p className="text-sm font-black text-white mt-0.5 truncate" title={metric.value}>{metric.value}</p>
+                <p className="text-xs sm:text-sm font-black text-white mt-0.5 truncate" title={metric.value}>{metric.value}</p>
               </div>
             ))}
           </div>
@@ -422,9 +422,9 @@ export default function PropertyCard({
 
         {/* Botonera de Tarjeta Ergonómica Táctil + Fichas Sin Marca / Con Marca */}
         <div className="space-y-2 mt-auto pt-3 border-t border-white/5">
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-2 gap-2">
             <button 
-              className="btn-gold text-[10px] min-h-[42px] py-2 tracking-widest font-black uppercase flex items-center justify-center gap-1.5 shadow-lg shadow-primary/20 hover:scale-[1.02] active:scale-95 touch-manipulation transition-all cursor-pointer"
+              className="btn-gold !px-2.5 sm:!px-4 text-[10px] min-h-[42px] py-2 tracking-widest font-black uppercase flex items-center justify-center gap-1.5 shadow-lg shadow-primary/20 hover:scale-[1.02] active:scale-95 touch-manipulation transition-all cursor-pointer"
               onClick={(e) => {
                 e.stopPropagation();
                 const code = `ID-BOG-${(zone || locality || 'VECY').slice(0, 3).toUpperCase()}-${id}`;
@@ -435,7 +435,7 @@ export default function PropertyCard({
               <Calendar size={14} className="text-black shrink-0" /> Agendar
             </button>
             <button 
-              className="btn-gold-outline text-[10px] min-h-[42px] py-2 tracking-widest font-black uppercase flex items-center justify-center active:scale-95 touch-manipulation transition-all cursor-pointer" 
+              className="btn-gold-outline !px-2.5 sm:!px-4 text-[10px] min-h-[42px] py-2 tracking-widest font-black uppercase flex items-center justify-center active:scale-95 touch-manipulation transition-all cursor-pointer" 
               onClick={() => (onViewDetails ? onViewDetails() : navigate(`/property/${id}`))}
             >
               Ver Detalles
