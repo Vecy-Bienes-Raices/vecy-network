@@ -63,7 +63,7 @@ export default function NuestraHistoria() {
       badges: ["Ecosistema Gold", "Contratos Criptográficos con QR"],
       links: [
         { label: "Vecy Avalúos", url: "https://vecy-avaluos.netlify.app/" },
-        { label: "Agenda Pro", url: "https://vecy-agenda-pro.vercel.app/" },
+        { label: "Vecy Agenda Pro", url: "https://vecygroup.com/agenda" },
         { label: "Academia VECY", url: "https://vecy-academia.vercel.app/" }
       ]
     }

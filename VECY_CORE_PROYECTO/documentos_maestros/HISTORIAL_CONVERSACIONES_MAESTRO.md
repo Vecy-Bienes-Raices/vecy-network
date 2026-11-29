@@ -7,6 +7,18 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 📅 [2026-11-29] — JanIA v34.49: Vecy Agenda Pro Unificada en `https://vecygroup.com/agenda` para Todos los Servicios (v34.49 - 34.49.0)
+
+#### 1. Solicitud de Eduardo A. Rivera y Decisión Arquitectónica
+- Eduardo consultó si debía mantener aislada la app legada `vecy-agenda-pro.vercel.app` o consolidar definitivamente **Vecy Agenda Pro** dentro de su dominio único `https://vecygroup.com`, habilitada para todos los servicios necesarios de VECY BIENES RAÍCES.
+- Se instituyó la unificación definitiva en `https://vecygroup.com/agenda` (con alias 301 gratuito `https://agenda.vecygroup.com` y redirección permanente `301` desde `vecy-agenda-pro.vercel.app` para cero enlaces rotos).
+
+#### 2. Acciones Ejecutadas en `v34.49`
+1. **Catálogo Oficial y Subdominio/SEO (`shared/agendaServices.ts`, `shared/whitelabel.ts`, `server/_core/index.ts`, `seoService.ts`, `ogMetaService.ts`, `client/public/sitemap.xml`):** definidos los 13 servicios oficiales de VECY en `VECY_AGENDA_SERVICES`, reservado `"agenda"` en subdominios, redirección `301` de `agenda.vecygroup.com`, ruta `/agenda` en sitemap y OpenGraph dinámico por `?servicio=`.
+2. **UI Integrada y Validación (`Navbar.tsx`, `Services.tsx`, `AgendaForm.jsx`, `validations.js`, `NuestraHistoria.tsx`):** añadido acceso `AGENDA` en el menú principal, botón `"Agendar Cita Oficial"` en cada servicio comercial de `/services`, preselección y autocompletado por query string en `AgendaForm.jsx`, y enlace actualizado en `NuestraHistoria.tsx`.
+3. **JanIA y Redirección 301 en `vecy-agenda-pro` (`prompts.ts`, `dmHandler.ts`, `conocimiento_vecy.md`, `vecy-agenda-pro/vercel.json`):** actualizados los prompts de JanIA hacia `https://vecygroup.com/agenda` (sin modificar `whatsapp-match.ts`) y configurada redirección `301` en `vecy-agenda-pro/vercel.json`.
+4. **Pruebas y Gobernanza:** creada suite `unifiedAgendaVecygroupV34_49.test.ts` (`$0 COP`), **Suite 235** en `regression.test.ts`, semilla `seed-vecy-agenda-unificada-vecygroup-todos-servicios-v34-49` y bump oficial a `v34.49` (`34.49.0`).
+
 ### 📅 [2026-11-29] — JanIA v34.48: Bandeja JanIA (WhatsApp Live) en `/admin` con Control Humano y Diagnóstico Baileys (v34.48 - 34.48.0)
 
 #### 1. Solicitud de Eduardo A. Rivera y Diagnóstico Técnico

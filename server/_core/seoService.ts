@@ -15,6 +15,7 @@ export const CORE_SITEMAP_ROUTES: SitemapRouteEntry[] = [
   { path: "/", changefreq: "daily", priority: "1.0" },
   { path: "/ofertas", changefreq: "daily", priority: "0.9" },
   { path: "/demandas", changefreq: "daily", priority: "0.9" },
+  { path: "/agenda", changefreq: "weekly", priority: "0.9" },
   { path: "/planes", changefreq: "weekly", priority: "0.85" },
   { path: "/services", changefreq: "weekly", priority: "0.8" },
   { path: "/jania", changefreq: "weekly", priority: "0.8" },

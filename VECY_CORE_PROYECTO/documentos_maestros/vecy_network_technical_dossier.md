@@ -330,6 +330,13 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
+### 🔖 v34.49 — Noviembre 2026
+- **Vecy Agenda Pro Unificada en `https://vecygroup.com/agenda` para Todos los Servicios (`v34.49.0`):**
+  - `shared/agendaServices.ts`: catálogo único `VECY_AGENDA_SERVICES` con los 13 servicios oficiales de VECY BIENES RAÍCES, resolución normalizada por slug/texto y constructor de enlaces `/agenda?servicio=...&modalidad=...`.
+  - `shared/whitelabel.ts` + `server/_core/index.ts` + `seoService.ts` + `ogMetaService.ts` + `client/public/sitemap.xml`: reserva del subdominio `agenda.vecygroup.com` con redirección `301` a `https://vecygroup.com/agenda`, sitemap actualizado y OpenGraph dinámico por servicio.
+  - `Navbar.tsx` + `Services.tsx` + `AgendaForm.jsx` + `validations.js` + `NuestraHistoria.tsx` + `prompts.ts` + `dmHandler.ts` + `conocimiento_vecy.md` + `vecy-agenda-pro/vercel.json`: integración completa de acceso, preselección inteligente y redirección `301` permanente desde la app legada `vecy-agenda-pro.vercel.app` (cero cambios en `whatsapp-match.ts`).
+  - Gobernanza y Pruebas: `unifiedAgendaVecygroupV34_49.test.ts` (`$0 COP`), semilla `seed-vecy-agenda-unificada-vecygroup-todos-servicios-v34-49`, **Suite 235** en `regression.test.ts` y bump `v34.49` (`34.49.0`).
+
 ### 🔖 v34.48 — Noviembre 2026
 - **Bandeja JanIA (WhatsApp Live) en `/admin` (`v34.48.0`):**
   - `drizzle/0019_whatsapp_live_inbox.sql` + `drizzle/schema.ts`: tablas `whatsapp_inbox_chats` y `whatsapp_inbox_messages` con DDL idempotente en tiempo de arranque (`ensureWhatsAppInboxSchema`) para compatibilidad automática con PM2 reload.

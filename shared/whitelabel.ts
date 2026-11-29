@@ -9,6 +9,7 @@ export const RESERVED_SUBDOMAINS = new Set([
   "www",
   "api",
   "admin",
+  "agenda",
   "app",
   "mail",
   "cdn",

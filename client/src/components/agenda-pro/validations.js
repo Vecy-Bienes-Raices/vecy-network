@@ -139,9 +139,13 @@ export const validateForm = (data) => {
     solicitante_tipo_documento: 'Tipo de Documento',
     solicitante_numero_documento: 'Número de Documento', 
     servicio_solicitado: 'Servicio solicitado',
-    codigo_inmueble: 'Código de Identificación', 
-    nombre_inmueble: 'Nombre del Inmueble o Servicio',
   };
+
+  const isPropertyVisit = !data.servicio_solicitado || data.servicio_solicitado === 'Visitar inmueble';
+  if (isPropertyVisit) {
+    requiredFields.codigo_inmueble = 'Código de Identificación';
+    requiredFields.nombre_inmueble = 'Nombre del Inmueble o Servicio';
+  }
 
   if (data.solicitante_tipo_persona === 'Persona Jurídica') {
     requiredFields.solicitante_representante_legal = 'Nombre del Representante Legal';
@@ -157,7 +161,12 @@ export const validateForm = (data) => {
     requiredFields.cantidad_personas = 'Cantidad de Personas';
   }
 
-  if (data.servicio_solicitado === 'Visitar inmueble' || data.servicio_solicitado === 'Avalúo comercial') {
+  if (
+    data.servicio_solicitado === 'Visitar inmueble' ||
+    data.servicio_solicitado === 'Avalúo comercial' ||
+    data.servicio_solicitado === 'Avalúo Comercial y Estudio de Mercado con IA' ||
+    data.servicio_solicitado === 'Consignar o Comercializar Inmueble (Red 40/20/40)'
+  ) {
     requiredFields.opcion_negocio = 'Opción de Negocio';
   }
 

@@ -59,6 +59,33 @@ async function startServer() {
   );
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
 
+  // Redirección 301 canónica de agenda.vecygroup.com -> https://vecygroup.com/agenda
+  app.use((req, res, next) => {
+    const reqPath = req.path || "/";
+    if (reqPath.startsWith("/api/") || reqPath.startsWith("/uploads/")) {
+      return next();
+    }
+    const rawHost =
+      (typeof req.headers["x-forwarded-host"] === "string"
+        ? req.headers["x-forwarded-host"]
+        : undefined) ||
+      req.headers.host ||
+      "";
+    const normalizedHost = rawHost.split(",")[0].trim().toLowerCase().replace(/:\d+$/, "");
+    if (normalizedHost === "agenda.vecygroup.com" || normalizedHost === "agenda.vecy.co") {
+      const original = req.originalUrl || "/";
+      const qIdx = original.indexOf("?");
+      const queryPart = qIdx >= 0 ? original.slice(qIdx) : "";
+      const cleanPath = (qIdx >= 0 ? original.slice(0, qIdx) : original).replace(/\/+$/, "");
+      let targetPath = "/agenda";
+      if (cleanPath && cleanPath !== "/" && cleanPath !== "/agenda" && cleanPath !== "/agendar") {
+        targetPath = cleanPath.startsWith("/agenda/") ? cleanPath : `/agenda${cleanPath}`;
+      }
+      return res.redirect(301, `https://vecygroup.com${targetPath}${queryPart}`);
+    }
+    next();
+  });
+
   // 🩺 Endpoint de salud ultra-liviano (0ms, 0 overhead de BD) para watchdog y supervisores
   app.get("/api/health", (_req, res) => {
     res.status(200).json({

@@ -41,6 +41,7 @@ export default function Navbar({ logoUrl, brandName, brandSubtitle }: NavbarProp
     { label: 'DEMANDAS', href: '/demandas' },
     { label: 'BOLSA', href: '/red-colaboracion' },
     { label: 'SERVICIOS', href: '/services' },
+    { label: 'AGENDA', href: '/agenda' },
     { label: 'PLANES', href: '/planes' },
     { label: 'AGENTES', href: '/agent-dashboard' },
   ];

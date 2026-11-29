@@ -1,4 +1,13 @@
-### 🚀 ESTADO ACTIVO DEL SISTEMA (v34.48.0 — 2026-11-29)
+### 🚀 ESTADO ACTIVO DEL SISTEMA (v34.49.0 — 2026-11-29)
+- **JanIA Server & Web Portal:** `v34.49` (`34.49.0`) — **Vecy Agenda Pro Unificada en `https://vecygroup.com/agenda` para Todos los Servicios de VECY BIENES RAÍCES** (100% aditivo sin modificar `server/_core/whatsapp-match.ts`).
+- **Catálogo Isomórfico y Redirección Canónica (`shared/agendaServices.ts`, `shared/whitelabel.ts`, `server/_core/index.ts`, `server/_core/seoService.ts`, `server/_core/ogMetaService.ts`, `client/public/sitemap.xml`):**
+  - Definidos los **13 servicios oficiales** en `VECY_AGENDA_SERVICES` (visitas a inmuebles, consignación 40/20/40, préstamos con garantía hipotecaria, asesoría jurídica, estudio de títulos, saneamiento notarial/ORIP, avalúos comerciales IA, contratos/promesas, consultoría DIAN, POT/PH, PropTech, marketing IA y curso IA) con helpers `resolveAgendaServiceFromQuery`, `resolveAgendaModalidadFromQuery`, `buildAgendaServiceUrl` e `isPropertyVisitService`.
+  - Reservado `"agenda"` en `RESERVED_SUBDOMAINS`, redirección `301` desde `agenda.vecygroup.com` (y desde `vecy-agenda-pro.vercel.app` en `vecy-agenda-pro/vercel.json`) hacia `https://vecygroup.com/agenda`, entrada `/agenda` en sitemap y OpenGraph dinámico por `?servicio=`.
+- **Experiencia Integrada y Enlaces JanIA (`Navbar.tsx`, `Services.tsx`, `AgendaForm.jsx`, `validations.js`, `NuestraHistoria.tsx`, `prompts.ts`, `dmHandler.ts`, `conocimiento_vecy.md`):**
+  - Enlace `AGENDA` en el menú principal, botones `"Agendar Cita Oficial"` en cada tarjeta de `/services` con preselección de servicio/modalidad y autocompletado inteligente en `AgendaForm.jsx`, y enlace oficial `https://vecygroup.com/agenda` en los prompts de JanIA.
+- **Gobernanza y Regresión:** Semilla `seed-vecy-agenda-unificada-vecygroup-todos-servicios-v34-49`, `unifiedAgendaVecygroupV34_49.test.ts`, **Suite 235** en `regression.test.ts`, bump `v34.49` (`34.49.0`).
+
+### 📦 HISTÓRICO RECIENTE (v34.48.0 — 2026-11-29)
 - **JanIA Server & Web Portal:** `v34.48` (`34.48.0`) — **Bandeja JanIA (WhatsApp Live) en `/admin` con Control Humano y Diagnóstico Baileys**.
 - **Base de Datos y Servicio (`drizzle/0019_whatsapp_live_inbox.sql`, `drizzle/schema.ts`, `server/_core/whatsappInboxService.ts`):**
   - Nuevas tablas aditivas `whatsapp_inbox_chats` y `whatsapp_inbox_messages` con inicialización DDL idempotente (`ensureWhatsAppInboxSchema`) para auto-creación en producción sin migración manual previa.

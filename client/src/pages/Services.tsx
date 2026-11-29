@@ -26,10 +26,12 @@ import {
   BellRing,
   GitCompare,
   TrendingUp,
-  Layers
+  Layers,
+  CalendarCheck
 } from 'lucide-react';
 import { ScrollReveal } from '@/components/ScrollReveal';
 import { useLocation } from 'wouter';
+import { buildAgendaServiceUrl } from '../../../shared/agendaServices';
 
 interface FreeJanIAService {
   id: string;
@@ -44,6 +46,7 @@ interface FreeJanIAService {
 
 interface CommercialService {
   id: string;
+  agendaSlug: string;
   badge: string;
   title: string;
   description: string;
@@ -121,6 +124,7 @@ const freeJanIAServices: FreeJanIAService[] = [
 const commercialServices: CommercialService[] = [
   {
     id: "inmuebles-destacados",
+    agendaSlug: "consignar",
     badge: "CORRETAJE PROFESIONAL",
     title: "Red Colaborativa 40/20/40",
     description: "Red Colaborativa & Venta de Inmuebles: Comercialización de propiedades mediante nuestra red de más de 300 asesores y el modelo 40/20/40. Difusión sin letreros invasivos y fichas de Marca Blanca que aceleran las ventas.",
@@ -136,6 +140,7 @@ const commercialServices: CommercialService[] = [
   },
   {
     id: "garantia-hipotecaria",
+    agendaSlug: "prestamo",
     badge: "LIQUIDEZ PATRIMONIAL",
     title: "Garantía Hipotecaria",
     description: "Préstamos con Garantía Hipotecaria (Libre Inversión): Gestionamos soluciones de liquidez y créditos de libre inversión respaldados sobre activos inmobiliarios propios a través de particulares y fondos privados.",
@@ -151,6 +156,7 @@ const commercialServices: CommercialService[] = [
   },
   {
     id: "blindaje-juridico",
+    agendaSlug: "juridica",
     badge: "DEFENSA Y RECUPERACIÓN",
     title: "Blindaje Jurídico",
     description: "Blindaje Jurídico & Recuperación de Comisiones: Especialistas en derecho inmobiliario operativo. Redactamos promesas y contratos blindados, gestionamos cobros pre-jurídicos para recuperación efectiva de comisiones impagas y saneamiento de Hábeas Data.",
@@ -166,6 +172,7 @@ const commercialServices: CommercialService[] = [
   },
   {
     id: "avaluos-ia",
+    agendaSlug: "avaluo",
     badge: "BIG DATA & VALUACIÓN",
     title: "Avalúos Comerciales IA",
     description: "Avalúos Comerciales & Estudios de Mercado con IA: Desarrollado con nuestra inteligencia JanIA. Analizamos miles de puntos de datos de mercado en Bogotá y Colombia para fijar el precio técnico exacto de venta o arriendo.",
@@ -181,6 +188,7 @@ const commercialServices: CommercialService[] = [
   },
   {
     id: "proptech-soluciones",
+    agendaSlug: "proptech",
     badge: "TECNOLOGÍA COMO SERVICIO",
     title: "Tecnología PropTech",
     description: "Soluciones PropTech & Desarrollo Web para Agentes: Empoderamos a agentes inmobiliarios e inmobiliarias independientes con infraestructura digital de vanguardia: páginas web personalizadas, tiendas inmobiliarias y Vecy Agenda.",
@@ -196,6 +204,7 @@ const commercialServices: CommercialService[] = [
   },
   {
     id: "tramites-notariales",
+    agendaSlug: "notarial",
     badge: "SANEAMIENTO Y TRÁMITES",
     title: "Saneamiento Notarial",
     description: "Saneamiento Notarial & Conciliación Inmobiliaria: Acompañamiento y radicación en Notarías y Oficinas de Registro (ORIP). Gestionamos desenglobes, sucesiones, levantamiento de patrimonio de familia y estudios de títulos de 20 años.",
@@ -550,11 +559,18 @@ export default function Services() {
                     </div>
                   </div>
 
-                  {/* Botón de Acción a WhatsApp Bróker */}
-                  <div className="pt-4 border-t border-primary/15">
+                  {/* Botones de Acción: Agendar Cita Oficial + WhatsApp Bróker */}
+                  <div className="pt-4 border-t border-primary/15 space-y-2.5">
+                    <button
+                      onClick={() => navigate(buildAgendaServiceUrl(service.agendaSlug))}
+                      className="btn-gold w-full py-3 px-4 rounded-xl flex items-center justify-center gap-2 text-xs font-extrabold uppercase tracking-wider shadow-md cursor-pointer"
+                    >
+                      <CalendarCheck size={15} />
+                      <span>Agendar Cita Oficial</span>
+                    </button>
                     <button 
                       onClick={() => handleBrokerContact(service.waMessage)}
-                      className="btn-gold-subtle w-full py-3.5 px-4 rounded-xl flex items-center justify-center gap-2.5 text-xs font-bold uppercase tracking-wider group-hover:btn-gold transition-all duration-300 shadow-md"
+                      className="btn-gold-subtle w-full py-3 px-4 rounded-xl flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-wider transition-all duration-300 shadow-sm cursor-pointer"
                     >
                       <MessageSquare size={15} />
                       <span>{service.ctaText}</span>
@@ -588,14 +604,21 @@ export default function Services() {
 
                <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
                  <button 
+                   onClick={() => navigate('/agenda')} 
+                   className="btn-gold px-8 py-4 text-xs sm:text-sm font-bold tracking-widest uppercase shadow-[0_0_35px_rgba(191,149,63,0.35)] w-full sm:w-auto inline-flex items-center justify-center gap-2 cursor-pointer"
+                 >
+                   <CalendarCheck size={16} />
+                   <span>AGENDAR CITA EN LÍNEA</span>
+                 </button>
+                 <button 
                    onClick={() => handleBrokerContact("¡Hola Eduardo y Jani! Me gustaría agendar una asesoría privada con la dirección de Vecy Bienes Raíces.")} 
-                   className="btn-gold px-8 py-4 text-xs sm:text-sm font-bold tracking-widest uppercase shadow-[0_0_35px_rgba(191,149,63,0.35)] w-full sm:w-auto"
+                   className="btn-gold-subtle px-8 py-4 text-xs sm:text-sm font-bold tracking-widest uppercase w-full sm:w-auto cursor-pointer"
                  >
                    HABLAR CON NUESTRO BRÓKER
                  </button>
                  <button 
                    onClick={() => navigate('/contact')} 
-                   className="btn-gold-subtle px-8 py-4 text-xs sm:text-sm font-bold tracking-widest uppercase w-full sm:w-auto"
+                   className="btn-gold-subtle px-8 py-4 text-xs sm:text-sm font-bold tracking-widest uppercase w-full sm:w-auto cursor-pointer"
                  >
                    FORMULARIO DE CONTACTO
                  </button>

@@ -5,6 +5,7 @@ import { asc, eq, or } from "drizzle-orm";
 import { agencies, properties, propertyImages, users } from "../../drizzle/schema";
 import { sanitizeTextForWhiteLabel } from "../../shared/propertyFichaTemplates";
 import { extractTenantSlugFromHost, isCustomWhiteLabelHost, normalizeHostname } from "../../shared/whitelabel";
+import { resolveAgendaServiceFromQuery } from "../../shared/agendaServices";
 import { getDb } from "../db";
 
 export interface OpenGraphMeta {
@@ -486,6 +487,19 @@ export async function resolveOpenGraphMeta(params: {
           title: "Planes SaaS VECY Network — Desde $0 hasta $189.900 COP/mes",
           description:
             "Escala tu inmobiliaria con importador inteligente por URL, portal marca blanca *.vecygroup.com y JanIA privada 24/7.",
+        };
+      }
+      if (cleanPath === "/agenda" || cleanPath === "/agendar" || cleanPath.startsWith("/agenda/")) {
+        const rawSvc = searchParams.get("servicio") || searchParams.get("service");
+        const resolvedSvc = resolveAgendaServiceFromQuery(rawSvc);
+        return {
+          ...defaultMeta,
+          title: resolvedSvc
+            ? `Agendar: ${resolvedSvc.label} | Vecy Agenda Pro`
+            : "Vecy Agenda Pro — Agendamiento Seguro y Verificación de Identidad | VECY",
+          description: resolvedSvc
+            ? `${resolvedSvc.description} Agenda en línea con verificación de identidad y firma digital Ley 527.`
+            : "Agenda visitas a inmuebles, avalúos, asesorías jurídicas, estudios de títulos y soluciones PropTech en VECY BIENES RAÍCES con verificación de identidad.",
         };
       }
 

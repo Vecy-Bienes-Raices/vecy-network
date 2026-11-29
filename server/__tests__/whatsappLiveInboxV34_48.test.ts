@@ -124,6 +124,6 @@ describe("v34.48 — Bandeja JanIA (WhatsApp Live) en /admin", () => {
     expect(adminSrc).toContain("Bandeja JanIA");
     expect(adminSrc).toContain("AdminWhatsAppInbox");
 
-    expect(VECY_VERSION).toBe("v34.48");
+    expect(VECY_VERSION).toMatch(/^v34\.(?:4[8-9]|[5-9]\d)$/);
   });
 });

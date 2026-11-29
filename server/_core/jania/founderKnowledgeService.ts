@@ -1214,6 +1214,18 @@ export const SEED_TEACHINGS: FounderTeaching[] = [
       "v34.48: Bandeja JanIA (WhatsApp Live) en /admin para monitorear grupos oficiales/externos/DMs, revisar capturas y controlar sesión Baileys sin alterar el motor anti-ban.",
     createdAt: "2026-11-29T15:35:00.000Z",
     active: true
+  },
+  {
+    id: "seed-vecy-agenda-unificada-vecygroup-todos-servicios-v34-49",
+    founderName: "Eduardo Rivera",
+    phoneOrJid: "573192919978@s.whatsapp.net",
+    topic: "Vecy Agenda Pro Unificada en https://vecygroup.com/agenda para Todos los Servicios (v34.49)",
+    directive:
+      "Vecy Agenda Pro opera integrada de forma definitiva dentro del portal principal en https://vecygroup.com/agenda (con alias 301 https://agenda.vecygroup.com y redirección 301 permanente desde la app legada https://vecy-agenda-pro.vercel.app/). Soporta los 13 servicios oficiales de VECY BIENES RAÍCES definidos en shared/agendaServices.ts (visitas a inmuebles, consignación 40/20/40, préstamos con garantía hipotecaria, asesoría jurídica, estudio de títulos, saneamiento notarial/ORIP, avalúos comerciales IA, redacción de contratos, consultoría DIAN, POT/PH, soluciones PropTech, marketing digital IA y cursos de IA), con autocompletado por query (?servicio=...&modalidad=...), acceso en Navbar, botones directos en Services.tsx, OpenGraph dinámico y Sitemap.",
+    rawText:
+      "v34.49: Vecy Agenda Pro unificada bajo vecygroup.com/agenda para todos los servicios VECY, redirección 301 desde vecy-agenda-pro.vercel.app y alias agenda.vecygroup.com.",
+    createdAt: "2026-11-29T16:35:00.000Z",
+    active: true
   }
 ];
 

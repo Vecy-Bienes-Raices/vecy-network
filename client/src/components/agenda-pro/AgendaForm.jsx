@@ -15,6 +15,12 @@ import CustomSelect from './CustomSelect';
 import AuthModal from './AuthModal';
 import { validateForm, formatTitleCase } from './validations';
 import { fetchProfile, updateProfile, submitSolicitud } from '../../services/apiService';
+import {
+  VECY_AGENDA_SERVICES,
+  resolveAgendaServiceFromQuery,
+  resolveAgendaModalidadFromQuery,
+  isPropertyVisitService,
+} from '../../../../shared/agendaServices';
 
 const logoUrl = '/logo-vecy.png';
 
@@ -208,14 +214,22 @@ function AgendaForm({ propertyName, propertyCode, propertyAddress, isLocked, age
 
   const [formData, setFormData] = useState(() => {
     const sp = new URLSearchParams(window.location.search);
+    const svcFromUrl = resolveAgendaServiceFromQuery(sp.get('servicio') || sp.get('service'));
+    const modFromUrl = resolveAgendaModalidadFromQuery(sp.get('modalidad'));
+    const hasPropFromUrl = Boolean(sp.get('nombre') || sp.get('codigo') || propertyName || propertyCode);
+    const initialService = svcFromUrl ? svcFromUrl.label : (hasPropFromUrl ? 'Visitar inmueble' : '');
+    const initialModalidad = modFromUrl || (svcFromUrl ? svcFromUrl.defaultModalidad : 'visita_presencial');
+    const initialPropName = sp.get('nombre') || propertyName || (svcFromUrl && !svcFromUrl.requiresPropertyFields ? svcFromUrl.label : '');
+    const initialPropCode = sp.get('codigo') || propertyCode || (svcFromUrl && !svcFromUrl.requiresPropertyFields ? svcFromUrl.defaultCode : '');
+
     return {
       solicitante_nombre: '', solicitante_tipo_persona: 'Persona Natural', solicitante_perfil: '',
       solicitante_email: '', solicitante_celular: '',
       solicitante_tipo_documento: '', solicitante_numero_documento: '', solicitante_representante_legal: '',
-      servicio_solicitado: '', opcion_negocio: '',
-      modalidad: 'visita_presencial',
-      nombre_inmueble: sp.get('nombre') || propertyName || '',
-      codigo_inmueble: sp.get('codigo') || propertyCode || '',
+      servicio_solicitado: initialService, opcion_negocio: '',
+      modalidad: initialModalidad,
+      nombre_inmueble: initialPropName,
+      codigo_inmueble: initialPropCode,
       direccion_inmueble: sp.get('direccion') || propertyAddress || '',
       fecha_cita_bogota: null, cantidad_personas: '',
       acompanantes: [],
@@ -229,15 +243,19 @@ function AgendaForm({ propertyName, propertyCode, propertyAddress, isLocked, age
     const sp2 = new URLSearchParams(window.location.search);
     const fromUrl_nombre = sp2.get('nombre');
     const fromUrl_codigo = sp2.get('codigo');
-    
-    if (fromUrl_nombre || fromUrl_codigo || propertyName || propertyCode) {
+    const svcFromUrl = resolveAgendaServiceFromQuery(sp2.get('servicio') || sp2.get('service'));
+    const modFromUrl = resolveAgendaModalidadFromQuery(sp2.get('modalidad'));
+
+    if (fromUrl_nombre || fromUrl_codigo || propertyName || propertyCode || svcFromUrl || modFromUrl) {
       setFormData(prev => ({
         ...prev,
-        nombre_inmueble: fromUrl_nombre || propertyName || prev.nombre_inmueble,
-        codigo_inmueble: fromUrl_codigo || propertyCode || prev.codigo_inmueble,
+        servicio_solicitado: svcFromUrl ? svcFromUrl.label : prev.servicio_solicitado,
+        modalidad: modFromUrl || (svcFromUrl && !prev.servicio_solicitado ? svcFromUrl.defaultModalidad : prev.modalidad),
+        nombre_inmueble: fromUrl_nombre || propertyName || (svcFromUrl && !svcFromUrl.requiresPropertyFields && !prev.nombre_inmueble ? svcFromUrl.label : prev.nombre_inmueble),
+        codigo_inmueble: fromUrl_codigo || propertyCode || (svcFromUrl && !svcFromUrl.requiresPropertyFields && !prev.codigo_inmueble ? svcFromUrl.defaultCode : prev.codigo_inmueble),
       }));
     }
-  }, [propertyName, propertyCode]);
+  }, [propertyName, propertyCode, search]);
 
   // Función auxiliar robusta: ejecuta el Job en el servidor y sondea el resultado cada 2.5s
   const runVerificationJob = async (tipoDocumento, cleanDoc, nombreIngresado, setProgressFeedback) => {
@@ -724,6 +742,23 @@ function AgendaForm({ propertyName, propertyCode, propertyAddress, isLocked, age
         newState.acompanantes = companions;
       }
 
+      if (name === 'servicio_solicitado') {
+        const svcMeta = resolveAgendaServiceFromQuery(val);
+        if (svcMeta && !isPropertyVisitService(val)) {
+          if (!isLockedByUrl && (!prev.nombre_inmueble || prev.codigo_inmueble?.startsWith('SRV-'))) {
+            newState.nombre_inmueble = svcMeta.label;
+            newState.codigo_inmueble = svcMeta.defaultCode;
+          }
+          if (!isLockedByUrl && prev.modalidad === 'visita_presencial') {
+            newState.modalidad = svcMeta.defaultModalidad;
+          }
+        } else if (svcMeta && isPropertyVisitService(val) && !isLockedByUrl && prev.codigo_inmueble?.startsWith('SRV-')) {
+          newState.nombre_inmueble = '';
+          newState.codigo_inmueble = '';
+          newState.modalidad = 'visita_presencial';
+        }
+      }
+
       return newState;
     });
   };
@@ -1057,8 +1092,12 @@ function AgendaForm({ propertyName, propertyCode, propertyAddress, isLocked, age
   };
 
   const esPresencial = !formData.modalidad || formData.modalidad === 'visita_presencial';
-  const showVisitDetails = formData.servicio_solicitado === 'Visitar inmueble' && esPresencial;
-  const showBusinessOption = formData.servicio_solicitado === 'Visitar inmueble' || formData.servicio_solicitado === 'Avalúo comercial';
+  const showVisitDetails = isPropertyVisitService(formData.servicio_solicitado) && esPresencial;
+  const selectedServiceDef = resolveAgendaServiceFromQuery(formData.servicio_solicitado);
+  const showBusinessOption =
+    isPropertyVisitService(formData.servicio_solicitado) ||
+    Boolean(selectedServiceDef?.showBusinessOption) ||
+    formData.servicio_solicitado === 'Avalúo comercial';
   const showAgentSections = formData.solicitante_perfil === 'Agente' || formData.solicitante_perfil === 'Agencia / Inmobiliaria' || formData.solicitante_perfil === 'Bróker / Empresa';
   const tipoPersonaOptions = [{ value: 'Persona Natural', label: 'Persona Natural' }, { value: 'Persona Jurídica', label: 'Persona Jurídica' }];
   
@@ -1076,17 +1115,10 @@ function AgendaForm({ propertyName, propertyCode, propertyAddress, isLocked, age
     { value: 'videollamada', label: '💻 Videollamada Virtual (Meet / WhatsApp Video)' },
   ];
 
-  const servicioOptions = [
-    { value: 'Visitar inmueble', label: 'Visitar inmueble' },
-    { value: 'Asesoría Jurídica Inmobiliaria Personalizada', label: 'Asesoría Jurídica Inmobiliaria Personalizada' },
-    { value: 'Consultoría Tributaria y Notarial DIAN', label: 'Consultoría Tributaria y Notarial DIAN' },
-    { value: 'Estudio de Títulos y Viabilidad Inmobiliaria', label: 'Estudio de Títulos y Viabilidad Inmobiliaria' },
-    { value: 'Avalúo comercial', label: 'Avalúo comercial' },
-    { value: 'Redacción de contrato', label: 'Redacción de contrato' },
-    { value: 'Préstamo sobre inmueble', label: 'Préstamo sobre inmueble' },
-    { value: 'Marketing Digital con IA', label: 'Marketing Digital con IA' },
-    { value: 'Curso de IA', label: 'Curso de IA' },
-  ];
+  const servicioOptions = VECY_AGENDA_SERVICES.map((svc) => ({
+    value: svc.label,
+    label: svc.label,
+  }));
   const negocioOptions = [{ value: 'Venta', label: 'Venta' }, { value: 'Arriendo', label: 'Arriendo' }];
   const tipoClienteOptions = [{ value: 'Persona', label: 'Persona' }, { value: 'Empresa', label: 'Empresa' }];
   const tipoDocumentoClienteOptions = formData.tipo_cliente === 'Persona' ? [{ value: 'Cédula de ciudadanía', label: 'Cédula de ciudadanía' }, { value: 'Cédula de extranjería', label: 'Cédula de extranjería' }, { value: 'Pasaporte', label: 'Pasaporte' }] : [{ value: 'NIT', label: 'NIT' }, { value: 'RUT', label: 'RUT' }, { value: 'Registro Mercantil', label: 'Registro Mercantil' }];
@@ -1237,7 +1269,7 @@ function AgendaForm({ propertyName, propertyCode, propertyAddress, isLocked, age
           <h2 className="text-3xl sm:text-4xl font-bold tracking-tight mt-1 block">
             <span className="title-gold-gradient">Verificación de Identidad</span>
           </h2>
-          <Link to="/" className="text-soft-gold text-sm hover:underline mt-2 inline-block opacity-70 hover:opacity-100 transition-opacity">← Volver a la portada</Link>
+          <Link to="/" className="text-soft-gold text-sm hover:underline mt-2 inline-block opacity-70 hover:opacity-100 transition-opacity">← Volver a Vecy Bienes Raíces</Link>
         </div>
 
         {/* BANNER DEL INMUEBLE */}

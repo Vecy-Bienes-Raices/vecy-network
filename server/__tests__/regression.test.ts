@@ -16914,9 +16914,51 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-bandeja-jania-whatsapp-live-admin-v34-48",
       );
       expect(seed48?.active).toBe(true);
-      expect(VECY_VERSION).toBe("v34.48");
+      expect(VECY_VERSION).toMatch(/^v34\.(?:4[8-9]|[5-9]\d)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toBe("34.48.0");
+      expect(pkg.version).toMatch(/^34\.(?:4[8-9]|[5-9]\d)\.\d+$/);
+    });
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // SUITE 235: VECY AGENDA PRO UNIFICADA EN VECYGROUP.COM/AGENDA (v34.49)
+  // ═══════════════════════════════════════════════════════════════════════
+  describe("Suite 235 — Vecy Agenda Pro Unificada en vecygroup.com/agenda (v34.49)", () => {
+    it("1. Verifica catálogo de 13 servicios, subdominio reservado, SEO, OpenGraph y UI integrada", async () => {
+      const fs = await import("fs");
+      const path = await import("path");
+      const { VECY_AGENDA_SERVICES, buildAgendaServiceUrl } = await import("../../shared/agendaServices");
+      const { RESERVED_SUBDOMAINS } = await import("../../shared/whitelabel");
+      const { CORE_SITEMAP_ROUTES } = await import("../_core/seoService");
+
+      expect(VECY_AGENDA_SERVICES.length).toBe(13);
+      expect(buildAgendaServiceUrl("avaluo")).toBe("/agenda?servicio=avaluo&modalidad=videollamada");
+      expect(RESERVED_SUBDOMAINS.has("agenda")).toBe(true);
+      expect(CORE_SITEMAP_ROUTES.some((r) => r.path === "/agenda")).toBe(true);
+
+      const navbarSrc = fs.readFileSync(path.resolve("client/src/components/Navbar.tsx"), "utf-8");
+      const servicesSrc = fs.readFileSync(path.resolve("client/src/pages/Services.tsx"), "utf-8");
+      const agendaFormSrc = fs.readFileSync(path.resolve("client/src/components/agenda-pro/AgendaForm.jsx"), "utf-8");
+      const indexSrc = fs.readFileSync(path.resolve("server/_core/index.ts"), "utf-8");
+
+      expect(navbarSrc).toContain("'/agenda'");
+      expect(servicesSrc).toContain("buildAgendaServiceUrl");
+      expect(agendaFormSrc).toContain("VECY_AGENDA_SERVICES");
+      expect(indexSrc).toContain("agenda.vecygroup.com");
+    });
+
+    it("2. Verifica semilla v34.49 y versión oficial v34.49 (34.49.0)", async () => {
+      const fs = await import("fs");
+      const { SEED_TEACHINGS } = await import("../_core/jania/founderKnowledgeService");
+      const { VECY_VERSION } = await import("../../shared/const");
+
+      const seed49 = SEED_TEACHINGS.find(
+        (t) => t.id === "seed-vecy-agenda-unificada-vecygroup-todos-servicios-v34-49",
+      );
+      expect(seed49?.active).toBe(true);
+      expect(VECY_VERSION).toBe("v34.49");
+      const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
+      expect(pkg.version).toBe("34.49.0");
     });
   });
 });
