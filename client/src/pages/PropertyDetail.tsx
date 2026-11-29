@@ -35,20 +35,27 @@ import {
   EyeOff
 } from 'lucide-react';
 import ShareModal from '@/components/ShareModal';
+import PropertyShareSheetModal from '@/components/PropertyShareSheetModal';
+import UnbrandedFicha from '@/pages/UnbrandedFicha';
 import UnifiedPublishModal from '@/components/publish/UnifiedPublishModal';
 import { ScrollReveal } from '@/components/ScrollReveal';
+import { useAuth } from '@/_core/hooks/useAuth';
+import { buildCategorySpecs } from '../../../shared/propertyFichaTemplates';
 
 export default function PropertyDetail() {
   const [match, params] = useRoute('/property/:id');
   const [, navigate] = useLocation();
   const trpcContext = trpc.useUtils();
+  const { user } = useAuth();
   const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [shareSheetOpen, setShareSheetOpen] = useState(false);
   const [shareModalConfig, setShareModalConfig] = useState({ text: "", url: "", modalTitle: "" });
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
 
   const propertyId = params?.id ? parseInt(params.id) : null;
   const searchParams = useMemo(() => new URLSearchParams(window.location.search), []);
-  const isStealth = searchParams.get('mode') === 'stealth';
+  const modeParam = (searchParams.get('mode') || '').toLowerCase();
+  const isStealth = modeParam === 'stealth' || modeParam === 'neutral' || modeParam === 'unbranded';
   const refToken = searchParams.get('ref') || '';
   const agentIdParam = searchParams.get('agentId') ? Number(searchParams.get('agentId')) : undefined;
 
@@ -62,20 +69,20 @@ export default function PropertyDetail() {
     { enabled: !!refToken }
   );
 
-  const effectiveAgentId = agentIdParam || resolvedRef?.agent?.id;
+  const effectiveAgentId = agentIdParam || resolvedRef?.agent?.id || user?.id;
   const { data: brandingAgent } = trpc.agent.getProfile.useQuery(
     { id: effectiveAgentId },
-    { enabled: !!effectiveAgentId }
+    { enabled: !!effectiveAgentId && !isStealth }
   );
 
   const telemetryMutation = trpc.affiliates.trackTelemetryEvent.useMutation();
 
   useEffect(() => {
-    if (!propertyId) return;
+    if (!propertyId || isStealth) return;
     const ref = (document.referrer || '').toLowerCase();
     const utm = (searchParams.get('utm_source') || '').toLowerCase();
     const platform = utm || (ref.includes('whatsapp') ? 'whatsapp' : ref.includes('facebook') ? 'facebook' : ref.includes('instagram') ? 'instagram' : ref.includes('google') ? 'google_seo' : 'direct');
-    const brandMode = isStealth ? 'neutral' : effectiveAgentId ? 'branded' : 'vecy';
+    const brandMode = effectiveAgentId ? 'branded' : 'vecy';
 
     telemetryMutation.mutate({
       token: refToken || undefined,
@@ -99,6 +106,11 @@ export default function PropertyDetail() {
 
     return () => clearTimeout(timer);
   }, [propertyId, refToken, effectiveAgentId, isStealth]);
+
+  // Cero rastro: enlaces legados ?mode=stealth|neutral|unbranded delegan a la ficha marca blanca pura sin Navbar ni Footer
+  if (isStealth && propertyId) {
+    return <UnbrandedFicha overridePropertyId={propertyId} overrideMode="neutral" />;
+  }
 
   if (isLoading) {
     return (
@@ -320,18 +332,12 @@ export default function PropertyDetail() {
               </button>
 
               <button
-                onClick={() => {
-                  setShareModalConfig({
-                    text: `Mira este inmueble en Vecy Bienes Raíces: ${property.name}`,
-                    url: window.location.href,
-                    modalTitle: "Compartir Propiedad"
-                  });
-                  setShareModalOpen(true);
-                }}
+                onClick={() => setShareSheetOpen(true)}
                 className="py-3.5 px-6 bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-white rounded-xl transition-all inline-flex items-center gap-2 font-black tracking-widest text-xs uppercase cursor-pointer"
+                title="Compartir ficha Sin Marca, Con Mi Marca o Web Oficial"
               >
-                <Share2 className="w-4 h-4 text-zinc-300" />
-                <span>COMPARTIR</span>
+                <Share2 className="w-4 h-4 text-amber-400" />
+                <span>COMPARTIR / FICHAS</span>
               </button>
 
               {pdfUrl && (
@@ -350,7 +356,7 @@ export default function PropertyDetail() {
               {!isStealth && (
                 <>
                   <a
-                    href={`/ficha/${property.id}?mode=branded${effectiveAgentId ? `&agentId=${effectiveAgentId}` : ''}${refToken ? `&ref=${refToken}` : ''}`} 
+                    href={`/ficha/${property.id}?mode=branded${effectiveAgentId ? `&agentId=${effectiveAgentId}` : ''}${refToken ? `&ref=${refToken}` : ''}&studio=1`} 
                     target="_blank" rel="noreferrer"
                     className="py-3.5 px-5 bg-sky-950/70 hover:bg-sky-900/80 border border-sky-500/40 text-sky-200 hover:text-white rounded-xl transition-all inline-flex items-center gap-2 font-black tracking-widest text-xs uppercase"
                     title="Abrir Brochure editable con Tu Marca, Logo y Colores (Estilo Wasi)"
@@ -360,7 +366,7 @@ export default function PropertyDetail() {
                   </a>
 
                   <a
-                    href={`/ficha/${property.id}?mode=neutral${refToken ? `&ref=${refToken}` : ''}`} 
+                    href={`/ficha/${property.id}?mode=neutral${refToken ? `&ref=${refToken}` : ''}&studio=1`} 
                     target="_blank" rel="noreferrer"
                     className="py-3.5 px-5 bg-black border border-white/15 hover:border-primary/50 text-white rounded-xl transition-all inline-flex items-center gap-2 font-black tracking-widest text-xs uppercase"
                     title="Abrir Brochure Marca Blanca 100% Neutro (Sin contactos ni colores para enviar a terceros)"
@@ -408,120 +414,32 @@ export default function PropertyDetail() {
         </div>
 
         {/* ══════════════════════════════════════════════════════════════════ */}
-        {/* 3. DETALLES DEL INMUEBLE (TABLA / GRID ESTRUCTURADA TIPO WIX)     */}
+        {/* 3. DETALLES DEL INMUEBLE ADAPTADOS A SU CATEGORÍA                 */}
         {/* ══════════════════════════════════════════════════════════════════ */}
         <ScrollReveal delay={0.2}>
           <div className="vecy-card-apple p-6 sm:p-8 mb-12">
             <h3 className="text-lg font-black text-white uppercase tracking-wider mb-6 flex items-center gap-2 border-b border-white/10 pb-3">
-              <span className="text-primary">🔎</span> Detalles del Inmueble
+              <span className="text-primary">🔎</span> Detalles del Inmueble ({displayType})
             </h3>
 
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs">
               <div className="p-3.5 bg-white/[0.02] rounded-xl border border-white/5 space-y-1">
                 <span className="text-[10px] text-zinc-400 uppercase tracking-wider block font-bold">Precio</span>
-                <span className="text-white font-extrabold text-sm text-primary">
+                <span className="font-extrabold text-sm text-primary">
                   ${Number(property.price).toLocaleString('es-CO')}
                 </span>
               </div>
 
-              <div className="p-3.5 bg-white/[0.02] rounded-xl border border-white/5 space-y-1">
-                <span className="text-[10px] text-zinc-400 uppercase tracking-wider block font-bold">Administración</span>
-                <span className="text-white font-extrabold text-sm">
-                  {property.adminFee ? `$${Number(property.adminFee).toLocaleString('es-CO')}` : 'No aplica'}
-                </span>
-              </div>
-
-              <div className="p-3.5 bg-white/[0.02] rounded-xl border border-white/5 space-y-1">
-                <span className="text-[10px] text-zinc-400 uppercase tracking-wider block font-bold">Área Construida</span>
-                <span className="text-white font-extrabold text-sm">
-                  {property.areaTotal ? `${property.areaTotal} m²` : 'Por verificar'}
-                </span>
-              </div>
-
-              <div className="p-3.5 bg-white/[0.02] rounded-xl border border-white/5 space-y-1">
-                <span className="text-[10px] text-zinc-400 uppercase tracking-wider block font-bold">Área Privada</span>
-                <span className="text-white font-extrabold text-sm">
-                  {property.areaPrivate || enrichedAmenities?.areaPrivada ? `${property.areaPrivate || enrichedAmenities.areaPrivada} m²` : (property.areaTotal ? `${property.areaTotal} m²` : '-')}
-                </span>
-              </div>
-
-              <div className="p-3.5 bg-white/[0.02] rounded-xl border border-white/5 space-y-1">
-                <span className="text-[10px] text-zinc-400 uppercase tracking-wider block font-bold">Año Construcción</span>
-                <span className="text-white font-extrabold text-sm">
-                  {property.yearBuilt ? `${property.yearBuilt} ${age !== null ? `(${age} años)` : ''}` : 'No especificado'}
-                </span>
-              </div>
-
-              <div className="p-3.5 bg-white/[0.02] rounded-xl border border-white/5 space-y-1">
-                <span className="text-[10px] text-zinc-400 uppercase tracking-wider block font-bold">Barrio / Sector</span>
-                <span className="text-white font-extrabold text-sm truncate block">
-                  {property.addressNeighborhood || property.zone || 'Bogotá'}
-                </span>
-              </div>
-
-              <div className="p-3.5 bg-white/[0.02] rounded-xl border border-white/5 space-y-1">
-                <span className="text-[10px] text-zinc-400 uppercase tracking-wider block font-bold">Baños</span>
-                <span className="text-white font-extrabold text-sm">
-                  {property.bathrooms || '0'}
-                </span>
-              </div>
-
-              <div className="p-3.5 bg-white/[0.02] rounded-xl border border-white/5 space-y-1">
-                <span className="text-[10px] text-zinc-400 uppercase tracking-wider block font-bold">Habitaciones / Oficinas</span>
-                <span className="text-white font-extrabold text-sm">
-                  {property.bedrooms || '0'}
-                </span>
-              </div>
-
-              <div className="p-3.5 bg-white/[0.02] rounded-xl border border-white/5 space-y-1">
-                <span className="text-[10px] text-zinc-400 uppercase tracking-wider block font-bold">Estrato</span>
-                <span className="text-white font-extrabold text-sm">
-                  {property.stratum ? `Estrato ${property.stratum}` : 'Comercial / Libre'}
-                </span>
-              </div>
-
-              <div className="p-3.5 bg-white/[0.02] rounded-xl border border-white/5 space-y-1">
-                <span className="text-[10px] text-zinc-400 uppercase tracking-wider block font-bold">Garajes</span>
-                <span className="text-white font-extrabold text-sm">
-                  {property.garages ? `${property.garages} Carro(s)` : 'Sin garaje'}
-                  {enrichedAmenities?.garajesMoto ? ` / ${enrichedAmenities.garajesMoto} Moto(s)` : ''}
-                </span>
-              </div>
-
-              <div className="p-3.5 bg-white/[0.02] rounded-xl border border-white/5 space-y-1">
-                <span className="text-[10px] text-zinc-400 uppercase tracking-wider block font-bold">Piso / Ubicación</span>
-                <span className="text-white font-extrabold text-sm">
-                  {enrichedAmenities?.pisoEdificio ? `Piso ${enrichedAmenities.pisoEdificio}` : (property.floorDetail || 'Por confirmar')}
-                </span>
-              </div>
-
-              <div className="p-3.5 bg-white/[0.02] rounded-xl border border-white/5 space-y-1">
-                <span className="text-[10px] text-zinc-400 uppercase tracking-wider block font-bold">Estado Físico</span>
-                <span className="text-white font-extrabold text-sm">
-                  {enrichedAmenities?.estadoInmueble || 'Excelente'}
-                </span>
-              </div>
-
-              <div className="p-3.5 bg-white/[0.02] rounded-xl border border-white/5 space-y-1">
-                <span className="text-[10px] text-zinc-400 uppercase tracking-wider block font-bold">Localidad</span>
-                <span className="text-white font-extrabold text-sm">
-                  {property.addressLocality || property.zone || 'Usaquén'}
-                </span>
-              </div>
-
-              <div className="p-3.5 bg-white/[0.02] rounded-xl border border-white/5 space-y-1">
-                <span className="text-[10px] text-zinc-400 uppercase tracking-wider block font-bold">Ciudad</span>
-                <span className="text-white font-extrabold text-sm">
-                  {property.addressCity || property.city || 'Bogotá D.C.'}
-                </span>
-              </div>
-
-              <div className="p-3.5 bg-white/[0.02] rounded-xl border border-white/5 space-y-1">
-                <span className="text-[10px] text-zinc-400 uppercase tracking-wider block font-bold">Cocina</span>
-                <span className="text-white font-extrabold text-sm">
-                  {enrichedAmenities?.cocina || 'Integral'}
-                </span>
-              </div>
+              {buildCategorySpecs(property).map((spec) => (
+                <div key={spec.key} className="p-3.5 bg-white/[0.02] rounded-xl border border-white/5 space-y-1">
+                  <span className="text-[10px] text-zinc-400 uppercase tracking-wider block font-bold">
+                    {spec.icon} {spec.label}
+                  </span>
+                  <span className="text-white font-extrabold text-sm truncate block" title={spec.value}>
+                    {spec.value}
+                  </span>
+                </div>
+              ))}
 
               <div className="p-3.5 bg-white/[0.02] rounded-xl border border-white/5 space-y-1">
                 <span className="text-[10px] text-zinc-400 uppercase tracking-wider block font-bold">Tipo de Inmueble</span>
@@ -704,6 +622,17 @@ export default function PropertyDetail() {
         text={shareModalConfig.text}
         url={shareModalConfig.url}
         modalTitle={shareModalConfig.modalTitle}
+      />
+
+      <PropertyShareSheetModal
+        isOpen={shareSheetOpen}
+        onClose={() => setShareSheetOpen(false)}
+        property={property}
+        agentId={effectiveAgentId}
+        agencyName={(brandingAgent?.themeConfig as any)?.agencyName || brandingAgent?.name || undefined}
+        contactPhone={(brandingAgent?.themeConfig as any)?.contactPhone || (brandingAgent as any)?.phone || undefined}
+        refToken={refToken || undefined}
+        initialMode="neutral"
       />
 
       {property && (

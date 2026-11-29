@@ -475,6 +475,12 @@ export default function Properties() {
                         image={images?.[0] || 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?q=80&w=2070&auto=format&fit=crop'}
                         gallery={images || []}
                         featured={prop.featured || false}
+                        amenities={prop.amenities}
+                        stratum={prop.stratum}
+                        description={prop.description || undefined}
+                        agentId={prop.agentId || undefined}
+                        currentUserId={user?.id}
+                        agentName={user?.name || undefined}
                       />
                     </ScrollReveal>
                   );

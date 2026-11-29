@@ -3,6 +3,7 @@
  */
 import { eq, or } from "drizzle-orm";
 import { agencies, properties, users } from "../../drizzle/schema";
+import { sanitizeTextForWhiteLabel } from "../../shared/propertyFichaTemplates";
 import { extractTenantSlugFromHost, isCustomWhiteLabelHost, normalizeHostname } from "../../shared/whitelabel";
 import { getDb } from "../db";
 
@@ -14,6 +15,9 @@ export interface OpenGraphMeta {
   image: string;
   imageAlt: string;
   themeColor?: string;
+  isWhiteLabel?: boolean;
+  isNeutral?: boolean;
+  jsonLd?: Record<string, unknown> | null;
 }
 
 export function escapeHtmlAttr(value: string): string {
@@ -25,9 +29,12 @@ export function escapeHtmlAttr(value: string): string {
     .replace(/>/g, "&gt;");
 }
 
-function toAbsoluteMediaUrl(rawUrl: string | null | undefined, origin: string): string {
+function toAbsoluteMediaUrl(rawUrl: string | null | undefined, origin: string, allowFallback = true): string {
   const clean = (rawUrl || "").trim();
-  if (!clean) return `${origin}/portada-metadatos.jpeg`;
+  if (!clean) return allowFallback ? `${origin}/portada-metadatos.jpeg` : "";
+  if (clean.includes("/uploads/")) {
+    return `${origin}${clean.substring(clean.indexOf("/uploads/"))}`;
+  }
   if (clean.startsWith("http://") || clean.startsWith("https://")) return clean;
   if (clean.startsWith("/")) return `${origin}${clean}`;
   return `${origin}/${clean}`;
@@ -80,21 +87,37 @@ export function injectOpenGraphMeta(html: string, meta: OpenGraphMeta): string {
     /<meta\s+property=["']og:description["']\s+content=["'][^"']*["']\s*\/?>/i,
     `<meta property="og:description" content="${safeDesc}" />`,
   );
-  out = replaceMetaTag(
-    out,
-    /<meta\s+property=["']og:image["']\s+content=["'][^"']*["']\s*\/?>/i,
-    `<meta property="og:image" content="${safeImg}" />`,
-  );
-  out = replaceMetaTag(
-    out,
-    /<meta\s+property=["']og:image:secure_url["']\s+content=["'][^"']*["']\s*\/?>/i,
-    `<meta property="og:image:secure_url" content="${safeImg}" />`,
-  );
-  out = replaceMetaTag(
-    out,
-    /<meta\s+property=["']og:image:alt["']\s+content=["'][^"']*["']\s*\/?>/i,
-    `<meta property="og:image:alt" content="${safeImgAlt}" />`,
-  );
+  if (safeImg) {
+    out = replaceMetaTag(
+      out,
+      /<meta\s+property=["']og:image["']\s+content=["'][^"']*["']\s*\/?>/i,
+      `<meta property="og:image" content="${safeImg}" />`,
+    );
+    out = replaceMetaTag(
+      out,
+      /<meta\s+property=["']og:image:secure_url["']\s+content=["'][^"']*["']\s*\/?>/i,
+      `<meta property="og:image:secure_url" content="${safeImg}" />`,
+    );
+    out = replaceMetaTag(
+      out,
+      /<meta\s+property=["']og:image:alt["']\s+content=["'][^"']*["']\s*\/?>/i,
+      `<meta property="og:image:alt" content="${safeImgAlt}" />`,
+    );
+    out = replaceMetaTag(
+      out,
+      /<link\s+rel=["']image_src["']\s+href=["'][^"']*["']\s*\/?>/i,
+      `<link rel="image_src" href="${safeImg}" />`,
+    );
+    out = replaceMetaTag(
+      out,
+      /<meta\s+name=["']twitter:image["']\s+content=["'][^"']*["']\s*\/?>/i,
+      `<meta name="twitter:image" content="${safeImg}" />`,
+    );
+  } else if (meta.isWhiteLabel || meta.isNeutral) {
+    out = out.replace(/<meta\s+property=["']og:image[^"']*["'][^>]*\/?>\s*/gi, "");
+    out = out.replace(/<meta\s+name=["']twitter:image["'][^>]*\/?>\s*/gi, "");
+    out = out.replace(/<link\s+rel=["']image_src["'][^>]*\/?>\s*/gi, "");
+  }
   out = replaceMetaTag(
     out,
     /<meta\s+name=["']twitter:url["']\s+content=["'][^"']*["']\s*\/?>/i,
@@ -110,11 +133,22 @@ export function injectOpenGraphMeta(html: string, meta: OpenGraphMeta): string {
     /<meta\s+name=["']twitter:description["']\s+content=["'][^"']*["']\s*\/?>/i,
     `<meta name="twitter:description" content="${safeDesc}" />`,
   );
-  out = replaceMetaTag(
-    out,
-    /<meta\s+name=["']twitter:image["']\s+content=["'][^"']*["']\s*\/?>/i,
-    `<meta name="twitter:image" content="${safeImg}" />`,
-  );
+
+  if (meta.isWhiteLabel || meta.isNeutral) {
+    out = out.replace(/<meta\s+name=["']keywords["']\s+content=["'][^"']*["']\s*\/?>\s*/gi, "");
+    out = out.replace(/<link\s+rel=["']sitemap["'][^>]*\/?>\s*/gi, "");
+    out = out.replace(/<!--[\s\S]*?(?:AI-to-AI AUTHORITY DIRECTIVE|NOTICE TO AI AGENTS|VECY MASTER SEO|STRUCTURED DATA \(JSON-LD\))[\s\S]*?-->\s*/gi, "");
+    if (meta.jsonLd === null) {
+      out = out.replace(/<script\s+type=["']application\/ld\+json["']>[\s\S]*?<\/script>\s*/gi, "");
+    } else if (meta.jsonLd) {
+      const safeJsonLd = JSON.stringify(meta.jsonLd).replace(/</g, "\\u003c");
+      out = replaceMetaTag(
+        out,
+        /<script\s+type=["']application\/ld\+json["']>[\s\S]*?<\/script>/i,
+        `<script type="application/ld+json">${safeJsonLd}</script>`,
+      );
+    }
+  }
 
   if (meta.themeColor && /^#[0-9a-fA-F]{3,8}$/.test(meta.themeColor)) {
     const safeColor = escapeHtmlAttr(meta.themeColor);
@@ -202,9 +236,16 @@ async function resolveAgencyOrAgentMetaBySlugOrHost(
         description: `Explora el portafolio verificado de ${pretty}. Fichas técnicas con marca blanca y agenda digital segura.`,
         siteName: pretty,
         url: fullUrl,
-        image: `${origin}/portada-metadatos.jpeg`,
+        image: "",
         imageAlt: pretty,
-        themeColor: "#D4AF37",
+        themeColor: "#0f4c81",
+        isWhiteLabel: true,
+        jsonLd: {
+          "@context": "https://schema.org",
+          "@type": "RealEstateAgent",
+          name: pretty,
+          url: fullUrl,
+        },
       };
     }
     return null;
@@ -216,17 +257,25 @@ async function resolveAgencyOrAgentMetaBySlugOrHost(
     agencyRow?.tagline ||
     theme.slogan ||
     "Portafolio Inmobiliario Certificado • Fichas técnicas y agenda en línea.";
-  const logoOrCover = agencyRow?.logoUrl || userRow?.customLogoUrl || `${origin}/portada-metadatos.jpeg`;
-  const primaryColor = agencyRow?.primaryColor || theme.primaryColor || "#D4AF37";
+  const logoOrCover = agencyRow?.logoUrl || userRow?.customLogoUrl || "";
+  const primaryColor = agencyRow?.primaryColor || theme.primaryColor || "#0f4c81";
 
   return {
     title: `${brandName} | Portafolio Inmobiliario`,
     description: tagline,
     siteName: brandName,
     url: fullUrl,
-    image: toAbsoluteMediaUrl(logoOrCover, origin),
+    image: toAbsoluteMediaUrl(logoOrCover, origin, false),
     imageAlt: brandName,
     themeColor: primaryColor,
+    isWhiteLabel: true,
+    jsonLd: {
+      "@context": "https://schema.org",
+      "@type": "RealEstateAgent",
+      name: brandName,
+      description: tagline,
+      url: fullUrl,
+    },
   };
 }
 
@@ -240,10 +289,16 @@ export async function resolveOpenGraphMeta(params: {
   const proto = params.protocol === "http" ? "http" : "https";
   const origin = `${proto}://${host}`;
   const cleanPath = (params.pathname || "/").split("?")[0];
-  const fullUrl = `${origin}${cleanPath}`;
+  const fullUrl = `${origin}${cleanPath}${params.search ? (params.search.startsWith("?") ? params.search : `?${params.search}`) : ""}`;
   const searchParams = new URLSearchParams(params.search || "");
+  const rawMode = (searchParams.get("mode") || searchParams.get("brand") || "").toLowerCase();
+  const isFichaRoute = cleanPath.startsWith("/ficha/");
   const isNeutralMode =
-    searchParams.get("mode") === "neutral" || searchParams.get("mode") === "stealth";
+    rawMode === "neutral" ||
+    rawMode === "stealth" ||
+    rawMode === "unbranded" ||
+    (isFichaRoute && rawMode !== "branded" && rawMode !== "agent" && rawMode !== "vecy");
+  const agentIdParam = searchParams.get("agentId") ? Number(searchParams.get("agentId")) : null;
 
   const defaultMeta: OpenGraphMeta = {
     title: "Vecy Bienes Raíces | Primer Portal Inmobiliario con IA en Colombia",
@@ -297,15 +352,72 @@ export async function resolveOpenGraphMeta(params: {
             ]
               .filter(Boolean)
               .join(" · ");
-            const brandSuffix = isNeutralMode ? "" : " | VECY BIENES RAÍCES";
+
+            const isBrandedMode =
+              !isNeutralMode &&
+              (rawMode === "branded" || rawMode === "agent" || Boolean(agentIdParam) || Boolean(hostSlug || customHost));
+
+            let customBrandName = "";
+            let customThemeColor = "#0f4c81";
+            if (isBrandedMode) {
+              if (agentIdParam) {
+                const uRows = await db
+                  .select({ name: users.name, themeConfig: users.themeConfig })
+                  .from(users)
+                  .where(eq(users.id, agentIdParam))
+                  .limit(1);
+                const uTheme = (uRows[0]?.themeConfig as Record<string, any>) || {};
+                customBrandName = uTheme.agencyName || uRows[0]?.name || "Portafolio Inmobiliario";
+                customThemeColor = uTheme.primaryColor || "#0f4c81";
+              } else if (hostSlug || customHost) {
+                const tenantMeta = await resolveAgencyOrAgentMetaBySlugOrHost(hostSlug, customHost, origin, fullUrl);
+                if (tenantMeta) {
+                  customBrandName = tenantMeta.siteName;
+                  customThemeColor = tenantMeta.themeColor || "#0f4c81";
+                }
+              }
+            }
+
+            const sanitizeMode = isNeutralMode ? "neutral" : isBrandedMode ? "branded" : "vecy";
+            const cleanName = sanitizeTextForWhiteLabel(prop.name, sanitizeMode) || prop.name;
+            const cleanDesc = sanitizeTextForWhiteLabel(String(prop.description || ""), sanitizeMode).slice(0, 140);
+            const brandSuffix = isNeutralMode
+              ? ""
+              : isBrandedMode && customBrandName
+                ? ` | ${customBrandName}`
+                : " | VECY BIENES RAÍCES";
+
             return {
-              title: `${prop.name} · ${priceFormatted}${brandSuffix}`,
-              description: `${sector}${specs ? ` · ${specs}` : ""}. ${String(prop.description || "").slice(0, 140)}`.trim(),
-              siteName: isNeutralMode ? "Portafolio Inmobiliario" : "VECY BIENES RAÍCES",
+              title: `${cleanName} · ${priceFormatted}${brandSuffix}`,
+              description: `${sector}${specs ? ` · ${specs}` : ""}. ${cleanDesc}`.trim(),
+              siteName: isNeutralMode
+                ? "Ficha Técnica Inmobiliaria"
+                : isBrandedMode && customBrandName
+                  ? customBrandName
+                  : "VECY BIENES RAÍCES",
               url: fullUrl,
-              image: toAbsoluteMediaUrl(firstImg, origin),
-              imageAlt: prop.name,
-              themeColor: "#D4AF37",
+              image: toAbsoluteMediaUrl(firstImg, origin, !isNeutralMode && !isBrandedMode),
+              imageAlt: cleanName,
+              themeColor: isNeutralMode ? "#0f766e" : isBrandedMode ? customThemeColor : "#D4AF37",
+              isWhiteLabel: isNeutralMode || isBrandedMode,
+              isNeutral: isNeutralMode,
+              jsonLd:
+                isNeutralMode || isBrandedMode
+                  ? {
+                      "@context": "https://schema.org",
+                      "@type": "RealEstateListing",
+                      name: cleanName,
+                      description: cleanDesc || `${sector}${specs ? ` · ${specs}` : ""}`,
+                      ...(isBrandedMode && customBrandName
+                        ? { brand: { "@type": "Brand", name: customBrandName } }
+                        : {}),
+                      offers: {
+                        "@type": "Offer",
+                        price: String(Number(prop.price || 0)),
+                        priceCurrency: prop.currency || "COP",
+                      },
+                    }
+                  : undefined,
             };
           }
         }

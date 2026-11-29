@@ -11,20 +11,17 @@
 import { useState, useRef } from 'react';
 import { 
   MapPin, 
-  Bed, 
-  Bath, 
-  Square, 
   Heart, 
   Share2, 
   Calendar, 
-  Car, 
   ChevronLeft, 
   ChevronRight, 
-  Users, 
-  Zap, 
+  EyeOff,
   Check 
 } from 'lucide-react';
 import { useLocation } from 'wouter';
+import PropertyShareSheetModal from '@/components/PropertyShareSheetModal';
+import { buildCardSummaryMetrics, buildPropertyShareUrl } from '../../../shared/propertyFichaTemplates';
 
 // ─── Tipos de propiedad soportados ────────────────────────────────────────────
 type PropertyType =
@@ -62,6 +59,11 @@ interface PropertyCardProps {
   featured?: boolean;
   fichaUrl?: string;
   agentId?: number;
+  currentUserId?: number;
+  agentName?: string;
+  amenities?: any;
+  stratum?: number | null;
+  description?: string;
   onViewDetails?: () => void;
 }
 
@@ -133,12 +135,18 @@ export default function PropertyCard({
   gallery = [],
   featured = false,
   agentId,
+  currentUserId,
+  agentName,
+  amenities,
+  stratum,
+  description,
   onViewDetails,
 }: PropertyCardProps) {
   const [isFavorite, setIsFavorite] = useState(false);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [imgError, setImgError] = useState(false);
   const [copied, setCopied] = useState<'branded' | 'stealth' | null>(null);
+  const [shareSheetOpen, setShareSheetOpen] = useState(false);
   const [, navigate] = useLocation();
 
   // 📱 Referencias para Detección de Gestos Táctiles (Swipe en Celulares)
@@ -188,10 +196,18 @@ export default function PropertyCard({
 
   const handleCopyLink = (type: 'branded' | 'stealth') => {
     const baseUrl = window.location.origin;
-    const path = `/property/${id}`;
-    const url = type === 'branded' 
-      ? `${baseUrl}${path}` 
-      : `${baseUrl}${path}?mode=stealth&ref=${agentId || 'VECY'}`;
+    const url = type === 'branded'
+      ? buildPropertyShareUrl({
+          origin: baseUrl,
+          propertyId: id,
+          mode: 'branded',
+          agentId: currentUserId || agentId,
+        })
+      : buildPropertyShareUrl({
+          origin: baseUrl,
+          propertyId: id,
+          mode: 'neutral',
+        });
 
     navigator.clipboard.writeText(url).then(() => {
       setCopied(type);
@@ -278,36 +294,6 @@ export default function PropertyCard({
           <span className={`px-4 py-1.5 rounded-bl-2xl text-[11px] font-black uppercase tracking-wider ${badge.className}`}>
             {badge.label}
           </span>
-        </div>
-
-        {/* Overlays de Viralización Pro — Bolsa Inmobiliaria Colaborativa */}
-        <div className="absolute inset-0 bg-black/85 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center p-6 text-center z-20">
-          <div className="space-y-2.5 w-full">
-            <p className="text-[10px] text-primary font-black uppercase tracking-[0.2em] mb-3 flex items-center justify-center gap-1.5">
-              <Zap className="w-3.5 h-3.5 text-primary animate-pulse" /> Bolsa Colaborativa
-            </p>
-            {/* 🌐 Botón 1: Ficha Marca Blanca (Sin Logos de Vecy para Redes Sociales) */}
-            <button 
-              onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleCopyLink('stealth'); }}
-              className="w-full py-2.5 bg-gradient-to-r from-[#FFD700] via-[#FDB931] to-[#DAA520] text-black rounded-xl font-black text-[9px] uppercase tracking-wider flex items-center justify-center gap-2 hover:scale-[1.02] active:scale-95 transition-all shadow-md"
-              title="Copia el enlace de marca blanca limpio (sin logos ni contactos de VECY) listo para publicar en tus redes y grupos"
-            >
-              {copied === 'stealth' ? <Check className="w-3.5 h-3.5 text-black" /> : <Users className="w-3.5 h-3.5 text-black" />}
-              {copied === 'stealth' ? '¡Enlace Limpio Copiado!' : 'Ficha Marca Blanca (Sin Logos)'}
-            </button>
-            {/* 🔗 Botón 2: Link con Perfil del Agente */}
-            <button 
-              onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleCopyLink('branded'); }}
-              className="w-full py-2 bg-white/10 border border-white/20 text-white rounded-xl font-bold text-[9px] uppercase tracking-wider flex items-center justify-center gap-2 hover:bg-white/20 active:scale-95 transition-all"
-              title="Enlace oficial con tus datos de contacto registrados como asesor"
-            >
-              {copied === 'branded' ? <Check className="w-3.5 h-3.5" /> : <Share2 className="w-3.5 h-3.5" />}
-              {copied === 'branded' ? '¡Link Copiado!' : 'Link con Mi Perfil'}
-            </button>
-            <p className="text-[8px] text-amber-300/90 font-bold uppercase tracking-tight mt-1.5 flex items-center justify-center gap-1">
-              ✨ Suma puntos por clics y gana tu parte del 10%
-            </p>
-          </div>
         </div>
 
         {featured && (
@@ -411,50 +397,104 @@ export default function PropertyCard({
 
           <div className="border-b border-white/10 my-3" />
 
-          {/* Grilla de 4 Especificaciones (Alcobas, Baños, Piso, Área) */}
+          {/* Grilla de 4 Especificaciones adaptadas a la categoría del inmueble */}
           <div className="grid grid-cols-4 gap-2 text-center pt-1 pb-3">
-            <div>
-              <p className="text-[10px] text-zinc-400 font-semibold uppercase tracking-wider">Alcobas</p>
-              <p className="text-sm font-black text-white mt-0.5">{bedrooms || '-'}</p>
-            </div>
-            <div>
-              <p className="text-[10px] text-zinc-400 font-semibold uppercase tracking-wider">Baños</p>
-              <p className="text-sm font-black text-white mt-0.5">{bathrooms || '-'}</p>
-            </div>
-            <div>
-              <p className="text-[10px] text-zinc-400 font-semibold uppercase tracking-wider">
-                {piso ? 'Piso' : 'Garajes'}
-              </p>
-              <p className="text-sm font-black text-white mt-0.5">{piso || parking || '-'}</p>
-            </div>
-            <div>
-              <p className="text-[10px] text-zinc-400 font-semibold uppercase tracking-wider">Área</p>
-              <p className="text-sm font-black text-white mt-0.5">{area} m²</p>
-            </div>
+            {buildCardSummaryMetrics({
+              propertyType,
+              transactionType,
+              areaTotal: area,
+              bedrooms,
+              bathrooms,
+              garages: parking,
+              floorDetail: piso,
+              stratum,
+              zone: rawNeighborhood || zone,
+              city: rawCity,
+              amenities,
+            }).map((metric, idx) => (
+              <div key={idx}>
+                <p className="text-[10px] text-zinc-400 font-semibold uppercase tracking-wider truncate">{metric.label}</p>
+                <p className="text-sm font-black text-white mt-0.5 truncate" title={metric.value}>{metric.value}</p>
+              </div>
+            ))}
           </div>
         </div>
 
-        {/* Botonera de Tarjeta Ergonómica Táctil */}
-        <div className="grid grid-cols-2 gap-2.5 mt-auto pt-3 border-t border-white/5">
-          <button 
-            className="btn-gold text-[10px] min-h-[44px] py-2.5 tracking-widest font-black uppercase flex items-center justify-center gap-1.5 shadow-lg shadow-primary/20 hover:scale-[1.02] active:scale-95 touch-manipulation transition-all cursor-pointer"
-            onClick={(e) => {
-              e.stopPropagation();
-              const code = `ID-BOG-${(zone || locality || 'VECY').slice(0, 3).toUpperCase()}-${id}`;
-              navigate(`/agenda/${id}?nombre=${encodeURIComponent(formattedTitle || name)}&codigo=${encodeURIComponent(code)}`);
-            }}
-            title="Agendar visita oficial para este inmueble"
-          >
-            <Calendar size={14} className="text-black shrink-0" /> Agendar
-          </button>
-          <button 
-            className="btn-gold-outline text-[10px] min-h-[44px] py-2.5 tracking-widest font-black uppercase flex items-center justify-center active:scale-95 touch-manipulation transition-all cursor-pointer" 
-            onClick={() => navigate(`/property/${id}`)}
-          >
-            Ver Detalles
-          </button>
+        {/* Botonera de Tarjeta Ergonómica Táctil + Fichas Sin Marca / Con Marca */}
+        <div className="space-y-2 mt-auto pt-3 border-t border-white/5">
+          <div className="grid grid-cols-2 gap-2.5">
+            <button 
+              className="btn-gold text-[10px] min-h-[42px] py-2 tracking-widest font-black uppercase flex items-center justify-center gap-1.5 shadow-lg shadow-primary/20 hover:scale-[1.02] active:scale-95 touch-manipulation transition-all cursor-pointer"
+              onClick={(e) => {
+                e.stopPropagation();
+                const code = `ID-BOG-${(zone || locality || 'VECY').slice(0, 3).toUpperCase()}-${id}`;
+                navigate(`/agenda/${id}?nombre=${encodeURIComponent(formattedTitle || name)}&codigo=${encodeURIComponent(code)}`);
+              }}
+              title="Agendar visita oficial para este inmueble"
+            >
+              <Calendar size={14} className="text-black shrink-0" /> Agendar
+            </button>
+            <button 
+              className="btn-gold-outline text-[10px] min-h-[42px] py-2 tracking-widest font-black uppercase flex items-center justify-center active:scale-95 touch-manipulation transition-all cursor-pointer" 
+              onClick={() => (onViewDetails ? onViewDetails() : navigate(`/property/${id}`))}
+            >
+              Ver Detalles
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleCopyLink('stealth');
+              }}
+              className="min-h-[36px] py-1.5 px-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/15 text-zinc-200 text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer"
+              title="Copiar enlace Marca Blanca 100% Sin Marca ni contactos"
+            >
+              {copied === 'stealth' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <EyeOff className="w-3.5 h-3.5 text-emerald-400" />}
+              <span>{copied === 'stealth' ? '¡Copiada!' : 'Sin Marca'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setShareSheetOpen(true);
+              }}
+              className="min-h-[36px] py-1.5 px-2.5 rounded-xl bg-white/5 hover:bg-white/15 border border-white/15 text-amber-300 text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer"
+              title="Abrir opciones para compartir ficha Sin Marca, Con Mi Marca o PDF"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              <span>Fichas / Compartir</span>
+            </button>
+          </div>
         </div>
       </div>
+
+      <PropertyShareSheetModal
+        isOpen={shareSheetOpen}
+        onClose={() => setShareSheetOpen(false)}
+        property={{
+          id,
+          name: formattedTitle || name,
+          propertyType,
+          transactionType,
+          price,
+          areaTotal: area,
+          bedrooms,
+          bathrooms,
+          garages: parking,
+          floorDetail: piso,
+          stratum,
+          zone: rawNeighborhood || zone,
+          addressCity: rawCity,
+          description,
+          amenities,
+        }}
+        agentId={currentUserId || agentId}
+        agencyName={agentName}
+        initialMode="neutral"
+      />
     </div>
   );
 }

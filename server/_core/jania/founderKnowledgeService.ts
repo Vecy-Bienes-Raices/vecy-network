@@ -1178,6 +1178,18 @@ export const SEED_TEACHINGS: FounderTeaching[] = [
       "v34.45: Encabezado 'from' @vecygroup.com en SMTP propio (Brevo) separado de auth.user y limpieza visual completa tras envío webmail.",
     createdAt: "2026-11-23T15:18:00.000Z",
     active: true
+  },
+  {
+    id: "seed-white-label-fichas-por-categoria-wasi-netlify-v34-46",
+    founderName: "Eduardo Rivera",
+    phoneOrJid: "573192919978@s.whatsapp.net",
+    topic: "Fichas Técnicas por Categoría y Marca Blanca Real 100% Cero Rastro estilo Wasi + Netlify (v34.46)",
+    directive:
+      "Todas las fichas compartidas en modo Sin Marca (/ficha/:id?mode=neutral) operan con aislamiento estricto cero rastro: sin barra de edición Studio, sin menú de navegación, sin logos ni contacto de VECY ni del agente, sin botón flotante de JanIA, con sanitización automática de teléfonos/URLs/menciones en la descripción y con metadatos OpenGraph/JSON-LD limpios para que cualquier aliado pueda compartirlas libremente. Las fichas, tarjetas de la tienda y micrositios adaptan dinámicamente sus KPIs y cuadro técnico a las 8 categorías inmobiliarias (apartamento, casa, bodega, lote, finca, oficina, local, edificio/hotel) usando shared/propertyFichaTemplates.ts.",
+    rawText:
+      "v34.46: Motor de fichas técnicas por categoría y marca blanca real 100% cero rastro (sin logos, menú ni contacto) en tienda, detalles, micrositios y OpenGraph.",
+    createdAt: "2026-11-28T22:40:00.000Z",
+    active: true
   }
 ];
 

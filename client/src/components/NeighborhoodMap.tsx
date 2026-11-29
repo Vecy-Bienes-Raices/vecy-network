@@ -11,6 +11,8 @@ interface NeighborhoodMapProps {
   city?: string;
   radius?: number;
   className?: string;
+  neutralMode?: boolean;
+  darkTheme?: boolean;
 }
 
 export default function NeighborhoodMap({
@@ -21,6 +23,8 @@ export default function NeighborhoodMap({
   city = 'Bogotá',
   radius = 550,
   className = 'h-80 w-full',
+  neutralMode = false,
+  darkTheme = true,
 }: NeighborhoodMapProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
@@ -58,37 +62,43 @@ export default function NeighborhoodMap({
 
     mapInstanceRef.current = map;
 
-    // Capa de mosaicos oscura de alta elegancia (CartoDB Dark Matter)
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-      subdomains: 'abcd',
+    // Capa de mosaicos OpenStreetMap (sin API key requerida, compatible con modo oscuro vía filtro CSS)
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      subdomains: ['a', 'b', 'c'],
       maxZoom: 19,
     }).addTo(map);
 
-    // Dibujar LÍMITES PERIMETRALES DEL BARRIO (Círculo perimetral con resplandor dorado)
+    const strokeColor = neutralMode && !darkTheme ? '#334155' : '#d4af37';
+    const fillColor = neutralMode && !darkTheme ? '#475569' : '#bf953f';
+
+    // Dibujar LÍMITES PERIMETRALES DEL BARRIO
     const perimeterCircle = L.circle([centerLat, centerLng], {
       radius: radius,
-      color: '#d4af37', // Borde dorado
+      color: strokeColor,
       weight: 2.5,
       opacity: 0.9,
-      fillColor: '#bf953f', // Relleno oro tenue
-      fillOpacity: 0.14,
-      dashArray: '8, 8', // Borde perimetral estilizado discontinuo
+      fillColor: fillColor,
+      fillOpacity: 0.16,
+      dashArray: '8, 8',
     }).addTo(map);
 
-    // Círculo concéntrico sutil interior para efecto radar/zona
+    // Círculo concéntrico sutil interior
     L.circle([centerLat, centerLng], {
       radius: radius * 0.45,
-      color: '#bf953f',
+      color: fillColor,
       weight: 1,
       opacity: 0.5,
-      fillColor: '#bf953f',
-      fillOpacity: 0.06,
+      fillColor: fillColor,
+      fillOpacity: 0.07,
     }).addTo(map);
 
     // Tooltip en el perímetro
+    const badgeBg = darkTheme ? '#09090b' : '#ffffff';
+    const badgeFg = darkTheme ? '#d4af37' : '#1e293b';
+    const badgeBorder = darkTheme ? '#bf953f' : '#cbd5e1';
     perimeterCircle.bindTooltip(
-      `<div style="font-family: sans-serif; font-size: 11px; font-weight: bold; color: #d4af37; background: #000; padding: 4px 8px; border: 1px solid #bf953f; border-radius: 6px;">
-        📍 Perímetro Barrio ${neighborhood}
+      `<div style="font-family: sans-serif; font-size: 11px; font-weight: bold; color: ${badgeFg}; background: ${badgeBg}; padding: 4px 8px; border: 1px solid ${badgeBorder}; border-radius: 6px;">
+        📍 Perímetro ${neighborhood}
       </div>`,
       { permanent: false, direction: 'top', className: 'vecy-custom-tooltip' }
     );
@@ -108,27 +118,27 @@ export default function NeighborhoodMap({
         mapInstanceRef.current = null;
       }
     };
-  }, [lat, lng, neighborhood, locality, radius]);
+  }, [lat, lng, neighborhood, locality, radius, neutralMode, darkTheme]);
 
-  const displaySector = neighborhood !== 'Sector Residencial' 
-    ? `Barrio ${neighborhood}` 
-    : (locality || 'Zona Norte de Bogotá');
+  const displaySector = neighborhood !== 'Sector Residencial'
+    ? `Sector ${neighborhood}`
+    : (locality || city || 'Zona de Referencia');
 
   return (
-    <div className={`relative rounded-2xl overflow-hidden border border-white/10 shadow-2xl bg-zinc-950 ${className}`}>
+    <div className={`relative rounded-2xl overflow-hidden border shadow-xl ${darkTheme ? 'border-white/10 bg-zinc-950 shadow-2xl vecy-dark-map-tiles' : 'border-zinc-200 bg-zinc-100'} ${className}`}>
       {/* Contenedor del Mapa Leaflet */}
       <div ref={mapContainerRef} className="w-full h-full z-0" />
 
-      {/* Insignia Doctrinal de Privacidad y Límites Perimetrales */}
+      {/* Insignia de Privacidad y Límites Perimetrales */}
       <div className="absolute top-3 left-3 right-3 sm:right-auto z-[400] pointer-events-none">
-        <div className="bg-black/85 backdrop-blur-md border border-primary/40 px-3.5 py-2 rounded-xl shadow-lg flex items-center gap-2 max-w-md">
-          <ShieldCheck className="w-4 h-4 text-primary shrink-0 animate-pulse" />
+        <div className={`backdrop-blur-md border px-3.5 py-2 rounded-xl shadow-lg flex items-center gap-2 max-w-md ${darkTheme ? 'bg-black/85 border-[#d4af37]/40 text-white' : 'bg-white/95 border-zinc-300 text-zinc-900'}`}>
+          <ShieldCheck className={`w-4 h-4 shrink-0 ${darkTheme ? 'text-[#d4af37]' : 'text-slate-700'}`} />
           <div className="min-w-0">
-            <p className="text-[11px] font-black uppercase tracking-wider text-white truncate">
+            <p className={`text-[11px] font-black uppercase tracking-wider truncate ${darkTheme ? 'text-white' : 'text-zinc-900'}`}>
               {displaySector}
             </p>
-            <p className="text-[9px] font-semibold text-zinc-400">
-              Límites perimetrales aproximados • Ubicación exacta reservada
+            <p className={`text-[9px] font-semibold ${darkTheme ? 'text-zinc-400' : 'text-zinc-600'}`}>
+              {neutralMode ? 'Ubicación aproximada del sector' : 'Límites perimetrales aproximados • Ubicación exacta reservada'}
             </p>
           </div>
         </div>
@@ -136,7 +146,7 @@ export default function NeighborhoodMap({
 
       {/* Indicador inferior derecho de escala */}
       <div className="absolute bottom-2 right-2 z-[400] pointer-events-none">
-        <span className="text-[9px] font-mono font-bold text-primary/80 bg-black/80 px-2 py-0.5 rounded border border-white/10 backdrop-blur-sm">
+        <span className={`text-[9px] font-mono font-bold px-2 py-0.5 rounded border backdrop-blur-sm ${darkTheme ? 'text-[#d4af37]/90 bg-black/80 border-white/10' : 'text-slate-700 bg-white/90 border-zinc-300'}`}>
           Radio ~{radius}m
         </span>
       </div>

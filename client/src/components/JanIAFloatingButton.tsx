@@ -4,12 +4,17 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { useLocation } from 'wouter';
+import { isWhiteLabelOrCleanRoute } from '../../../shared/whitelabel';
 
 export default function JanIAFloatingButton() {
   const [location, navigate] = useLocation();
+  const currentSearch = typeof window !== 'undefined' ? window.location.search : '';
+  const currentHost = typeof window !== 'undefined' ? window.location.hostname : '';
 
-  // No mostrar el botón si ya estamos en la consola
-  if (location === '/jania') return null;
+  // No mostrar el botón si estamos en la consola o en fichas/portales marca blanca o limpios
+  if (location === '/jania' || isWhiteLabelOrCleanRoute(location, currentSearch, currentHost)) {
+    return null;
+  }
 
   return (
     <motion.button

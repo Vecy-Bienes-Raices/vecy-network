@@ -430,14 +430,14 @@ export default function AgentProptechSuite({
 
                       <div className="px-4 pb-4 pt-2 flex items-center gap-2 border-t border-white/5">
                         <a
-                          href={`/ficha/${p.id}?mode=branded${agentUserId ? `&agent=${agentUserId}` : ''}`}
+                          href={`/ficha/${p.id}?mode=branded${agentUserId ? `&agentId=${agentUserId}` : ''}`}
                           className="flex-1 py-2 rounded-lg text-[11px] font-bold text-center text-black"
                           style={{ backgroundColor: primaryColor }}
                         >
                           Ficha Con Marca
                         </a>
                         <a
-                          href={`/ficha/${p.id}?mode=neutral${agentUserId ? `&agent=${agentUserId}` : ''}`}
+                          href={`/ficha/${p.id}?mode=neutral`}
                           className="flex-1 py-2 rounded-lg text-[11px] font-bold text-center bg-white/10 text-white hover:bg-white/15"
                         >
                           Marca Blanca

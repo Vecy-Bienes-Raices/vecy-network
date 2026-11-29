@@ -561,7 +561,7 @@ export default function AgentDashboard() {
                       {/* Botones directos de Ficha Técnica Con Marca vs Marca Blanca Neutra */}
                       <div className="grid grid-cols-2 gap-2">
                         <a
-                          href={`/ficha/${prop.id}?mode=branded${myBrand?.id ? `&agentId=${myBrand.id}` : ""}`}
+                          href={`/ficha/${prop.id}?mode=branded${myBrand?.id ? `&agentId=${myBrand.id}` : ""}&studio=1`}
                           target="_blank"
                           rel="noreferrer"
                           className="py-2.5 px-3 rounded-xl bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/40 text-sky-300 text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5"
@@ -572,7 +572,7 @@ export default function AgentDashboard() {
                         </a>
 
                         <a
-                          href={`/ficha/${prop.id}?mode=neutral`}
+                          href={`/ficha/${prop.id}?mode=neutral&studio=1`}
                           target="_blank"
                           rel="noreferrer"
                           className="py-2.5 px-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-white/15 text-zinc-200 text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5"

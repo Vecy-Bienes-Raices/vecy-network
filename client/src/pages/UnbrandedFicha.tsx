@@ -1,17 +1,50 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useRoute } from 'wouter';
 import { trpc } from '@/lib/trpc';
 import { propertiesDatabase } from '@/lib/properties';
-import { 
-  ChevronLeft, Download, Ruler, Bed, Bath, Car, Building, 
-  Zap, Layers, Truck, Home, Trees, Map, Construction, 
-  Star, Utensils, Droplets, Briefcase, ShieldCheck, EyeOff,
-  Palette, Sparkles, Share2, Phone, Mail, Globe, QrCode, Loader2, CheckCircle2
+import NeighborhoodMap from '@/components/NeighborhoodMap';
+import PropertyShareSheetModal from '@/components/PropertyShareSheetModal';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  EyeOff,
+  Palette,
+  Sparkles,
+  Share2,
+  Phone,
+  Mail,
+  Loader2,
+  CheckCircle2,
+  X,
+  Copy,
+  CheckCheck,
+  MapPin,
+  CalendarCheck,
+  Printer,
+  QrCode,
+  Globe,
 } from 'lucide-react';
-import ShareModal from '@/components/ShareModal';
+import { FaWhatsapp, FaFacebook, FaLinkedin } from 'react-icons/fa';
+import { FaXTwitter } from 'react-icons/fa6';
+import {
+  buildCardSummaryMetrics,
+  buildCategorySpecs,
+  buildFichaShareMessage,
+  buildPropertyRefCode,
+  buildPropertyShareUrl,
+  formatTransactionLabel,
+  getFichaCategoryConfig,
+  resolveFichaCategory,
+  sanitizeTextForWhiteLabel,
+  type FichaBrandMode,
+  type FichaTemplateStyle,
+} from '../../../shared/propertyFichaTemplates';
 
-type BrandMode = 'branded' | 'neutral' | 'vecy';
-type TemplateStyle = 'wasi-classic' | 'luxury-editorial' | 'modern-minimal';
+interface UnbrandedFichaProps {
+  overridePropertyId?: number;
+  overrideMode?: FichaBrandMode;
+}
 
 function detectTrafficPlatform(): string {
   const params = new URLSearchParams(window.location.search);
@@ -40,73 +73,178 @@ function getVisitorFingerprint(): string {
   }
 }
 
-export default function UnbrandedFicha() {
-  const [, params] = useRoute('/ficha/:id');
-  const rawPropertyId = params?.id || '';
+function normalizeMediaUrl(u: string | null | undefined): string {
+  if (!u || typeof u !== 'string') return '';
+  const trimmed = u.trim();
+  if (!trimmed) return '';
+  if (trimmed.includes('/uploads/')) {
+    return trimmed.substring(trimmed.indexOf('/uploads/'));
+  }
+  return trimmed;
+}
+
+function resolveTemplateStyle(raw: string | null | undefined): FichaTemplateStyle {
+  if (raw === 'wasi-classic') return 'wasi-classic';
+  if (raw === 'luxury-editorial' || raw === 'netlify-glass') return 'netlify-glass';
+  if (raw === 'modern-minimal') return 'modern-minimal';
+  return 'dark-luxury';
+}
+
+function useNativeDialogDismiss(
+  dialogRef: React.RefObject<HTMLDialogElement | null>,
+  isOpen: boolean,
+  onClose: () => void,
+) {
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (isOpen) {
+      if (!dialog.open) dialog.showModal();
+    } else if (dialog.open) {
+      dialog.close();
+    }
+  }, [dialogRef, isOpen]);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    const handleClose = () => {
+      dialog.returnValue = '';
+      if (isOpen) onClose();
+    };
+    dialog.addEventListener('close', handleClose);
+
+    let cleanupOutside: (() => void) | undefined;
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      let pressedOutside = false;
+      const isOutside = (e: PointerEvent) => {
+        const r = dialog.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      };
+      const onDown = (e: PointerEvent) => {
+        pressedOutside = isOutside(e);
+      };
+      const onUp = (e: PointerEvent) => {
+        if (pressedOutside && isOutside(e)) dialog.close();
+        pressedOutside = false;
+      };
+      dialog.addEventListener('pointerdown', onDown);
+      dialog.addEventListener('pointerup', onUp);
+      cleanupOutside = () => {
+        dialog.removeEventListener('pointerdown', onDown);
+        dialog.removeEventListener('pointerup', onUp);
+      };
+    }
+
+    return () => {
+      dialog.removeEventListener('close', handleClose);
+      if (cleanupOutside) cleanupOutside();
+    };
+  }, [dialogRef, isOpen, onClose]);
+}
+
+export default function UnbrandedFicha({
+  overridePropertyId,
+  overrideMode,
+}: UnbrandedFichaProps = {}) {
+  const [, paramsFicha] = useRoute('/ficha/:id');
+  const rawPropertyId = overridePropertyId ? String(overridePropertyId) : paramsFicha?.id || '';
   const numericPropertyId = !isNaN(Number(rawPropertyId)) ? Number(rawPropertyId) : 0;
 
-  const searchParams = useMemo(() => new URLSearchParams(window.location.search), []);
+  const searchParams = useMemo(() => {
+    if (typeof window === 'undefined') return new URLSearchParams();
+    return new URLSearchParams(window.location.search);
+  }, []);
+
   const initialModeParam = (searchParams.get('mode') || searchParams.get('brand') || '').toLowerCase();
   const refToken = searchParams.get('ref') || '';
-  const agentIdParam = searchParams.get('agentId') ? Number(searchParams.get('agentId')) : undefined;
+  const rawAgentParam = searchParams.get('agentId') || searchParams.get('agent');
+  const agentIdParam = rawAgentParam && !isNaN(Number(rawAgentParam)) ? Number(rawAgentParam) : undefined;
+  const isStudioMode = searchParams.get('studio') === '1' || searchParams.get('edit') === '1';
 
-  const [brandMode, setBrandMode] = useState<BrandMode>(() => {
+  const [brandMode, setBrandMode] = useState<FichaBrandMode>(() => {
+    if (overrideMode) return overrideMode;
     if (initialModeParam === 'neutral' || initialModeParam === 'stealth' || initialModeParam === 'unbranded') return 'neutral';
+    if (initialModeParam === 'vecy') return 'vecy';
     if (initialModeParam === 'branded' || initialModeParam === 'agent' || agentIdParam) return 'branded';
-    return 'neutral'; // Por defecto en /ficha/:id priorizamos marca blanca neutra o conmutable en 1 clic
+    return 'neutral';
   });
 
-  const [templateStyle, setTemplateStyle] = useState<TemplateStyle>('wasi-classic');
+  const [templateStyle, setTemplateStyle] = useState<FichaTemplateStyle>(() => {
+    const tpl = searchParams.get('tpl');
+    if (tpl) return resolveTemplateStyle(tpl);
+    return 'dark-luxury';
+  });
   const [customPrimaryColor, setCustomPrimaryColor] = useState<string>('#0f4c81');
   const [customSecondaryColor, setCustomSecondaryColor] = useState<string>('#0f172a');
   const [customAgencyName, setCustomAgencyName] = useState<string>('');
   const [customPhone, setCustomPhone] = useState<string>('');
   const [customEmail, setCustomEmail] = useState<string>('');
+  const [customWebsite, setCustomWebsite] = useState<string>('');
   const [customLogo, setCustomLogo] = useState<string>('');
   const [showCustomizer, setShowCustomizer] = useState<boolean>(false);
-  const [shareOpen, setShareOpen] = useState<boolean>(false);
+  const [includeQrInPdf, setIncludeQrInPdf] = useState<boolean>(brandMode !== 'neutral');
+  const [studioShareOpen, setStudioShareOpen] = useState<boolean>(false);
+  const [copiedCleanLink, setCopiedCleanLink] = useState<boolean>(false);
+  const [currentSlide, setCurrentSlide] = useState<number>(0);
+  const [lightboxOpen, setLightboxOpen] = useState<boolean>(false);
+
+  const touchStartX = useRef<number | null>(null);
+  const touchEndX = useRef<number | null>(null);
+  const lightboxDialogRef = useRef<HTMLDialogElement | null>(null);
+  const lightboxTitleId = useId();
+
+  useNativeDialogDismiss(lightboxDialogRef, lightboxOpen, () => setLightboxOpen(false));
 
   // 1. Consulta en tiempo real a PostgreSQL
   const { data: dbProperty, isLoading: loadingProp } = trpc.properties.getById.useQuery(
     { id: numericPropertyId },
-    { enabled: numericPropertyId > 0 }
+    { enabled: numericPropertyId > 0 },
   );
 
-  // 2. Resolver token de referido si viene ?ref=...
+  // 2. Resolver token de referido si viene ?ref=... (solo para telemetría / branded)
   const { data: resolvedRef } = trpc.affiliates.resolveToken.useQuery(
     { token: refToken },
-    { enabled: !!refToken }
+    { enabled: !!refToken },
   );
 
-  // 3. Resolver perfil del agente si viene ?agentId=...
-  const effectiveAgentId = agentIdParam || resolvedRef?.agent?.id;
+  // 3. Resolver perfil del agente si viene ?agentId=... o modo branded
+  const effectiveAgentId =
+    brandMode === 'neutral' ? undefined : agentIdParam || resolvedRef?.agent?.id;
   const { data: publicAgentProfile } = trpc.agent.getProfile.useQuery(
     { id: effectiveAgentId },
-    { enabled: !!effectiveAgentId }
+    { enabled: !!effectiveAgentId && brandMode === 'branded' },
   );
 
-  // 4. Si el usuario actual está logueado, traer su propia marca como fallback para modo "Mi Marca"
+  // 4. Si el usuario está en Studio y logueado, cargar su marca como fallback
   const { data: myBrandProfile } = trpc.agent.getMyBrandConfig.useQuery(undefined, {
+    enabled: isStudioMode || brandMode === 'branded',
     retry: false,
   });
 
-  const activeAgent = publicAgentProfile || resolvedRef?.agent || myBrandProfile;
+  const activeAgent = brandMode === 'branded' ? (publicAgentProfile || resolvedRef?.agent || myBrandProfile) : null;
 
-  // Sincronizar colores y datos del agente cuando cargan de la BD
   useEffect(() => {
-    if (activeAgent) {
-      const theme = (activeAgent.themeConfig as any) || {};
+    if (activeAgent && brandMode === 'branded') {
+      const theme = (activeAgent.themeConfig as Record<string, any>) || {};
       if (theme.primaryColor) setCustomPrimaryColor(theme.primaryColor);
       if (theme.secondaryColor) setCustomSecondaryColor(theme.secondaryColor);
-      if (theme.templateStyle) setTemplateStyle(theme.templateStyle);
-      setCustomAgencyName(theme.agencyName || activeAgent.name || 'Agencia Inmobiliaria Asociada');
+      if (!searchParams.get('tpl') && theme.templateStyle) {
+        setTemplateStyle(resolveTemplateStyle(theme.templateStyle));
+      }
+      setCustomAgencyName(theme.agencyName || activeAgent.name || 'Portafolio Inmobiliario');
       setCustomPhone(theme.contactPhone || (activeAgent as any).phone || '');
       setCustomEmail(theme.contactEmail || (activeAgent as any).email || '');
-      if (activeAgent.customLogoUrl) setCustomLogo(activeAgent.customLogoUrl);
+      setCustomWebsite(theme.websiteUrl || '');
+      if (activeAgent.customLogoUrl) setCustomLogo(normalizeMediaUrl(activeAgent.customLogoUrl));
     }
-  }, [activeAgent]);
+  }, [activeAgent, brandMode, searchParams]);
 
-  // Unificar propiedad de PostgreSQL con fallback estático legado
+  useEffect(() => {
+    setIncludeQrInPdf(brandMode !== 'neutral');
+  }, [brandMode]);
+
   const property: any = useMemo(() => {
     if (dbProperty) {
       const rawAm: any = dbProperty.amenities;
@@ -118,46 +256,60 @@ export default function UnbrandedFicha() {
         if (Array.isArray(rawAm.caracteristicasExternas)) extList = rawAm.caracteristicasExternas.filter(Boolean);
         if (Array.isArray(rawAm.caracteristicasInternas)) intList = rawAm.caracteristicasInternas.filter(Boolean);
       }
+      const rawImgs = Array.isArray(dbProperty.images) ? dbProperty.images : [];
+      const cleanImgs = rawImgs.map(normalizeMediaUrl).filter(Boolean);
       return {
+        ...dbProperty,
         id: String(dbProperty.id),
         numericId: dbProperty.id,
         name: dbProperty.name,
         propertyType: (rawAm && rawAm.tipoExacto) || dbProperty.propertyType || 'Inmueble',
+        rawPropertyType: dbProperty.propertyType,
+        tipoExacto: rawAm && rawAm.tipoExacto ? rawAm.tipoExacto : null,
         transactionType: dbProperty.transactionType || 'venta',
         price: Number(dbProperty.price || 0),
         rentPrice: dbProperty.rentPrice ? Number(dbProperty.rentPrice) : null,
         area: Number(dbProperty.areaTotal || dbProperty.areaPrivate || 0),
-        areaPrivate: Number(dbProperty.areaPrivate || dbProperty.areaTotal || 0),
+        areaTotal: dbProperty.areaTotal,
+        areaPrivate: dbProperty.areaPrivate,
         bedrooms: dbProperty.bedrooms,
         bathrooms: dbProperty.bathrooms,
         garages: dbProperty.garages,
         stratum: dbProperty.stratum,
         yearBuilt: dbProperty.yearBuilt,
         adminFee: dbProperty.adminFee ? Number(dbProperty.adminFee) : null,
-        city: dbProperty.addressCity || dbProperty.city || 'Bogotá D.C.',
-        zone: dbProperty.addressNeighborhood || dbProperty.zone || 'Zona Exclusiva',
-        locality: dbProperty.addressLocality || dbProperty.zone || '',
-        location: `${dbProperty.addressNeighborhood || dbProperty.zone || ''}, ${dbProperty.addressCity || dbProperty.city || 'Bogotá'}`,
-        description: dbProperty.description || dbProperty.rawText || 'Propiedad seleccionada con excelentes especificaciones técnicas, iluminación natural y ubicación estratégica de alta valorización.',
-        images: Array.isArray(dbProperty.images) && dbProperty.images.length > 0
-          ? dbProperty.images
-          : ['https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=1200&q=80'],
-        amenities: extList,
+        city: dbProperty.addressCity || dbProperty.city || 'Bogotá, D.C.',
+        zone: dbProperty.addressNeighborhood || dbProperty.zone || 'Sector Exclusivo',
+        locality: dbProperty.addressLocality || '',
+        latitude: dbProperty.latitude,
+        longitude: dbProperty.longitude,
+        videoUrl: dbProperty.videoUrl || null,
+        description:
+          dbProperty.description ||
+          dbProperty.rawText ||
+          'Inmueble seleccionado con excelentes especificaciones técnicas y ubicación estratégica.',
+        images:
+          cleanImgs.length > 0
+            ? cleanImgs
+            : ['https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=1200&q=80'],
+        amenities: rawAm,
+        externalFeatures: extList,
         internalFeatures: intList,
-        propertyDetails: rawAm && typeof rawAm === 'object' ? rawAm : {},
       };
     }
+
     const staticProp = rawPropertyId ? propertiesDatabase[rawPropertyId] : null;
     if (!staticProp) return null;
     return {
       ...staticProp,
       numericId: Number(rawPropertyId) || 0,
-      city: 'Bogotá D.C.',
+      city: 'Bogotá, D.C.',
       zone: staticProp.location,
+      externalFeatures: Array.isArray(staticProp.amenities) ? staticProp.amenities : [],
+      internalFeatures: Array.isArray(staticProp.internalFeatures) ? staticProp.internalFeatures : [],
     };
   }, [dbProperty, rawPropertyId]);
 
-  // 🤖 SENSOR ("BOT") DE SEGUIMIENTO VIRAL Y PUNTOS (Fase 2)
   const telemetryMutation = trpc.affiliates.trackTelemetryEvent.useMutation();
 
   useEffect(() => {
@@ -168,11 +320,11 @@ export default function UnbrandedFicha() {
     if (!property?.numericId) return;
     const platform = detectTrafficPlatform();
     const fp = getVisitorFingerprint();
+    const telemetryAgentId = agentIdParam || resolvedRef?.agent?.id;
 
-    // 1. Evento de Apertura de Ficha (+2 vPoints)
     telemetryMutation.mutate({
       token: refToken || undefined,
-      agentId: effectiveAgentId,
+      agentId: telemetryAgentId,
       propertyId: property.numericId,
       eventType: searchParams.get('utm_source') === 'pdf_qr' ? 'qr_scan' : 'view',
       platform,
@@ -180,11 +332,10 @@ export default function UnbrandedFicha() {
       visitorFingerprint: fp,
     });
 
-    // 2. Sensor de Lectura Calificada >15 segundos (+10 vPoints)
     const dwellTimer = setTimeout(() => {
       telemetryMutation.mutate({
         token: refToken || undefined,
-        agentId: effectiveAgentId,
+        agentId: telemetryAgentId,
         propertyId: property.numericId,
         eventType: 'engaged_read',
         platform,
@@ -194,166 +345,200 @@ export default function UnbrandedFicha() {
     }, 15000);
 
     return () => clearTimeout(dwellTimer);
-  }, [property?.numericId, refToken, effectiveAgentId]);
+  }, [property?.numericId, refToken, agentIdParam, resolvedRef?.agent?.id, brandMode]);
 
-  // 🌐 INYECCIÓN SEO & SCHEMA.ORG DINÁMICO (Respetando si es Con Marca o Marca Blanca Neutra)
+  const category = useMemo(
+    () => resolveFichaCategory(property?.rawPropertyType || property?.propertyType, property?.tipoExacto),
+    [property?.rawPropertyType, property?.propertyType, property?.tipoExacto],
+  );
+  const categoryConfig = useMemo(() => getFichaCategoryConfig(category), [category]);
+
+  const cleanTitle = useMemo(
+    () =>
+      sanitizeTextForWhiteLabel(property?.name || '', brandMode) ||
+      `${property?.propertyType || 'Inmueble'} en ${property?.zone || ''}`,
+    [property?.name, property?.propertyType, property?.zone, brandMode],
+  );
+
+  const cleanDescription = useMemo(() => {
+    const cleaned = sanitizeTextForWhiteLabel(property?.description || '', brandMode);
+    return cleaned || 'Inmueble con excelente distribución, iluminación natural y ubicación estratégica.';
+  }, [property?.description, brandMode]);
+
   useEffect(() => {
     if (!property) return;
-    const titlePrefix = brandMode === 'neutral'
-      ? `Ficha Técnica Inmobiliaria — ${property.propertyType} en ${property.zone}`
-      : brandMode === 'branded' && customAgencyName
-        ? `${property.name} | ${customAgencyName}`
-        : `${property.name} | Vecy Bienes Raíces`;
-    document.title = titlePrefix;
-  }, [property, brandMode, customAgencyName]);
+    if (brandMode === 'neutral') {
+      document.title = `${cleanTitle} | Ficha Técnica`;
+    } else if (brandMode === 'branded' && customAgencyName) {
+      document.title = `${cleanTitle} | ${customAgencyName}`;
+    } else {
+      document.title = `${cleanTitle} | Vecy Bienes Raíces`;
+    }
+  }, [property, brandMode, cleanTitle, customAgencyName]);
+
+  useEffect(() => {
+    if (!lightboxOpen || !property?.images?.length) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowLeft') {
+        setCurrentSlide((prev) => (prev === 0 ? property.images.length - 1 : prev - 1));
+      } else if (e.key === 'ArrowRight') {
+        setCurrentSlide((prev) => (prev === property.images.length - 1 ? 0 : prev + 1));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lightboxOpen, property?.images?.length]);
+
+  const isDarkSkin = templateStyle === 'dark-luxury' || templateStyle === 'netlify-glass';
+
+  const palette = useMemo(() => {
+    if (brandMode === 'neutral') {
+      if (isDarkSkin) {
+        return {
+          primary: '#d4af37',
+          secondary: '#12161f',
+          pageBg:
+            templateStyle === 'netlify-glass'
+              ? 'radial-gradient(ellipse at top, #1f1a12 0%, #09090b 65%)'
+              : 'linear-gradient(180deg, #09090b 0%, #050507 100%)',
+          cardClass: 'bg-[#12161f]/95 border border-white/10 text-white shadow-2xl',
+          subCardClass: 'bg-white/[0.03] border border-white/10 text-white',
+          mutedText: 'text-zinc-400',
+          bodyText: 'text-zinc-300',
+          headerBrand: '',
+        };
+      }
+      return {
+        primary: '#0f766e',
+        secondary: '#18181b',
+        pageBg: 'linear-gradient(180deg, #f4f4f5 0%, #e4e4e7 100%)',
+        cardClass: 'bg-white border border-zinc-200 text-zinc-900 shadow-lg',
+        subCardClass: 'bg-zinc-50 border border-zinc-200 text-zinc-900',
+        mutedText: 'text-zinc-500',
+        bodyText: 'text-zinc-700',
+        headerBrand: '',
+      };
+    }
+
+    if (brandMode === 'branded') {
+      const pColor = customPrimaryColor || '#0f4c81';
+      const sColor = customSecondaryColor || '#0f172a';
+      if (isDarkSkin) {
+        return {
+          primary: pColor,
+          secondary: sColor,
+          pageBg: `radial-gradient(ellipse at top, ${pColor}22 0%, ${sColor} 65%, #09090b 100%)`,
+          cardClass: 'bg-[#12161f]/95 border border-white/10 text-white shadow-2xl',
+          subCardClass: 'bg-white/[0.03] border border-white/10 text-white',
+          mutedText: 'text-zinc-400',
+          bodyText: 'text-zinc-300',
+          headerBrand: customAgencyName || 'Portafolio Inmobiliario',
+        };
+      }
+      return {
+        primary: pColor,
+        secondary: sColor,
+        pageBg: `linear-gradient(180deg, ${sColor} 0%, #0f172a 100%)`,
+        cardClass: 'bg-white border border-zinc-200 text-zinc-900 shadow-lg',
+        subCardClass: 'bg-zinc-50 border border-zinc-200 text-zinc-900',
+        mutedText: 'text-zinc-500',
+        bodyText: 'text-zinc-700',
+        headerBrand: customAgencyName || 'Portafolio Inmobiliario',
+      };
+    }
+
+    return {
+      primary: '#d4af37',
+      secondary: '#12161f',
+      pageBg: 'radial-gradient(ellipse at top, #1f1a12 0%, #09090b 65%)',
+      cardClass: 'bg-[#12161f]/95 border border-white/10 text-white shadow-2xl',
+      subCardClass: 'bg-white/[0.03] border border-white/10 text-white',
+      mutedText: 'text-zinc-400',
+      bodyText: 'text-zinc-300',
+      headerBrand: 'VECY BIENES RAÍCES',
+    };
+  }, [brandMode, templateStyle, isDarkSkin, customPrimaryColor, customSecondaryColor, customAgencyName]);
+
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://vecygroup.com';
+  const cleanTrackedUrl = useMemo(() => {
+    if (!property) return origin;
+    return buildPropertyShareUrl({
+      origin,
+      propertyId: property.numericId || property.id,
+      mode: brandMode,
+      agentId: brandMode === 'branded' ? (effectiveAgentId || myBrandProfile?.id) : undefined,
+      refToken: refToken || undefined,
+      templateStyle: brandMode === 'branded' ? templateStyle : undefined,
+      studio: false,
+    });
+  }, [origin, property, brandMode, effectiveAgentId, myBrandProfile?.id, refToken, templateStyle]);
+
+  const qrDestinationUrl = useMemo(() => {
+    const u = new URL(cleanTrackedUrl);
+    u.searchParams.set('utm_source', 'pdf_qr');
+    return u.toString();
+  }, [cleanTrackedUrl]);
+
+  const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=140x140&margin=4&data=${encodeURIComponent(qrDestinationUrl)}`;
+
+  const shareMessage = useMemo(() => {
+    if (!property) return '';
+    return buildFichaShareMessage({
+      property,
+      mode: brandMode,
+      url: cleanTrackedUrl,
+      agencyName: brandMode === 'branded' ? palette.headerBrand : undefined,
+      contactPhone: brandMode === 'branded' ? customPhone : undefined,
+    });
+  }, [property, brandMode, cleanTrackedUrl, palette.headerBrand, customPhone]);
 
   if (loadingProp) {
     return (
-      <div className="min-h-screen bg-zinc-950 flex flex-col items-center justify-center text-white gap-3">
-        <Loader2 className="w-10 h-10 animate-spin text-amber-400" />
-        <p className="text-xs uppercase tracking-widest text-zinc-400 font-bold">Generando Dossier Técnico en Tiempo Real...</p>
+      <div className="min-h-screen bg-[#09090b] flex flex-col items-center justify-center text-white gap-3">
+        <Loader2 className="w-10 h-10 animate-spin text-[#d4af37]" />
+        <p className="text-xs uppercase tracking-widest text-zinc-400 font-bold">
+          Cargando ficha técnica...
+        </p>
       </div>
     );
   }
 
   if (!property) {
     return (
-      <div className="min-h-screen bg-black flex items-center justify-center text-white">
-        <div className="text-center p-8">
-          <h1 className="text-3xl font-bold mb-4">Propiedad No Encontrada</h1>
-          <p className="text-zinc-400 text-sm mb-6">El inmueble solicitado no existe o no está disponible.</p>
-          <a href="/ofertas" className="px-6 py-3 bg-amber-500 text-black font-bold rounded-xl text-xs uppercase tracking-wider">Volver a la Tienda</a>
+      <div className="min-h-screen bg-[#09090b] flex items-center justify-center text-white p-6">
+        <div className="text-center max-w-md space-y-4">
+          <h1 className="text-2xl font-bold">Esta ficha técnica no se encuentra disponible</h1>
+          <p className="text-zinc-400 text-sm">
+            El inmueble solicitado ya no está activo o el enlace fue deshabilitado.
+          </p>
+          {brandMode !== 'neutral' && (
+            <a
+              href="/ofertas"
+              className="inline-block px-6 py-3 bg-[#d4af37] text-black font-bold rounded-xl text-xs uppercase tracking-wider"
+            >
+              Ver Catálogo Disponible
+            </a>
+          )}
         </div>
       </div>
     );
   }
 
-  // Paleta dinámica según el modo seleccionado:
-  // - 'neutral': 100% Neutro (Gris Carbón / Blanco Puro) — CERO colores de Vecy ni de terceros
-  // - 'branded': Colores corporativos del agente/inmobiliaria (estilo Wasi)
-  // - 'vecy': Dorado & Café Expreso Oficial Vecy
-  const palette = useMemo(() => {
-    if (brandMode === 'neutral') {
-      return {
-        primary: '#27272a',     // Zinc-800 neutro arquitectónico
-        secondary: '#18181b',   // Zinc-900 neutro
-        accentBg: '#f4f4f5',    // Zinc-100 gris claro editorial
-        border: '#d4d4d8',      // Zinc-300
-        badgeText: 'FICHA TÉCNICA — EDICIÓN NEUTRA CONFIDENCIAL (MARCA BLANCA)',
-        headerBrand: 'DOSSIER TÉCNICO INMOBILIARIO',
-        footerText: 'DOCUMENTO TÉCNICO INFORMATIVO — SIN MARCA COMERCIAL PARA USO DE BROKERS Y TERCEROS',
-        showContact: false,
-        showLogo: false,
-      };
-    }
-    if (brandMode === 'branded') {
-      return {
-        primary: customPrimaryColor || '#0f4c81',
-        secondary: customSecondaryColor || '#0f172a',
-        accentBg: '#f8fafc',
-        border: customPrimaryColor || '#0f4c81',
-        badgeText: `${(customAgencyName || 'PORTAFOLIO EXCLUSIVO').toUpperCase()} — FICHA OFICIAL`,
-        headerBrand: customAgencyName || 'Portafolio Inmobiliario',
-        footerText: `${customAgencyName || 'Agencia Asociada'} ${customPhone ? `• WhatsApp: ${customPhone}` : ''} ${customEmail ? `• ${customEmail}` : ''}`,
-        showContact: true,
-        showLogo: true,
-      };
-    }
-    return {
-      primary: '#d4af37',
-      secondary: '#3e2723',
-      accentBg: '#fdfbf0',
-      border: '#d4af37',
-      badgeText: 'VECY BIENES RAÍCES — PORTAFOLIO AUDITADO',
-      headerBrand: 'VECY BIENES RAÍCES',
-      footerText: 'VECY BIENES RAÍCES • ATENCIÓN COMERCIAL: +57 316 656 9719 • VECY.CO',
-      showContact: true,
-      showLogo: true,
-    };
-  }, [brandMode, customPrimaryColor, customSecondaryColor, customAgencyName, customPhone, customEmail]);
-
-  const type = String(property.propertyType || '').toLowerCase();
-
-  const getDynamicSpecs = () => {
-    const specs: Array<{ label: string; value: any; icon: React.ReactNode }> = [];
-    const details = property.propertyDetails || {};
-
-    if (property.area) {
-      specs.push({ label: "Área Total", value: `${property.area} m²`, icon: <Ruler className="w-4 h-4"/> });
-    }
-    if (property.areaPrivate && property.areaPrivate !== property.area) {
-      specs.push({ label: "Área Privada", value: `${property.areaPrivate} m²`, icon: <Ruler className="w-4 h-4"/> });
-    }
-
-    if (property.bedrooms !== undefined && property.bedrooms !== null) {
-      specs.push({ label: "Habitaciones / Espacios", value: property.bedrooms, icon: <Bed className="w-4 h-4"/> });
-    }
-    if (property.bathrooms !== undefined && property.bathrooms !== null) {
-      specs.push({ label: "Baños", value: property.bathrooms, icon: <Bath className="w-4 h-4"/> });
-    }
-    if (property.garages !== undefined && property.garages !== null) {
-      specs.push({ label: "Parqueaderos", value: property.garages, icon: <Car className="w-4 h-4"/> });
-    }
-    if (property.stratum || details.estrato) {
-      specs.push({ label: "Estrato", value: property.stratum || details.estrato, icon: <Star className="w-4 h-4"/> });
-    }
-    if (property.yearBuilt) {
-      specs.push({ label: "Año Construcción", value: property.yearBuilt, icon: <Building className="w-4 h-4"/> });
-    }
-
-    if (type.includes('bodega') || type.includes('warehouse')) {
-      if (details.height) specs.push({ label: "Altura Libre", value: details.height, icon: <Layers className="w-4 h-4"/> });
-      if (details.power) specs.push({ label: "Capacidad KVA", value: details.power, icon: <Zap className="w-4 h-4"/> });
-      if (details.docks) specs.push({ label: "Muelles", value: details.docks, icon: <Truck className="w-4 h-4"/> });
-      if (details.officeArea) specs.push({ label: "Área Oficina", value: details.officeArea, icon: <Briefcase className="w-4 h-4"/> });
-    } else if (type.includes('edificio') || type.includes('building')) {
-      if (details.units) specs.push({ label: "Unidades", value: details.units, icon: <Home className="w-4 h-4"/> });
-      if (details.floors || details.pisoEdificio) specs.push({ label: "Pisos", value: details.floors || details.pisoEdificio, icon: <Layers className="w-4 h-4"/> });
-    } else if (type.includes('finca') || type.includes('farm')) {
-      if (details.water) specs.push({ label: "Agua", value: details.water, icon: <Droplets className="w-4 h-4"/> });
-      if (details.topography) specs.push({ label: "Topografía", value: details.topography, icon: <Map className="w-4 h-4"/> });
-      if (details.climate) specs.push({ label: "Clima", value: details.climate, icon: <Trees className="w-4 h-4"/> });
-    } else if (type.includes('lote') || type.includes('terreno') || type.includes('land')) {
-      if (details.usage) specs.push({ label: "Uso de Suelo", value: details.usage, icon: <Construction className="w-4 h-4"/> });
-      if (details.services) specs.push({ label: "Servicios", value: details.services, icon: <Zap className="w-4 h-4"/> });
-    }
-
-    const adminVal = property.adminFee || details.administrationFee;
-    if (adminVal) {
-      specs.push({ label: "Administración", value: `$${Number(adminVal).toLocaleString('es-CO')} COP`, icon: <Zap className="w-4 h-4" /> });
-    }
-
-    return specs;
-  };
-
-  // Construir URL rastreada para compartir y para el QR incrustado en el PDF
-  const trackedFichaUrl = useMemo(() => {
-    const u = new URL(window.location.href);
-    u.searchParams.set('mode', brandMode);
-    if (effectiveAgentId && brandMode === 'branded') {
-      u.searchParams.set('agentId', String(effectiveAgentId));
-    } else if (brandMode === 'neutral') {
-      u.searchParams.delete('agentId');
-    }
-    if (refToken) {
-      u.searchParams.set('ref', refToken);
-    }
-    return u.toString();
-  }, [brandMode, effectiveAgentId, refToken]);
-
-  const qrDestinationUrl = useMemo(() => {
-    const u = new URL(trackedFichaUrl);
-    u.searchParams.set('utm_source', 'pdf_qr');
-    return u.toString();
-  }, [trackedFichaUrl]);
-
-  const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=140x140&margin=4&data=${encodeURIComponent(qrDestinationUrl)}`;
+  const specs = buildCategorySpecs(property);
+  const summaryMetrics = buildCardSummaryMetrics(property);
+  const refCode = buildPropertyRefCode(property);
+  const images: string[] = property.images || [];
+  const activeImg = images[currentSlide] || images[0];
+  const txLabel = formatTransactionLabel(property.transactionType);
+  const videoUrlClean = normalizeMediaUrl(property.videoUrl);
+  const hasVideo = Boolean(videoUrlClean);
+  const isDirectVideoFile = /\.(mp4|webm|ogg)(\?.*)?$/i.test(videoUrlClean);
 
   const handlePrint = () => {
     if (property?.numericId) {
       telemetryMutation.mutate({
         token: refToken || undefined,
-        agentId: effectiveAgentId,
+        agentId: agentIdParam || resolvedRef?.agent?.id,
         propertyId: property.numericId,
         eventType: 'pdf_download',
         platform: detectTrafficPlatform(),
@@ -364,539 +549,824 @@ export default function UnbrandedFicha() {
     window.print();
   };
 
-  const specs = getDynamicSpecs();
-  const refCode = `REF-${String(property.zone || 'BOG').substring(0, 3).toUpperCase()}-${String(property.id).padStart(3, '0')}`;
+  const handleCopyCleanUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(cleanTrackedUrl);
+    } catch {
+      const el = document.createElement('textarea');
+      el.value = cleanTrackedUrl;
+      document.body.appendChild(el);
+      el.select();
+      document.execCommand('copy');
+      document.body.removeChild(el);
+    }
+    setCopiedCleanLink(true);
+    setTimeout(() => setCopiedCleanLink(false), 2200);
+  };
+
+  const nextSlide = () => setCurrentSlide((prev) => (prev === images.length - 1 ? 0 : prev + 1));
+  const prevSlide = () => setCurrentSlide((prev) => (prev === 0 ? images.length - 1 : prev - 1));
 
   return (
     <div
-      className="min-h-screen font-['Outfit',sans-serif] antialiased transition-colors duration-300"
-      style={{
-        background: brandMode === 'neutral'
-          ? 'linear-gradient(180deg, #18181b 0%, #09090b 100%)'
-          : `radial-gradient(ellipse at center, ${palette.primary}33 0%, ${palette.secondary} 100%)`,
-        backgroundAttachment: 'fixed',
-      }}
+      className="min-h-screen font-['Outfit',sans-serif] antialiased transition-colors duration-300 py-6 sm:py-10 px-3 sm:px-6 print:bg-white print:p-0"
+      style={{ background: palette.pageBg }}
     >
       {/* ══════════════════════════════════════════════════════════════════ */}
-      {/* BARRA SUPERIOR DE CONTROL (OCULTA AL IMPRIMIR / DESCARGAR PDF)    */}
+      {/* BARRA STUDIO DEL AGENTE (SOLO VISIBLE CON ?studio=1, OCULTA AL CLIENTE Y EN PDF) */}
       {/* ══════════════════════════════════════════════════════════════════ */}
-      <div className="max-w-[210mm] mx-auto pt-5 px-4 space-y-3 print:hidden">
-        <div className="bg-zinc-900/95 backdrop-blur-xl border border-white/10 rounded-2xl p-4 shadow-2xl flex flex-wrap items-center justify-between gap-3">
-          <button
-            onClick={() => window.history.back()}
-            className="flex items-center gap-2 px-4 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-white rounded-xl font-bold text-xs uppercase tracking-wider transition-all cursor-pointer"
-          >
-            <ChevronLeft className="w-4 h-4" /> Volver
-          </button>
-
-          {/* Selector de los 3 Modos de Ficha Técnica */}
-          <div className="flex flex-wrap items-center gap-1.5 bg-black/60 p-1.5 rounded-xl border border-white/10">
-            <button
-              onClick={() => setBrandMode('branded')}
-              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold uppercase tracking-wider transition-all cursor-pointer ${
-                brandMode === 'branded'
-                  ? 'bg-sky-600 text-white shadow-lg'
-                  : 'text-zinc-400 hover:text-white'
-              }`}
-              title="Descargar con el Logo, Colores y Contacto de tu Agencia"
-            >
-              <Palette className="w-3.5 h-3.5" />
-              <span>Mi Marca (Estilo Wasi)</span>
-            </button>
-
-            <button
-              onClick={() => setBrandMode('neutral')}
-              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold uppercase tracking-wider transition-all cursor-pointer ${
-                brandMode === 'neutral'
-                  ? 'bg-zinc-100 text-zinc-900 shadow-lg'
-                  : 'text-zinc-400 hover:text-white'
-              }`}
-              title="100% Sin Marca, Sin Logos, Sin Contactos y con Colores Neutros para enviar a terceros"
-            >
-              <EyeOff className="w-3.5 h-3.5" />
-              <span>Marca Blanca Neutra (Cero Rastro)</span>
-            </button>
-
-            <button
-              onClick={() => setBrandMode('vecy')}
-              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold uppercase tracking-wider transition-all cursor-pointer ${
-                brandMode === 'vecy'
-                  ? 'bg-amber-500 text-black shadow-lg'
-                  : 'text-zinc-400 hover:text-white'
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Oficial Vecy</span>
-            </button>
-          </div>
-
-          {/* Acciones: Personalizar, Compartir con Sensor y Descargar PDF */}
-          <div className="flex items-center gap-2">
-            {brandMode === 'branded' && (
+      {isStudioMode && (
+        <div className="max-w-6xl mx-auto mb-6 space-y-3 print:hidden">
+          <div className="bg-zinc-900/95 backdrop-blur-xl border border-white/15 rounded-2xl p-4 shadow-2xl flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-1.5 bg-black/60 p-1.5 rounded-xl border border-white/10">
               <button
-                onClick={() => setShowCustomizer(!showCustomizer)}
-                className="flex items-center gap-1.5 px-3.5 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-sky-400 border border-sky-500/30 rounded-xl font-bold text-xs uppercase tracking-wider transition-all cursor-pointer"
+                type="button"
+                onClick={() => setBrandMode('branded')}
+                className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-extrabold uppercase tracking-wider transition-all cursor-pointer ${
+                  brandMode === 'branded'
+                    ? 'bg-sky-600 text-white shadow-lg'
+                    : 'text-zinc-400 hover:text-white'
+                }`}
               >
-                <Palette className="w-4 h-4" />
-                <span>Editar Marca/Colores</span>
+                <Palette className="w-3.5 h-3.5" />
+                <span>Mi Marca (Estilo Wasi)</span>
               </button>
-            )}
 
-            <button
-              onClick={() => setShareOpen(true)}
-              className="flex items-center gap-1.5 px-4 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-white border border-white/10 rounded-xl font-bold text-xs uppercase tracking-wider transition-all cursor-pointer"
-            >
-              <Share2 className="w-4 h-4 text-emerald-400" />
-              <span>Compartir Link</span>
-            </button>
-
-            <button
-              onClick={handlePrint}
-              className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-amber-400 via-yellow-500 to-amber-600 text-black rounded-xl font-black text-xs uppercase tracking-widest shadow-xl hover:scale-[1.02] transition-all cursor-pointer"
-            >
-              <Download className="w-4 h-4" /> Descargar PDF
-            </button>
-          </div>
-        </div>
-
-        {/* Panel Desplegable de Personalización Instantánea de Marca y Plantilla (Estilo Wasi) */}
-        {brandMode === 'branded' && showCustomizer && (
-          <div className="bg-zinc-900/95 border border-sky-500/30 rounded-2xl p-5 text-white shadow-2xl space-y-4 animate-fade-in">
-            <div className="flex items-center justify-between border-b border-white/10 pb-3">
-              <div className="flex items-center gap-2">
-                <Palette className="w-4 h-4 text-sky-400" />
-                <h3 className="text-xs font-black uppercase tracking-wider text-sky-400">
-                  Personalizador Instantáneo de Plantilla, Colores y Marca (Estilo Wasi)
-                </h3>
-              </div>
-              <a
-                href="/agent-dashboard"
-                className="text-[11px] text-amber-400 hover:underline font-bold"
+              <button
+                type="button"
+                onClick={() => setBrandMode('neutral')}
+                className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-extrabold uppercase tracking-wider transition-all cursor-pointer ${
+                  brandMode === 'neutral'
+                    ? 'bg-zinc-100 text-zinc-900 shadow-lg'
+                    : 'text-zinc-400 hover:text-white'
+                }`}
               >
-                Guardar permanentemente en Mi Dashboard →
-              </a>
+                <EyeOff className="w-3.5 h-3.5" />
+                <span>Marca Blanca Neutra (Cero Rastro)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setBrandMode('vecy')}
+                className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-extrabold uppercase tracking-wider transition-all cursor-pointer ${
+                  brandMode === 'vecy'
+                    ? 'bg-amber-500 text-black shadow-lg'
+                    : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Oficial Vecy</span>
+              </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-xs">
-              <div>
-                <label className="text-[10px] uppercase font-bold text-zinc-400 block mb-1">Plantilla de Brochure</label>
-                <select
-                  value={templateStyle}
-                  onChange={(e) => setTemplateStyle(e.target.value as TemplateStyle)}
-                  className="w-full bg-black border border-white/15 rounded-lg px-3 py-2 text-white font-semibold"
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={templateStyle}
+                onChange={(e) => setTemplateStyle(e.target.value as FichaTemplateStyle)}
+                className="bg-zinc-800 border border-white/15 rounded-xl px-3 py-2 text-xs font-bold text-white cursor-pointer"
+                aria-label="Estilo visual de ficha"
+              >
+                <option value="dark-luxury">Dark Luxury Gold</option>
+                <option value="wasi-classic">Ejecutivo Claro (Wasi)</option>
+                <option value="netlify-glass">Editorial Glass</option>
+                <option value="modern-minimal">Minimalista Claro</option>
+              </select>
+
+              {brandMode === 'branded' && (
+                <button
+                  type="button"
+                  onClick={() => setShowCustomizer((v) => !v)}
+                  className="flex items-center gap-1.5 px-3 py-2 bg-zinc-800 hover:bg-zinc-700 text-sky-400 border border-sky-500/30 rounded-xl font-bold text-xs uppercase cursor-pointer"
                 >
-                  <option value="wasi-classic">Ejecutiva Corporativa (Wasi)</option>
-                  <option value="luxury-editorial">Luxury Editorial Magazine</option>
-                  <option value="modern-minimal">Minimalista Arquitectónica</option>
-                </select>
-              </div>
+                  <Palette className="w-3.5 h-3.5" />
+                  <span>Editar Marca</span>
+                </button>
+              )}
 
+              <button
+                type="button"
+                onClick={() => setIncludeQrInPdf((v) => !v)}
+                className={`flex items-center gap-1.5 px-3 py-2 rounded-xl font-bold text-xs border cursor-pointer ${
+                  includeQrInPdf
+                    ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300'
+                    : 'bg-zinc-800 border-white/10 text-zinc-400'
+                }`}
+              >
+                <QrCode className="w-3.5 h-3.5" />
+                <span>{includeQrInPdf ? 'QR Activo' : 'Sin QR'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleCopyCleanUrl}
+                className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold text-xs uppercase cursor-pointer"
+              >
+                {copiedCleanLink ? <CheckCheck className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedCleanLink ? '¡Link Limpio Copiado!' : 'Copiar Link Limpio'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setStudioShareOpen(true)}
+                className="flex items-center gap-1.5 px-3.5 py-2 bg-zinc-800 hover:bg-zinc-700 text-white border border-white/15 rounded-xl font-bold text-xs uppercase cursor-pointer"
+              >
+                <Share2 className="w-3.5 h-3.5 text-amber-400" />
+                <span>Compartir</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handlePrint}
+                className="flex items-center gap-1.5 px-4 py-2 bg-amber-500 hover:bg-amber-400 text-black rounded-xl font-black text-xs uppercase cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>PDF</span>
+              </button>
+            </div>
+          </div>
+
+          {brandMode === 'branded' && showCustomizer && (
+            <div className="bg-zinc-900/95 border border-sky-500/30 rounded-2xl p-5 text-white shadow-2xl grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-xs">
               <div>
-                <label className="text-[10px] uppercase font-bold text-zinc-400 block mb-1">Color Primario Marca</label>
+                <label className="text-[10px] uppercase font-bold text-zinc-400 block mb-1">Color Primario</label>
                 <div className="flex items-center gap-2">
                   <input
                     type="color"
                     value={customPrimaryColor}
                     onChange={(e) => setCustomPrimaryColor(e.target.value)}
-                    className="w-10 h-9 rounded cursor-pointer bg-transparent border border-white/20"
+                    className="w-9 h-9 rounded bg-transparent border border-white/20 cursor-pointer"
                   />
                   <input
                     type="text"
                     value={customPrimaryColor}
                     onChange={(e) => setCustomPrimaryColor(e.target.value)}
-                    className="flex-1 bg-black border border-white/15 rounded-lg px-2.5 py-2 text-white font-mono text-xs"
+                    className="flex-1 bg-black border border-white/15 rounded-lg px-2.5 py-2 text-white font-mono"
                   />
                 </div>
               </div>
-
               <div>
-                <label className="text-[10px] uppercase font-bold text-zinc-400 block mb-1">Color Secundario / Textos</label>
+                <label className="text-[10px] uppercase font-bold text-zinc-400 block mb-1">Color Secundario</label>
                 <div className="flex items-center gap-2">
                   <input
                     type="color"
                     value={customSecondaryColor}
                     onChange={(e) => setCustomSecondaryColor(e.target.value)}
-                    className="w-10 h-9 rounded cursor-pointer bg-transparent border border-white/20"
+                    className="w-9 h-9 rounded bg-transparent border border-white/20 cursor-pointer"
                   />
                   <input
                     type="text"
                     value={customSecondaryColor}
                     onChange={(e) => setCustomSecondaryColor(e.target.value)}
-                    className="flex-1 bg-black border border-white/15 rounded-lg px-2.5 py-2 text-white font-mono text-xs"
+                    className="flex-1 bg-black border border-white/15 rounded-lg px-2.5 py-2 text-white font-mono"
                   />
                 </div>
               </div>
-
               <div>
-                <label className="text-[10px] uppercase font-bold text-zinc-400 block mb-1">Nombre de tu Agencia / Agente</label>
+                <label className="text-[10px] uppercase font-bold text-zinc-400 block mb-1">Nombre Agencia / Agente</label>
                 <input
                   type="text"
-                  placeholder="Ej: Inmobiliaria Alfa SAS"
                   value={customAgencyName}
                   onChange={(e) => setCustomAgencyName(e.target.value)}
                   className="w-full bg-black border border-white/15 rounded-lg px-3 py-2 text-white"
                 />
               </div>
-
               <div>
-                <label className="text-[10px] uppercase font-bold text-zinc-400 block mb-1">WhatsApp / Teléfono de Contacto</label>
+                <label className="text-[10px] uppercase font-bold text-zinc-400 block mb-1">WhatsApp / Teléfono</label>
                 <input
                   type="text"
-                  placeholder="+57 300 000 0000"
                   value={customPhone}
                   onChange={(e) => setCustomPhone(e.target.value)}
                   className="w-full bg-black border border-white/15 rounded-lg px-3 py-2 text-white"
                 />
               </div>
-
               <div>
                 <label className="text-[10px] uppercase font-bold text-zinc-400 block mb-1">Correo Comercial</label>
                 <input
                   type="email"
-                  placeholder="contacto@tuagencia.com"
                   value={customEmail}
                   onChange={(e) => setCustomEmail(e.target.value)}
                   className="w-full bg-black border border-white/15 rounded-lg px-3 py-2 text-white"
                 />
               </div>
-
-              <div className="sm:col-span-2">
-                <label className="text-[10px] uppercase font-bold text-zinc-400 block mb-1">URL de tu Logo (PNG/JPG Transparente)</label>
+              <div className="sm:col-span-3">
+                <label className="text-[10px] uppercase font-bold text-zinc-400 block mb-1">URL Logo (PNG/WebP)</label>
                 <input
                   type="url"
-                  placeholder="https://.../mi-logo.png"
                   value={customLogo}
                   onChange={(e) => setCustomLogo(e.target.value)}
+                  placeholder="https://.../logo.png"
                   className="w-full bg-black border border-white/15 rounded-lg px-3 py-2 text-white"
                 />
               </div>
             </div>
-          </div>
-        )}
-
-        {/* Aviso informativo del sensor activo */}
-        <div className="bg-emerald-950/60 border border-emerald-500/30 rounded-xl px-4 py-2 flex items-center justify-between text-[11px] text-emerald-300">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span>
-              {brandMode === 'neutral'
-                ? 'Modo Marca Blanca Neutra Activo: Sin logos, sin datos de contacto y sin colores corporativos. Incluye QR rastreable silencioso para proteger tus puntos.'
-                : `Modo Con Marca Activo (${palette.headerBrand}): Incluye tu identidad visual, tus datos de contacto y sensor de atribución de puntos vPoints.`}
-            </span>
-          </div>
-          <span className="font-mono text-[10px] text-emerald-400 hidden sm:inline">Sensor IA Activo ✓</span>
+          )}
         </div>
-      </div>
+      )}
 
       {/* ══════════════════════════════════════════════════════════════════ */}
-      {/* LIENZO DE IMPRESIÓN A4 (PÁGINAS DEL BROCHURE / DOSSIER TÉCNICO)    */}
+      {/* LIENZO PRINCIPAL LIMPIO (ESTÉTICA DARK LUXURY GOLD / WASI)        */}
       {/* ══════════════════════════════════════════════════════════════════ */}
-      <div id="export-container" className="max-w-[210mm] mx-auto space-y-8 py-6 pb-20 print:space-y-0 print:py-0 print:pb-0">
-        
-        {/* ──────────────────────────────────────────────────────────────── */}
-        {/* PÁGINA 1: PORTADA EJECUTIVA DINÁMICA                             */}
-        {/* ──────────────────────────────────────────────────────────────── */}
-        <div className="bg-white w-[210mm] min-h-[295mm] p-[18mm] flex flex-col justify-between shadow-2xl rounded-sm mx-auto print:shadow-none print:rounded-none print:m-0 print:h-[296mm] print:page-break-after-always">
-          
-          {/* Header Portada */}
-          <div className="flex items-center justify-between border-b-2 pb-4" style={{ borderColor: palette.primary }}>
-            <div>
-              <span className="text-[10px] font-black tracking-[3px] uppercase block" style={{ color: palette.primary }}>
-                {palette.badgeText}
-              </span>
-              <span className="text-xs font-bold text-zinc-500 font-mono">
-                {refCode} • {property.transactionType.toUpperCase().replace(/_/g, ' ')}
-              </span>
+      <main id="export-container" className="w-full max-w-6xl mx-auto space-y-6 print:max-w-none print:space-y-4">
+        {/* 1. ENCABEZADO DE MARCA (SOLO EN MODO CON MARCA O VECY — NUNCA EN NEUTRAL) */}
+        {brandMode !== 'neutral' && (
+          <header
+            className="rounded-2xl px-5 py-4 flex flex-wrap items-center justify-between gap-4 shadow-xl border border-white/15"
+            style={{ backgroundColor: palette.secondary, color: '#ffffff' }}
+          >
+            <div className="flex items-center gap-3">
+              {brandMode === 'branded' && customLogo ? (
+                <img
+                  src={customLogo}
+                  alt={palette.headerBrand}
+                  className="h-11 max-w-[150px] object-contain rounded-lg bg-white/10 p-1"
+                />
+              ) : (
+                <div
+                  className="px-3.5 py-2 rounded-xl font-black text-xs sm:text-sm tracking-widest uppercase text-black"
+                  style={{ backgroundColor: palette.primary }}
+                >
+                  {palette.headerBrand}
+                </div>
+              )}
+              <div>
+                <p className="text-sm font-black uppercase tracking-wider">{palette.headerBrand}</p>
+                <p className="text-[11px] text-zinc-300">{categoryConfig.label}</p>
+              </div>
             </div>
 
-            {palette.showLogo && (
-              <div className="flex items-center gap-3">
-                {customLogo && brandMode === 'branded' ? (
-                  <img src={customLogo} alt={palette.headerBrand} className="h-12 max-w-[160px] object-contain" />
-                ) : (
-                  <div
-                    className="px-4 py-2 rounded-lg font-black text-sm tracking-widest uppercase text-white"
-                    style={{ backgroundColor: palette.secondary, borderBottom: `3px solid ${palette.primary}` }}
-                  >
-                    {palette.headerBrand}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Cuerpo Central Portada */}
-          <div className="my-auto py-4 space-y-6">
-            <div className="space-y-2 text-center">
-              <span
-                className="inline-block px-4 py-1 rounded-full text-[11px] font-black uppercase tracking-[3px] text-white"
+            <div className="flex items-center gap-2 print:hidden">
+              {(customPhone || brandMode === 'vecy') && (
+                <a
+                  href={`https://wa.me/${(brandMode === 'vecy' ? '573166569719' : customPhone).replace(/\D/g, '')}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5"
+                >
+                  <FaWhatsapp className="w-3.5 h-3.5" />
+                  <span>Contactar</span>
+                </a>
+              )}
+              <a
+                href={`/agenda/${property.numericId || property.id}${effectiveAgentId ? `?agentId=${effectiveAgentId}` : ''}`}
+                className="px-3.5 py-2 rounded-xl text-black text-xs font-black flex items-center gap-1.5"
                 style={{ backgroundColor: palette.primary }}
               >
-                {property.propertyType} EN {property.transactionType.toUpperCase().replace(/_/g, ' ')}
-              </span>
-              <h1
-                className="text-3xl font-black uppercase tracking-tight leading-tight pt-1"
-                style={{ color: palette.secondary }}
-              >
-                {property.name}
-              </h1>
-              <p className="text-sm font-semibold text-zinc-500 uppercase tracking-[3px]">
-                {property.zone} — {property.city}
-              </p>
+                <CalendarCheck className="w-3.5 h-3.5" />
+                <span>Agendar Visita</span>
+              </a>
             </div>
+          </header>
+        )}
 
-            {/* Imagen Principal */}
-            <div
-              className="w-full h-[460px] rounded-2xl overflow-hidden shadow-lg relative border-2"
-              style={{ borderColor: palette.primary }}
-            >
-              <img
-                src={property.images[0]}
-                alt={property.name}
-                className="w-full h-full object-cover"
+        {/* 2. CABECERA DEL INMUEBLE Y PRECIO (SIN BOTONES DE TIENDA NI CONTACTO EN NEUTRAL) */}
+        <section className={`ficha-card rounded-3xl p-5 sm:p-8 grid lg:grid-cols-3 gap-6 items-center ${palette.cardClass}`}>
+          <div className="lg:col-span-2 space-y-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className="w-2.5 h-2.5 rounded-sm inline-block"
+                style={{ backgroundColor: palette.primary }}
               />
-              {/* Cinta de Precio en Portada */}
-              <div
-                className="absolute bottom-4 right-4 px-6 py-3 rounded-xl shadow-2xl text-right"
-                style={{ backgroundColor: palette.secondary, color: '#ffffff', borderLeft: `5px solid ${palette.primary}` }}
+              <span
+                className="text-xs font-black uppercase tracking-widest"
+                style={{ color: palette.primary }}
               >
-                <span className="text-[10px] uppercase tracking-widest text-zinc-300 block font-bold">Valor Comercial</span>
-                <span className="text-2xl font-black tracking-tight">
-                  ${Number(property.price).toLocaleString('es-CO')} COP
-                </span>
-              </div>
+                {property.tipoExacto || categoryConfig.badgeText}
+              </span>
             </div>
 
-            {/* Cinta Resumen de Iconos Clave en Portada */}
-            <div
-              className="grid grid-cols-4 gap-4 p-4 rounded-xl border"
-              style={{ backgroundColor: palette.accentBg, borderColor: `${palette.primary}40` }}
-            >
-              <div className="text-center">
-                <span className="text-[10px] uppercase font-bold text-zinc-500 block">Área Total</span>
-                <strong className="text-base font-black" style={{ color: palette.secondary }}>{property.area || 'N/A'} m²</strong>
-              </div>
-              <div className="text-center border-l border-zinc-200">
-                <span className="text-[10px] uppercase font-bold text-zinc-500 block">Habitaciones</span>
-                <strong className="text-base font-black" style={{ color: palette.secondary }}>{property.bedrooms ?? 'N/A'}</strong>
-              </div>
-              <div className="text-center border-l border-zinc-200">
-                <span className="text-[10px] uppercase font-bold text-zinc-500 block">Baños</span>
-                <strong className="text-base font-black" style={{ color: palette.secondary }}>{property.bathrooms ?? 'N/A'}</strong>
-              </div>
-              <div className="text-center border-l border-zinc-200">
-                <span className="text-[10px] uppercase font-bold text-zinc-500 block">Garajes</span>
-                <strong className="text-base font-black" style={{ color: palette.secondary }}>{property.garages ?? '0'}</strong>
-              </div>
+            <h1 className="text-2xl sm:text-3xl md:text-4xl font-black uppercase tracking-tight leading-tight">
+              {cleanTitle}
+            </h1>
+
+            <p className={`inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold ${palette.bodyText}`}>
+              <MapPin className="w-4 h-4 shrink-0" style={{ color: palette.primary }} />
+              <span>
+                {[property.zone, property.locality, property.city].filter(Boolean).join(', ')}
+              </span>
+            </p>
+
+            <div className={`text-[11px] font-mono tracking-wider pt-0.5 ${palette.mutedText}`}>
+              Código: <span className="font-bold">{refCode}</span>
             </div>
           </div>
 
-          {/* Footer Portada */}
-          <div className="border-t pt-3 flex items-center justify-between text-[10px] text-zinc-500 uppercase tracking-wider" style={{ borderColor: '#e4e4e7' }}>
-            <span>{palette.footerText}</span>
-            <span>PÁGINA 01 / 03</span>
-          </div>
-        </div>
+          <div className={`lg:col-span-1 rounded-2xl p-5 space-y-2.5 text-right ${palette.subCardClass}`}>
+            <div className="flex items-center justify-between lg:justify-end gap-3">
+              <span className={`text-[11px] font-black uppercase tracking-wider ${palette.mutedText}`}>
+                Modalidad:
+              </span>
+              <span className="px-3 py-1 rounded-md text-xs font-black uppercase tracking-wider bg-gradient-to-r from-amber-500 to-orange-600 text-white shadow">
+                {txLabel}
+              </span>
+            </div>
 
-        {/* ──────────────────────────────────────────────────────────────── */}
-        {/* PÁGINA 2: DESCRIPCIÓN, FICHA TÉCNICA Y CARACTERÍSTICAS           */}
-        {/* ──────────────────────────────────────────────────────────────── */}
-        <div className="bg-white w-[210mm] min-h-[295mm] p-[18mm] flex flex-col justify-between shadow-2xl rounded-sm mx-auto print:shadow-none print:rounded-none print:m-0 print:h-[296mm] print:page-break-after-always">
-          <div className="flex justify-between items-center border-b pb-3" style={{ borderColor: palette.primary }}>
-            <span className="text-[10px] font-extrabold uppercase tracking-[3px]" style={{ color: palette.primary }}>
-              ESPECIFICACIONES TÉCNICAS Y DISTRIBUCIÓN
-            </span>
-            <span className="text-[10px] font-mono font-bold text-zinc-400">{refCode}</span>
-          </div>
+            <div>
+              <p className="text-3xl sm:text-4xl font-black leading-none" style={{ color: palette.primary }}>
+                {property.price > 0
+                  ? `$${Number(property.price).toLocaleString('es-CO')}`
+                  : 'Consultar'}
+              </p>
+              <p className={`text-[10px] font-bold uppercase tracking-widest mt-1 ${palette.mutedText}`}>
+                COP
+              </p>
+              {property.rentPrice && (
+                <p className="text-xs font-semibold mt-1 text-emerald-400">
+                  Canon: ${Number(property.rentPrice).toLocaleString('es-CO')} COP
+                </p>
+              )}
+            </div>
 
-          <div className="my-auto py-6 space-y-8">
-            {/* Descripción y Tabla Técnica */}
-            <div className="grid grid-cols-12 gap-6 items-start">
-              <div className="col-span-7 space-y-3">
-                <h2
-                  className="text-base font-extrabold uppercase tracking-wider border-b-2 pb-1.5"
-                  style={{ color: palette.secondary, borderColor: palette.primary }}
-                >
-                  1. Descripción Ejecutiva del Activo
+            {categoryConfig.showAdminFee && property.adminFee ? (
+              <p className={`text-xs font-semibold border-t pt-2 ${isDarkSkin ? 'border-white/10' : 'border-zinc-200'}`}>
+                Administración: <span className="font-bold">${Number(property.adminFee).toLocaleString('es-CO')}</span>
+              </p>
+            ) : null}
+          </div>
+        </section>
+
+        {/* Cinta KPI rápida de categoría */}
+        <section className={`ficha-card rounded-2xl grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x ${isDarkSkin ? 'divide-white/10' : 'divide-zinc-200'} ${palette.cardClass}`}>
+          {summaryMetrics.map((m, idx) => (
+            <div key={idx} className="p-3.5 text-center">
+              <span className={`text-[10px] uppercase font-bold tracking-wider block ${palette.mutedText}`}>
+                {m.label}
+              </span>
+              <strong className="text-sm sm:text-base font-black mt-0.5 block">
+                {m.value}
+              </strong>
+            </div>
+          ))}
+        </section>
+
+        {/* 3. RECORRIDO VIRTUAL (SI EXISTE) + GALERÍA FOTOGRÁFICA LADO A LADO */}
+        <section className="grid lg:grid-cols-3 gap-6 items-start">
+          {hasVideo && (
+            <div className="lg:col-span-1 print:hidden">
+              <div className={`rounded-3xl p-4 sm:p-5 space-y-3 ${palette.cardClass}`}>
+                <h2 className="text-xs font-black uppercase tracking-[0.2em] flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+                  <span>Tour Virtual</span>
                 </h2>
-                <div
-                  className="p-5 rounded-xl border text-xs leading-[1.75] text-justify text-zinc-700 whitespace-pre-line"
-                  style={{ backgroundColor: palette.accentBg, borderColor: '#e4e4e7' }}
-                >
-                  {property.description}
+                <div className={`${isDirectVideoFile ? 'aspect-[9/16] max-w-[300px]' : 'aspect-video'} w-full mx-auto rounded-2xl overflow-hidden bg-black border border-white/10 shadow-xl`}>
+                  {isDirectVideoFile ? (
+                    <video
+                      src={videoUrlClean}
+                      controls
+                      playsInline
+                      preload="metadata"
+                      className="w-full h-full object-cover"
+                    >
+                      Tu navegador no soporta video HTML5.
+                    </video>
+                  ) : (
+                    <iframe
+                      src={videoUrlClean}
+                      title="Tour Virtual"
+                      className="w-full h-full border-0"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                    />
+                  )}
                 </div>
               </div>
+            </div>
+          )}
 
-              <div className="col-span-5 space-y-3">
-                <h2
-                  className="text-base font-extrabold uppercase tracking-wider border-b-2 pb-1.5"
-                  style={{ color: palette.secondary, borderColor: palette.primary }}
-                >
-                  2. Cuadro Técnico
+          <div className={hasVideo ? 'lg:col-span-2' : 'lg:col-span-3'}>
+            <div className={`ficha-card rounded-3xl p-4 sm:p-6 space-y-3 ${palette.cardClass}`}>
+              <div className="flex items-center justify-between">
+                <h2 className="text-xs font-black uppercase tracking-[0.2em] flex items-center gap-2">
+                  <Sparkles className="w-3.5 h-3.5" style={{ color: palette.primary }} />
+                  <span>Galería Fotográfica</span>
                 </h2>
-                <ul className="space-y-2">
-                  {specs.map((s, i) => (
-                    <li key={i} className="flex justify-between items-center border-b border-zinc-100 pb-1.5 text-xs">
-                      <span className="flex items-center gap-2 text-zinc-500 font-medium">
-                        <span style={{ color: palette.primary }}>{s.icon}</span> {s.label}
-                      </span>
-                      <strong className="font-bold" style={{ color: palette.secondary }}>{s.value}</strong>
-                    </li>
+                <span className={`text-xs font-mono font-bold print:hidden ${palette.mutedText}`}>
+                  {currentSlide + 1} / {images.length}
+                </span>
+              </div>
+
+              {/* Visor interactivo pantalla */}
+              <div
+                className="relative w-full aspect-[4/3] sm:aspect-[16/10] rounded-2xl overflow-hidden bg-black/40 select-none print:hidden"
+                onTouchStart={(e) => {
+                  touchStartX.current = e.targetTouches[0].clientX;
+                }}
+                onTouchMove={(e) => {
+                  touchEndX.current = e.targetTouches[0].clientX;
+                }}
+                onTouchEnd={() => {
+                  if (touchStartX.current === null || touchEndX.current === null) return;
+                  const diff = touchStartX.current - touchEndX.current;
+                  if (diff > 40) nextSlide();
+                  else if (diff < -40) prevSlide();
+                  touchStartX.current = null;
+                  touchEndX.current = null;
+                }}
+              >
+                <img
+                  src={activeImg}
+                  alt={`${cleanTitle} - Vista ${currentSlide + 1}`}
+                  fetchPriority="high"
+                  onClick={() => setLightboxOpen(true)}
+                  className="w-full h-full object-cover cursor-zoom-in"
+                />
+
+                {images.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={prevSlide}
+                      className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/60 hover:bg-black/85 text-white flex items-center justify-center transition-colors cursor-pointer"
+                      aria-label="Foto anterior"
+                    >
+                      <ChevronLeft className="w-5 h-5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={nextSlide}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/60 hover:bg-black/85 text-white flex items-center justify-center transition-colors cursor-pointer"
+                      aria-label="Siguiente foto"
+                    >
+                      <ChevronRight className="w-5 h-5" />
+                    </button>
+                  </>
+                )}
+              </div>
+
+              {/* Tira de miniaturas */}
+              {images.length > 1 && (
+                <div className="flex gap-2.5 overflow-x-auto pb-1 print:hidden">
+                  {images.map((src, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setCurrentSlide(idx)}
+                      className={`shrink-0 w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden border-2 transition-all cursor-pointer ${
+                        idx === currentSlide ? 'scale-[1.03]' : 'opacity-60 hover:opacity-100 border-transparent'
+                      }`}
+                      style={idx === currentSlide ? { borderColor: palette.primary } : undefined}
+                    >
+                      <img
+                        src={src}
+                        alt={`Miniatura ${idx + 1}`}
+                        loading="lazy"
+                        className="w-full h-full object-cover"
+                      />
+                    </button>
                   ))}
-                </ul>
-              </div>
-            </div>
+                </div>
+              )}
 
-            {/* Características Internas y Externas */}
-            <div className="grid grid-cols-2 gap-6 pt-2">
-              <div>
-                <h2
-                  className="text-base font-extrabold uppercase tracking-wider border-b-2 pb-1.5 mb-3"
-                  style={{ color: palette.secondary, borderColor: palette.primary }}
-                >
-                  3. Características Internas
-                </h2>
-                {property.internalFeatures && property.internalFeatures.length > 0 ? (
-                  <div className="grid grid-cols-2 gap-2">
-                    {property.internalFeatures.slice(0, 14).map((feat: string, idx: number) => (
-                      <div key={idx} className="flex items-center gap-1.5 text-xs text-zinc-700 border-b border-zinc-100 pb-1">
-                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" style={{ color: palette.primary }} />
-                        <span className="truncate">{feat}</span>
-                      </div>
-                    ))}
+              {/* Grilla de impresión PDF (2 columnas limpias) */}
+              <div className="hidden print:grid print:grid-cols-2 print:gap-3">
+                {images.slice(0, 8).map((src, idx) => (
+                  <div key={idx} className="rounded-lg overflow-hidden border border-zinc-200 break-inside-avoid">
+                    <img src={src} alt={`Vista ${idx + 1}`} className="w-full h-56 object-cover" />
                   </div>
-                ) : (
-                  <p className="text-xs text-zinc-500 italic">Distribución arquitectónica moderna de excelente iluminación y ventilación natural.</p>
-                )}
-              </div>
-
-              <div>
-                <h2
-                  className="text-base font-extrabold uppercase tracking-wider border-b-2 pb-1.5 mb-3"
-                  style={{ color: palette.secondary, borderColor: palette.primary }}
-                >
-                  4. Amenidades y Entorno
-                </h2>
-                {property.amenities && property.amenities.length > 0 ? (
-                  <div className="grid grid-cols-2 gap-2">
-                    {property.amenities.slice(0, 14).map((item: string, idx: number) => (
-                      <div key={idx} className="flex items-center gap-1.5 text-xs text-zinc-700 border-b border-zinc-100 pb-1">
-                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" style={{ color: palette.primary }} />
-                        <span className="truncate">{item}</span>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-xs text-zinc-500 italic">Ubicación privilegiada con acceso inmediato a vías principales, comercio y servicios.</p>
-                )}
+                ))}
               </div>
             </div>
           </div>
+        </section>
 
-          <div className="border-t pt-3 flex items-center justify-between text-[10px] text-zinc-500 uppercase tracking-wider" style={{ borderColor: '#e4e4e7' }}>
-            <span>{palette.footerText}</span>
-            <span>PÁGINA 02 / 03</span>
-          </div>
-        </div>
-
-        {/* ──────────────────────────────────────────────────────────────── */}
-        {/* PÁGINA 3: GALERÍA VISUAL & QR DE ATRIBUCIÓN / CONTACTO           */}
-        {/* ──────────────────────────────────────────────────────────────── */}
-        <div className="bg-white w-[210mm] min-h-[295mm] p-[18mm] flex flex-col justify-between shadow-2xl rounded-sm mx-auto print:shadow-none print:rounded-none print:m-0 print:h-[296mm]">
-          <div className="flex justify-between items-center border-b pb-3" style={{ borderColor: palette.primary }}>
-            <span className="text-[10px] font-extrabold uppercase tracking-[3px]" style={{ color: palette.primary }}>
-              GALERÍA FOTOGRÁFICA Y REGISTRO DE INTERÉS
-            </span>
-            <span className="text-[10px] font-mono font-bold text-zinc-400">{refCode}</span>
-          </div>
-
-          <div className="my-auto py-4 space-y-6">
-            <div className="grid grid-cols-2 grid-rows-2 gap-4 h-[480px]">
-              {(property.images.slice(1, 5).length > 0 ? property.images.slice(1, 5) : property.images.slice(0, 4)).map((img: string, idx: number) => (
-                <div key={idx} className="w-full h-full rounded-xl overflow-hidden border border-zinc-200 shadow-sm">
-                  <img src={img} alt={`Vista ${idx + 2}`} className="w-full h-full object-cover" />
+        {/* 4. DETALLES TÉCNICOS ADAPTADOS A LA CATEGORÍA */}
+        {specs.length > 0 && (
+          <section className={`ficha-card rounded-3xl p-5 sm:p-8 space-y-5 ${palette.cardClass}`}>
+            <h2 className={`text-base sm:text-lg font-black uppercase tracking-wider border-b pb-3 flex items-center gap-2 ${isDarkSkin ? 'border-white/10' : 'border-zinc-200'}`}>
+              <span>🔎</span>
+              <span>{categoryConfig.specsTitle}</span>
+            </h2>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5 text-xs">
+              {specs.map((spec) => (
+                <div
+                  key={spec.key}
+                  className={`p-3.5 rounded-xl space-y-1 break-inside-avoid ${palette.subCardClass}`}
+                >
+                  <span className={`text-[10px] uppercase tracking-wider block font-bold ${palette.mutedText}`}>
+                    {spec.icon} {spec.label}
+                  </span>
+                  <span className="font-extrabold text-sm block break-words">
+                    {spec.value}
+                  </span>
                 </div>
               ))}
             </div>
+          </section>
+        )}
 
-            {/* Bloque Inferior de Cierre: Con Contacto de Agencia (Branded/Vecy) O Bloque Neutro con QR de Verificación */}
-            <div
-              className="p-5 rounded-2xl border-2 flex items-center justify-between gap-6"
-              style={{ backgroundColor: palette.accentBg, borderColor: palette.primary }}
+        {/* 5. CARACTERÍSTICAS INTERNAS Y EXTERNAS */}
+        {(property.internalFeatures?.length > 0 || property.externalFeatures?.length > 0) && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {property.internalFeatures?.length > 0 && (
+              <section className={`ficha-card rounded-3xl p-5 sm:p-7 space-y-4 ${palette.cardClass}`}>
+                <h2 className={`text-sm sm:text-base font-black uppercase tracking-wider border-b pb-3 flex items-center justify-between ${isDarkSkin ? 'border-white/10' : 'border-zinc-200'}`}>
+                  <span>🏠 {categoryConfig.internalTitle}</span>
+                  <span
+                    className="text-[10px] font-black px-2 py-0.5 rounded"
+                    style={{ backgroundColor: `${palette.primary}20`, color: palette.primary }}
+                  >
+                    {property.internalFeatures.length}
+                  </span>
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {property.internalFeatures.map((feat: string, idx: number) => (
+                    <div key={idx} className={`flex items-start gap-2 text-xs py-1 ${palette.bodyText}`}>
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" style={{ color: palette.primary }} />
+                      <span>{feat}</span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {property.externalFeatures?.length > 0 && (
+              <section className={`ficha-card rounded-3xl p-5 sm:p-7 space-y-4 ${palette.cardClass}`}>
+                <h2 className={`text-sm sm:text-base font-black uppercase tracking-wider border-b pb-3 flex items-center justify-between ${isDarkSkin ? 'border-white/10' : 'border-zinc-200'}`}>
+                  <span>🌟 {categoryConfig.externalTitle}</span>
+                  <span
+                    className="text-[10px] font-black px-2 py-0.5 rounded"
+                    style={{ backgroundColor: `${palette.primary}20`, color: palette.primary }}
+                  >
+                    {property.externalFeatures.length}
+                  </span>
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {property.externalFeatures.map((feat: string, idx: number) => (
+                    <div key={idx} className={`flex items-start gap-2 text-xs py-1 ${palette.bodyText}`}>
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5 text-emerald-400" />
+                      <span>{feat}</span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+          </div>
+        )}
+
+        {/* 6. DESCRIPCIÓN EJECUTIVA SANITIZADA */}
+        <section className={`ficha-card rounded-3xl p-5 sm:p-8 space-y-3 break-inside-avoid ${palette.cardClass}`}>
+          <h2 className={`text-base font-black uppercase tracking-wider border-b pb-3 ${isDarkSkin ? 'border-white/10' : 'border-zinc-200'}`}>
+            📝 {categoryConfig.descriptionTitle}
+          </h2>
+          <p className={`text-xs sm:text-sm leading-relaxed whitespace-pre-line ${palette.bodyText}`}>
+            {cleanDescription}
+          </p>
+        </section>
+
+        {/* 7. MAPA PERIMETRAL OPENSTREETMAP (SIN API KEY REQUIRED) */}
+        <section className={`ficha-card rounded-3xl p-5 sm:p-7 space-y-3 print:hidden ${palette.cardClass}`}>
+          <h2 className="text-sm sm:text-base font-black uppercase tracking-wider flex items-center gap-2">
+            <MapPin className="w-4 h-4" style={{ color: palette.primary }} />
+            <span>Ubicación de Referencia</span>
+          </h2>
+          <NeighborhoodMap
+            lat={Number(property.latitude) || 4.698}
+            lng={Number(property.longitude) || -74.054}
+            neighborhood={property.zone || undefined}
+            locality={property.locality || undefined}
+            city={property.city || 'Bogotá, D.C.'}
+            radius={500}
+            className="h-80 w-full"
+            neutralMode={brandMode === 'neutral'}
+            darkTheme={isDarkSkin}
+          />
+        </section>
+
+        {/* 8. BARRA LIMPIA DE COMPARTIR E IMPRIMIR ESTILO WASI (CERO LOGO / CERO FOOTER VECY) */}
+        <section className={`rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 print:hidden ${palette.cardClass}`}>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={`text-xs font-bold uppercase tracking-wider mr-1 ${palette.mutedText}`}>
+              Compartir:
+            </span>
+            <a
+              href={`https://api.whatsapp.com/send?text=${encodeURIComponent(shareMessage)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="p-2.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-400 border border-emerald-500/30"
+              aria-label="Compartir por WhatsApp"
+              title="Compartir por WhatsApp"
             >
-              <div className="space-y-1.5 flex-1">
-                <span
-                  className="text-[10px] font-black uppercase tracking-[2px] block"
-                  style={{ color: palette.primary }}
-                >
-                  {brandMode === 'neutral'
-                    ? 'FICHA DIGITAL INTERACTIVA VERIFICADA'
-                    : `ATENCIÓN COMERCIAL DIRECTA — ${palette.headerBrand}`}
-                </span>
-                <h3 className="text-lg font-black" style={{ color: palette.secondary }}>
-                  {brandMode === 'neutral'
-                    ? '¿Desea programar una visita oficial a este inmueble?'
-                    : `Agenda tu visita guiada con ${palette.headerBrand}`}
-                </h3>
-                <p className="text-xs text-zinc-600 leading-relaxed">
-                  {brandMode === 'neutral'
-                    ? 'Solicite la programación de visita y el expediente completo directamente con el asesor inmobiliario que le compartió este dossier técnico o escanee el código QR de validación.'
-                    : 'Escanee el código QR desde su celular para abrir la galería interactiva en alta definición o contáctenos directamente a nuestras líneas oficiales.'}
-                </p>
+              <FaWhatsapp className="w-4 h-4" />
+            </a>
+            <a
+              href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(cleanTrackedUrl)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="p-2.5 rounded-xl bg-[#1877F2]/20 hover:bg-[#1877F2]/35 text-[#4e95f5] border border-[#1877F2]/30"
+              aria-label="Compartir en Facebook"
+              title="Compartir en Facebook"
+            >
+              <FaFacebook className="w-4 h-4" />
+            </a>
+            <a
+              href={`https://twitter.com/intent/tweet?url=${encodeURIComponent(cleanTrackedUrl)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="p-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15"
+              aria-label="Compartir en X"
+              title="Compartir en X"
+            >
+              <FaXTwitter className="w-4 h-4" />
+            </a>
+            <a
+              href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(cleanTrackedUrl)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="p-2.5 rounded-xl bg-[#0A66C2]/20 hover:bg-[#0A66C2]/35 text-[#499ce8] border border-[#0A66C2]/30"
+              aria-label="Compartir en LinkedIn"
+              title="Compartir en LinkedIn"
+            >
+              <FaLinkedin className="w-4 h-4" />
+            </a>
+            <button
+              type="button"
+              onClick={handleCopyCleanUrl}
+              className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              {copiedCleanLink ? <CheckCheck className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{copiedCleanLink ? '¡Enlace Copiado!' : 'Copiar Enlace'}</span>
+            </button>
+          </div>
 
-                {palette.showContact && (
-                  <div className="flex flex-wrap items-center gap-4 pt-2 text-xs font-bold" style={{ color: palette.secondary }}>
-                    {(customPhone || brandMode === 'vecy') && (
-                      <span className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handlePrint}
+            className="px-5 py-2.5 rounded-xl font-black text-xs uppercase tracking-wider text-black shadow-md flex items-center gap-2 transition-transform hover:scale-[1.02] cursor-pointer"
+            style={{ backgroundColor: palette.primary === '#0f766e' ? '#18181b' : palette.primary, color: palette.primary === '#0f766e' ? '#ffffff' : '#000000' }}
+          >
+            <Printer className="w-4 h-4" />
+            <span>Imprimir / PDF</span>
+          </button>
+        </section>
+
+        {/* 9. PIE INFORMATIVO: EN NEUTRAL SOLO TEXTO DISCRETO SIN CONTACTO; EN BRANDED/VECY DATOS DE CONTACTO */}
+        {brandMode === 'neutral' ? (
+          <p className={`text-center text-xs py-2 ${palette.mutedText}`}>
+            ¿Te interesa esta propiedad? Solicita más información directamente con el asesor que te compartió esta ficha.
+          </p>
+        ) : (
+          <footer className={`ficha-card rounded-3xl p-5 sm:p-6 flex flex-col sm:flex-row items-center justify-between gap-4 break-inside-avoid ${palette.cardClass}`}>
+            <div className="space-y-1.5 text-center sm:text-left">
+              {brandMode === 'branded' ? (
+                <>
+                  <span className="text-[10px] font-black uppercase tracking-widest block" style={{ color: palette.primary }}>
+                    Atención Comercial Directa
+                  </span>
+                  <h3 className="text-base font-black">
+                    Agenda tu visita con {palette.headerBrand}
+                  </h3>
+                  <div className={`flex flex-wrap items-center justify-center sm:justify-start gap-4 pt-1 text-xs font-bold ${palette.bodyText}`}>
+                    {customPhone && (
+                      <span className="inline-flex items-center gap-1.5">
                         <Phone className="w-3.5 h-3.5" style={{ color: palette.primary }} />
-                        {brandMode === 'vecy' ? '+57 316 656 9719' : customPhone}
+                        {customPhone}
                       </span>
                     )}
-                    {(customEmail || brandMode === 'vecy') && (
-                      <span className="flex items-center gap-1.5">
+                    {customEmail && (
+                      <span className="inline-flex items-center gap-1.5">
                         <Mail className="w-3.5 h-3.5" style={{ color: palette.primary }} />
-                        {brandMode === 'vecy' ? 'comercial@vecy.co' : customEmail}
+                        {customEmail}
+                      </span>
+                    )}
+                    {customWebsite && (
+                      <span className="inline-flex items-center gap-1.5">
+                        <Globe className="w-3.5 h-3.5" style={{ color: palette.primary }} />
+                        {customWebsite}
                       </span>
                     )}
                   </div>
-                )}
-              </div>
+                </>
+              ) : (
+                <>
+                  <span className="text-[10px] font-black uppercase tracking-widest text-[#d4af37] block">
+                    VECY BIENES RAÍCES — PORTAFOLIO AUDITADO
+                  </span>
+                  <h3 className="text-base font-black">
+                    Agenda tu visita oficial con respaldo jurídico
+                  </h3>
+                  <div className={`flex flex-wrap items-center justify-center sm:justify-start gap-4 pt-1 text-xs font-bold ${palette.bodyText}`}>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Phone className="w-3.5 h-3.5 text-[#d4af37]" /> +57 316 656 9719
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Mail className="w-3.5 h-3.5 text-[#d4af37]" /> comercial@vecy.co
+                    </span>
+                  </div>
+                </>
+              )}
+            </div>
 
-              {/* QR Sensor de Atribución Viral (Funciona incluso en PDF impreso o reenviado por WhatsApp) */}
-              <div className="flex flex-col items-center bg-white p-2.5 rounded-xl border border-zinc-200 shrink-0 shadow-sm">
-                <img src={qrImageUrl} alt="QR Verificación" className="w-24 h-24 object-contain" />
-                <span className="text-[8px] font-mono font-bold text-zinc-500 uppercase tracking-wider mt-1">
+            {includeQrInPdf && (
+              <div className="flex flex-col items-center bg-white p-2.5 rounded-xl border border-zinc-200 shrink-0">
+                <img src={qrImageUrl} alt="QR Ficha Técnica" className="w-20 h-20 object-contain" />
+                <span className="text-[8px] font-mono font-bold text-zinc-600 uppercase tracking-wider mt-1">
                   {refCode}
                 </span>
               </div>
-            </div>
-          </div>
+            )}
+          </footer>
+        )}
+      </main>
 
-          <div className="border-t pt-3 flex items-center justify-between text-[10px] text-zinc-500 uppercase tracking-wider" style={{ borderColor: '#e4e4e7' }}>
-            <span>{palette.footerText}</span>
-            <span>PÁGINA 03 / 03</span>
+      {/* MODAL STUDIO COMPARTIR (SOLO EN MODO STUDIO) */}
+      {isStudioMode && (
+        <PropertyShareSheetModal
+          isOpen={studioShareOpen}
+          onClose={() => setStudioShareOpen(false)}
+          property={property}
+          agentId={effectiveAgentId || myBrandProfile?.id}
+          agencyName={customAgencyName || undefined}
+          contactPhone={customPhone || undefined}
+          refToken={refToken || undefined}
+          initialMode={brandMode}
+        />
+      )}
+
+      {/* LIGHTBOX NATIVO PARA GALERÍA */}
+      <dialog
+        ref={lightboxDialogRef}
+        {...({ closedby: 'any' } as any)}
+        aria-labelledby={lightboxTitleId}
+        className="vecy-native-modal m-auto w-full max-w-5xl rounded-2xl bg-black/95 border border-white/15 p-3 sm:p-4 text-white shadow-2xl"
+      >
+        <div className="flex items-center justify-between pb-3">
+          <h2 id={lightboxTitleId} className="text-xs font-bold uppercase tracking-wider text-zinc-300 truncate pr-4">
+            {cleanTitle} ({currentSlide + 1} / {images.length})
+          </h2>
+          <div className="flex items-center gap-2">
+            <a
+              href={activeImg}
+              download
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold flex items-center gap-1.5"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Descargar</span>
+            </a>
+            <button
+              type="button"
+              onClick={() => lightboxDialogRef.current?.close()}
+              className="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer"
+              aria-label="Cerrar galería"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
         </div>
-      </div>
 
-      <ShareModal
-        isOpen={shareOpen}
-        onClose={() => setShareOpen(false)}
-        modalTitle={brandMode === 'neutral' ? 'Compartir Ficha Marca Blanca (Con Sensor)' : 'Compartir Ficha Con Mi Marca'}
-        url={trackedFichaUrl}
-        text={
-          brandMode === 'neutral'
-            ? `Ficha Técnica Confidencial: ${property.propertyType} en ${property.zone} (${property.area} m²)`
-            : `Mira la Ficha Técnica de ${property.name} presentada por ${palette.headerBrand}`
-        }
-      />
+        <div className="relative flex items-center justify-center min-h-[55vh] max-h-[80vh]">
+          <img
+            src={activeImg}
+            alt={`${cleanTitle} - Ampliada ${currentSlide + 1}`}
+            className="max-w-full max-h-[75vh] object-contain rounded-lg"
+          />
+          {images.length > 1 && (
+            <>
+              <button
+                type="button"
+                onClick={prevSlide}
+                className="absolute left-2 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-black/70 hover:bg-black text-white flex items-center justify-center cursor-pointer"
+                aria-label="Imagen anterior"
+              >
+                <ChevronLeft className="w-6 h-6" />
+              </button>
+              <button
+                type="button"
+                onClick={nextSlide}
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-black/70 hover:bg-black text-white flex items-center justify-center cursor-pointer"
+                aria-label="Imagen siguiente"
+              >
+                <ChevronRight className="w-6 h-6" />
+              </button>
+            </>
+          )}
+        </div>
+      </dialog>
 
       <style>{`
         @media print {
-          body { background: white !important; padding: 0 !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+          @page { size: A4 portrait; margin: 12mm; }
+          body, #export-container {
+            background: #ffffff !important;
+            color: #000000 !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
           .print\\:hidden { display: none !important; }
-          #export-container { width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; }
-          @page { size: A4; margin: 0; }
+          .ficha-card {
+            background: #ffffff !important;
+            color: #111827 !important;
+            box-shadow: none !important;
+            border: 1px solid #e4e4e7 !important;
+            break-inside: avoid !important;
+            page-break-inside: avoid !important;
+          }
+          .ficha-card * {
+            color: #111827 !important;
+            border-color: #e4e4e7 !important;
+          }
         }
       `}</style>
     </div>

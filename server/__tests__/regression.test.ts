@@ -16808,9 +16808,46 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-custom-smtp-from-vecygroup-brevo-fix-v34-45",
       );
       expect(seed45?.active).toBe(true);
-      expect(VECY_VERSION).toBe("v34.45");
+      expect(VECY_VERSION).toMatch(/^v34\.(?:4[5-9]|[5-9]\d)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toBe("34.45.0");
+      expect(pkg.version).toMatch(/^34\.(?:4[5-9]|[5-9]\d)\.\d+$/);
+    });
+  });
+
+  // =========================================================================
+  // SUITE 232: FICHAS POR CATEGORÍA Y MARCA BLANCA REAL 100% CERO RASTRO (v34.46)
+  // =========================================================================
+  describe("Suite 232: Fichas Técnicas por Categoría, Marca Blanca Real Cero Rastro y Tienda Wasi (v34.46)", () => {
+    it("1. Verifica aislamiento cero rastro en JanIAFloatingButton, UnbrandedFicha, PropertyDetail, ogMetaService y affiliates", async () => {
+      const fs = await import("fs");
+      const { isWhiteLabelOrCleanRoute, isStrictNeutralFichaRoute } = await import("../../shared/whitelabel");
+      const { resolveFichaCategory, sanitizeTextForWhiteLabel } = await import("../../shared/propertyFichaTemplates");
+
+      expect(isWhiteLabelOrCleanRoute("/ficha/10", "?mode=neutral", "vecygroup.com")).toBe(true);
+      expect(isStrictNeutralFichaRoute("/ficha/10", "?mode=neutral")).toBe(true);
+      expect(resolveFichaCategory("land", "Lote / Terreno")).toBe("land");
+      expect(sanitizeTextForWhiteLabel("Casa en venta Vecy +57 316 656 9719", "neutral").toLowerCase()).not.toContain("vecy");
+
+      const ogSrc = fs.readFileSync("server/_core/ogMetaService.ts", "utf-8");
+      expect(ogSrc).toContain("isWhiteLabel");
+      expect(ogSrc).toContain("sanitizeTextForWhiteLabel");
+
+      const affiliatesSrc = fs.readFileSync("server/routers/affiliates.ts", "utf-8");
+      expect(affiliatesSrc).toContain("/ficha/${input.propertyId}?mode=neutral");
+    });
+
+    it("2. Verifica semilla v34.46 y versión oficial v34.46 (34.46.0)", async () => {
+      const fs = await import("fs");
+      const { SEED_TEACHINGS } = await import("../_core/jania/founderKnowledgeService");
+      const { VECY_VERSION } = await import("../../shared/const");
+
+      const seed46 = SEED_TEACHINGS.find(
+        (t) => t.id === "seed-white-label-fichas-por-categoria-wasi-netlify-v34-46",
+      );
+      expect(seed46?.active).toBe(true);
+      expect(VECY_VERSION).toBe("v34.46");
+      const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
+      expect(pkg.version).toBe("34.46.0");
     });
   });
 });

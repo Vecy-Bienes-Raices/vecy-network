@@ -184,7 +184,20 @@ es, cotizaciones y contratación personalizada con Eduardo y Jani en VECY BIENES
 - **Prohibición Absoluta de Duplicar o Forzar Saludos**: JAMÁS volver a reenviar manualmente o forzar un segundo saludo si ya se emitió uno en una conversación. Lo que quedó, quedó.
 - **Preservación de la Identidad de IA Pura**: Forzar correcciones o dobles saludos hace que JanIA se perciba como un bot rígido o manipulado externamente. JanIA debe operar con autonomía orgánica total, esperando siempre la respuesta del usuario para continuar la conversación con fluidez y naturalidad.
 
-## 🔖 VERSIÓN ACTUAL: v34.45 — Noviembre 2026
+## 🔖 VERSIÓN ACTUAL: v34.46 — Noviembre 2026
+
+### Novedades v34.46 (Motor de Fichas Técnicas por Categoría + Marca Blanca Real 100% Cero Rastro):
+- **Plantillas por Categoría y Sanitización (`shared/propertyFichaTemplates.ts`, `shared/whitelabel.ts`):**
+  1. `resolveFichaCategory`, `getFichaCategoryConfig`, `buildCategorySpecs` y `buildCardSummaryMetrics` adaptan fichas y tarjetas de Tienda/Micrositio a las 8 categorías (`apartment`, `house`, `warehouse`, `land`, `farm`, `office`, `commercial`, `building_hotel`) sin mostrar alcobas/cocina en Lotes o Bodegas.
+  2. `sanitizeTextForWhiteLabel()`, `isWhiteLabelOrCleanRoute()` e `isStrictNeutralFichaRoute()` limpian teléfonos, correos, URLs y menciones de marca.
+- **Aislamiento Cero Rastro y UX Wasi (`UnbrandedFicha.tsx`, `PropertyShareSheetModal.tsx`, `PropertyCard.tsx`, `PropertyDetail.tsx`, `AgentMicrosite.tsx`, `JanIAFloatingButton.tsx`, `FloatingScrollToTop.tsx`, `NeighborhoodMap.tsx`):**
+  1. Separación Studio (`?studio=1`) vs. Destinatario: cero barras, cero logos, cero menú, cero contacto y cero avatar JanIA en `/ficha/:id?mode=neutral` y `/property/:id?mode=stealth`.
+  2. Modal nativo `<dialog closedby="any">` para compartir en 3 modos (`Sin Marca`, `Con Mi Marca`, `Oficial Vecy`) + galería Lightbox nativa + impresión A4 sin cortes.
+- **OpenGraph & Afiliados (`server/_core/ogMetaService.ts`, `server/routers/affiliates.ts`):**
+  1. Metadatos y JSON-LD limpios sin marca ni teléfono VECY en fichas neutras y portales marca blanca.
+- **Gobernanza y Validación:** `whiteLabelFichaAndStoreV34_46.test.ts`, semilla `seed-white-label-fichas-por-categoria-wasi-netlify-v34-46`, **Suite 232**, bump `v34.46` (`34.46.0`), cero cambios en `whatsapp-match.ts`.
+
+## 🔖 VERSIÓN ANTERIOR: v34.45 — Noviembre 2026
 
 ### Novedades v34.45 (Corrección `from` `@vecygroup.com` en SMTP Propio Brevo y Limpieza Visual Post-Envío):
 - **Remitente SMTP Propio (`server/_core/emailAutomationEngine.ts`, `server/routers/emailAutomation.ts`):**

@@ -1,4 +1,16 @@
-### 🚀 ESTADO ACTIVO DEL SISTEMA (v34.45.0 — 2026-11-23)
+### 🚀 ESTADO ACTIVO DEL SISTEMA (v34.46.0 — 2026-11-28)
+- **JanIA Server & Web Portal:** `v34.46` (`34.46.0`) — **Motor de Fichas Técnicas por Categoría (estilo Netlify + Wasi) y Marca Blanca Real 100% Cero Rastro** (100% aditivo sin modificar `server/_core/whatsapp-match.ts`).
+  1. **Motor Isomórfico por Categoría y Sanitización (`shared/propertyFichaTemplates.ts`, `shared/whitelabel.ts`):**
+     - Adaptación automática de encabezados, cuadros técnicos (`buildCategorySpecs`) y tarjetas KPI de 4 métricas (`buildCardSummaryMetrics`) para las 8 categorías inmobiliarias (`apartment`, `house`, `warehouse`, `land`, `farm`, `office`, `commercial`, `building_hotel`) cubriendo los 19 tipos exactos (eliminando campos fijos residenciales en Lotes, Bodegas, Oficinas, Locales y Fincas).
+     - `sanitizeTextForWhiteLabel()`, `buildPropertyShareUrl()`, `buildFichaShareMessage()` y guardas `isWhiteLabelOrCleanRoute()` / `isStrictNeutralFichaRoute()`.
+  2. **Aislamiento Cero Rastro Real (`UnbrandedFicha.tsx`, `PropertyDetail.tsx`, `JanIAFloatingButton.tsx`, `FloatingScrollToTop.tsx`, `NeighborhoodMap.tsx`):**
+     - Separación estricta Studio (`?studio=1`) vs. Destinatario: en `/ficha/:id?mode=neutral` (o enlaces legados `/property/:id?mode=stealth`), el destinatario ve cero barras de edición, cero menú, cero logos, cero contacto (ni agente ni VECY), cero avatar flotante JanIA, galería con Lightbox `<dialog closedby="any">`, video, mapa perimetral neutro e impresión A4 limpia.
+     - `PropertyShareSheetModal.tsx` (`<dialog closedby="any">`) con 3 pestañas estilo Wasi (`Sin Marca`, `Con Mi Marca`, `Oficial Vecy`) conectado en `PropertyCard.tsx`, `Properties.tsx`, `PropertyDetail.tsx` y `AgentMicrosite.tsx`.
+  3. **Blindaje OpenGraph/JSON-LD y Enlaces (`server/_core/ogMetaService.ts`, `server/routers/affiliates.ts`, `AgentProptechSuite.tsx`):**
+     - `injectOpenGraphMeta()` y `resolveOpenGraphMeta()` eliminan `keywords`, comentarios `NOTICE TO AI AGENTS`, banner `/portada-metadatos.jpeg` y `RealEstateAgent` de VECY en rutas marca blanca y fichas neutras, emitiendo `RealEstateListing` limpio y enrutando `affiliates.generateLink(mode: "neutral")` a `/ficha/:id?mode=neutral`.
+- **Gobernanza y Regresión:** Semilla `seed-white-label-fichas-por-categoria-wasi-netlify-v34-46`, `whiteLabelFichaAndStoreV34_46.test.ts`, **Suite 232** en `regression.test.ts`, bump `v34.46` (`34.46.0`).
+
+### 📦 HISTÓRICO RECIENTE (v34.45.0 — 2026-11-23)
 - **JanIA Server & Web Portal:** `v34.45` (`34.45.0`) — **Corrección Encabezado `from` `@vecygroup.com` en SMTP Propio (Brevo) y Limpieza Visual Post-Envío Webmail** (100% aditivo sin modificar `server/_core/whatsapp-match.ts`).
   1. **Remitente Autenticado `@vecygroup.com` (`server/_core/emailAutomationEngine.ts`, `server/routers/emailAutomation.ts`):**
      - Separado `auth.user` (`smtpUser`, ej. `c4ad31001@smtp-brevo.com`) del encabezado `from`: `resolveCustomSmtpSenderEmail()` usa el `replyTo` configurado si termina en `@vecygroup.com` o `notificaciones@vecygroup.com` por defecto, y `formatEmailFromHeader()` emite el formato limpio `"Vecy Bienes Raíces <notificaciones@vecygroup.com>"`.

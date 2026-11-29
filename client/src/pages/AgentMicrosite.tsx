@@ -9,7 +9,9 @@ import {
   ShieldCheck, ExternalLink, Loader2, Share2, Globe, Send, CheckCircle2
 } from 'lucide-react';
 import ShareModal from '@/components/ShareModal';
+import PropertyShareSheetModal from '@/components/PropertyShareSheetModal';
 import { extractTenantSlugFromHost } from '../../../shared/whitelabel';
+import { buildCardSummaryMetrics } from '../../../shared/propertyFichaTemplates';
 import { toast } from 'sonner';
 
 interface AgentMicrositeProps {
@@ -28,6 +30,7 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
   const [catalogScope, setCatalogScope] = useState<'all' | 'own' | 'network'>('all');
   const [shareOpen, setShareOpen] = useState(false);
   const [shareConfig, setShareConfig] = useState({ url: '', text: '', title: '' });
+  const [shareProperty, setShareProperty] = useState<any>(null);
   const [leadName, setLeadName] = useState('');
   const [leadEmail, setLeadEmail] = useState('');
   const [leadPhone, setLeadPhone] = useState('');
@@ -67,8 +70,8 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
   const secondaryColor = theme.secondaryColor || '#0f172a';
   const accentColor = theme.accentColor || primaryColor;
   const agencyName = theme.agencyName || agent?.name || 'Inmobiliaria Asociada';
-  const slogan = theme.slogan || 'Portafolio Inmobiliario Certificado • Red Colaborativa Vecy';
-  const contactPhone = theme.contactPhone || agent?.phone || '+57 316 6569719';
+  const slogan = theme.slogan || 'Portafolio Inmobiliario Profesional • Asesoría Personalizada';
+  const contactPhone = theme.contactPhone || agent?.phone || '';
   const contactEmail = theme.contactEmail || agent?.email || '';
   const isMinimalLight = templateStyle === 'modern-minimal';
   const isEditorial = templateStyle === 'luxury-editorial';
@@ -219,7 +222,7 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
         <div className="max-w-7xl mx-auto text-center space-y-5">
           <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/10 border border-white/15 text-xs font-bold text-white">
             <ShieldCheck className="w-4 h-4" style={{ color: primaryColor }} />
-            <span>Portafolio Oficial Verificado • Tecnología Vecy Network</span>
+            <span>Portafolio Inmobiliario Verificado</span>
           </div>
 
           <h2 className="text-3xl sm:text-5xl font-black tracking-tight max-w-3xl mx-auto leading-tight">
@@ -321,8 +324,9 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
                 : ['https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=800&q=80'];
               const brandedFichaUrl = `/ficha/${prop.id}?mode=branded&agentId=${agent.id}`;
               const neutralFichaUrl = `/ficha/${prop.id}?mode=neutral`;
-              const detailUrl = `/property/${prop.id}?mode=branded&agentId=${agent.id}`;
+              const detailUrl = `/ficha/${prop.id}?mode=branded&agentId=${agent.id}`;
               const agendaUrl = `/agenda/${prop.id}?agentId=${agent.id}&nombre=${encodeURIComponent(prop.name)}`;
+              const kpiMetrics = buildCardSummaryMetrics(prop);
 
               return (
                 <div
@@ -365,22 +369,12 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
                       </h4>
 
                       <div className={`grid grid-cols-4 gap-2 pt-2 border-t text-center text-xs ${isMinimalLight ? 'border-zinc-200' : 'border-white/10'}`}>
-                        <div>
-                          <span className="text-[10px] text-zinc-500 block">Área</span>
-                          <strong className={isMinimalLight ? 'text-zinc-900' : 'text-white'}>{prop.areaTotal || '-'} m²</strong>
-                        </div>
-                        <div>
-                          <span className="text-[10px] text-zinc-500 block">Hab</span>
-                          <strong className={isMinimalLight ? 'text-zinc-900' : 'text-white'}>{prop.bedrooms ?? '-'}</strong>
-                        </div>
-                        <div>
-                          <span className="text-[10px] text-zinc-500 block">Baños</span>
-                          <strong className={isMinimalLight ? 'text-zinc-900' : 'text-white'}>{prop.bathrooms ?? '-'}</strong>
-                        </div>
-                        <div>
-                          <span className="text-[10px] text-zinc-500 block">Garaje</span>
-                          <strong className={isMinimalLight ? 'text-zinc-900' : 'text-white'}>{prop.garages ?? '0'}</strong>
-                        </div>
+                        {kpiMetrics.map((metric, idx) => (
+                          <div key={idx}>
+                            <span className="text-[10px] text-zinc-500 block truncate">{metric.label}</span>
+                            <strong className={`block truncate ${isMinimalLight ? 'text-zinc-900' : 'text-white'}`}>{metric.value}</strong>
+                          </div>
+                        ))}
                       </div>
                     </div>
                   </div>
@@ -394,7 +388,7 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
                         rel="noreferrer"
                         className="py-2 px-3 rounded-xl text-[10px] font-black uppercase tracking-wider text-white flex items-center justify-center gap-1.5 shadow"
                         style={{ backgroundColor: primaryColor }}
-                        title="Descargar Ficha PDF con Marca y Colores de esta Agencia"
+                        title="Abrir Ficha con Marca y Colores de esta Agencia"
                       >
                         <Download className="w-3.5 h-3.5" />
                         <span>Ficha Con Marca</span>
@@ -405,28 +399,39 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
                         target="_blank"
                         rel="noreferrer"
                         className="py-2 px-3 rounded-xl text-[10px] font-black uppercase tracking-wider bg-zinc-800 hover:bg-zinc-700 text-zinc-200 flex items-center justify-center gap-1.5 border border-white/10"
-                        title="Descargar Ficha PDF 100% Neutra Sin Contactos ni Colores para Terceros"
+                        title="Abrir Ficha 100% Neutra Sin Contactos ni Colores para Terceros"
                       >
                         <EyeOff className="w-3.5 h-3.5" />
                         <span>Ficha Sin Marca</span>
                       </a>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-3 gap-2">
                       <a
                         href={detailUrl}
-                        className="py-2 px-3 rounded-xl text-[10px] font-bold uppercase tracking-wider bg-white/5 hover:bg-white/10 text-white flex items-center justify-center gap-1.5 border border-white/10"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="py-2 px-2 rounded-xl text-[10px] font-bold uppercase tracking-wider bg-white/5 hover:bg-white/10 text-white flex items-center justify-center gap-1 border border-white/10"
                       >
                         <ExternalLink className="w-3.5 h-3.5" />
-                        <span>Ver Detalles</span>
+                        <span>Detalles</span>
                       </a>
+
+                      <button
+                        type="button"
+                        onClick={() => setShareProperty(prop)}
+                        className="py-2 px-2 rounded-xl text-[10px] font-bold uppercase tracking-wider bg-white/5 hover:bg-white/10 text-amber-300 flex items-center justify-center gap-1 border border-white/10 cursor-pointer"
+                      >
+                        <Share2 className="w-3.5 h-3.5" />
+                        <span>Compartir</span>
+                      </button>
 
                       <a
                         href={agendaUrl}
-                        className="py-2 px-3 rounded-xl text-[10px] font-black uppercase tracking-wider bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 flex items-center justify-center gap-1.5"
+                        className="py-2 px-2 rounded-xl text-[10px] font-black uppercase tracking-wider bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 flex items-center justify-center gap-1"
                       >
                         <CalendarCheck className="w-3.5 h-3.5" />
-                        <span>Agendar Visita</span>
+                        <span>Agendar</span>
                       </a>
                     </div>
                   </div>
@@ -611,6 +616,18 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
         url={shareConfig.url}
         text={shareConfig.text}
       />
+
+      {shareProperty && (
+        <PropertyShareSheetModal
+          isOpen={Boolean(shareProperty)}
+          onClose={() => setShareProperty(null)}
+          property={shareProperty}
+          agentId={agent.id}
+          agencyName={agencyName}
+          contactPhone={contactPhone || undefined}
+          initialMode="neutral"
+        />
+      )}
     </div>
   );
 }

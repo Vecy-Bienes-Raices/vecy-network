@@ -83,3 +83,57 @@ export function isCustomWhiteLabelHost(host: string | null | undefined): boolean
   if (hostname.endsWith(".vercel.app") || hostname.endsWith(".localhost")) return false;
   return hostname.includes(".");
 }
+
+function parseModeFromSearch(search: string | null | undefined): string {
+  if (!search) return "";
+  try {
+    const clean = search.startsWith("?") ? search.slice(1) : search;
+    const params = new URLSearchParams(clean);
+    return (params.get("mode") || params.get("brand") || "").trim().toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Determina si una ruta corresponde a una vista marca blanca, ficha limpia o micrositio de agente,
+ * donde no deben renderizarse botones flotantes ni chrome global de VECY.
+ */
+export function isWhiteLabelOrCleanRoute(
+  pathname: string | null | undefined,
+  search?: string | null,
+  hostname?: string | null,
+): boolean {
+  const path = (pathname || "/").split("?")[0].toLowerCase();
+  if (path.startsWith("/ficha/") || path === "/ficha") return true;
+  if (path.startsWith("/p/") || path === "/p") return true;
+  if (path.startsWith("/s/") || path.startsWith("/agencia/")) return true;
+  if (extractTenantSlugFromHost(hostname) || isCustomWhiteLabelHost(hostname)) return true;
+
+  if (path.startsWith("/property/")) {
+    const mode = parseModeFromSearch(search);
+    if (mode === "stealth" || mode === "neutral" || mode === "unbranded" || mode === "branded" || mode === "agent") {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Determina si la ruta debe operar en modo Marca Blanca Neutra estricta (cero logos, cero contacto).
+ */
+export function isStrictNeutralFichaRoute(
+  pathname: string | null | undefined,
+  search?: string | null,
+): boolean {
+  const path = (pathname || "/").split("?")[0].toLowerCase();
+  const mode = parseModeFromSearch(search);
+  if (path.startsWith("/ficha/") || path === "/ficha") {
+    return mode !== "branded" && mode !== "agent" && mode !== "vecy";
+  }
+  if (path.startsWith("/property/")) {
+    return mode === "stealth" || mode === "neutral" || mode === "unbranded";
+  }
+  return false;
+}

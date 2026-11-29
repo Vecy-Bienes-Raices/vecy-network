@@ -5,10 +5,13 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowUp } from 'lucide-react';
 import { useLocation } from 'wouter';
+import { isStrictNeutralFichaRoute } from '../../../shared/whitelabel';
 
 export default function FloatingScrollToTop() {
   const [isVisible, setIsVisible] = useState(false);
   const [location] = useLocation();
+  const currentSearch = typeof window !== 'undefined' ? window.location.search : '';
+  const isNeutralFicha = isStrictNeutralFichaRoute(location, currentSearch);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -37,8 +40,8 @@ export default function FloatingScrollToTop() {
     };
   }, [location]);
 
-  // Si estamos en la consola de chat completa, ocultar
-  if (location === '/jania') return null;
+  // Si estamos en la consola de chat completa o en ficha marca blanca neutra, ocultar botón dorado global
+  if (location === '/jania' || isNeutralFicha) return null;
 
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });

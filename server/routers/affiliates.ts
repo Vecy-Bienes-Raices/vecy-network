@@ -51,7 +51,7 @@ export const affiliatesRouter = router({
 
       const buildUrlByMode = (tk: string, m: string) => {
         if (m === "stealth") return `/p/${tk}`;
-        if (m === "neutral") return `/property/${input.propertyId}?mode=stealth&ref=${tk}`;
+        if (m === "neutral") return `/ficha/${input.propertyId}?mode=neutral&ref=${tk}`;
         if (m === "ficha_branded") return `/ficha/${input.propertyId}?mode=branded&agentId=${ctx.user.id}&ref=${tk}`;
         if (m === "ficha_neutral") return `/ficha/${input.propertyId}?mode=neutral&ref=${tk}`;
         return `/property/${input.propertyId}?mode=branded&agentId=${ctx.user.id}&ref=${tk}`;
@@ -62,7 +62,7 @@ export const affiliatesRouter = router({
         url: buildUrlByMode(token, input.mode),
         urls: {
           brandedProperty: `/property/${input.propertyId}?mode=branded&agentId=${ctx.user.id}&ref=${token}`,
-          neutralProperty: `/property/${input.propertyId}?mode=stealth&ref=${token}`,
+          neutralProperty: `/ficha/${input.propertyId}?mode=neutral&ref=${token}`,
           brandedFichaPdf: `/ficha/${input.propertyId}?mode=branded&agentId=${ctx.user.id}&ref=${token}`,
           neutralFichaPdf: `/ficha/${input.propertyId}?mode=neutral&ref=${token}`,
           stealthFirewall: `/p/${token}`,
