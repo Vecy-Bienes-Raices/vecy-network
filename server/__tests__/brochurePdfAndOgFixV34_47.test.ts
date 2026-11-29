@@ -3,6 +3,7 @@ import path from "path";
 import { describe, expect, it } from "vitest";
 import { injectOpenGraphMeta } from "../_core/ogMetaService";
 import { VECY_VERSION } from "../../shared/const";
+import { cleanCOP, formatCOP, formatCOPFromDb } from "../../shared/currencyFormat";
 
 const root = path.resolve(import.meta.dirname, "../..");
 
@@ -129,5 +130,27 @@ describe("v34.47 — Brochure Técnico A4 PDF, Modal Compartir y Fix OpenGraph W
     expect(VECY_VERSION).toBe("v34.47");
     const pkg = JSON.parse(fs.readFileSync(path.resolve(root, "package.json"), "utf-8"));
     expect(pkg.version).toBe("34.47.0");
+  });
+
+  it("6. formatCOP/formatCOPFromDb/cleanCOP evitan los dos ceros extra de DECIMAL(15,2), guardan hidratación única y agregan Semiremodelado y Deteriorado", () => {
+    expect(formatCOP("1050000000.00")).toBe("$ 1.050.000.000");
+    expect(formatCOP("800000.00")).toBe("$ 800.000");
+    expect(formatCOP("$ 1.050.00")).toBe("$ 105.000");
+
+    expect(formatCOPFromDb("1050000000.00")).toBe("$ 1.050.000.000");
+    expect(formatCOPFromDb("800000.00")).toBe("$ 800.000");
+    expect(formatCOPFromDb("0.00")).toBe("");
+
+    expect(cleanCOP("$ 1.050.000.000")).toBe("1050000000");
+    expect(cleanCOP("1050000000.00")).toBe("1050000000");
+
+    const modalSrc = fs.readFileSync(
+      path.resolve(root, "client/src/components/publish/UnifiedPublishModal.tsx"),
+      "utf-8",
+    );
+    expect(modalSrc).toContain("hydratedEditKeyRef");
+    expect(modalSrc).toContain("formatCOPFromDb");
+    expect(modalSrc).toContain('<option value="Semiremodelado">Semiremodelado</option>');
+    expect(modalSrc).toContain('<option value="Deteriorado">Deteriorado</option>');
   });
 });

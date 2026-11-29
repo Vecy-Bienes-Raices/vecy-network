@@ -18,6 +18,7 @@ import {
   findDepartmentForCity,
   getPropertyCategoryGroup,
 } from '../../../../shared/colombiaCatalog';
+import { formatCOP, formatCOPFromDb, cleanCOP } from '../../../../shared/currencyFormat';
 
 interface UnifiedPublishModalProps {
   isOpen: boolean;
@@ -335,16 +336,8 @@ export const CARACTERISTICAS_EXTERNAS = [
 // Años de construcción (2026 hasta 1960)
 export const YEARS_LIST = Array.from({ length: 2026 - 1960 + 1 }, (_, i) => 2026 - i);
 
-// Formateador de moneda COP en vivo
-export function formatCOP(val: string | number): string {
-  const clean = String(val).replace(/[^\d]/g, '');
-  if (!clean) return '';
-  return '$ ' + Number(clean).toLocaleString('es-CO');
-}
-
-export function cleanCOP(val: string | number): string {
-  return String(val).replace(/[^\d]/g, '');
-}
+// Formateador de moneda COP en vivo (re-exportado desde shared/currencyFormat sin ceros ".00" extra)
+export { formatCOP, formatCOPFromDb, cleanCOP };
 
 export default function UnifiedPublishModal({
   isOpen,
@@ -645,9 +638,9 @@ export default function UnifiedPublishModal({
     if (data.pdfUrl) setPropPdfUrl(data.pdfUrl);
     if (data.isSubtipoComercial !== undefined) setPropIsSubtipoComercial(Boolean(data.isSubtipoComercial));
     if (data.transactionType) setPropTxType(data.transactionType);
-    if (data.price && String(data.price) !== '0') setPropPrice(formatCOP(data.price));
-    if (data.rentPrice && String(data.rentPrice) !== '0') setPropRentPrice(formatCOP(data.rentPrice));
-    if (data.adminFee) setPropAdminFee(formatCOP(data.adminFee));
+    if (data.price && String(data.price) !== '0') setPropPrice(formatCOPFromDb(data.price));
+    if (data.rentPrice && String(data.rentPrice) !== '0') setPropRentPrice(formatCOPFromDb(data.rentPrice));
+    if (data.adminFee) setPropAdminFee(formatCOPFromDb(data.adminFee));
     if (data.sourcePortal) setPropSourcePortal(data.sourcePortal);
     if (data.sourceUrl) setPropSourceUrl(data.sourceUrl);
     if (data.rawImportPayload) setPropRawImportPayload(data.rawImportPayload);
@@ -1057,15 +1050,26 @@ export default function UnifiedPublishModal({
     },
   });
 
-  // 🛡️ Hidratar estados en modo EDICIÓN cuando editProperty esté presente
+  const hydratedEditKeyRef = useRef<string | null>(null);
+
+  // 🛡️ Hidratar estados en modo EDICIÓN una sola vez por apertura/inmueble (evita sobrescritura tras refetch en segundo plano)
   useEffect(() => {
+    if (!isOpen) {
+      hydratedEditKeyRef.current = null;
+      return;
+    }
+    if (!editProperty) return;
+    const editKey = String(editProperty.id ?? editProperty.numericId ?? '__edit__');
+    if (hydratedEditKeyRef.current === editKey) return;
+    hydratedEditKeyRef.current = editKey;
+
     if (editProperty && isOpen) {
       setActiveTab('oferta');
       setPropWizardStep(1);
       setPropName(editProperty.name || '');
-      setPropPrice(editProperty.price ? formatCOP(String(editProperty.price)) : '');
-      setPropRentPrice(editProperty.rentPrice ? formatCOP(String(editProperty.rentPrice)) : '');
-      setPropAdminFee(editProperty.adminFee ? formatCOP(String(editProperty.adminFee)) : '');
+      setPropPrice(formatCOPFromDb(editProperty.price));
+      setPropRentPrice(formatCOPFromDb(editProperty.rentPrice));
+      setPropAdminFee(formatCOPFromDb(editProperty.adminFee));
       setPropRepublishToVecyStore(editProperty.republishToVecyStore !== false);
       setPropVisibilityScope(editProperty.visibilityScope === 'agent_only' ? 'agent_only' : 'public_and_agent');
       setPropSourcePortal(editProperty.sourcePortal || null);
@@ -1674,8 +1678,8 @@ export default function UnifiedPublishModal({
     if (extracted.addressNeighborhood) setReqNeighborhood(extracted.addressNeighborhood);
     else if (extracted.zonaDeseada) setReqNeighborhood(extracted.zonaDeseada);
     if (extracted.vereda) setReqVereda(extracted.vereda);
-    if (extracted.presupuestoMax) setReqPresupuestoMax(formatCOP(extracted.presupuestoMax));
-    if (extracted.presupuestoMin) setReqPresupuestoMin(formatCOP(extracted.presupuestoMin));
+    if (extracted.presupuestoMax) setReqPresupuestoMax(formatCOPFromDb(extracted.presupuestoMax));
+    if (extracted.presupuestoMin) setReqPresupuestoMin(formatCOPFromDb(extracted.presupuestoMin));
     if (extracted.areaMin) {
       setReqAreaUnit('m2');
       setReqAreaMin(String(extracted.areaMin));
@@ -1683,7 +1687,7 @@ export default function UnifiedPublishModal({
     if (extracted.habitacionesMin !== undefined && extracted.habitacionesMin !== null) setReqBedroomsMin(Number(extracted.habitacionesMin));
     if (extracted.banosMin !== undefined && extracted.banosMin !== null) setReqBathroomsMin(Number(extracted.banosMin));
     if (extracted.parqueaderosMin !== undefined && extracted.parqueaderosMin !== null) setReqGaragesMin(Number(extracted.parqueaderosMin));
-    if (extracted.adminFeeMax) setReqAdminFeeMax(formatCOP(extracted.adminFeeMax));
+    if (extracted.adminFeeMax) setReqAdminFeeMax(formatCOPFromDb(extracted.adminFeeMax));
     if (extracted.estratoDeseado && Array.isArray(extracted.estratoDeseado) && extracted.estratoDeseado.length > 0) {
       setReqStratum(extracted.estratoDeseado[0]);
     }
@@ -2529,11 +2533,13 @@ export default function UnifiedPublishModal({
                       className="w-full bg-black/60 border border-white/10 focus:border-[#bf953f] rounded-xl px-3 py-2 text-xs text-white outline-none"
                     >
                       <option value="Excelente">Excelente</option>
+                      <option value="Remodelado">Remodelado</option>
+                      <option value="Semiremodelado">Semiremodelado</option>
                       <option value="Bueno">Bueno</option>
                       <option value="Regular">Regular</option>
-                      <option value="Malo">Malo</option>
-                      <option value="Remodelado">Remodelado</option>
                       <option value="A Remodelar">A Remodelar</option>
+                      <option value="Deteriorado">Deteriorado</option>
+                      <option value="Malo">Malo</option>
                     </select>
                   </div>
 
