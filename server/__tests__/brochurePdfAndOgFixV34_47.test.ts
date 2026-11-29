@@ -101,6 +101,13 @@ describe("v34.47 — Brochure Técnico A4 PDF, Modal Compartir y Fix OpenGraph W
     expect(fichaSrc).toContain("text-left lg:text-right");
     expect(fichaSrc).toContain("w-full sm:w-auto justify-center");
     expect(fichaSrc).toContain("touch-pan-y");
+    expect(fichaSrc).toContain("grid-cols-1 lg:grid-cols-3");
+    expect(fichaSrc).toContain("min-w-0 w-full");
+    expect(fichaSrc).toContain("snap-x snap-mandatory");
+    expect(fichaSrc).toContain("max-h-[90dvh]");
+
+    const mapSrc = fs.readFileSync(path.resolve(root, "client/src/components/NeighborhoodMap.tsx"), "utf-8");
+    expect(mapSrc).toContain("position: 'bottomleft'");
   });
 
   it("5. Verifica versión oficial v34.47 (34.47.0)", () => {

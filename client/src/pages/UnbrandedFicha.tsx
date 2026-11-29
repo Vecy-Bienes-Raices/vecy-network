@@ -596,7 +596,7 @@ export default function UnbrandedFicha({
 
   return (
     <div
-      className="min-h-screen overflow-x-hidden print:overflow-visible font-['Outfit',sans-serif] antialiased transition-colors duration-300 py-6 sm:py-10 px-3 sm:px-6 print:bg-white print:p-0"
+      className="min-h-screen w-full max-w-full overflow-x-hidden print:overflow-visible font-['Outfit',sans-serif] antialiased transition-colors duration-300 py-4 sm:py-10 px-2.5 sm:px-6 print:bg-white print:p-0"
       style={{ background: palette.pageBg }}
     >
       {/* ══════════════════════════════════════════════════════════════════ */}
@@ -853,41 +853,41 @@ export default function UnbrandedFicha({
           {/* ══════════════════════════════════════════════════════════════════ */}
           {/* LIENZO PRINCIPAL LIMPIO (ESTÉTICA DARK LUXURY GOLD / WASI)        */}
           {/* ══════════════════════════════════════════════════════════════════ */}
-          <main id="export-container" className="w-full max-w-6xl mx-auto space-y-6 print:hidden">
+          <main id="export-container" className="w-full max-w-6xl min-w-0 mx-auto space-y-4 sm:space-y-6 print:hidden">
         {/* 1. ENCABEZADO DE MARCA (SOLO EN MODO CON MARCA O VECY — NUNCA EN NEUTRAL) */}
         {brandMode !== 'neutral' && (
           <header
-            className="rounded-2xl px-5 py-4 flex flex-wrap items-center justify-between gap-4 shadow-xl border border-white/15"
+            className="rounded-2xl p-4 sm:px-5 sm:py-4 flex flex-wrap items-center justify-between gap-4 shadow-xl border border-white/15"
             style={{ backgroundColor: palette.secondary, color: '#ffffff' }}
           >
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 min-w-0">
               {brandMode === 'branded' && customLogo ? (
                 <img
                   src={customLogo}
                   alt={palette.headerBrand}
-                  className="h-11 max-w-[150px] object-contain rounded-lg bg-white/10 p-1"
+                  className="h-11 max-w-[150px] object-contain rounded-lg bg-white/10 p-1 shrink-0"
                 />
               ) : (
                 <div
-                  className="px-3.5 py-2 rounded-xl font-black text-xs sm:text-sm tracking-widest uppercase text-black"
+                  className="px-3.5 py-2 rounded-xl font-black text-xs sm:text-sm tracking-widest uppercase text-black shrink-0"
                   style={{ backgroundColor: palette.primary }}
                 >
                   {palette.headerBrand}
                 </div>
               )}
-              <div>
-                <p className="text-sm font-black uppercase tracking-wider">{palette.headerBrand}</p>
-                <p className="text-[11px] text-zinc-300">{categoryConfig.label}</p>
+              <div className="min-w-0">
+                <p className="text-sm font-black uppercase tracking-wider truncate">{palette.headerBrand}</p>
+                <p className="text-[11px] text-zinc-300 truncate">{categoryConfig.label}</p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 print:hidden">
+            <div className="w-full sm:w-auto grid grid-cols-2 sm:flex items-center gap-2 print:hidden">
               {(customPhone || brandMode === 'vecy') && (
                 <a
                   href={`https://wa.me/${(brandMode === 'vecy' ? '573166569719' : customPhone).replace(/\D/g, '')}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5"
+                  className="justify-center px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5"
                 >
                   <FaWhatsapp className="w-3.5 h-3.5" />
                   <span>Contactar</span>
@@ -895,7 +895,7 @@ export default function UnbrandedFicha({
               )}
               <a
                 href={`/agenda/${property.numericId || property.id}${effectiveAgentId ? `?agentId=${effectiveAgentId}` : ''}`}
-                className="px-3.5 py-2 rounded-xl text-black text-xs font-black flex items-center gap-1.5"
+                className="justify-center px-3.5 py-2 rounded-xl text-black text-xs font-black flex items-center gap-1.5"
                 style={{ backgroundColor: palette.primary }}
               >
                 <CalendarCheck className="w-3.5 h-3.5" />
@@ -906,8 +906,8 @@ export default function UnbrandedFicha({
         )}
 
         {/* 2. CABECERA DEL INMUEBLE Y PRECIO (SIN BOTONES DE TIENDA NI CONTACTO EN NEUTRAL) */}
-        <section className={`ficha-card rounded-3xl p-5 sm:p-8 grid lg:grid-cols-3 gap-6 items-center ${palette.cardClass}`}>
-          <div className="lg:col-span-2 space-y-2.5">
+        <section className={`ficha-card rounded-2xl sm:rounded-3xl p-4 sm:p-8 grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6 items-center overflow-hidden ${palette.cardClass}`}>
+          <div className="min-w-0 lg:col-span-2 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <span
                 className="w-2.5 h-2.5 rounded-sm inline-block"
@@ -921,13 +921,13 @@ export default function UnbrandedFicha({
               </span>
             </div>
 
-            <h1 className="text-2xl sm:text-3xl md:text-4xl font-black uppercase tracking-tight leading-tight break-words">
+            <h1 className="text-lg sm:text-3xl md:text-4xl font-black uppercase tracking-tight leading-snug break-words">
               {cleanTitle}
             </h1>
 
-            <p className={`inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold ${palette.bodyText}`}>
-              <MapPin className="w-4 h-4 shrink-0" style={{ color: palette.primary }} />
-              <span>
+            <p className={`flex items-start gap-1.5 text-xs sm:text-sm font-semibold ${palette.bodyText}`}>
+              <MapPin className="w-4 h-4 shrink-0 mt-0.5" style={{ color: palette.primary }} />
+              <span className="min-w-0 break-words">
                 {[property.zone, property.locality, property.city].filter(Boolean).join(', ')}
               </span>
             </p>
@@ -937,7 +937,7 @@ export default function UnbrandedFicha({
             </div>
           </div>
 
-          <div className={`lg:col-span-1 rounded-2xl p-5 space-y-2.5 text-left lg:text-right ${palette.subCardClass}`}>
+          <div className={`min-w-0 lg:col-span-1 rounded-2xl p-4 sm:p-5 space-y-2.5 text-left lg:text-right ${palette.subCardClass}`}>
             <div className="flex items-center justify-between lg:justify-end gap-3">
               <span className={`text-[11px] font-black uppercase tracking-wider ${palette.mutedText}`}>
                 Modalidad:
@@ -972,13 +972,13 @@ export default function UnbrandedFicha({
         </section>
 
         {/* Cinta KPI rápida de categoría */}
-        <section className={`ficha-card rounded-2xl grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x ${isDarkSkin ? 'divide-white/10' : 'divide-zinc-200'} ${palette.cardClass}`}>
+        <section className={`ficha-card rounded-2xl p-2.5 sm:p-3 grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 overflow-hidden ${palette.cardClass}`}>
           {summaryMetrics.map((m, idx) => (
-            <div key={idx} className="p-3.5 text-center">
+            <div key={idx} className={`rounded-xl p-2.5 sm:p-3 text-center min-w-0 ${palette.subCardClass}`}>
               <span className={`text-[10px] uppercase font-bold tracking-wider block ${palette.mutedText}`}>
                 {m.label}
               </span>
-              <strong className="text-sm sm:text-base font-black mt-0.5 block">
+              <strong className="text-xs sm:text-base font-black mt-0.5 block break-words">
                 {m.value}
               </strong>
             </div>
@@ -986,10 +986,10 @@ export default function UnbrandedFicha({
         </section>
 
         {/* 3. RECORRIDO VIRTUAL (SI EXISTE) + GALERÍA FOTOGRÁFICA LADO A LADO */}
-        <section className="grid lg:grid-cols-3 gap-6 items-start">
+        <section className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6 items-start">
           {hasVideo && (
-            <div className="lg:col-span-1 print:hidden">
-              <div className={`rounded-3xl p-4 sm:p-5 space-y-3 ${palette.cardClass}`}>
+            <div className="min-w-0 w-full lg:col-span-1 print:hidden">
+              <div className={`rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 space-y-3 overflow-hidden ${palette.cardClass}`}>
                 <h2 className="text-xs font-black uppercase tracking-[0.2em] flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
                   <span>Tour Virtual</span>
@@ -1019,14 +1019,14 @@ export default function UnbrandedFicha({
             </div>
           )}
 
-          <div className={hasVideo ? 'lg:col-span-2' : 'lg:col-span-3'}>
-            <div className={`ficha-card rounded-3xl p-4 sm:p-6 space-y-3 ${palette.cardClass}`}>
-              <div className="flex items-center justify-between">
-                <h2 className="text-xs font-black uppercase tracking-[0.2em] flex items-center gap-2">
-                  <Sparkles className="w-3.5 h-3.5" style={{ color: palette.primary }} />
-                  <span>Galería Fotográfica</span>
+          <div className={`min-w-0 w-full ${hasVideo ? 'lg:col-span-2' : 'lg:col-span-3'}`}>
+            <div className={`ficha-card rounded-2xl sm:rounded-3xl p-3.5 sm:p-6 space-y-3 min-w-0 w-full overflow-hidden ${palette.cardClass}`}>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-xs font-black uppercase tracking-[0.2em] flex items-center gap-2 min-w-0">
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" style={{ color: palette.primary }} />
+                  <span className="truncate">Galería Fotográfica</span>
                 </h2>
-                <span className={`text-xs font-mono font-bold print:hidden ${palette.mutedText}`}>
+                <span className={`text-xs font-mono font-bold shrink-0 print:hidden ${palette.mutedText}`}>
                   {currentSlide + 1} / {images.length}
                 </span>
               </div>
@@ -1049,7 +1049,7 @@ export default function UnbrandedFicha({
                     <button
                       type="button"
                       onClick={prevSlide}
-                      className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/60 hover:bg-black/85 text-white flex items-center justify-center transition-colors cursor-pointer"
+                      className="absolute left-2 sm:left-3 top-1/2 -translate-y-1/2 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-black/60 hover:bg-black/85 text-white flex items-center justify-center transition-colors cursor-pointer"
                       aria-label="Foto anterior"
                     >
                       <ChevronLeft className="w-5 h-5" />
@@ -1057,7 +1057,7 @@ export default function UnbrandedFicha({
                     <button
                       type="button"
                       onClick={nextSlide}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/60 hover:bg-black/85 text-white flex items-center justify-center transition-colors cursor-pointer"
+                      className="absolute right-2 sm:right-3 top-1/2 -translate-y-1/2 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-black/60 hover:bg-black/85 text-white flex items-center justify-center transition-colors cursor-pointer"
                       aria-label="Siguiente foto"
                     >
                       <ChevronRight className="w-5 h-5" />
@@ -1068,13 +1068,13 @@ export default function UnbrandedFicha({
 
               {/* Tira de miniaturas */}
               {images.length > 1 && (
-                <div className="flex gap-2.5 overflow-x-auto pb-1 print:hidden">
+                <div className="w-full max-w-full flex gap-2 overflow-x-auto pb-1.5 snap-x snap-mandatory scrollbar-none print:hidden">
                   {images.map((src, idx) => (
                     <button
                       key={idx}
                       type="button"
                       onClick={() => setCurrentSlide(idx)}
-                      className={`shrink-0 w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden border-2 transition-all cursor-pointer ${
+                      className={`shrink-0 snap-start w-14 h-14 sm:w-20 sm:h-20 rounded-xl overflow-hidden border-2 transition-all cursor-pointer ${
                         idx === currentSlide ? 'scale-[1.03]' : 'opacity-60 hover:opacity-100 border-transparent'
                       }`}
                       style={idx === currentSlide ? { borderColor: palette.primary } : undefined}
@@ -1104,21 +1104,21 @@ export default function UnbrandedFicha({
 
         {/* 4. DETALLES TÉCNICOS ADAPTADOS A LA CATEGORÍA */}
         {specs.length > 0 && (
-          <section className={`ficha-card rounded-3xl p-5 sm:p-8 space-y-5 ${palette.cardClass}`}>
-            <h2 className={`text-base sm:text-lg font-black uppercase tracking-wider border-b pb-3 flex items-center gap-2 ${isDarkSkin ? 'border-white/10' : 'border-zinc-200'}`}>
+          <section className={`ficha-card rounded-2xl sm:rounded-3xl p-4 sm:p-8 space-y-4 sm:space-y-5 overflow-hidden ${palette.cardClass}`}>
+            <h2 className={`text-sm sm:text-lg font-black uppercase tracking-wider border-b pb-3 flex items-center gap-2 ${isDarkSkin ? 'border-white/10' : 'border-zinc-200'}`}>
               <span>🔎</span>
-              <span>{categoryConfig.specsTitle}</span>
+              <span className="min-w-0 break-words">{categoryConfig.specsTitle}</span>
             </h2>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5 text-xs">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-3.5 text-xs">
               {specs.map((spec) => (
                 <div
                   key={spec.key}
-                  className={`p-3.5 rounded-xl space-y-1 break-inside-avoid ${palette.subCardClass}`}
+                  className={`min-w-0 p-3 sm:p-3.5 rounded-xl space-y-1 break-inside-avoid ${palette.subCardClass}`}
                 >
                   <span className={`text-[10px] uppercase tracking-wider block font-bold ${palette.mutedText}`}>
                     {spec.icon} {spec.label}
                   </span>
-                  <span className="font-extrabold text-sm block break-words">
+                  <span className="font-extrabold text-xs sm:text-sm block break-words">
                     {spec.value}
                   </span>
                 </div>
@@ -1129,13 +1129,13 @@ export default function UnbrandedFicha({
 
         {/* 5. CARACTERÍSTICAS INTERNAS Y EXTERNAS */}
         {(property.internalFeatures?.length > 0 || property.externalFeatures?.length > 0) && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
             {property.internalFeatures?.length > 0 && (
-              <section className={`ficha-card rounded-3xl p-5 sm:p-7 space-y-4 ${palette.cardClass}`}>
-                <h2 className={`text-sm sm:text-base font-black uppercase tracking-wider border-b pb-3 flex items-center justify-between ${isDarkSkin ? 'border-white/10' : 'border-zinc-200'}`}>
-                  <span>🏠 {categoryConfig.internalTitle}</span>
+              <section className={`ficha-card min-w-0 rounded-2xl sm:rounded-3xl p-4 sm:p-7 space-y-4 overflow-hidden ${palette.cardClass}`}>
+                <h2 className={`text-sm sm:text-base font-black uppercase tracking-wider border-b pb-3 flex items-center justify-between gap-2 ${isDarkSkin ? 'border-white/10' : 'border-zinc-200'}`}>
+                  <span className="min-w-0 break-words">🏠 {categoryConfig.internalTitle}</span>
                   <span
-                    className="text-[10px] font-black px-2 py-0.5 rounded"
+                    className="text-[10px] font-black px-2 py-0.5 rounded shrink-0"
                     style={{ backgroundColor: `${palette.primary}20`, color: palette.primary }}
                   >
                     {property.internalFeatures.length}
@@ -1145,7 +1145,7 @@ export default function UnbrandedFicha({
                   {property.internalFeatures.map((feat: string, idx: number) => (
                     <div key={idx} className={`flex items-start gap-2 text-xs py-1 ${palette.bodyText}`}>
                       <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" style={{ color: palette.primary }} />
-                      <span>{feat}</span>
+                      <span className="min-w-0 break-words">{feat}</span>
                     </div>
                   ))}
                 </div>
@@ -1153,11 +1153,11 @@ export default function UnbrandedFicha({
             )}
 
             {property.externalFeatures?.length > 0 && (
-              <section className={`ficha-card rounded-3xl p-5 sm:p-7 space-y-4 ${palette.cardClass}`}>
-                <h2 className={`text-sm sm:text-base font-black uppercase tracking-wider border-b pb-3 flex items-center justify-between ${isDarkSkin ? 'border-white/10' : 'border-zinc-200'}`}>
-                  <span>🌟 {categoryConfig.externalTitle}</span>
+              <section className={`ficha-card min-w-0 rounded-2xl sm:rounded-3xl p-4 sm:p-7 space-y-4 overflow-hidden ${palette.cardClass}`}>
+                <h2 className={`text-sm sm:text-base font-black uppercase tracking-wider border-b pb-3 flex items-center justify-between gap-2 ${isDarkSkin ? 'border-white/10' : 'border-zinc-200'}`}>
+                  <span className="min-w-0 break-words">🌟 {categoryConfig.externalTitle}</span>
                   <span
-                    className="text-[10px] font-black px-2 py-0.5 rounded"
+                    className="text-[10px] font-black px-2 py-0.5 rounded shrink-0"
                     style={{ backgroundColor: `${palette.primary}20`, color: palette.primary }}
                   >
                     {property.externalFeatures.length}
@@ -1167,7 +1167,7 @@ export default function UnbrandedFicha({
                   {property.externalFeatures.map((feat: string, idx: number) => (
                     <div key={idx} className={`flex items-start gap-2 text-xs py-1 ${palette.bodyText}`}>
                       <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5 text-emerald-400" />
-                      <span>{feat}</span>
+                      <span className="min-w-0 break-words">{feat}</span>
                     </div>
                   ))}
                 </div>
@@ -1177,19 +1177,19 @@ export default function UnbrandedFicha({
         )}
 
         {/* 6. DESCRIPCIÓN EJECUTIVA SANITIZADA */}
-        <section className={`ficha-card rounded-3xl p-5 sm:p-8 space-y-3 break-inside-avoid ${palette.cardClass}`}>
-          <h2 className={`text-base font-black uppercase tracking-wider border-b pb-3 ${isDarkSkin ? 'border-white/10' : 'border-zinc-200'}`}>
+        <section className={`ficha-card rounded-2xl sm:rounded-3xl p-4 sm:p-8 space-y-3 break-inside-avoid overflow-hidden ${palette.cardClass}`}>
+          <h2 className={`text-sm sm:text-base font-black uppercase tracking-wider border-b pb-3 ${isDarkSkin ? 'border-white/10' : 'border-zinc-200'}`}>
             📝 {categoryConfig.descriptionTitle}
           </h2>
-          <p className={`text-xs sm:text-sm leading-relaxed whitespace-pre-line ${palette.bodyText}`}>
+          <p className={`text-xs sm:text-sm leading-relaxed whitespace-pre-line break-words ${palette.bodyText}`}>
             {cleanDescription}
           </p>
         </section>
 
         {/* 7. MAPA PERIMETRAL OPENSTREETMAP (SIN API KEY REQUIRED) */}
-        <section className={`ficha-card rounded-3xl p-5 sm:p-7 space-y-3 print:hidden ${palette.cardClass}`}>
+        <section className={`ficha-card rounded-2xl sm:rounded-3xl p-4 sm:p-7 space-y-3 overflow-hidden print:hidden ${palette.cardClass}`}>
           <h2 className="text-sm sm:text-base font-black uppercase tracking-wider flex items-center gap-2">
-            <MapPin className="w-4 h-4" style={{ color: palette.primary }} />
+            <MapPin className="w-4 h-4 shrink-0" style={{ color: palette.primary }} />
             <span>Ubicación de Referencia</span>
           </h2>
           <NeighborhoodMap
@@ -1206,7 +1206,7 @@ export default function UnbrandedFicha({
         </section>
 
         {/* 8. ACCIONES DE BROCHURE, COMPARTIR E IMPRIMIR PDF (CERO LOGO / CERO FOOTER VECY) */}
-        <section className={`rounded-3xl p-5 sm:p-6 space-y-4 print:hidden ${palette.cardClass}`}>
+        <section className={`rounded-2xl sm:rounded-3xl p-4 sm:p-6 space-y-4 overflow-hidden print:hidden ${palette.cardClass}`}>
           <div className="grid grid-cols-1 sm:flex sm:flex-wrap sm:items-center sm:justify-center gap-3">
             <button
               type="button"
@@ -1247,7 +1247,7 @@ export default function UnbrandedFicha({
               href={`https://api.whatsapp.com/send?text=${encodeURIComponent(shareMessage)}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="p-2.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-400 border border-emerald-500/30"
+              className="w-10 h-10 flex items-center justify-center rounded-xl bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-400 border border-emerald-500/30"
               aria-label="Compartir por WhatsApp"
               title="Compartir por WhatsApp"
             >
@@ -1257,7 +1257,7 @@ export default function UnbrandedFicha({
               href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(cleanTrackedUrl)}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="p-2.5 rounded-xl bg-[#1877F2]/20 hover:bg-[#1877F2]/35 text-[#4e95f5] border border-[#1877F2]/30"
+              className="w-10 h-10 flex items-center justify-center rounded-xl bg-[#1877F2]/20 hover:bg-[#1877F2]/35 text-[#4e95f5] border border-[#1877F2]/30"
               aria-label="Compartir en Facebook"
               title="Compartir en Facebook"
             >
@@ -1267,7 +1267,7 @@ export default function UnbrandedFicha({
               href={`https://twitter.com/intent/tweet?url=${encodeURIComponent(cleanTrackedUrl)}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="p-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15"
+              className="w-10 h-10 flex items-center justify-center rounded-xl bg-white/10 hover:bg-white/20 border border-white/15"
               aria-label="Compartir en X"
               title="Compartir en X"
             >
@@ -1277,7 +1277,7 @@ export default function UnbrandedFicha({
               href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(cleanTrackedUrl)}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="p-2.5 rounded-xl bg-[#0A66C2]/20 hover:bg-[#0A66C2]/35 text-[#499ce8] border border-[#0A66C2]/30"
+              className="w-10 h-10 flex items-center justify-center rounded-xl bg-[#0A66C2]/20 hover:bg-[#0A66C2]/35 text-[#499ce8] border border-[#0A66C2]/30"
               aria-label="Compartir en LinkedIn"
               title="Compartir en LinkedIn"
             >
@@ -1286,7 +1286,7 @@ export default function UnbrandedFicha({
             <button
               type="button"
               onClick={handleCopyCleanUrl}
-              className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              className="h-10 px-3.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
             >
               {copiedCleanLink ? <CheckCheck className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
               <span>{copiedCleanLink ? '¡Enlace Copiado!' : 'Copiar Enlace'}</span>
@@ -1392,7 +1392,7 @@ export default function UnbrandedFicha({
         ref={visitorShareDialogRef}
         {...({ closedby: 'any' } as any)}
         aria-labelledby={visitorShareTitleId}
-        className="vecy-native-modal m-auto w-[calc(100%-1.5rem)] max-w-sm rounded-2xl border border-zinc-200 bg-white p-6 text-zinc-900 shadow-2xl"
+        className="vecy-native-modal m-auto w-[calc(100%-1.5rem)] max-w-sm max-h-[90dvh] overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 text-zinc-900 shadow-2xl"
       >
         <div className="space-y-3">
           <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
@@ -1492,22 +1492,23 @@ export default function UnbrandedFicha({
         ref={lightboxDialogRef}
         {...({ closedby: 'any' } as any)}
         aria-labelledby={lightboxTitleId}
-        className="vecy-native-modal m-auto w-[calc(100%-1rem)] sm:w-[calc(100%-2rem)] max-w-5xl rounded-2xl bg-black/95 border border-white/15 p-3 sm:p-4 text-white shadow-2xl"
+        className="vecy-native-modal m-auto w-[calc(100%-1rem)] sm:w-[calc(100%-2rem)] max-w-5xl max-h-[92dvh] overflow-y-auto rounded-2xl bg-black/95 border border-white/15 p-3 sm:p-4 text-white shadow-2xl"
       >
-        <div className="flex items-center justify-between pb-3">
-          <h2 id={lightboxTitleId} className="text-xs font-bold uppercase tracking-wider text-zinc-300 truncate pr-4">
+        <div className="flex items-center justify-between gap-2 pb-3">
+          <h2 id={lightboxTitleId} className="text-xs font-bold uppercase tracking-wider text-zinc-300 truncate pr-2 min-w-0">
             {cleanTitle} ({currentSlide + 1} / {images.length})
           </h2>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <a
               href={activeImg}
               download
               target="_blank"
               rel="noopener noreferrer"
               className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold flex items-center gap-1.5"
+              aria-label="Descargar imagen"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Descargar</span>
+              <span className="hidden sm:inline">Descargar</span>
             </a>
             <button
               type="button"

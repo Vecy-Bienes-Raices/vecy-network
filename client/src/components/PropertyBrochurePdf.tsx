@@ -81,11 +81,11 @@ export default function PropertyBrochurePdf({
         : 'VECY BIENES RAÍCES';
 
   return (
-    <div id="brochure-export-container" className="w-full max-w-[210mm] mx-auto space-y-8 print:max-w-none print:space-y-0">
+    <div id="brochure-export-container" className="w-full max-w-[210mm] mx-auto space-y-5 sm:space-y-8 print:max-w-none print:space-y-0">
       {/* ════════════════════════════════════════════════════════════════ */}
       {/* PÁGINA 1: PORTADA EJECUTIVA A4                                  */}
       {/* ════════════════════════════════════════════════════════════════ */}
-      <article className="brochure-a4-page bg-white text-zinc-900 rounded-md shadow-2xl p-6 sm:p-[16mm_18mm] flex flex-col justify-between">
+      <article className="brochure-a4-page bg-white text-zinc-900 rounded-xl sm:rounded-md shadow-2xl p-4 sm:p-[16mm_18mm] flex flex-col justify-between overflow-hidden">
         <header className="flex flex-wrap items-center justify-between gap-2 sm:gap-4 border-b pb-3 border-zinc-200">
           <span className="text-[10px] font-extrabold uppercase tracking-[3.5px] text-zinc-400">
             REF: {refCode}
@@ -125,7 +125,7 @@ export default function PropertyBrochurePdf({
           </div>
 
           <div
-            className="w-full h-72 sm:h-[142mm] rounded-xl overflow-hidden shadow-lg border-2 mx-auto"
+            className="w-full aspect-[4/3] sm:aspect-auto sm:h-[142mm] rounded-xl overflow-hidden shadow-lg border-2 mx-auto"
             style={{ borderColor: accent }}
           >
             {coverImage ? (
@@ -171,7 +171,7 @@ export default function PropertyBrochurePdf({
       {/* ════════════════════════════════════════════════════════════════ */}
       {/* PÁGINA 2: DESCRIPCIÓN + CARACTERÍSTICAS INTERNAS + ESPECIFICACIONES */}
       {/* ════════════════════════════════════════════════════════════════ */}
-      <article className="brochure-a4-page bg-white text-zinc-900 rounded-md shadow-2xl p-6 sm:p-[16mm_18mm] flex flex-col justify-between">
+      <article className="brochure-a4-page bg-white text-zinc-900 rounded-xl sm:rounded-md shadow-2xl p-4 sm:p-[16mm_18mm] flex flex-col justify-between overflow-hidden">
         <header className="text-center text-[10px] font-extrabold uppercase tracking-[3.5px] text-zinc-400 border-b pb-3 border-zinc-200">
           CARACTERÍSTICAS Y DETALLES / 02
         </header>
@@ -186,8 +186,8 @@ export default function PropertyBrochurePdf({
 
           <div className="grid grid-cols-1 md:grid-cols-2 print:grid-cols-2 gap-6 items-start">
             {/* Columna Izquierda: Descripción + Internas */}
-            <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-4 sm:p-5 space-y-4">
-              <p className="text-xs leading-[1.7] text-zinc-700 text-justify whitespace-pre-line">
+            <div className="min-w-0 bg-zinc-50 border border-zinc-200 rounded-xl p-4 sm:p-5 space-y-4">
+              <p className="text-xs leading-[1.7] text-zinc-700 text-left sm:text-justify print:text-justify whitespace-pre-line break-words">
                 {cappedDescription}
               </p>
 
@@ -200,7 +200,7 @@ export default function PropertyBrochurePdf({
                     {internalList.map((item, idx) => (
                       <li key={idx} className="flex items-center gap-2">
                         <CheckCircle2 className="w-3.5 h-3.5 shrink-0" style={{ color: accent }} />
-                        <span>{item}</span>
+                        <span className="min-w-0 break-words">{item}</span>
                       </li>
                     ))}
                   </ul>
@@ -209,22 +209,22 @@ export default function PropertyBrochurePdf({
             </div>
 
             {/* Columna Derecha: Especificaciones Clave + Valor Comercial */}
-            <div className="space-y-3">
+            <div className="min-w-0 space-y-3">
               <h3 className="text-sm font-extrabold uppercase tracking-wider" style={{ color: '#b45309' }}>
                 Especificaciones Clave
               </h3>
               <ul className="divide-y divide-zinc-200 text-xs">
                 {specs.map((s) => (
                   <li key={s.key} className="py-2 flex items-center justify-between gap-3">
-                    <span className="text-zinc-600 font-medium">
+                    <span className="text-zinc-600 font-medium min-w-0">
                       {s.icon} {s.label}
                     </span>
                     <strong className="font-bold text-zinc-900 text-right min-w-0 break-words">{s.value}</strong>
                   </li>
                 ))}
                 <li className="py-2 flex items-center justify-between gap-3">
-                  <span className="text-zinc-600 font-medium">🆔 Código Referencia</span>
-                  <strong className="font-mono font-bold text-zinc-900">{refCode}</strong>
+                  <span className="text-zinc-600 font-medium min-w-0">🆔 Código Referencia</span>
+                  <strong className="font-mono font-bold text-zinc-900 min-w-0 break-words">{refCode}</strong>
                 </li>
               </ul>
 
@@ -260,7 +260,7 @@ export default function PropertyBrochurePdf({
       {/* PÁGINA 3: ENTORNO, EXTERNAS, UBICACIÓN Y CIERRE                 */}
       {/* ════════════════════════════════════════════════════════════════ */}
       <article
-        className={`brochure-a4-page ${galleryChunks.length === 0 ? 'brochure-last-page' : ''} bg-white text-zinc-900 rounded-md shadow-2xl p-6 sm:p-[16mm_18mm] flex flex-col justify-between`}
+        className={`brochure-a4-page ${galleryChunks.length === 0 ? 'brochure-last-page' : ''} bg-white text-zinc-900 rounded-xl sm:rounded-md shadow-2xl p-4 sm:p-[16mm_18mm] flex flex-col justify-between overflow-hidden`}
       >
         <header className="text-center text-[10px] font-extrabold uppercase tracking-[3.5px] text-zinc-400 border-b pb-3 border-zinc-200">
           ENTORNO Y DESTACADOS / 03
@@ -268,7 +268,7 @@ export default function PropertyBrochurePdf({
 
         <div className="my-auto py-4 grid grid-cols-1 md:grid-cols-2 print:grid-cols-2 gap-7 items-start">
           {/* Columna Izquierda: Características Externas */}
-          <div className="space-y-4">
+          <div className="min-w-0 space-y-4">
             <h2
               className="text-base font-extrabold uppercase tracking-wider pb-2 border-b-[3px]"
               style={{ color: darkTitle, borderColor: accent }}
@@ -280,7 +280,7 @@ export default function PropertyBrochurePdf({
                 {externalList.map((item, idx) => (
                   <li key={idx} className="py-2 flex items-center gap-2 text-zinc-700 font-medium">
                     <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
-                    <span>{item}</span>
+                    <span className="min-w-0 break-words">{item}</span>
                   </li>
                 ))}
               </ul>
@@ -292,7 +292,7 @@ export default function PropertyBrochurePdf({
           </div>
 
           {/* Columna Derecha: Ubicación + Condiciones + Bloque de Cierre */}
-          <div className="space-y-6">
+          <div className="min-w-0 space-y-6">
             <div className="space-y-3">
               <h2
                 className="text-base font-extrabold uppercase tracking-wider pb-2 border-b-[3px]"
@@ -389,7 +389,7 @@ export default function PropertyBrochurePdf({
         return (
           <article
             key={chunkIdx}
-            className={`brochure-a4-page ${isLast ? 'brochure-last-page' : ''} bg-white text-zinc-900 rounded-md shadow-2xl p-6 sm:p-[16mm_18mm] flex flex-col justify-between`}
+            className={`brochure-a4-page ${isLast ? 'brochure-last-page' : ''} bg-white text-zinc-900 rounded-xl sm:rounded-md shadow-2xl p-4 sm:p-[16mm_18mm] flex flex-col justify-between overflow-hidden`}
           >
             <header className="text-center text-[10px] font-extrabold uppercase tracking-[3.5px] text-zinc-400 border-b pb-3 border-zinc-200">
               GALERÍA VISUAL / {pageNumStr}

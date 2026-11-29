@@ -122,14 +122,14 @@ export default function StealthPropertyView() {
         <div className="absolute inset-0 bg-gradient-to-t md:bg-gradient-to-r from-background via-background/90 to-transparent" />
 
         {/* Content */}
-        <div className="absolute inset-0 flex flex-col justify-end p-8 md:p-14">
+        <div className="relative z-10 min-h-[45vh] md:min-h-screen flex flex-col justify-end p-5 sm:p-8 md:p-14">
           {/* Badge */}
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-primary/30 bg-background/60 backdrop-blur-sm text-xs font-mono text-primary mb-6 w-fit">
             <EyeOff className="w-3 h-3" />
             ENLACE BLINDADO — MODO CONFIDENCIAL
           </div>
 
-          <h1 className="page-header-gold text-3xl md:text-5xl font-black mb-4 leading-tight">
+          <h1 className="page-header-gold text-2xl sm:text-3xl md:text-5xl font-black mb-4 leading-tight break-words">
             {prop.name}
           </h1>
 
@@ -156,14 +156,14 @@ export default function StealthPropertyView() {
             Para conocer la dirección exacta, fotos interiores y tour virtual, completa el formulario de acceso.
           </p>
 
-          <div className="text-3xl font-light text-primary">
+          <div className="text-2xl sm:text-3xl font-light text-primary break-words">
             ${Number(prop.price).toLocaleString("es-CO")} COP
           </div>
         </div>
       </div>
 
       {/* ===== LADO DERECHO: Formulario (Muro de Fuego) ===== */}
-      <div className="w-full md:w-1/2 flex items-center justify-center p-8 md:p-14 relative bg-card">
+      <div className="w-full md:w-1/2 flex items-center justify-center p-5 sm:p-8 md:p-14 relative bg-card">
         {/* Borde dorado izquierdo */}
         <div className="absolute top-0 left-0 w-px h-full bg-gradient-to-b from-transparent via-primary/40 to-transparent" />
 
@@ -190,7 +190,7 @@ export default function StealthPropertyView() {
                 </FormItem>
               )} />
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <FormField control={form.control} name="documentNumber" render={({ field }) => (
                   <FormItem>
                     <FormLabel className="text-muted-foreground text-xs uppercase tracking-wider font-semibold">Cédula / NIT</FormLabel>

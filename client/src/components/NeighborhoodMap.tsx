@@ -55,10 +55,12 @@ export default function NeighborhoodMap({
     const map = L.map(mapContainerRef.current, {
       center: [centerLat, centerLng],
       zoom: 15,
-      zoomControl: true,
+      zoomControl: false,
       attributionControl: false,
       scrollWheelZoom: false,
     });
+
+    L.control.zoom({ position: 'bottomleft' }).addTo(map);
 
     mapInstanceRef.current = map;
 
