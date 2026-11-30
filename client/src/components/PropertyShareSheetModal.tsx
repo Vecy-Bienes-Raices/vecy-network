@@ -6,7 +6,6 @@ import {
   EyeOff,
   Palette,
   SlidersHorizontal,
-  Sparkles,
   X,
 } from 'lucide-react';
 import { FaWhatsapp, FaFacebook, FaLinkedin } from 'react-icons/fa';
@@ -28,8 +27,13 @@ interface PropertyShareSheetModalProps {
   initialMode?: FichaBrandMode;
 }
 
+type ShareSheetMode = 'neutral' | 'branded';
+
+const normalizeMode = (mode?: FichaBrandMode): ShareSheetMode =>
+  mode === 'branded' ? 'branded' : 'neutral';
+
 const MODE_OPTIONS: Array<{
-  id: FichaBrandMode;
+  id: ShareSheetMode;
   label: string;
   shortDesc: string;
 }> = [
@@ -41,12 +45,7 @@ const MODE_OPTIONS: Array<{
   {
     id: 'branded',
     label: 'Con Mi Marca',
-    shortDesc: 'Incluye tu logo, colores corporativos y tus datos de contacto directos (estilo Wasi).',
-  },
-  {
-    id: 'vecy',
-    label: 'Oficial Vecy',
-    shortDesc: 'Enlace con respaldo oficial del portal y agenda verificada.',
+    shortDesc: 'Incluye tu logo, colores corporativos y tus datos de contacto directos.',
   },
 ];
 
@@ -60,7 +59,7 @@ export default function PropertyShareSheetModal({
   refToken,
   initialMode = 'neutral',
 }: PropertyShareSheetModalProps) {
-  const [selectedMode, setSelectedMode] = useState<FichaBrandMode>(initialMode);
+  const [selectedMode, setSelectedMode] = useState<ShareSheetMode>(() => normalizeMode(initialMode));
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [copiedText, setCopiedText] = useState(false);
   const dialogRef = useRef<HTMLDialogElement | null>(null);
@@ -68,7 +67,7 @@ export default function PropertyShareSheetModal({
 
   useEffect(() => {
     if (isOpen) {
-      setSelectedMode(initialMode);
+      setSelectedMode(normalizeMode(initialMode));
     }
   }, [isOpen, initialMode]);
 
@@ -195,15 +194,15 @@ export default function PropertyShareSheetModal({
       ref={dialogRef}
       {...({ closedby: 'any' } as any)}
       aria-labelledby={titleId}
-      className="vecy-native-modal m-auto w-[calc(100%-1.5rem)] max-w-lg max-h-[90dvh] overflow-y-auto rounded-3xl border border-amber-500/30 bg-zinc-950 p-0 text-white shadow-2xl"
+      className="vecy-native-modal m-auto w-[calc(100%-1.5rem)] max-w-lg max-h-[90dvh] overflow-y-auto rounded-3xl border border-[#d4af37]/35 bg-gradient-to-br from-[#0f0f0f] via-[#070707] to-[#000000] p-0 text-[#f0f0f0] shadow-[0_0_50px_rgba(191,149,63,0.18),inset_0_1px_0_rgba(252,246,186,0.12)]"
     >
       <div className="p-4 sm:p-6 space-y-4 sm:space-y-5">
         {/* Cabecera */}
-        <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-4">
+        <div className="flex items-start justify-between gap-4 border-b border-[#bf953f]/20 pb-4">
           <div className="min-w-0">
-            <h2 id={titleId} className="text-base sm:text-lg font-black uppercase tracking-wider text-amber-400">
+            <h1 id={titleId} className="text-base sm:text-lg font-black uppercase tracking-wider text-[#d4af37]">
               Compartir Ficha del Inmueble
-            </h2>
+            </h1>
             <p className="text-xs text-zinc-400 truncate mt-0.5">
               {property?.name || `Inmueble #${propertyId}`}
             </p>
@@ -211,15 +210,15 @@ export default function PropertyShareSheetModal({
           <button
             type="button"
             onClick={() => dialogRef.current?.close()}
-            className="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-zinc-300 hover:text-white transition-colors cursor-pointer"
+            className="p-2 rounded-xl bg-[#121212] hover:bg-[#1c1c1c] border border-[#bf953f]/25 hover:border-[#d4af37]/60 text-zinc-300 hover:text-[#fcf6ba] transition-colors cursor-pointer"
             aria-label="Cerrar"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Selector de 3 Modos estilo Wasi */}
-        <div className="grid grid-cols-3 gap-1.5 bg-black/70 p-1.5 rounded-2xl border border-white/10">
+        {/* Selector de 2 Modos Negro/Oro */}
+        <div className="grid grid-cols-2 gap-2 bg-[#050505] p-1.5 rounded-2xl border border-[#bf953f]/25">
           {MODE_OPTIONS.map((opt) => {
             const active = selectedMode === opt.id;
             return (
@@ -227,19 +226,17 @@ export default function PropertyShareSheetModal({
                 key={opt.id}
                 type="button"
                 onClick={() => setSelectedMode(opt.id)}
-                className={`px-2 py-2.5 rounded-xl text-[10px] sm:text-[11px] font-black uppercase tracking-wide flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
+                className={`px-3 py-2.5 rounded-xl text-[11px] sm:text-xs font-black uppercase tracking-wide flex items-center justify-center gap-2 transition-all cursor-pointer ${
                   active
-                    ? opt.id === 'neutral'
-                      ? 'bg-zinc-100 text-zinc-950 shadow-md'
-                      : opt.id === 'branded'
-                        ? 'bg-sky-600 text-white shadow-md'
-                        : 'bg-amber-500 text-black shadow-md'
-                    : 'text-zinc-400 hover:text-white hover:bg-white/5'
+                    ? 'bg-gradient-to-b from-[#f3d27a] via-[#d4af37] to-[#a87c1e] text-[#0a0a0a] shadow-[0_2px_12px_rgba(212,175,55,0.35)]'
+                    : 'text-zinc-400 hover:text-[#fcf6ba] hover:bg-[#141414]'
                 }`}
               >
-                {opt.id === 'neutral' && <EyeOff className="w-3.5 h-3.5" />}
-                {opt.id === 'branded' && <Palette className="w-3.5 h-3.5" />}
-                {opt.id === 'vecy' && <Sparkles className="w-3.5 h-3.5" />}
+                {opt.id === 'neutral' ? (
+                  <EyeOff className="w-3.5 h-3.5 shrink-0" />
+                ) : (
+                  <Palette className="w-3.5 h-3.5 shrink-0" />
+                )}
                 <span className="leading-tight text-center">{opt.label}</span>
               </button>
             );
@@ -247,15 +244,7 @@ export default function PropertyShareSheetModal({
         </div>
 
         {/* Explicación clara del modo elegido */}
-        <div
-          className={`rounded-2xl border px-4 py-3 text-xs leading-relaxed ${
-            selectedMode === 'neutral'
-              ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-200'
-              : selectedMode === 'branded'
-                ? 'bg-sky-950/40 border-sky-500/30 text-sky-200'
-                : 'bg-amber-950/30 border-amber-500/30 text-amber-200'
-          }`}
-        >
+        <div className="rounded-2xl border border-[#bf953f]/30 bg-[#0d0b07] px-4 py-3 text-xs leading-relaxed text-[#f3e5b8]">
           {activeMeta.shortDesc}
         </div>
 
@@ -264,7 +253,7 @@ export default function PropertyShareSheetModal({
           <span className="text-[10px] font-black uppercase tracking-widest text-zinc-400 block">
             Enlace directo listo para compartir
           </span>
-          <div className="px-3.5 py-2.5 rounded-xl bg-black/80 border border-white/10 font-mono text-[11px] text-zinc-300 break-all">
+          <div className="px-3.5 py-2.5 rounded-xl bg-[#050505] border border-[#bf953f]/20 font-mono text-[11px] text-zinc-300 break-all">
             {cleanShareUrl}
           </div>
         </div>
@@ -273,8 +262,9 @@ export default function PropertyShareSheetModal({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <button
             type="button"
+            autoFocus
             onClick={() => copyToClipboard(cleanShareUrl, 'url')}
-            className="w-full py-3 px-4 rounded-xl font-black text-xs uppercase tracking-wider bg-amber-500 hover:bg-amber-400 text-black flex items-center justify-center gap-2 transition-all cursor-pointer"
+            className="btn-gold w-full !py-3 !px-4 text-xs tracking-wider flex items-center justify-center gap-2"
           >
             {copiedUrl ? <CheckCheck className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
             <span>{copiedUrl ? '¡Enlace Copiado!' : 'Copiar Enlace'}</span>
@@ -284,9 +274,9 @@ export default function PropertyShareSheetModal({
             href={`https://api.whatsapp.com/send?text=${encodedWhatsapp}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="w-full py-3 px-4 rounded-xl font-black text-xs uppercase tracking-wider bg-emerald-600 hover:bg-emerald-500 text-white flex items-center justify-center gap-2 transition-all"
+            className="w-full py-3 px-4 rounded-xl font-black text-xs uppercase tracking-wider bg-[#0a0a0a] hover:bg-[#141414] border border-[#d4af37]/50 hover:border-[#d4af37] text-[#fcf6ba] shadow-[0_0_18px_rgba(191,149,63,0.15)] flex items-center justify-center gap-2 transition-all"
           >
-            <FaWhatsapp className="w-4 h-4" />
+            <FaWhatsapp className="w-4 h-4 text-[#d4af37]" />
             <span>Enviar por WhatsApp</span>
           </a>
         </div>
@@ -296,9 +286,9 @@ export default function PropertyShareSheetModal({
           <button
             type="button"
             onClick={() => copyToClipboard(richMessage, 'text')}
-            className="py-2.5 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+            className="py-2.5 px-3 rounded-xl bg-[#0c0c0c] hover:bg-[#161616] border border-[#bf953f]/25 hover:border-[#d4af37]/55 text-zinc-200 hover:text-[#fcf6ba] text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
           >
-            {copiedText ? <CheckCheck className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+            {copiedText ? <CheckCheck className="w-3.5 h-3.5 text-[#d4af37]" /> : <Copy className="w-3.5 h-3.5 text-[#d4af37]" />}
             <span>{copiedText ? 'Texto Copiado' : 'Copiar Texto'}</span>
           </button>
 
@@ -306,9 +296,9 @@ export default function PropertyShareSheetModal({
             href={cleanShareUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="py-2.5 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 text-[11px] font-bold flex items-center justify-center gap-1.5"
+            className="py-2.5 px-3 rounded-xl bg-[#0c0c0c] hover:bg-[#161616] border border-[#bf953f]/25 hover:border-[#d4af37]/55 text-zinc-200 hover:text-[#fcf6ba] text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors"
           >
-            <ExternalLink className="w-3.5 h-3.5" />
+            <ExternalLink className="w-3.5 h-3.5 text-[#d4af37]" />
             <span>Abrir Ficha</span>
           </a>
 
@@ -316,15 +306,15 @@ export default function PropertyShareSheetModal({
             href={studioUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="py-2.5 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-amber-300 text-[11px] font-bold flex items-center justify-center gap-1.5"
+            className="py-2.5 px-3 rounded-xl bg-[#0c0c0c] hover:bg-[#161616] border border-[#bf953f]/25 hover:border-[#d4af37]/55 text-zinc-200 hover:text-[#fcf6ba] text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors"
           >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <SlidersHorizontal className="w-3.5 h-3.5 text-[#d4af37]" />
             <span>Editar / PDF</span>
           </a>
         </div>
 
         {/* Redes sociales rápidas */}
-        <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/10">
+        <div className="flex items-center justify-between gap-2 pt-3 border-t border-[#bf953f]/20">
           <span className="text-[10px] uppercase tracking-wider font-bold text-zinc-500">
             Redes:
           </span>
@@ -333,7 +323,7 @@ export default function PropertyShareSheetModal({
               href={`https://www.facebook.com/sharer/sharer.php?u=${encodedUrl}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="p-2 rounded-xl bg-[#1877F2]/15 hover:bg-[#1877F2]/30 text-[#1877F2] border border-[#1877F2]/30"
+              className="p-2 rounded-xl bg-[#0c0c0c] hover:bg-[#181818] text-zinc-300 hover:text-[#d4af37] border border-[#bf953f]/20 hover:border-[#d4af37]/50 transition-colors"
               aria-label="Compartir en Facebook"
             >
               <FaFacebook className="w-4 h-4" />
@@ -342,7 +332,7 @@ export default function PropertyShareSheetModal({
               href={`https://twitter.com/intent/tweet?url=${encodedUrl}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/15"
+              className="p-2 rounded-xl bg-[#0c0c0c] hover:bg-[#181818] text-zinc-300 hover:text-[#d4af37] border border-[#bf953f]/20 hover:border-[#d4af37]/50 transition-colors"
               aria-label="Compartir en X"
             >
               <FaXTwitter className="w-4 h-4" />
@@ -351,7 +341,7 @@ export default function PropertyShareSheetModal({
               href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodedUrl}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="p-2 rounded-xl bg-[#0A66C2]/15 hover:bg-[#0A66C2]/30 text-[#0A66C2] border border-[#0A66C2]/30"
+              className="p-2 rounded-xl bg-[#0c0c0c] hover:bg-[#181818] text-zinc-300 hover:text-[#d4af37] border border-[#bf953f]/20 hover:border-[#d4af37]/50 transition-colors"
               aria-label="Compartir en LinkedIn"
             >
               <FaLinkedin className="w-4 h-4" />

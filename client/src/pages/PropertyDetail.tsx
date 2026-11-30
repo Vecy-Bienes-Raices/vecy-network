@@ -333,10 +333,10 @@ export default function PropertyDetail() {
 
               <button
                 onClick={() => setShareSheetOpen(true)}
-                className="w-full sm:w-auto justify-center py-3.5 px-6 bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-white rounded-xl transition-all inline-flex items-center gap-2 font-black tracking-widest text-xs uppercase cursor-pointer"
-                title="Compartir ficha Sin Marca, Con Mi Marca o Web Oficial"
+                className="w-full sm:w-auto justify-center py-3.5 px-6 bg-[#0a0a0a] hover:bg-[#151515] border border-[#bf953f]/35 hover:border-[#d4af37]/70 text-white rounded-xl transition-all inline-flex items-center gap-2 font-black tracking-widest text-xs uppercase cursor-pointer"
+                title="Compartir ficha Sin Marca o Con Mi Marca"
               >
-                <Share2 className="w-4 h-4 text-amber-400" />
+                <Share2 className="w-4 h-4 text-[#d4af37]" />
                 <span>COMPARTIR / FICHAS</span>
               </button>
 

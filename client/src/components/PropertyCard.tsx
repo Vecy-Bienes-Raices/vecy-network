@@ -15,13 +15,11 @@ import {
   Share2, 
   Calendar, 
   ChevronLeft, 
-  ChevronRight, 
-  EyeOff,
-  Check 
+  ChevronRight 
 } from 'lucide-react';
 import { useLocation } from 'wouter';
 import PropertyShareSheetModal from '@/components/PropertyShareSheetModal';
-import { buildCardSummaryMetrics, buildPropertyShareUrl } from '../../../shared/propertyFichaTemplates';
+import { buildCardSummaryMetrics } from '../../../shared/propertyFichaTemplates';
 
 // ─── Tipos de propiedad soportados ────────────────────────────────────────────
 type PropertyType =
@@ -145,7 +143,6 @@ export default function PropertyCard({
   const [isFavorite, setIsFavorite] = useState(false);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [imgError, setImgError] = useState(false);
-  const [copied, setCopied] = useState<'branded' | 'stealth' | null>(null);
   const [shareSheetOpen, setShareSheetOpen] = useState(false);
   const [, navigate] = useLocation();
 
@@ -193,27 +190,6 @@ export default function PropertyCard({
 
   const images: string[] = (gallery && gallery.length > 0 ? gallery : [image]).map(formatImageUrl);
   const displayImage = imgError ? VECY_FALLBACK : (images[currentImageIndex] || VECY_FALLBACK);
-
-  const handleCopyLink = (type: 'branded' | 'stealth') => {
-    const baseUrl = window.location.origin;
-    const url = type === 'branded'
-      ? buildPropertyShareUrl({
-          origin: baseUrl,
-          propertyId: id,
-          mode: 'branded',
-          agentId: currentUserId || agentId,
-        })
-      : buildPropertyShareUrl({
-          origin: baseUrl,
-          propertyId: id,
-          mode: 'neutral',
-        });
-
-    navigator.clipboard.writeText(url).then(() => {
-      setCopied(type);
-      setTimeout(() => setCopied(null), 2000);
-    });
-  };
 
   // ─── Desambiguación Doctrinal de Barrio, Localidad y Ciudad ───────────────────
   const propertyLabel = PROPERTY_TYPE_LABELS[propertyType as PropertyType] || 'Inmueble';
@@ -274,7 +250,7 @@ export default function PropertyCard({
   };
 
   return (
-    <div className="vecy-card-apple group overflow-hidden hover:glow-gold transition-all duration-500 p-0 flex flex-col h-full bg-[#12161f]/85 backdrop-blur-2xl border border-[#bf953f]/30 rounded-3xl shadow-[0_0_50px_rgba(191,149,63,0.12)] hover:border-[#bf953f]/60 hover:shadow-[0_0_60px_rgba(191,149,63,0.25)]">
+    <div className="vecy-card-apple group overflow-hidden hover:glow-gold transition-all duration-500 p-0 flex flex-col h-full bg-gradient-to-b from-[#0e0e0e] via-[#080808] to-[#000000] backdrop-blur-2xl border border-[#bf953f]/30 rounded-3xl shadow-[0_0_40px_rgba(191,149,63,0.12)] hover:border-[#d4af37]/65 hover:shadow-[0_0_55px_rgba(212,175,55,0.22)]">
       {/* ── Imagen / Carousel Táctil en Formato 4:3 Natural (No Panorámico) ── */}
       <div 
         className="relative aspect-[4/3] w-full overflow-hidden bg-white/5 select-none touch-pan-y"
@@ -420,7 +396,7 @@ export default function PropertyCard({
           </div>
         </div>
 
-        {/* Botonera de Tarjeta Ergonómica Táctil + Fichas Sin Marca / Con Marca */}
+        {/* Botonera de Tarjeta Ergonómica Táctil + Compartir Ficha Negro/Oro */}
         <div className="space-y-2 mt-auto pt-3 border-t border-white/5">
           <div className="grid grid-cols-2 gap-2">
             <button 
@@ -442,32 +418,18 @@ export default function PropertyCard({
             </button>
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                handleCopyLink('stealth');
-              }}
-              className="min-h-[36px] py-1.5 px-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/15 text-zinc-200 text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer"
-              title="Copiar enlace Marca Blanca 100% Sin Marca ni contactos"
-            >
-              {copied === 'stealth' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <EyeOff className="w-3.5 h-3.5 text-emerald-400" />}
-              <span>{copied === 'stealth' ? '¡Copiada!' : 'Sin Marca'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setShareSheetOpen(true);
-              }}
-              className="min-h-[36px] py-1.5 px-2.5 rounded-xl bg-white/5 hover:bg-white/15 border border-white/15 text-amber-300 text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer"
-              title="Abrir opciones para compartir ficha Sin Marca, Con Mi Marca o PDF"
-            >
-              <Share2 className="w-3.5 h-3.5" />
-              <span>Fichas / Compartir</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setShareSheetOpen(true);
+            }}
+            className="w-full min-h-[38px] py-2 px-3 rounded-xl bg-[#0a0a0a] hover:bg-[#151515] border border-[#bf953f]/35 hover:border-[#d4af37]/75 text-[#d4af37] hover:text-[#fcf6ba] text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-2 transition-all active:scale-[0.99] cursor-pointer"
+            title="Compartir ficha Sin Marca o Con Mi Marca"
+          >
+            <Share2 className="w-3.5 h-3.5 shrink-0" />
+            <span>Compartir Ficha</span>
+          </button>
         </div>
       </div>
 
