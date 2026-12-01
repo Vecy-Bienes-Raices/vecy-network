@@ -6,6 +6,7 @@ import {
   type FichaCategoryConfig,
   type FichaSpecItem,
 } from '../../../shared/propertyFichaTemplates';
+import { VECY_CONTACT_EMAIL } from '../../../shared/const';
 
 export interface PropertyBrochurePdfProps {
   property: any;
@@ -90,18 +91,27 @@ export default function PropertyBrochurePdf({
           <span className="text-[10px] font-extrabold uppercase tracking-[3.5px] text-zinc-400">
             REF: {refCode}
           </span>
-          {brandMode !== 'neutral' ? (
-            brandMode === 'branded' && customLogo ? (
-              <img src={customLogo} alt={agencyName || 'Logo'} className="h-9 max-w-[140px] object-contain" />
+          {brandMode !== 'neutral' ? (() => {
+            const headerBrandName =
+              brandMode === 'branded'
+                ? (agencyName || 'PORTAFOLIO INMOBILIARIO')
+                : 'VECY BIENES RAÍCES';
+            return customLogo ? (
+              <div className="flex items-center gap-2.5">
+                <img src={customLogo} alt={headerBrandName} className="h-9 max-w-[110px] object-contain" />
+                <span className="text-[10px] font-black uppercase tracking-[2px] text-zinc-900">
+                  {headerBrandName}
+                </span>
+              </div>
             ) : (
               <span
                 className="text-[10px] font-black uppercase tracking-[2.5px] px-3 py-1 rounded"
-                style={{ backgroundColor: secondaryColor || '#12161f', color: accent }}
+                style={{ backgroundColor: secondaryColor || '#0a0a0a', color: accent }}
               >
-                {brandMode === 'branded' ? agencyName || 'PORTAFOLIO' : 'VECY BIENES RAÍCES'}
+                {headerBrandName}
               </span>
-            )
-          ) : (
+            );
+          })() : (
             <span className="text-[10px] font-bold uppercase tracking-[3px] text-zinc-400">
               {txLabel}
             </span>
@@ -351,7 +361,7 @@ export default function PropertyBrochurePdf({
                     {(customEmail || brandMode === 'vecy') && (
                       <p className="flex items-center gap-1.5 font-semibold">
                         <Mail className="w-3.5 h-3.5 shrink-0" style={{ color: accent }} />
-                        <span className="break-all">{brandMode === 'vecy' ? 'comercial@vecy.co' : customEmail}</span>
+                        <span className="break-all">{brandMode === 'vecy' ? VECY_CONTACT_EMAIL : customEmail}</span>
                       </p>
                     )}
                     {brandMode === 'branded' && customWebsite && (

@@ -77,7 +77,7 @@ export default function GraciasScreen({ formData, propertyName, onBackToCatalog 
               Te hemos enviado la constancia oficial a: <strong className="text-white">{emailSolicitante}</strong>.
             </p>
             <p className="text-xs text-gray-500 leading-relaxed border-t border-white/10 pt-3">
-              <strong>Importante:</strong> El correo ha sido enviado por <span className="text-primary font-semibold">vecybienesraices@gmail.com</span>. Si eres agente o inmobiliaria, tu contrato de colaboración firmado en PDF ya está adjunto. Revisa también tu carpeta de spam.
+              <strong>Importante:</strong> El correo ha sido enviado por <span className="text-primary font-semibold">contacto@vecygroup.com</span>. Si eres agente o inmobiliaria, tu contrato de colaboración firmado en PDF ya está adjunto. Revisa también tu carpeta de spam.
             </p>
           </div>
 

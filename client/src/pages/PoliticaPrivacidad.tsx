@@ -15,6 +15,7 @@ import {
   Database
 } from 'lucide-react';
 import { useLocation } from 'wouter';
+import { VECY_CORPORATE_EMAILS, VECY_VERSION } from '@/../../shared/const';
 
 export default function PoliticaPrivacidad() {
   const [, navigate] = useLocation();
@@ -90,7 +91,7 @@ export default function PoliticaPrivacidad() {
               <span>•</span>
               <span>Circular SIC 002 de 2015</span>
               <span>•</span>
-              <span className="text-primary font-semibold">Vigencia: Octubre 2026 (v32.69)</span>
+              <span className="text-primary font-semibold">Vigencia: Noviembre 2026 ({VECY_VERSION})</span>
             </div>
           </ScrollReveal>
         </div>
@@ -98,7 +99,7 @@ export default function PoliticaPrivacidad() {
 
       {/* DOCUMENTO FORMAL (CARD TIPO VIDRIO ESMERILADO CON ILUMINACIÓN TRASERA & CONVERSIÓN MONOCROMÁTICA EN IMPRESIÓN/PDF) */}
       <main className="container max-w-4xl mx-auto px-4 py-8 sm:py-12 print:max-w-none print:w-full print:p-0 print:m-0">
-        <article className="print-document-sheet relative w-full bg-[#12161f]/85 backdrop-blur-2xl border border-[#bf953f]/30 rounded-3xl shadow-[0_0_60px_rgba(191,149,63,0.12)] overflow-hidden flex flex-col font-sans transition-all print:bg-white print:text-black print:border-none print:shadow-none print:rounded-none print:p-0">
+        <article className="print-document-sheet relative w-full bg-[#0a0a0a]/90 backdrop-blur-2xl border border-[#bf953f]/30 rounded-3xl shadow-[0_0_60px_rgba(191,149,63,0.12)] overflow-hidden flex flex-col font-sans transition-all print:bg-white print:text-black print:border-none print:shadow-none print:rounded-none print:p-0">
 
           {/* CABECERO CON ACCENTO DORADO Y CRISTAL TRANSLÚCIDO */}
           <header className="bg-white/[0.03] border-b border-[#bf953f]/20 p-6 sm:p-8 print:bg-white print:border-b-2 print:border-black print:p-0 print:mb-6">
@@ -122,13 +123,13 @@ export default function PoliticaPrivacidad() {
                     SISTEMA COLABORATIVO DE CORRETAJE INMOBILIARIO & CONTRATACIÓN DIGITAL
                   </p>
                   <p className="text-[11px] text-zinc-400 font-mono mt-0.5 print:text-gray-600">
-                    Bogotá D.C., Colombia · Correo: vecybienesraices@gmail.com · PBX: +57 316 656 9719
+                    Bogotá D.C., Colombia · Correo Hábeas Data: {VECY_CORPORATE_EMAILS.prejuridica} · PBX: +57 316 656 9719
                   </p>
                 </div>
               </div>
               <div className="sm:text-right text-[11px] font-mono text-zinc-300">
                 <div><strong>FOLIO:</strong> <span className="text-[#bf953f] font-bold print:text-black">VECY-PRIV-2026-COL</span></div>
-                <div><strong>FECHA:</strong> Octubre de 2026</div>
+                <div><strong>FECHA:</strong> Noviembre de 2026</div>
                 <div><strong>ESTADO:</strong> <span className="text-emerald-400 font-bold print:text-black">Vigente Oficial</span></div>
               </div>
             </div>
@@ -173,7 +174,7 @@ export default function PoliticaPrivacidad() {
                 </h3>
               </div>
               <p>
-                <strong className="text-white print:text-black">VECY BIENES RAÍCES</strong>, con domicilio principal en la ciudad de Bogotá D.C., Colombia, correo electrónico oficial de contacto <strong className="text-white print:text-black">vecybienesraices@gmail.com</strong>, línea oficial del bróker <strong className="text-white print:text-black">+57 316 656 9719</strong> y portal web <strong className="text-white print:text-black">https://vecy-bienes-raices.vercel.app</strong>, actúa como <strong className="text-white print:text-black">Responsable del Tratamiento de Datos Personales</strong> respecto de la información que recolecta, almacena, utiliza, circula o suprime a través de sus plataformas digitales, canales de mensajería, el bot de Inteligencia Artificial <strong className="text-[#bf953f] print:text-black">JanIA</strong> y el sistema de agendamiento <strong className="text-white print:text-black">Vecy Agenda Pro</strong>.
+                <strong className="text-white print:text-black">VECY BIENES RAÍCES</strong>, con domicilio principal en la ciudad de Bogotá D.C., Colombia, correo electrónico oficial para asuntos jurídicos y Hábeas Data <a href={`mailto:${VECY_CORPORATE_EMAILS.prejuridica}`} className="text-[#bf953f] font-semibold underline-offset-4 hover:underline print:text-black print:no-underline">{VECY_CORPORATE_EMAILS.prejuridica}</a> (y canal comercial general <a href={`mailto:${VECY_CORPORATE_EMAILS.contact}`} className="text-white font-semibold underline-offset-4 hover:underline print:text-black print:no-underline">{VECY_CORPORATE_EMAILS.contact}</a>), línea oficial del bróker <strong className="text-white print:text-black">+57 316 656 9719</strong> y portal web <strong className="text-white print:text-black">https://vecygroup.com</strong>, actúa como <strong className="text-white print:text-black">Responsable del Tratamiento de Datos Personales</strong> respecto de la información que recolecta, almacena, utiliza, circula o suprime a través de sus plataformas digitales, canales de mensajería, el bot de Inteligencia Artificial <strong className="text-[#bf953f] print:text-black">JanIA</strong> y el sistema de agendamiento <strong className="text-white print:text-black">Vecy Agenda Pro</strong>.
               </p>
             </section>
 
@@ -234,7 +235,7 @@ export default function PoliticaPrivacidad() {
                 Los datos personales recolectados se destinan exclusivamente a las siguientes finalidades legítimas y proporcionales:
               </p>
               <ul className="list-disc list-inside space-y-1.5 text-zinc-300 pl-2 print:text-gray-700">
-                <li><strong className="text-white print:text-black">Gestión y Agendamiento de Citas:</strong> Notificar, coordinar y confirmar visitas inmobiliarias entre propietarios, asesores captadores, colocadores y clientes a través de Vecy Agenda.</li>
+                <li><strong className="text-white print:text-black">Gestión y Agendamiento de Citas:</strong> Notificar, coordinar y confirmar visitas inmobiliarias entre propietarios, asesores captadores, colocadores y clientes a través de Vecy Agenda Pro.</li>
                 <li><strong className="text-white print:text-black">Formalización Contractual Digital:</strong> Estampar la información necesaria en actas de visita, órdenes de corretaje y contratos de mandato con Código Único de Validación (CUV) y Hash SHA-256.</li>
                 <li><strong className="text-white print:text-black">Cruce Inteligente con IA (JanIA):</strong> Ejecutar el algoritmo de compatibilidad entre ofertas y demandas inmobiliarias para generar matches de alta afinidad (85% a 100%).</li>
                 <li><strong className="text-white print:text-black">Seguridad Preventiva:</strong> Mitigar riesgos de suplantación de identidad o hechos delictivos durante el acceso a bienes raíces residenciales y comerciales.</li>
@@ -288,7 +289,14 @@ export default function PoliticaPrivacidad() {
                 Los titulares de la información o sus apoderados debidamente autorizados podrán ejercer sus derechos mediante comunicación formal enviada al correo electrónico oficial:
               </p>
               <div className="bg-white/[0.03] border border-[#bf953f]/30 p-4 rounded-xl font-mono text-xs sm:text-sm text-zinc-200 print:bg-white print:border-gray-300 print:text-black">
-                <strong className="text-[#bf953f] print:text-black">Correo Oficial de Hábeas Data:</strong> vecybienesraices@gmail.com <br />
+                <strong className="text-[#bf953f] print:text-black">Correo Oficial de Hábeas Data:</strong>{' '}
+                <a
+                  href={`mailto:${VECY_CORPORATE_EMAILS.prejuridica}?subject=${encodeURIComponent('Ejercicio de Derechos Hábeas Data')}`}
+                  className="text-white hover:text-[#bf953f] underline underline-offset-4 transition-colors print:text-black print:no-underline"
+                >
+                  {VECY_CORPORATE_EMAILS.prejuridica}
+                </a>
+                <br />
                 <span className="text-zinc-400 text-xs mt-1 block print:text-gray-700">Asunto requerido: "Ejercicio de Derechos Hábeas Data — [Nombre Completo y Documento]"</span>
               </div>
               <p>
@@ -352,7 +360,7 @@ export default function PoliticaPrivacidad() {
                 </h3>
               </div>
               <p>
-                La presente Política de Tratamiento de Datos Personales entra en vigencia a partir del mes de <strong className="text-white print:text-black">octubre de 2026</strong>. Las bases de datos se mantendrán vigentes durante el tiempo que subsista la relación comercial o legal con el titular, más los plazos legales de prescripción mercantil y tributaria aplicables en Colombia.
+                La presente Política de Tratamiento de Datos Personales entra en vigencia a partir del mes de <strong className="text-white print:text-black">noviembre de 2026</strong>. Las bases de datos se mantendrán vigentes durante el tiempo que subsista la relación comercial o legal con el titular, más los plazos legales de prescripción mercantil y tributaria aplicables en Colombia.
               </p>
             </section>
 
@@ -369,7 +377,7 @@ export default function PoliticaPrivacidad() {
               </p>
             </div>
             <div className="text-right text-[11px] font-mono text-[#bf953f] font-semibold print:text-black">
-              https://vecy-network.vercel.app/privacidad
+              https://vecygroup.com/politica-privacidad
             </div>
           </footer>
 

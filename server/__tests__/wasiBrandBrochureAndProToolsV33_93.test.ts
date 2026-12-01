@@ -113,7 +113,7 @@ describe("Suite 179 & 180 (v33.93 - v33.94): Wasi-IA Fichas Técnicas, Sensores 
     const content = fs.readFileSync(fichaPath, "utf-8");
     expect(content).toContain("trpc.properties.getById.useQuery");
     expect(content).toContain("trpc.affiliates.trackTelemetryEvent.useMutation");
-    expect(content).toContain("Mi Marca (Estilo Wasi)");
+    expect(content).toContain("Mi Marca Propia");
     expect(content).toContain("Marca Blanca Neutra (Cero Rastro)");
     expect(content).toContain("pdf_qr");
     expect(content).toContain("engaged_read");
@@ -136,7 +136,7 @@ describe("Suite 179 & 180 (v33.93 - v33.94): Wasi-IA Fichas Técnicas, Sensores 
 
     expect(fs.existsSync(suitePath)).toBe(true);
     const suiteContent = fs.readFileSync(suitePath, "utf-8");
-    expect(suiteContent).toContain("Curador IA (Estilo Qrador)");
+    expect(suiteContent).toContain("Curador IA Semántico");
     expect(suiteContent).toContain("Avalúo ACM Instantáneo");
     expect(suiteContent).toContain("Home Staging IA");
     expect(suiteContent).toContain("Contratos Digitales Ley 527");

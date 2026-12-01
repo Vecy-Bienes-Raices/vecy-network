@@ -330,6 +330,13 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
+### 🔖 v34.50 — Noviembre 2026
+- **Identidad Negro/Oro Sin Marcas Externas, 6 Identidades IA, Correos `@vecygroup.com`, Legales y Centro de Ayuda con Guía Flotante JanIA (`v34.50.0`):**
+  - `shared/agentAiPresets.ts` + `AgentDashboard.tsx` + `PrivateJaniaChannelPanel.tsx` + `server/routers/agent.ts`: selector de 6 identidades IA (`Sofía`, `Natalia`, `Juan Pablo`, `Daniel`, `María`, `Otro M/F`), exposición de `role` en `agent.getProfile` y regla estricta de widgets IA (0 widgets en `mode=neutral`, agente personalizado en `mode=branded` de terceros, JanIA oficial para administradores/portal).
+  - `UnbrandedFicha.tsx` + `PropertyBrochurePdf.tsx` + `AgentMicrosite.tsx` + `index.css` + componentes UI/Proptech: estética oficial negro carbón/oro sin marcas externas, cabecera limpia con logo/foto única (subida vía `/api/janIA/upload` o monograma de iniciales) y compatibilidad con `VITE_PROXY_TARGET` en `vite.config.ts`.
+  - `shared/const.ts` + `TerminosCondiciones.tsx` + `PoliticaPrivacidad.tsx` + `Footer.tsx` + `Contact.tsx` + `JanIAFloatingButton.tsx` + `App.tsx`: `VECY_CORPORATE_EMAILS` (`contacto@vecygroup.com`, `prejuridica@vecygroup.com`, `jani@vecygroup.com`, `eduardo@vecygroup.com`), actualización jurídica y de URLs a `vecygroup.com`, botón circular de correo en `Footer`, Centro de Ayuda (`/contacto`, `/ayuda`) con acordeón `<details>` y guía JanIA, y widget flotante reencuadrado con burbuja tipeada `"¿Te perdiste o tienes dudas? Pregúntame 👉"`.
+  - Gobernanza y Pruebas: semilla `seed-identidad-negro-oro-correos-legales-centro-ayuda-jania-v34-50` (incluyendo proyección futura de **Eddu AI**), **Suite 236** en `regression.test.ts` y bump `v34.50` (`34.50.0`).
+
 ### 🔖 v34.49 — Noviembre 2026
 - **Vecy Agenda Pro Unificada en `https://vecygroup.com/agenda` para Todos los Servicios (`v34.49.0`):**
   - `shared/agendaServices.ts`: catálogo único `VECY_AGENDA_SERVICES` con los 13 servicios oficiales de VECY BIENES RAÍCES, resolución normalizada por slug/texto y constructor de enlaces `/agenda?servicio=...&modalidad=...`.

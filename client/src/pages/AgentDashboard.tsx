@@ -6,7 +6,7 @@ import {
   Copy, Check, Shield, Plus, Search, BarChart3, Zap, Sparkles,
   Loader2, Globe, FileText, Palette, Bot, CalendarCheck, EyeOff,
   Download, Share2, ExternalLink, TrendingUp, QrCode, Calculator, Wand2, FileSignature,
-  Users, Mail, FileCheck2
+  Users, Mail, FileCheck2, Upload
 } from "lucide-react";
 import { toast } from "sonner";
 import Navbar from "@/components/Navbar";
@@ -16,6 +16,13 @@ import AgentCtlStudyTool from "@/components/proptech/AgentCtlStudyTool";
 import PrivateJaniaChannelPanel from "@/components/proptech/PrivateJaniaChannelPanel";
 import CrmKanbanBoard from "@/components/crm/CrmKanbanBoard";
 import EmailAutomationPanel from "@/components/crm/EmailAutomationPanel";
+import {
+  AGENT_AI_PRESETS,
+  resolveAgentAiPresetId,
+  type AgentAiPresetId,
+} from "../../../shared/agentAiPresets";
+import { isAdminUser } from "../../../shared/authRouting";
+import { VECY_CONTACT_EMAIL } from "../../../shared/const";
 
 type DashboardTab = "properties" | "crm" | "email_automation" | "links" | "branding" | "pro_tools" | "legal_suite" | "analytics" | "claim" | "publish";
 type PersonalityOption = "normal" | "audaz" | "profesional" | "extrovertida" | "seria" | "cordial";
@@ -84,8 +91,9 @@ export default function AgentDashboard() {
   const [slogan, setSlogan] = useState("");
   const [subdomain, setSubdomain] = useState("");
   const [customLogoUrl, setCustomLogoUrl] = useState("");
-  const [primaryColor, setPrimaryColor] = useState("#0f4c81");
-  const [secondaryColor, setSecondaryColor] = useState("#0f172a");
+  const [uploadingBrandLogo, setUploadingBrandLogo] = useState(false);
+  const [primaryColor, setPrimaryColor] = useState("#d4af37");
+  const [secondaryColor, setSecondaryColor] = useState("#0a0a0a");
   const [templateStyle, setTemplateStyle] = useState<"wasi-classic" | "luxury-editorial" | "modern-minimal">("wasi-classic");
   const [contactPhone, setContactPhone] = useState("");
   const [contactEmail, setContactEmail] = useState("");
@@ -99,9 +107,10 @@ export default function AgentDashboard() {
   const [agendaCustomHeader, setAgendaCustomHeader] = useState("");
 
   const [aiWidgetEnabled, setAiWidgetEnabled] = useState(true);
-  const [aiAgentName, setAiAgentName] = useState("Sofía IA");
+  const [aiAgentName, setAiAgentName] = useState("Sofía");
   const [aiGender, setAiGender] = useState<"female" | "male">("female");
   const [aiPersonality, setAiPersonality] = useState<PersonalityOption>("profesional");
+  const [customAiIdentityMode, setCustomAiIdentityMode] = useState(false);
   const [aiCustomPrompt, setAiCustomPrompt] = useState("");
   const [aiWelcomeMessage, setAiWelcomeMessage] = useState("");
   const [roiCalculatorEnabled, setRoiCalculatorEnabled] = useState(true);
@@ -128,26 +137,34 @@ export default function AgentDashboard() {
       if (th.primaryColor) setPrimaryColor(th.primaryColor);
       if (th.secondaryColor) setSecondaryColor(th.secondaryColor);
       if (th.templateStyle) setTemplateStyle(th.templateStyle);
+      const rawBrandEmail = th.contactEmail || myBrand.email || "";
+      const defaultBrandEmail =
+        isAdminUser(myBrand as any) &&
+        (!th.contactEmail || rawBrandEmail.toLowerCase() === "vecybienesraices@gmail.com")
+          ? VECY_CONTACT_EMAIL
+          : rawBrandEmail;
       setContactPhone(th.contactPhone || myBrand.phone || "");
-      setContactEmail(th.contactEmail || myBrand.email || "");
+      setContactEmail(defaultBrandEmail);
       setNit(th.nit || "");
       setShowNetworkCatalog(th.showNetworkCatalog !== false);
 
       if (tl.agendaPro) {
         setAgendaProEnabled(tl.agendaPro.enabled ?? true);
-        setAgendaNotifyEmail(tl.agendaPro.notifyEmail || th.contactEmail || myBrand.email || "");
+        setAgendaNotifyEmail(tl.agendaPro.notifyEmail || defaultBrandEmail || "");
         setAgendaNotifyWhatsapp(tl.agendaPro.notifyWhatsapp || th.contactPhone || myBrand.phone || "");
         setAgendaCustomHeader(tl.agendaPro.customHeaderTitle || th.agencyName || "");
       } else {
-        setAgendaNotifyEmail(myBrand.email || "");
+        setAgendaNotifyEmail(defaultBrandEmail || "");
         setAgendaNotifyWhatsapp(myBrand.phone || "");
       }
 
       if (tl.aiAgentWidget) {
+        const loadedName = tl.aiAgentWidget.agentName || "Sofía";
         setAiWidgetEnabled(tl.aiAgentWidget.enabled ?? true);
-        setAiAgentName(tl.aiAgentWidget.agentName || "Sofía IA");
+        setAiAgentName(loadedName);
         setAiGender(tl.aiAgentWidget.gender || "female");
         setAiPersonality(tl.aiAgentWidget.personality || "profesional");
+        setCustomAiIdentityMode(resolveAgentAiPresetId(loadedName) === "otro");
         setAiCustomPrompt(tl.aiAgentWidget.customPrompt || "");
         setAiWelcomeMessage(tl.aiAgentWidget.welcomeMessage || "");
       }
@@ -172,7 +189,7 @@ export default function AgentDashboard() {
   const updateBrandMutation = trpc.agent.updateBrandConfig.useMutation({
     onSuccess: () => {
       toast.success("Configuración Guardada", {
-        description: "Tu marca, plantillas tipo Wasi y herramientas Pro se actualizaron en tiempo real.",
+        description: "Tu marca, plantillas web y herramientas Pro se actualizaron en tiempo real.",
       });
       refetchBrand();
     },
@@ -180,6 +197,34 @@ export default function AgentDashboard() {
       toast.error("Error al guardar configuración", { description: err.message });
     },
   });
+
+  const handleUploadBrandLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!file.type.startsWith("image/") || file.size > 8 * 1024 * 1024) {
+      toast.error("Selecciona una imagen PNG, JPG, WebP o SVG menor a 8 MB.");
+      return;
+    }
+    setUploadingBrandLogo(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch("/api/janIA/upload", { method: "POST", body: formData });
+      if (!res.ok) throw new Error("Error subiendo imagen");
+      const data = await res.json();
+      if (data?.fileUrl) {
+        setCustomLogoUrl(data.fileUrl);
+        toast.success("Logo / foto subida correctamente. Guarda tu configuración para aplicarla.");
+      } else {
+        throw new Error("URL no recibida");
+      }
+    } catch {
+      toast.error("No se pudo subir la imagen al servidor. Puedes pegar una URL directa.");
+    } finally {
+      setUploadingBrandLogo(false);
+    }
+  };
 
   const handleSaveBrandAndTools = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -396,7 +441,7 @@ export default function AgentDashboard() {
     { id: "properties", label: "Mis Inmuebles & Fichas", icon: BarChart3, count: myProperties?.length },
     { id: "crm", label: "CRM Kanban", icon: Users, count: crmBoardSummary?.kpis?.totalLeads },
     { id: "email_automation", label: "Correos Certificados", icon: Mail },
-    { id: "branding", label: "Mi Sitio & Marca (Wasi IA)", icon: Palette },
+    { id: "branding", label: "Mi Sitio & Marca Propia", icon: Palette },
     { id: "pro_tools", label: "Herramientas Pro & Agente IA", icon: Bot },
     { id: "legal_suite", label: "Suite Legal SaaS", icon: FileCheck2 },
     { id: "links", label: "Enlaces & Marca Blanca", icon: Zap, count: stealthLinks?.length },
@@ -426,7 +471,7 @@ export default function AgentDashboard() {
                 </span>
               </div>
               <h1 className="page-header-gold text-3xl md:text-5xl font-black tracking-tight">
-                ESTUDIO WASI-IA & MURO DE FUEGO
+                ESTUDIO DE MARCA PROPIA & MURO DE FUEGO
               </h1>
               <p className="text-muted-foreground mt-2 max-w-2xl text-sm">
                 Sube inmuebles ilimitados con IA, descarga brochures PDF con tu propia marca o en Marca Blanca Neutra para terceros, activa tus herramientas Pro y acumula puntos de comisión en cada enlace compartido.
@@ -459,9 +504,9 @@ export default function AgentDashboard() {
                   href={`/s/${mySiteSlug}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="px-4 py-3 rounded-xl bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/40 text-sky-300 text-xs font-black uppercase tracking-wider flex items-center gap-2"
+                  className="px-4 py-3 rounded-xl bg-[#0a0a0a] hover:bg-[#151515] border border-[#bf953f]/45 hover:border-[#d4af37] text-[#fcf6ba] text-xs font-black uppercase tracking-wider flex items-center gap-2"
                 >
-                  <ExternalLink className="w-4 h-4" />
+                  <ExternalLink className="w-4 h-4 text-[#d4af37]" />
                   <span>Ver Mi Sitio Web</span>
                 </a>
               )}
@@ -564,10 +609,10 @@ export default function AgentDashboard() {
                           href={`/ficha/${prop.id}?mode=branded${myBrand?.id ? `&agentId=${myBrand.id}` : ""}&studio=1`}
                           target="_blank"
                           rel="noreferrer"
-                          className="py-2.5 px-3 rounded-xl bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/40 text-sky-300 text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5"
+                          className="py-2.5 px-3 rounded-xl bg-[#0a0a0a] hover:bg-[#151515] border border-[#bf953f]/45 hover:border-[#d4af37] text-[#fcf6ba] text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5"
                           title="Abrir Brochure PDF con Tu Marca, Logo y Colores"
                         >
-                          <Palette className="w-3.5 h-3.5" />
+                          <Palette className="w-3.5 h-3.5 text-[#d4af37]" />
                           <span>PDF Mi Marca</span>
                         </a>
 
@@ -620,7 +665,7 @@ export default function AgentDashboard() {
                   <div className="flex items-center gap-2.5">
                     <Palette className="w-6 h-6 text-primary" />
                     <h2 className="text-2xl font-black text-foreground">
-                      Infraestructura de Marca Propia & Plantillas (Estilo Wasi + IA)
+                      Infraestructura de Marca Propia & Plantillas Web con IA
                     </h2>
                   </div>
                   <p className="text-sm text-muted-foreground mt-1">
@@ -692,7 +737,7 @@ export default function AgentDashboard() {
                     onChange={(e) => setTemplateStyle(e.target.value as any)}
                     className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm text-foreground outline-none focus:border-primary"
                   >
-                    <option value="wasi-classic">Ejecutiva Corporativa (Estilo Wasi Pro)</option>
+                    <option value="wasi-classic">Ejecutiva Corporativa</option>
                     <option value="luxury-editorial">Luxury Editorial Magazine</option>
                     <option value="modern-minimal">Minimalista Arquitectónica</option>
                   </select>
@@ -740,15 +785,35 @@ export default function AgentDashboard() {
 
                 <div className="space-y-2">
                   <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider block">
-                    URL de tu Logo (PNG/SVG/JPG)
+                    Logo o Foto de tu Marca / Perfil (PNG/JPG/WebP/SVG)
                   </label>
-                  <input
-                    type="url"
-                    placeholder="https://.../logo-mi-agencia.png"
-                    value={customLogoUrl}
-                    onChange={(e) => setCustomLogoUrl(e.target.value)}
-                    className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm text-foreground outline-none focus:border-primary"
-                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    {customLogoUrl && (
+                      <img
+                        src={customLogoUrl}
+                        alt={agencyName || "Logo de marca"}
+                        className="w-11 h-11 rounded-xl object-contain bg-black border border-[#bf953f]/35 p-1 shrink-0"
+                      />
+                    )}
+                    <input
+                      type="url"
+                      placeholder="https://.../logo-mi-agencia.png o sube una imagen"
+                      value={customLogoUrl}
+                      onChange={(e) => setCustomLogoUrl(e.target.value)}
+                      className="flex-1 min-w-[160px] bg-background border border-border rounded-xl px-4 py-3 text-sm text-foreground outline-none focus:border-primary"
+                    />
+                    <label className="px-3.5 py-3 rounded-xl bg-[#d4af37] hover:bg-[#e5c258] text-black text-xs font-black uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer shrink-0">
+                      {uploadingBrandLogo ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                      <span>{uploadingBrandLogo ? "Subiendo..." : "Subir Imagen"}</span>
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                        className="sr-only"
+                        onChange={handleUploadBrandLogo}
+                        disabled={uploadingBrandLogo}
+                      />
+                    </label>
+                  </div>
                 </div>
 
                 <div className="space-y-2">
@@ -917,24 +982,24 @@ export default function AgentDashboard() {
                 </div>
               </div>
 
-              {/* HERRAMIENTA PRO 2: WIDGET DE AGENTE IA PERSONALIZABLE (FEMENINA/MASCULINA + PERSONALIDADES + PROMPT) */}
-              <div className="panel-card p-8 border border-sky-500/30 space-y-6">
+              {/* HERRAMIENTA PRO 2: WIDGET DE AGENTE IA PERSONALIZABLE (6 OPCIONES + VOCES + PERSONALIDADES + PROMPT) */}
+              <div className="panel-card p-8 border border-[#bf953f]/35 space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
                   <div className="flex items-center gap-3">
-                    <div className="w-11 h-11 rounded-2xl bg-sky-500/15 border border-sky-500/40 flex items-center justify-center text-sky-400">
+                    <div className="w-11 h-11 rounded-2xl bg-[#d4af37]/15 border border-[#d4af37]/40 flex items-center justify-center text-[#d4af37]">
                       <Bot className="w-6 h-6" />
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
                         <h3 className="text-xl font-black text-foreground">
-                          2. Widget de Agente IA Personalizable (Femenina / Masculina)
+                          2. Widget de Agente IA Personalizable (Voz, Género y Personalidad)
                         </h3>
-                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-sky-500/20 text-sky-300 border border-sky-500/30">
-                          IA 24/7 en tu Sitio
+                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-[#d4af37]/15 text-[#fcf6ba] border border-[#bf953f]/35">
+                          IA 24/7 en tu Sitio y Fichas con Marca
                         </span>
                       </div>
                       <p className="text-xs text-muted-foreground mt-0.5">
-                        Elige el género de tu IA, ponle nombre, selecciona su personalidad con un botón o inyecta tu propio prompt para que atienda clientes en tu sitio web 24/7.
+                        Elige entre Sofía, Natalia, Juan Pablo, Daniel, María o configura Otro (M/F) con libertad total de nombre, voz y personalidad para tu sitio web y tus fichas con marca.
                       </p>
                     </div>
                   </div>
@@ -944,13 +1009,89 @@ export default function AgentDashboard() {
                       type="checkbox"
                       checked={aiWidgetEnabled}
                       onChange={(e) => setAiWidgetEnabled(e.target.checked)}
-                      className="w-4 h-4 accent-sky-500"
+                      className="w-4 h-4 accent-[#d4af37]"
                     />
                     <span className="text-xs font-black uppercase tracking-wider text-foreground">
                       {aiWidgetEnabled ? "Widget IA Activo" : "Inactivo"}
                     </span>
                   </label>
                 </div>
+
+                {/* Selector de 6 identidades de Agente IA */}
+                {(() => {
+                  const resolvedPreset: AgentAiPresetId = customAiIdentityMode
+                    ? "otro"
+                    : resolveAgentAiPresetId(aiAgentName);
+                  return (
+                    <div className="space-y-2.5">
+                      <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider block">
+                        Selecciona tu Agente IA (Nombre, Voz y Personalidad)
+                      </label>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+                        {AGENT_AI_PRESETS.map((preset) => {
+                          const isSelected = resolvedPreset === preset.id;
+                          return (
+                            <button
+                              key={preset.id}
+                              type="button"
+                              onClick={() => {
+                                setCustomAiIdentityMode(false);
+                                setAiAgentName(preset.name);
+                                setAiGender(preset.gender);
+                                setAiPersonality(preset.defaultPersonality);
+                              }}
+                              className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                                isSelected
+                                  ? "bg-[#d4af37]/20 border-[#d4af37] text-white shadow-[0_0_20px_rgba(212,175,55,0.2)]"
+                                  : "bg-[#0a0a0a] border-white/10 text-zinc-300 hover:border-[#bf953f]/50"
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="text-xs font-black uppercase text-[#d4af37]">
+                                  {preset.name}
+                                </span>
+                                <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-white/5 text-zinc-300">
+                                  {preset.genderLabel}
+                                </span>
+                              </div>
+                              <span className="text-[10px] font-semibold text-zinc-300 block mt-1">
+                                {preset.voiceLabel}
+                              </span>
+                              <span className="text-[9px] text-zinc-400 leading-tight block mt-0.5">
+                                {preset.desc}
+                              </span>
+                            </button>
+                          );
+                        })}
+
+                        <button
+                          type="button"
+                          onClick={() => setCustomAiIdentityMode(true)}
+                          className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                            resolvedPreset === "otro"
+                              ? "bg-[#d4af37]/20 border-[#d4af37] text-white shadow-[0_0_20px_rgba(212,175,55,0.2)]"
+                              : "bg-[#0a0a0a] border-white/10 text-zinc-300 hover:border-[#bf953f]/50"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-xs font-black uppercase text-[#d4af37]">
+                              Otro
+                            </span>
+                            <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-white/5 text-zinc-300">
+                              M / F
+                            </span>
+                          </div>
+                          <span className="text-[10px] font-semibold text-zinc-300 block mt-1">
+                            Nombre y Género Libre
+                          </span>
+                          <span className="text-[9px] text-zinc-400 leading-tight block mt-0.5">
+                            Libertad total para elegir el nombre y género que quieras
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                   {/* Selección Femenina / Masculina */}
@@ -963,11 +1104,11 @@ export default function AgentDashboard() {
                         type="button"
                         onClick={() => {
                           setAiGender("female");
-                          if (aiAgentName === "Mateo IA") setAiAgentName("Sofía IA");
+                          if (!aiAgentName.trim()) setAiAgentName("Sofía");
                         }}
                         className={`py-3 px-4 rounded-xl text-xs font-black uppercase tracking-wider border transition-all cursor-pointer ${
                           aiGender === "female"
-                            ? "bg-pink-500/20 border-pink-500 text-pink-300"
+                            ? "bg-[#d4af37]/20 border-[#d4af37] text-[#fcf6ba]"
                             : "bg-background border-border text-muted-foreground"
                         }`}
                       >
@@ -977,11 +1118,11 @@ export default function AgentDashboard() {
                         type="button"
                         onClick={() => {
                           setAiGender("male");
-                          if (aiAgentName === "Sofía IA") setAiAgentName("Mateo IA");
+                          if (!aiAgentName.trim()) setAiAgentName("Juan Pablo");
                         }}
                         className={`py-3 px-4 rounded-xl text-xs font-black uppercase tracking-wider border transition-all cursor-pointer ${
                           aiGender === "male"
-                            ? "bg-sky-500/20 border-sky-500 text-sky-300"
+                            ? "bg-[#d4af37]/20 border-[#d4af37] text-[#fcf6ba]"
                             : "bg-background border-border text-muted-foreground"
                         }`}
                       >
@@ -997,9 +1138,13 @@ export default function AgentDashboard() {
                     </label>
                     <input
                       type="text"
-                      placeholder="Ej: Sofía IA / Mateo IA"
+                      placeholder="Ej: Sofía, Natalia, Juan Pablo, Daniel, María o el nombre que prefieras"
                       value={aiAgentName}
-                      onChange={(e) => setAiAgentName(e.target.value)}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setAiAgentName(val);
+                        setCustomAiIdentityMode(resolveAgentAiPresetId(val) === "otro");
+                      }}
                       className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm text-foreground outline-none focus:border-primary"
                     />
                   </div>
@@ -1093,7 +1238,7 @@ export default function AgentDashboard() {
                     </div>
                     <div>
                       <h4 className="text-sm font-black text-foreground">
-                        4. Buscador Semántico & Curador de Colecciones IA (Estilo Qrador)
+                        4. Buscador Semántico & Curador de Colecciones IA
                       </h4>
                       <p className="text-[11px] text-muted-foreground">
                         Búsqueda en lenguaje natural con porcentaje de afinidad (85%-99%) y colecciones curadas para compartir por WhatsApp.
@@ -1118,7 +1263,7 @@ export default function AgentDashboard() {
                     </div>
                     <div>
                       <h4 className="text-sm font-black text-foreground">
-                        5. Avalúo Instantáneo ACM & Captador de Propietarios (Estilo Habi / Casacol)
+                        5. Avalúo Instantáneo ACM & Captador de Propietarios
                       </h4>
                       <p className="text-[11px] text-muted-foreground">
                         Calcula valor comercial, precio/m² y canon mensual en tu sitio web y te envía el propietario interesado (+50 vPoints).
@@ -1143,7 +1288,7 @@ export default function AgentDashboard() {
                     </div>
                     <div>
                       <h4 className="text-sm font-black text-foreground">
-                        6. Estudio de Home Staging Virtual & Remodelación IA (Estilo Matterport / Qrador Photo AI)
+                        6. Estudio de Home Staging Virtual & Remodelación IA
                       </h4>
                       <p className="text-[11px] text-muted-foreground">
                         Visor interactivo Antes/Después con 5 estilos de interiorismo arquitectónico y proyección de valorización (+14% a +18%).
@@ -1168,7 +1313,7 @@ export default function AgentDashboard() {
                     </div>
                     <div>
                       <h4 className="text-sm font-black text-foreground">
-                        7. Generador de Contratos & Promesas Ley 527 (Estilo DocuSign / Autentic)
+                        7. Generador de Contratos & Promesas Ley 527
                       </h4>
                       <p className="text-[11px] text-muted-foreground">
                         Expide contratos de arriendo Ley 820, promesas de compraventa y mandatos con tu logo, código CUV y sello SHA-256.
@@ -1271,13 +1416,13 @@ export default function AgentDashboard() {
                             <button
                               type="button"
                               onClick={() => handleCopyUrl(brandedFichaLink, `${link.token}_brand`, "Link Ficha Con Tu Marca")}
-                              className="p-3 rounded-xl bg-sky-950/50 hover:bg-sky-900/60 border border-sky-500/30 text-left flex items-center justify-between gap-2 cursor-pointer"
+                              className="p-3 rounded-xl bg-[#0a0a0a] hover:bg-[#151515] border border-[#bf953f]/40 text-left flex items-center justify-between gap-2 cursor-pointer"
                             >
                               <div>
-                                <span className="text-xs font-black text-sky-300 uppercase block">1. Ficha Con Mi Marca</span>
+                                <span className="text-xs font-black text-[#d4af37] uppercase block">1. Ficha Con Mi Marca</span>
                                 <span className="text-[10px] text-zinc-400">Con tu logo, colores, datos y sensor</span>
                               </div>
-                              {copiedToken === `${link.token}_brand` ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4 text-sky-400" />}
+                              {copiedToken === `${link.token}_brand` ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4 text-[#d4af37]" />}
                             </button>
 
                             <button

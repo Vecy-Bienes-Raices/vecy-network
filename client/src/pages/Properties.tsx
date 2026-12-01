@@ -198,7 +198,7 @@ export default function Properties() {
               <button
                 onClick={() => handleOpenPublishOffer('url')}
                 className="btn-gold-outline w-full sm:w-auto justify-center px-6 py-3.5 text-xs tracking-widest uppercase font-black gap-2 inline-flex items-center hover:scale-105 transition-all cursor-pointer"
-                title="Importar ficha técnica desde Wasi, Habi, Fincaraíz, Metrocuadrado, Qrador u otros portales"
+                title="Importar ficha técnica desde enlaces públicos de portales o CRM externos"
               >
                 <Link2 className="w-4 h-4 text-primary" />
                 <span>IMPORTAR POR URL</span>

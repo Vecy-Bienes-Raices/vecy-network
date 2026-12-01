@@ -272,7 +272,7 @@ export default function Services() {
       </section>
 
       {/* 🧠 SECCIÓN PROTAGONISTA: EL MOTOR DE MATCH CRUZADO CON IA (EL SANTO GRIAL DE VECY) */}
-      <section id="match-ia-section" className="py-24 bg-gradient-to-b from-black via-[#0d111a] to-background border-b border-primary/20 relative overflow-hidden">
+      <section id="match-ia-section" className="py-24 bg-gradient-to-b from-black via-[#0a0a0a] to-background border-b border-primary/20 relative overflow-hidden">
         {/* Luces neurales de fondo */}
         <div className="absolute top-1/2 left-1/4 -translate-y-1/2 w-96 h-96 bg-primary/10 rounded-full blur-[120px] pointer-events-none" />
         <div className="absolute top-1/2 right-1/4 -translate-y-1/2 w-96 h-96 bg-emerald-500/10 rounded-full blur-[120px] pointer-events-none" />
@@ -289,7 +289,7 @@ export default function Services() {
               </h2>
               <div className="line-gold w-24 mx-auto mt-3"></div>
               <p className="vecy-subtitle mt-4">
-                Los portales tradicionales (Metrocuadrado, FincaRaíz, Ciencuadras) son <strong>directorios pasivos</strong>: tú publicas un aviso y te sientas a esperar a que alguien filtre entre 50.000 fotos. En <strong>VECY BIENES RAÍCES</strong>, el portal trabaja activamente para ti las 24 horas del día conectando oferta con demanda en milisegundos.
+                Los portales inmobiliarios tradicionales son <strong>directorios pasivos</strong>: tú publicas un aviso y te sientas a esperar a que alguien filtre entre 50.000 fotos. En <strong>VECY BIENES RAÍCES</strong>, el portal trabaja activamente para ti las 24 horas del día conectando oferta con demanda en milisegundos.
               </p>
             </div>
           </ScrollReveal>
@@ -367,7 +367,7 @@ export default function Services() {
 
           {/* Consola de Simulación Centrada y Simétrica */}
           <ScrollReveal delay={0.3}>
-            <div className="max-w-4xl mx-auto vecy-card-apple p-6 sm:p-8 border-primary/30 bg-[#0d111a]/80 shadow-[0_0_50px_rgba(191,149,63,0.15)]">
+            <div className="max-w-4xl mx-auto vecy-card-apple p-6 sm:p-8 border-primary/30 bg-[#0a0a0a]/90 shadow-[0_0_50px_rgba(191,149,63,0.15)]">
               <div className="flex flex-col md:flex-row items-center justify-between gap-6 pb-6 border-b border-white/10">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-primary/20 border border-primary/40 flex items-center justify-center text-primary">
@@ -436,7 +436,7 @@ export default function Services() {
       </section>
 
       {/* 🚀 SECCIÓN DESTACADA: TRÁMITES Y CERTIFICADOS GRATUITOS 24/7 CON JANIA */}
-      <section className="py-20 bg-gradient-to-b from-[#0e121a] to-background border-b border-primary/20 relative">
+      <section className="py-20 bg-gradient-to-b from-[#0a0a0a] to-background border-b border-primary/20 relative">
         <div className="container max-w-7xl mx-auto px-4 sm:px-6">
           <ScrollReveal delay={0.1}>
             <div className="text-center max-w-3xl mx-auto mb-14">
@@ -457,7 +457,7 @@ export default function Services() {
           <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
             {freeJanIAServices.map((item, idx) => (
               <ScrollReveal key={item.id} delay={idx * 0.08} direction="up" className="h-full">
-                <div className="vecy-card-apple p-6 flex flex-col justify-between h-full group hover:border-emerald-500/40 hover:shadow-[0_0_30px_rgba(16,185,129,0.15)] transition-all duration-500 relative bg-[#10141d]/90 border-emerald-500/20">
+                <div className="vecy-card-apple p-6 flex flex-col justify-between h-full group hover:border-emerald-500/40 hover:shadow-[0_0_30px_rgba(16,185,129,0.15)] transition-all duration-500 relative bg-[#0a0a0a]/90 border-emerald-500/20">
                   
                   <div>
                     {/* Header con Icono y Badge */}

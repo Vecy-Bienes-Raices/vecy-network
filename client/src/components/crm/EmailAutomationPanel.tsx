@@ -324,7 +324,7 @@ export default function EmailAutomationPanel() {
     onSuccess: () => {
       toast.success("Correo certificado enviado", {
         description:
-          "Ya aparece en tu bandeja con sello SHA-256 y seguimiento ✓✓ tipo Mailsuite.",
+          "Ya aparece en tu bandeja con sello SHA-256 y seguimiento de lectura ✓✓.",
       });
       setComposeLeadId(0);
       setComposeRecipientName("");
@@ -568,7 +568,7 @@ export default function EmailAutomationPanel() {
               Gestor de Correos Certificados (Ley 527)
             </h2>
             <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 font-bold">
-              Rastreo ✓✓ tipo Mailsuite
+              Rastreo de Lectura ✓✓
             </span>
           </div>
 
@@ -1028,7 +1028,7 @@ export default function EmailAutomationPanel() {
                     <tr>
                       <th className="py-2.5 pr-3">Destinatario</th>
                       <th className="py-2.5 pr-3">Asunto / Integridad SHA-256</th>
-                      <th className="py-2.5 pr-3">Lectura (Mailsuite)</th>
+                      <th className="py-2.5 pr-3">Lectura ✓✓</th>
                       <th className="py-2.5 pr-3">Fecha (Colombia)</th>
                       <th className="py-2.5">Evidencia Ley 527</th>
                     </tr>

@@ -16,9 +16,9 @@ const buttonVariants = cva(
         destructive:
           "bg-destructive text-white hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/60",
         outline:
-          "bg-[#161c26]/90 hover:bg-[#202838]/95 border border-[#bf953f]/40 border-t-[#bf953f]/60 text-white backdrop-blur-xl hover:border-[#bf953f]/80 shadow-[0_4px_18px_rgba(0,0,0,0.45),0_0_15px_rgba(191,149,63,0.15)]",
+          "bg-[#0c0c0c]/90 hover:bg-[#181818]/95 border border-[#bf953f]/40 border-t-[#bf953f]/60 text-white backdrop-blur-xl hover:border-[#bf953f]/80 shadow-[0_4px_18px_rgba(0,0,0,0.45),0_0_15px_rgba(191,149,63,0.15)]",
         glass:
-          "bg-[#161c26]/90 hover:bg-[#202838]/95 border border-[#bf953f]/40 border-t-[#bf953f]/60 text-white backdrop-blur-xl hover:border-[#bf953f]/80 shadow-[0_4px_18px_rgba(0,0,0,0.45),0_0_15px_rgba(191,149,63,0.15)]",
+          "bg-[#0c0c0c]/90 hover:bg-[#181818]/95 border border-[#bf953f]/40 border-t-[#bf953f]/60 text-white backdrop-blur-xl hover:border-[#bf953f]/80 shadow-[0_4px_18px_rgba(0,0,0,0.45),0_0_15px_rgba(191,149,63,0.15)]",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-secondary/80",
         ghost:

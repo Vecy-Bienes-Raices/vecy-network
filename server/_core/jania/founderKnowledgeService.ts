@@ -1226,6 +1226,18 @@ export const SEED_TEACHINGS: FounderTeaching[] = [
       "v34.49: Vecy Agenda Pro unificada bajo vecygroup.com/agenda para todos los servicios VECY, redirección 301 desde vecy-agenda-pro.vercel.app y alias agenda.vecygroup.com.",
     createdAt: "2026-11-29T16:35:00.000Z",
     active: true
+  },
+  {
+    id: "seed-identidad-negro-oro-correos-legales-centro-ayuda-jania-v34-50",
+    founderName: "Eduardo Rivera",
+    phoneOrJid: "573192919978@s.whatsapp.net",
+    topic: "Identidad Oficial Negro/Oro sin Marcas Externas, 6 Identidades IA, Correos @vecygroup.com, Legales y Centro de Ayuda con JanIA (v34.50)",
+    directive:
+      "La interfaz oficial de VECY BIENES RAÍCES usa exclusivamente estética negro carbón y oro oficial sin menciones visibles a marcas externas o competidores, respetando al 100% la personalización de marca, subida directa de logo/foto (con monograma automático si no hay logo y sin nombres duplicados) y las 6 opciones de agente IA en shared/agentAiPresets.ts (Sofía, Natalia, Juan Pablo, Daniel, María y Otro M/F). En fichas Sin Marca (mode=neutral) se muestran 0 widgets IA; en fichas/micrositios Con Marca de terceros aparece su propio agente IA personalizado; y para administradores o en el portal principal opera siempre JanIA oficial. Correos corporativos oficiales: contacto@vecygroup.com (fichas, pie de página circular y área comercial), prejuridica@vecygroup.com (Términos y Condiciones en https://vecygroup.com/terminos-y-condiciones, Política de Privacidad/Hábeas Data en https://vecygroup.com/politica-privacidad y notificaciones legales), jani@vecygroup.com y eduardo@vecygroup.com. El Centro de Ayuda (/contacto, /ayuda, /contact) orienta al visitante con preguntas frecuentes desplegables y guía paso a paso de JanIA, acompañada de su burbuja animada '¿Te perdiste o tienes dudas? Pregúntame 👉'. Hoja de ruta futura registrada por Eduardo: proyección del agente masculino Eddu AI para áreas prejurídica, financiera, marketing y gestión documental, manteniendo hoy a JanIA como única IA oficial activa.",
+    rawText:
+      "v34.50: Estética negro/oro sin marcas externas, 6 identidades IA, subida directa de logo/foto, correos @vecygroup.com, legales vecygroup.com, Centro de Ayuda moderno y widget flotante de JanIA con guía tipeada.",
+    createdAt: "2026-11-30T21:59:00.000Z",
+    active: true
   }
 ];
 

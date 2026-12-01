@@ -14,6 +14,7 @@ import {
   Download
 } from 'lucide-react';
 import { useLocation } from 'wouter';
+import { VECY_CORPORATE_EMAILS, VECY_VERSION } from '@/../../shared/const';
 
 export default function TerminosCondiciones() {
   const [, navigate] = useLocation();
@@ -89,7 +90,7 @@ export default function TerminosCondiciones() {
               <span>•</span>
               <span>Arts. 1340 - 1346 C.Co.</span>
               <span>•</span>
-              <span className="text-primary font-semibold">Vigencia: Octubre 2026 (v32.69)</span>
+              <span className="text-primary font-semibold">Vigencia: Noviembre 2026 ({VECY_VERSION})</span>
             </div>
           </ScrollReveal>
         </div>
@@ -97,7 +98,7 @@ export default function TerminosCondiciones() {
 
       {/* DOCUMENTO FORMAL (CARD TIPO VIDRIO ESMERILADO CON ILUMINACIÓN TRASERA & CONVERSIÓN MONOCROMÁTICA EN IMPRESIÓN/PDF) */}
       <main className="container max-w-4xl mx-auto px-4 py-8 sm:py-12 print:max-w-none print:w-full print:p-0 print:m-0">
-        <article className="print-document-sheet relative w-full bg-[#12161f]/85 backdrop-blur-2xl border border-[#bf953f]/30 rounded-3xl shadow-[0_0_60px_rgba(191,149,63,0.12)] overflow-hidden flex flex-col font-sans transition-all print:bg-white print:text-black print:border-none print:shadow-none print:rounded-none print:p-0">
+        <article className="print-document-sheet relative w-full bg-[#0a0a0a]/90 backdrop-blur-2xl border border-[#bf953f]/30 rounded-3xl shadow-[0_0_60px_rgba(191,149,63,0.12)] overflow-hidden flex flex-col font-sans transition-all print:bg-white print:text-black print:border-none print:shadow-none print:rounded-none print:p-0">
           
           {/* CABECERO CON ACCENTO DORADO Y CRISTAL TRANSLÚCIDO */}
           <header className="bg-white/[0.03] border-b border-[#bf953f]/20 p-6 sm:p-8 print:bg-white print:border-b-2 print:border-black print:p-0 print:mb-6">
@@ -121,13 +122,13 @@ export default function TerminosCondiciones() {
                     SISTEMA COLABORATIVO DE CORRETAJE INMOBILIARIO & CONTRATACIÓN DIGITAL
                   </p>
                   <p className="text-[11px] text-zinc-400 font-mono mt-0.5 print:text-gray-600">
-                    Bogotá D.C., Colombia · Correo: vecybienesraices@gmail.com · PBX: +57 316 656 9719
+                    Bogotá D.C., Colombia · Correo Jurídico: {VECY_CORPORATE_EMAILS.prejuridica} · PBX: +57 316 656 9719
                   </p>
                 </div>
               </div>
               <div className="sm:text-right text-[11px] font-mono text-zinc-300">
                 <div><strong>FOLIO:</strong> <span className="text-[#bf953f] font-bold print:text-black">VECY-TYC-2026-COL</span></div>
-                <div><strong>FECHA:</strong> Octubre de 2026</div>
+                <div><strong>FECHA:</strong> Noviembre de 2026</div>
                 <div><strong>ESTADO:</strong> <span className="text-emerald-400 font-bold print:text-black">Vigente Oficial</span></div>
               </div>
             </div>
@@ -172,7 +173,7 @@ export default function TerminosCondiciones() {
                 </h3>
               </div>
               <p>
-                El presente instrumento reglamenta las relaciones jurídicas, comerciales y operativas entre <strong className="text-white print:text-black">VECY BIENES RAÍCES</strong> y toda persona natural o jurídica (en adelante, el <strong className="text-white print:text-black">"Usuario"</strong> o el <strong className="text-white print:text-black">"Asesor Inmobiliario"</strong>) que acceda, navegue, registre inmuebles o requerimientos, utilice herramientas de Inteligencia Artificial (JanIA), genere fichas publicitarias de marca blanca, agende citas a través de Vecy Agenda o participe en la Bolsa Inmobiliaria Colaborativa.
+                El presente instrumento reglamenta las relaciones jurídicas, comerciales y operativas entre <strong className="text-white print:text-black">VECY BIENES RAÍCES</strong> (portal oficial <strong className="text-white print:text-black">https://vecygroup.com</strong>) y toda persona natural o jurídica (en adelante, el <strong className="text-white print:text-black">"Usuario"</strong> o el <strong className="text-white print:text-black">"Asesor Inmobiliario"</strong>) que acceda, navegue, registre inmuebles o requerimientos, utilice herramientas de Inteligencia Artificial (JanIA), genere fichas publicitarias de marca blanca, agende citas a través de Vecy Agenda Pro o participe en la Bolsa Inmobiliaria Colaborativa.
               </p>
               <p>
                 El ingreso, consulta y utilización de la plataforma implica el conocimiento pleno y la <strong className="text-white print:text-black">aceptación expresa, incondicional e irrevocable</strong> de todas las cláusulas aquí consagradas, bajo el principio de la autonomía de la voluntad privada consagrado en el <strong className="text-white print:text-black">Artículo 1602 del Código Civil Colombiano</strong>. Toda persona que no acepte estos términos deberá abstenerse de utilizar el ecosistema.
@@ -262,7 +263,7 @@ export default function TerminosCondiciones() {
                       </span>
                     </div>
                     <p className="text-xs sm:text-sm text-zinc-300 print:text-gray-700">
-                      Cuando la compraventa o arrendamiento se perfecciona mediante la concurrencia de un asesor colocador que aporta y presenta formalmente al cliente a través de <strong className="text-white print:text-black">Vecy Agenda</strong>:
+                      Cuando la compraventa o arrendamiento se perfecciona mediante la concurrencia de un asesor colocador que aporta y presenta formalmente al cliente a través de <strong className="text-white print:text-black">Vecy Agenda Pro</strong>:
                     </p>
                     <ul className="list-disc list-inside text-xs sm:text-sm text-zinc-300 space-y-1 print:text-gray-700">
                       <li><strong className="text-white print:text-black">40% para el Asesor Captador:</strong> Quien aportó la propiedad y gestiona la relación con el propietario.</li>
@@ -399,6 +400,9 @@ export default function TerminosCondiciones() {
               <p>
                 El presente acuerdo se rige e interpreta íntegramente de acuerdo con las leyes de la <strong className="text-white print:text-black">República de Colombia</strong>. Cualquier diferencia, controversia o litigio que surja entre las partes derivado de la ejecución del presente contrato será sometido preferentemente a arreglo directo o conciliación prejudicial. En su defecto, las partes fijan como domicilio contractual a la ciudad de <strong className="text-white print:text-black">Bogotá D.C., Colombia</strong>.
               </p>
+              <p>
+                Toda notificación legal, reclamación contractual o comunicación prejurídica deberá remitirse oficialmente al correo <a href={`mailto:${VECY_CORPORATE_EMAILS.prejuridica}`} className="text-[#bf953f] font-semibold underline-offset-4 hover:underline print:text-black print:no-underline">{VECY_CORPORATE_EMAILS.prejuridica}</a>, quedando habilitado el correo <a href={`mailto:${VECY_CORPORATE_EMAILS.contact}`} className="text-white font-semibold underline-offset-4 hover:underline print:text-black print:no-underline">{VECY_CORPORATE_EMAILS.contact}</a> exclusivamente para consultas comerciales, soporte general y fichas inmobiliarias.
+              </p>
             </section>
 
           </div>
@@ -414,7 +418,7 @@ export default function TerminosCondiciones() {
               </p>
             </div>
             <div className="text-right text-[11px] font-mono text-[#bf953f] font-semibold print:text-black">
-              https://vecy-network.vercel.app/terminos
+              https://vecygroup.com/terminos-y-condiciones
             </div>
           </footer>
 

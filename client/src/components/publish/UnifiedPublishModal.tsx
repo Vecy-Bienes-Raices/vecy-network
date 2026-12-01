@@ -4175,7 +4175,7 @@ export default function UnifiedPublishModal({
                             rows={3}
                             value={reqOtrasEspecificaciones}
                             onChange={(e) => setReqOtrasEspecificaciones(e.target.value)}
-                            placeholder="Ej: Acepta mascotas, vista a parque, cerca a estación de Metro/TransMilenio, portería 24h, edificio sin restricciones Airbnb, frente mínimo de 15m para lote, canon incluye administración..."
+                            placeholder="Ej: Acepta mascotas, vista a parque, cerca a estación de Metro/TransMilenio, portería 24h, edificio sin restricciones de renta corta, frente mínimo de 15m para lote, canon incluye administración..."
                             className="w-full bg-black/60 border border-white/10 focus:border-[#bf953f] rounded-xl p-3 text-xs text-white placeholder:text-zinc-500 outline-none resize-y font-sans"
                           />
                         </div>

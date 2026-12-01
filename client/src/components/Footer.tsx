@@ -22,7 +22,8 @@ import {
   FaXTwitter, 
   FaGithub 
 } from 'react-icons/fa6';
-import { VECY_SOCIAL_NETWORKS } from '@/../../shared/const';
+import { Mail, HelpCircle } from 'lucide-react';
+import { VECY_CORPORATE_EMAILS, VECY_SOCIAL_NETWORKS } from '@/../../shared/const';
 
 interface FooterProps {
   /** Opción para personalizar el texto de los enlaces legales */
@@ -38,49 +39,64 @@ export default function Footer({ legalVariant = 'completo', className = '' }: Fo
       name: 'WhatsApp Oficial',
       url: VECY_SOCIAL_NETWORKS.whatsappChannel,
       icon: FaWhatsapp,
-      hoverColor: 'hover:text-emerald-400 hover:border-emerald-500/40 hover:bg-emerald-500/10'
+      hoverColor: 'hover:text-emerald-400 hover:border-emerald-500/40 hover:bg-emerald-500/10',
+      isExternal: true,
+    },
+    {
+      name: `Correo Oficial (${VECY_CORPORATE_EMAILS.contact})`,
+      url: `mailto:${VECY_CORPORATE_EMAILS.contact}`,
+      icon: Mail,
+      hoverColor: 'hover:text-[#d4af37] hover:border-[#bf953f]/50 hover:bg-[#bf953f]/10',
+      isExternal: false,
     },
     {
       name: 'Instagram',
       url: VECY_SOCIAL_NETWORKS.instagram,
       icon: FaInstagram,
-      hoverColor: 'hover:text-pink-400 hover:border-pink-500/40 hover:bg-pink-500/10'
+      hoverColor: 'hover:text-pink-400 hover:border-pink-500/40 hover:bg-pink-500/10',
+      isExternal: true,
     },
     {
       name: 'Facebook',
       url: VECY_SOCIAL_NETWORKS.facebookFanPage,
       icon: FaFacebookF,
-      hoverColor: 'hover:text-blue-400 hover:border-blue-500/40 hover:bg-blue-500/10'
+      hoverColor: 'hover:text-blue-400 hover:border-blue-500/40 hover:bg-blue-500/10',
+      isExternal: true,
     },
     {
       name: 'YouTube',
       url: VECY_SOCIAL_NETWORKS.youtube,
       icon: FaYoutube,
-      hoverColor: 'hover:text-red-400 hover:border-red-500/40 hover:bg-red-500/10'
+      hoverColor: 'hover:text-red-400 hover:border-red-500/40 hover:bg-red-500/10',
+      isExternal: true,
     },
     {
       name: 'TikTok',
       url: VECY_SOCIAL_NETWORKS.tikTok,
       icon: FaTiktok,
-      hoverColor: 'hover:text-cyan-300 hover:border-cyan-400/40 hover:bg-cyan-500/10'
+      hoverColor: 'hover:text-cyan-300 hover:border-cyan-400/40 hover:bg-cyan-500/10',
+      isExternal: true,
     },
     {
       name: 'LinkedIn',
       url: VECY_SOCIAL_NETWORKS.linkedIn,
       icon: FaLinkedinIn,
-      hoverColor: 'hover:text-sky-400 hover:border-sky-500/40 hover:bg-sky-500/10'
+      hoverColor: 'hover:text-sky-400 hover:border-sky-500/40 hover:bg-sky-500/10',
+      isExternal: true,
     },
     {
       name: 'X (Twitter)',
       url: VECY_SOCIAL_NETWORKS.xTwitter,
       icon: FaXTwitter,
-      hoverColor: 'hover:text-white hover:border-white/40 hover:bg-white/10'
+      hoverColor: 'hover:text-white hover:border-white/40 hover:bg-white/10',
+      isExternal: true,
     },
     {
       name: 'GitHub Repositorio',
       url: 'https://github.com/Vecy-Bienes-Raices/vecy-network',
       icon: FaGithub,
-      hoverColor: 'hover:text-purple-400 hover:border-purple-500/40 hover:bg-purple-500/10'
+      hoverColor: 'hover:text-purple-400 hover:border-purple-500/40 hover:bg-purple-500/10',
+      isExternal: true,
     }
   ];
 
@@ -108,7 +124,7 @@ export default function Footer({ legalVariant = 'completo', className = '' }: Fo
           La evolución inevitable para el sector de los bienes raíces en Colombia.
         </p>
 
-        {/* LOGOS MINIATURA DE REDES SOCIALES */}
+        {/* LOGOS MINIATURA DE CANALES Y REDES SOCIALES */}
         <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3.5 my-7">
           {socialLinks.map((social) => {
             const Icon = social.icon;
@@ -116,8 +132,8 @@ export default function Footer({ legalVariant = 'completo', className = '' }: Fo
               <a
                 key={social.name}
                 href={social.url}
-                target="_blank"
-                rel="noopener noreferrer"
+                target={social.isExternal ? '_blank' : undefined}
+                rel={social.isExternal ? 'noopener noreferrer' : undefined}
                 title={social.name}
                 aria-label={social.name}
                 className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/[0.04] border border-white/10 flex items-center justify-center text-gray-400 transition-all duration-300 hover:scale-110 shadow-sm ${social.hoverColor}`}
@@ -131,11 +147,23 @@ export default function Footer({ legalVariant = 'completo', className = '' }: Fo
         {/* LÍNEA DIVISORIA SUTIL */}
         <div className="w-24 sm:w-36 h-[1px] bg-gradient-to-r from-transparent via-white/15 to-transparent mx-auto my-6" />
 
-        {/* ENLACES LEGALES (TÉRMINOS / PRIVACIDAD) */}
-        <div className="flex flex-wrap items-center justify-center gap-6 sm:gap-8 text-xs font-medium text-gray-400">
+        {/* ENLACES LEGALES Y CENTRO DE AYUDA */}
+        <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-6 text-xs font-medium text-gray-400">
           <button
+            type="button"
+            onClick={() => navigate('/contacto')}
+            className="hover:text-primary transition-colors duration-200 tracking-wider flex items-center gap-1.5 cursor-pointer"
+          >
+            <HelpCircle className="w-3.5 h-3.5 text-primary/80" />
+            <span>Centro de Ayuda y Contacto</span>
+          </button>
+
+          <span className="text-white/20 select-none">•</span>
+
+          <button
+            type="button"
             onClick={() => navigate('/terminos-y-condiciones')}
-            className="hover:text-primary transition-colors duration-200 tracking-wider flex items-center gap-1.5"
+            className="hover:text-primary transition-colors duration-200 tracking-wider flex items-center gap-1.5 cursor-pointer"
           >
             {legalVariant === 'minimalista' && 'Términos'}
             {legalVariant === 'corto' && 'Condiciones'}
@@ -145,8 +173,9 @@ export default function Footer({ legalVariant = 'completo', className = '' }: Fo
           <span className="text-white/20 select-none">•</span>
 
           <button
+            type="button"
             onClick={() => navigate('/politica-privacidad')}
-            className="hover:text-primary transition-colors duration-200 tracking-wider flex items-center gap-1.5"
+            className="hover:text-primary transition-colors duration-200 tracking-wider flex items-center gap-1.5 cursor-pointer"
           >
             {legalVariant === 'minimalista' && 'Privacidad'}
             {legalVariant === 'corto' && 'Política'}

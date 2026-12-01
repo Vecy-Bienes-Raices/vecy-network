@@ -82,7 +82,7 @@ export const VIRTUAL_STAGING_STYLES: Record<string, {
   "industrial-loft": {
     id: "industrial-loft",
     name: "Loft Industrial Contemporáneo",
-    tagline: "Ideal para apartaestudios, dúplex, Chapinero Alto, Poblado o renta corta AirBnB",
+    tagline: "Ideal para apartaestudios, dúplex, Chapinero Alto, Poblado o renta corta turística",
     valueBoostPct: 15,
     speedBoostPct: 42,
     beforeImage: "https://images.unsplash.com/photo-1513694203232-719a280e022f?auto=format&fit=crop&w=1200&q=80",
@@ -170,6 +170,7 @@ export const agentRouter = router({
         name: users.name,
         email: users.email,
         phone: users.phone,
+        role: users.role,
         vPoints: users.vPoints,
         customLogoUrl: users.customLogoUrl,
         themeConfig: users.themeConfig,

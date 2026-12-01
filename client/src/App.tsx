@@ -76,6 +76,8 @@ function Router() {
         <Route path={"/investors"} component={Investors} />
         <Route path={"/services"} component={Services} />
         <Route path={"/contact"} component={Contact} />
+        <Route path={"/contacto"} component={Contact} />
+        <Route path={"/ayuda"} component={Contact} />
         <Route path={"/admin"} component={Admin} />
         <Route path={"/login"} component={Login} />
         <Route path={"/agent-dashboard"} component={AgentDashboard} />

@@ -5,9 +5,18 @@ export const UNAUTHED_ERR_MSG = 'Please login (10001)';
 export const NOT_ADMIN_ERR_MSG = 'You do not have required permission (10002)';
 
 // 🔖 FUENTE ÚNICA DE VERDAD DE VERSIÓN DEL SISTEMA VECY BIENES RAÍCES
-export const VECY_VERSION = "v34.49";
+export const VECY_VERSION = "v34.50";
 export const VECY_VERSION_LABEL = `VERSIÓN ${VECY_VERSION}`;
 export const VECY_CORE_VERSION_LABEL = `VECY CORE ${VECY_VERSION}`;
+
+// 📧 CORREOS CORPORATIVOS OFICIALES — VECY BIENES RAÍCES
+export const VECY_CORPORATE_EMAILS = {
+  contact: "contacto@vecygroup.com",
+  prejuridica: "prejuridica@vecygroup.com",
+  jani: "jani@vecygroup.com",
+  eduardo: "eduardo@vecygroup.com",
+} as const;
+export const VECY_CONTACT_EMAIL = VECY_CORPORATE_EMAILS.contact;
 
 // 💰 MODELO COLABORATIVO OFICIAL DE COMISIONES — VECY BIENES RAÍCES (40 / 20 / 40 Y ESQUEMA 80 / 20)
 export const VECY_COMMISSION_MODEL = {

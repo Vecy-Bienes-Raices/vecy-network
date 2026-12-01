@@ -358,10 +358,10 @@ export default function PropertyDetail() {
                   <a
                     href={`/ficha/${property.id}?mode=branded${effectiveAgentId ? `&agentId=${effectiveAgentId}` : ''}${refToken ? `&ref=${refToken}` : ''}&studio=1`} 
                     target="_blank" rel="noreferrer"
-                    className="w-full sm:w-auto justify-center py-3.5 px-5 bg-sky-950/70 hover:bg-sky-900/80 border border-sky-500/40 text-sky-200 hover:text-white rounded-xl transition-all inline-flex items-center gap-2 font-black tracking-widest text-xs uppercase"
-                    title="Abrir Brochure editable con Tu Marca, Logo y Colores (Estilo Wasi)"
+                    className="w-full sm:w-auto justify-center py-3.5 px-5 bg-[#0a0a0a] hover:bg-[#151515] border border-[#bf953f]/40 hover:border-[#d4af37] text-[#fcf6ba] hover:text-white rounded-xl transition-all inline-flex items-center gap-2 font-black tracking-widest text-xs uppercase"
+                    title="Abrir Brochure editable con Tu Marca, Logo y Colores"
                   >
-                    <Palette className="w-4 h-4 text-sky-400" />
+                    <Palette className="w-4 h-4 text-[#d4af37]" />
                     <span>FICHA CON MARCA</span>
                   </a>
 

@@ -14,16 +14,11 @@ import {
 import { toast } from "sonner";
 import { Link } from "wouter";
 
-const SUPPORTED_PORTALS = [
-  "Wasi",
-  "Qrador",
-  "NexoApp",
-  "Vitrina Raíz",
-  "KiteProp",
-  "Habi",
-  "Fincaraíz",
-  "Ciencuadras",
-  "Metrocuadrado",
+const SUPPORTED_SOURCES = [
+  "Portales Inmobiliarios",
+  "CRM Externos",
+  "Fichas Web Públicas",
+  "Micrositios de Agentes",
 ];
 
 interface UrlImportStepProps {
@@ -159,7 +154,7 @@ export default function UrlImportStep({
                 setValidationError(validateUrlField(urlValue));
               }
             }}
-            placeholder="https://info.wasi.co/... o https://www.fincaraiz.com.co/..."
+            placeholder="https://portal-inmobiliario.com/inmueble/..."
             className={`flex-1 bg-black/75 border rounded-xl px-3.5 py-2.5 text-xs text-white placeholder:text-zinc-600 outline-none font-mono transition-colors ${
               showFieldError ? "border-rose-500 bg-rose-950/20" : "border-white/15 focus:border-[#bf953f]"
             }`}
@@ -192,19 +187,15 @@ export default function UrlImportStep({
         )}
       </form>
 
-      {/* Chips de los 9 portales compatibles */}
+      {/* Etiquetas genéricas de compatibilidad */}
       <div className="flex flex-wrap items-center gap-1.5 pt-1">
-        <span className="text-[10px] text-zinc-500 font-bold uppercase tracking-wider mr-1">Portales:</span>
-        {SUPPORTED_PORTALS.map((portal) => (
+        <span className="text-[10px] text-zinc-500 font-bold uppercase tracking-wider mr-1">Compatibilidad:</span>
+        {SUPPORTED_SOURCES.map((source) => (
           <span
-            key={portal}
-            className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border ${
-              lastResult?.portal === portal
-                ? "bg-[#bf953f]/20 text-[#fcf6ba] border-[#bf953f]/50"
-                : "bg-black/50 text-zinc-400 border-white/10"
-            }`}
+            key={source}
+            className="px-2 py-0.5 rounded-md text-[10px] font-semibold border bg-black/50 text-zinc-400 border-white/10"
           >
-            {portal}
+            {source}
           </span>
         ))}
       </div>

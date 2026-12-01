@@ -13,13 +13,18 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { toast } from "sonner";
+import {
+  AGENT_AI_PRESETS,
+  resolveAgentAiPresetId,
+} from "../../../../shared/agentAiPresets";
 
 export default function PrivateJaniaChannelPanel() {
   const { data, isLoading, refetch } = trpc.agent.getPrivateJaniaChannels.useQuery();
 
   // Config Web Widget RAG
   const [webActive, setWebActive] = useState(true);
-  const [assistantName, setAssistantName] = useState("Sofía IA");
+  const [assistantName, setAssistantName] = useState("Sofía");
+  const [customIdentityMode, setCustomIdentityMode] = useState(false);
   const [personaGender, setPersonaGender] = useState<"female" | "male">("female");
   const [personaTone, setPersonaTone] = useState<
     "normal" | "audaz" | "profesional" | "extrovertida" | "seria" | "cordial"
@@ -54,6 +59,7 @@ export default function PrivateJaniaChannelPanel() {
     if (webCh) {
       setWebActive(webCh.isActive);
       setAssistantName(webCh.assistantName);
+      setCustomIdentityMode(resolveAgentAiPresetId(webCh.assistantName) === "otro");
       setPersonaGender((webCh.personaGender as "female" | "male") || "female");
       setPersonaTone((webCh.personaTone as any) || "profesional");
       setWelcomeMessage(webCh.welcomeMessage || "");
@@ -215,6 +221,47 @@ export default function PrivateJaniaChannelPanel() {
             </label>
           </div>
 
+          <div className="space-y-1.5">
+            <span className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+              Identidad Predefinida o Libre
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {AGENT_AI_PRESETS.map((preset) => {
+                const active = !customIdentityMode && resolveAgentAiPresetId(assistantName) === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => {
+                      setCustomIdentityMode(false);
+                      setAssistantName(preset.name);
+                      setPersonaGender(preset.gender);
+                      setPersonaTone(preset.defaultPersonality);
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                      active
+                        ? "bg-[#d4af37]/20 border-[#d4af37] text-[#fcf6ba]"
+                        : "bg-secondary border-border text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {preset.name} ({preset.gender === "female" ? "F" : "M"})
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => setCustomIdentityMode(true)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                  customIdentityMode || resolveAgentAiPresetId(assistantName) === "otro"
+                    ? "bg-[#d4af37]/20 border-[#d4af37] text-[#fcf6ba]"
+                    : "bg-secondary border-border text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                Otro (M/F)
+              </button>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label htmlFor="pj-assistant-name" className="block text-xs font-bold mb-1">Nombre del Asistente</label>
@@ -223,7 +270,11 @@ export default function PrivateJaniaChannelPanel() {
                 type="text"
                 required
                 value={assistantName}
-                onChange={(e) => setAssistantName(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setAssistantName(val);
+                  setCustomIdentityMode(resolveAgentAiPresetId(val) === "otro");
+                }}
                 aria-invalid="false"
                 className="w-full rounded-xl border border-border bg-secondary px-3 py-2 text-sm text-foreground"
               />

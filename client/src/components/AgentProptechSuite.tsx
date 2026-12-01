@@ -199,7 +199,7 @@ export default function AgentProptechSuite({
               }
             >
               <Search className="w-3.5 h-3.5" />
-              Curador IA (Estilo Qrador)
+              Curador IA Semántico
             </button>
           )}
           {showValuator && (

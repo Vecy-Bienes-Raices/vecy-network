@@ -82,6 +82,6 @@ describe("v34.49 — Vecy Agenda Pro Unificada en vecygroup.com/agenda para Todo
     expect(legacyVercel.redirects?.[0]?.destination).toBe("https://vecygroup.com/agenda");
     expect(legacyVercel.redirects?.[0]?.statusCode).toBe(301);
 
-    expect(VECY_VERSION).toBe("v34.49");
+    expect(VECY_VERSION).toMatch(/^v34\.(?:49|[5-9]\d)$/);
   });
 });

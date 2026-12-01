@@ -11056,7 +11056,7 @@ Ana Morales Castillo
       const content = fs.readFileSync("client/src/pages/UnbrandedFicha.tsx", "utf-8");
       expect(content).toContain("trpc.properties.getById.useQuery");
       expect(content).toContain("trpc.affiliates.trackTelemetryEvent.useMutation");
-      expect(content).toContain("Mi Marca (Estilo Wasi)");
+      expect(content).toContain("Mi Marca Propia");
       expect(content).toContain("Marca Blanca Neutra (Cero Rastro)");
       expect(content).toContain("pdf_qr");
     });
@@ -11120,7 +11120,7 @@ Ana Morales Castillo
       const microSrc = fs.readFileSync("client/src/pages/AgentMicrosite.tsx", "utf-8");
       const teachingsSrc = fs.readFileSync("server/_core/jania/founderKnowledgeService.ts", "utf-8");
 
-      expect(suiteSrc).toContain("Curador IA (Estilo Qrador)");
+      expect(suiteSrc).toContain("Curador IA Semántico");
       expect(suiteSrc).toContain("Avalúo ACM Instantáneo");
       expect(suiteSrc).toContain("Home Staging IA");
       expect(suiteSrc).toContain("Contratos Digitales Ley 527");
@@ -16956,9 +16956,73 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-vecy-agenda-unificada-vecygroup-todos-servicios-v34-49",
       );
       expect(seed49?.active).toBe(true);
-      expect(VECY_VERSION).toBe("v34.49");
+      expect(VECY_VERSION).toMatch(/^v34\.(?:49|[5-9]\d)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toBe("34.49.0");
+      expect(pkg.version).toMatch(/^34\.(?:49|[5-9]\d)\.\d+$/);
+    });
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // SUITE 236: IDENTIDAD NEGRO/ORO SIN MARCAS EXTERNAS, 6 IDENTIDADES IA,
+  // CORREOS @VECYGROUP.COM, LEGALES, CENTRO DE AYUDA Y WIDGET JANIA (v34.50)
+  // ═══════════════════════════════════════════════════════════════════════
+  describe("Suite 236 — Identidad Negro/Oro, 6 Identidades IA, Correos @vecygroup.com, Legales y Centro de Ayuda con JanIA (v34.50)", () => {
+    it("1. Verifica correos @vecygroup.com, presets IA, legales actualizados, Footer, Contact y JanIAFloatingButton", async () => {
+      const fs = await import("fs");
+      const path = await import("path");
+      const { VECY_CORPORATE_EMAILS } = await import("../../shared/const");
+      const { AGENT_AI_PRESETS, resolveAgentAiPresetId } = await import("../../shared/agentAiPresets");
+
+      expect(VECY_CORPORATE_EMAILS.contact).toBe("contacto@vecygroup.com");
+      expect(VECY_CORPORATE_EMAILS.prejuridica).toBe("prejuridica@vecygroup.com");
+      expect(VECY_CORPORATE_EMAILS.jani).toBe("jani@vecygroup.com");
+      expect(VECY_CORPORATE_EMAILS.eduardo).toBe("eduardo@vecygroup.com");
+
+      expect(AGENT_AI_PRESETS).toHaveLength(5);
+      expect(resolveAgentAiPresetId("Sofía")).toBe("sofia");
+      expect(resolveAgentAiPresetId("Personalizado")).toBe("otro");
+
+      const terminosSrc = fs.readFileSync(path.resolve("client/src/pages/TerminosCondiciones.tsx"), "utf-8");
+      const privacidadSrc = fs.readFileSync(path.resolve("client/src/pages/PoliticaPrivacidad.tsx"), "utf-8");
+      const footerSrc = fs.readFileSync(path.resolve("client/src/components/Footer.tsx"), "utf-8");
+      const appSrc = fs.readFileSync(path.resolve("client/src/App.tsx"), "utf-8");
+      const contactSrc = fs.readFileSync(path.resolve("client/src/pages/Contact.tsx"), "utf-8");
+      const janiaBtnSrc = fs.readFileSync(path.resolve("client/src/components/JanIAFloatingButton.tsx"), "utf-8");
+
+      expect(terminosSrc).not.toContain("vecy-network.vercel.app");
+      expect(terminosSrc).toContain("VECY_CORPORATE_EMAILS.prejuridica");
+      expect(terminosSrc).toContain("https://vecygroup.com/terminos-y-condiciones");
+
+      expect(privacidadSrc).not.toContain("vecy-network.vercel.app");
+      expect(privacidadSrc).toContain("VECY_CORPORATE_EMAILS.prejuridica");
+      expect(privacidadSrc).toContain("https://vecygroup.com/politica-privacidad");
+
+      expect(footerSrc).toContain("mailto:${VECY_CORPORATE_EMAILS.contact}");
+      expect(footerSrc).toContain("Centro de Ayuda y Contacto");
+
+      expect(appSrc).toContain('path={"/contacto"}');
+      expect(appSrc).toContain('path={"/ayuda"}');
+
+      expect(contactSrc).toContain("Ecosistema 100% Digital");
+      expect(contactSrc).toContain("<details");
+      expect(contactSrc).toContain("VECY_CORPORATE_EMAILS.prejuridica");
+
+      expect(janiaBtnSrc).toContain("isWhiteLabelOrCleanRoute");
+      expect(janiaBtnSrc).toContain("¿Te perdiste o tienes dudas? Pregúntame");
+    });
+
+    it("2. Verifica semilla v34.50 y versión oficial v34.50 (34.50.0)", async () => {
+      const fs = await import("fs");
+      const { SEED_TEACHINGS } = await import("../_core/jania/founderKnowledgeService");
+      const { VECY_VERSION } = await import("../../shared/const");
+
+      const seed50 = SEED_TEACHINGS.find(
+        (t) => t.id === "seed-identidad-negro-oro-correos-legales-centro-ayuda-jania-v34-50",
+      );
+      expect(seed50?.active).toBe(true);
+      expect(VECY_VERSION).toBe("v34.50");
+      const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
+      expect(pkg.version).toBe("34.50.0");
     });
   });
 });

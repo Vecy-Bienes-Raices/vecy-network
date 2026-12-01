@@ -39,10 +39,10 @@ export default function AgentProToolsWidget({
   const aiConfig = tools.aiAgentWidget || { enabled: true };
   const roiConfig = tools.roiCalculator || { enabled: true, defaultInterestRateEA: 11.5 };
 
-  const primaryColor = theme.primaryColor || '#0f4c81';
-  const secondaryColor = theme.secondaryColor || '#0f172a';
+  const primaryColor = theme.primaryColor || '#d4af37';
+  const secondaryColor = theme.secondaryColor || '#0a0a0a';
   const agencyName = theme.agencyName || agent?.name || 'Agencia Inmobiliaria';
-  const botName = aiConfig.agentName || (aiConfig.gender === 'male' ? 'Mateo IA' : 'Sofía IA');
+  const botName = aiConfig.agentName || (aiConfig.gender === 'male' ? 'Juan Pablo' : 'Sofía');
   const personalityKey = aiConfig.personality || 'profesional';
 
   const [isOpen, setIsOpen] = useState(false);

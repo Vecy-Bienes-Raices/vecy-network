@@ -1,10 +1,13 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { useRoute } from 'wouter';
+import { useLocation, useRoute } from 'wouter';
 import { trpc } from '@/lib/trpc';
 import { propertiesDatabase } from '@/lib/properties';
 import NeighborhoodMap from '@/components/NeighborhoodMap';
 import PropertyShareSheetModal from '@/components/PropertyShareSheetModal';
 import PropertyBrochurePdf from '@/components/PropertyBrochurePdf';
+import AgentProToolsWidget from '@/components/AgentProToolsWidget';
+import { isAdminUser } from '../../../shared/authRouting';
+import { VECY_CONTACT_EMAIL } from '../../../shared/const';
 import {
   ArrowLeft,
   ChevronLeft,
@@ -27,6 +30,7 @@ import {
   Printer,
   QrCode,
   Globe,
+  Upload,
 } from 'lucide-react';
 import { FaWhatsapp, FaFacebook, FaLinkedin } from 'react-icons/fa';
 import { FaXTwitter } from 'react-icons/fa6';
@@ -93,6 +97,13 @@ function resolveTemplateStyle(raw: string | null | undefined): FichaTemplateStyl
   return 'dark-luxury';
 }
 
+function getBrandInitials(label: string): string {
+  const words = String(label || '').trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return 'IN';
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return `${words[0][0] || ''}${words[1][0] || ''}`.toUpperCase();
+}
+
 function useNativeDialogDismiss(
   dialogRef: React.RefObject<HTMLDialogElement | null>,
   isOpen: boolean,
@@ -151,6 +162,7 @@ export default function UnbrandedFicha({
   overridePropertyId,
   overrideMode,
 }: UnbrandedFichaProps = {}) {
+  const [, navigate] = useLocation();
   const [, paramsFicha] = useRoute('/ficha/:id');
   const rawPropertyId = overridePropertyId ? String(overridePropertyId) : paramsFicha?.id || '';
   const numericPropertyId = !isNaN(Number(rawPropertyId)) ? Number(rawPropertyId) : 0;
@@ -179,13 +191,14 @@ export default function UnbrandedFicha({
     if (tpl) return resolveTemplateStyle(tpl);
     return 'dark-luxury';
   });
-  const [customPrimaryColor, setCustomPrimaryColor] = useState<string>('#0f4c81');
-  const [customSecondaryColor, setCustomSecondaryColor] = useState<string>('#0f172a');
+  const [customPrimaryColor, setCustomPrimaryColor] = useState<string>('#d4af37');
+  const [customSecondaryColor, setCustomSecondaryColor] = useState<string>('#0a0a0a');
   const [customAgencyName, setCustomAgencyName] = useState<string>('');
   const [customPhone, setCustomPhone] = useState<string>('');
   const [customEmail, setCustomEmail] = useState<string>('');
   const [customWebsite, setCustomWebsite] = useState<string>('');
   const [customLogo, setCustomLogo] = useState<string>('');
+  const [uploadingLogo, setUploadingLogo] = useState<boolean>(false);
   const [showCustomizer, setShowCustomizer] = useState<boolean>(false);
   const [includeQrInPdf, setIncludeQrInPdf] = useState<boolean>(brandMode !== 'neutral');
   const [viewMode, setViewMode] = useState<'web' | 'brochure'>(() =>
@@ -246,7 +259,13 @@ export default function UnbrandedFicha({
       }
       setCustomAgencyName(theme.agencyName || activeAgent.name || 'Portafolio Inmobiliario');
       setCustomPhone(theme.contactPhone || (activeAgent as any).phone || '');
-      setCustomEmail(theme.contactEmail || (activeAgent as any).email || '');
+      const rawAgentEmail = theme.contactEmail || (activeAgent as any).email || '';
+      const resolvedEmail =
+        isAdminUser(activeAgent as any) &&
+        (!theme.contactEmail || rawAgentEmail.toLowerCase() === 'vecybienesraices@gmail.com')
+          ? VECY_CONTACT_EMAIL
+          : rawAgentEmail;
+      setCustomEmail(resolvedEmail);
       setCustomWebsite(theme.websiteUrl || '');
       if (activeAgent.customLogoUrl) setCustomLogo(normalizeMediaUrl(activeAgent.customLogoUrl));
     }
@@ -407,12 +426,12 @@ export default function UnbrandedFicha({
       if (isDarkSkin) {
         return {
           primary: '#d4af37',
-          secondary: '#12161f',
+          secondary: '#0a0a0a',
           pageBg:
             templateStyle === 'netlify-glass'
-              ? 'radial-gradient(ellipse at top, #1f1a12 0%, #09090b 65%)'
-              : 'linear-gradient(180deg, #09090b 0%, #050507 100%)',
-          cardClass: 'bg-[#12161f]/95 border border-white/10 text-white shadow-2xl',
+              ? 'radial-gradient(ellipse at top, #1a1408 0%, #050505 65%, #000000 100%)'
+              : 'linear-gradient(180deg, #050505 0%, #000000 100%)',
+          cardClass: 'bg-[#0a0a0a]/95 border border-[#bf953f]/25 text-white shadow-2xl',
           subCardClass: 'bg-white/[0.03] border border-white/10 text-white',
           mutedText: 'text-zinc-400',
           bodyText: 'text-zinc-300',
@@ -432,14 +451,14 @@ export default function UnbrandedFicha({
     }
 
     if (brandMode === 'branded') {
-      const pColor = customPrimaryColor || '#0f4c81';
-      const sColor = customSecondaryColor || '#0f172a';
+      const pColor = customPrimaryColor || '#d4af37';
+      const sColor = customSecondaryColor || '#0a0a0a';
       if (isDarkSkin) {
         return {
           primary: pColor,
           secondary: sColor,
-          pageBg: `radial-gradient(ellipse at top, ${pColor}22 0%, ${sColor} 65%, #09090b 100%)`,
-          cardClass: 'bg-[#12161f]/95 border border-white/10 text-white shadow-2xl',
+          pageBg: `radial-gradient(ellipse at top, ${pColor}1f 0%, ${sColor} 65%, #000000 100%)`,
+          cardClass: 'bg-[#0a0a0a]/95 border border-[#bf953f]/25 text-white shadow-2xl',
           subCardClass: 'bg-white/[0.03] border border-white/10 text-white',
           mutedText: 'text-zinc-400',
           bodyText: 'text-zinc-300',
@@ -449,7 +468,7 @@ export default function UnbrandedFicha({
       return {
         primary: pColor,
         secondary: sColor,
-        pageBg: `linear-gradient(180deg, ${sColor} 0%, #0f172a 100%)`,
+        pageBg: `linear-gradient(180deg, ${sColor} 0%, #050505 100%)`,
         cardClass: 'bg-white border border-zinc-200 text-zinc-900 shadow-lg',
         subCardClass: 'bg-zinc-50 border border-zinc-200 text-zinc-900',
         mutedText: 'text-zinc-500',
@@ -460,9 +479,9 @@ export default function UnbrandedFicha({
 
     return {
       primary: '#d4af37',
-      secondary: '#12161f',
-      pageBg: 'radial-gradient(ellipse at top, #1f1a12 0%, #09090b 65%)',
-      cardClass: 'bg-[#12161f]/95 border border-white/10 text-white shadow-2xl',
+      secondary: '#0a0a0a',
+      pageBg: 'radial-gradient(ellipse at top, #1a1408 0%, #050505 65%, #000000 100%)',
+      cardClass: 'bg-[#0a0a0a]/95 border border-[#bf953f]/25 text-white shadow-2xl',
       subCardClass: 'bg-white/[0.03] border border-white/10 text-white',
       mutedText: 'text-zinc-400',
       bodyText: 'text-zinc-300',
@@ -594,6 +613,57 @@ export default function UnbrandedFicha({
     },
   };
 
+  const isVecyOwnerOrAdminBrand =
+    brandMode === 'vecy' || (brandMode === 'branded' && isAdminUser(activeAgent as any));
+  const resolvedBrandLogo =
+    brandMode === 'neutral'
+      ? ''
+      : customLogo || (isVecyOwnerOrAdminBrand ? '/logo-vecy.png' : '');
+  const hasBrandedContact = Boolean(
+    customPhone ||
+      customEmail ||
+      customAgencyName ||
+      (activeAgent as any)?.phone ||
+      (activeAgent as any)?.email,
+  );
+  const showSubscriberAiWidget =
+    brandMode === 'branded' && Boolean(activeAgent) && !isVecyOwnerOrAdminBrand && hasBrandedContact;
+  const showOfficialJanIAWidget = isVecyOwnerOrAdminBrand;
+
+  const handleLogoFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/') || file.size > 8 * 1024 * 1024) {
+      return;
+    }
+    setUploadingLogo(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await fetch('/api/janIA/upload', { method: 'POST', body: formData });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.fileUrl) {
+          setCustomLogo(normalizeMediaUrl(data.fileUrl));
+          setUploadingLogo(false);
+          return;
+        }
+      }
+      throw new Error('Upload fallback');
+    } catch {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          setCustomLogo(reader.result);
+        }
+        setUploadingLogo(false);
+      };
+      reader.onerror = () => setUploadingLogo(false);
+      reader.readAsDataURL(file);
+    }
+  };
+
   return (
     <div
       className="min-h-screen w-full max-w-full overflow-x-hidden print:overflow-visible font-['Outfit',sans-serif] antialiased transition-colors duration-300 py-4 sm:py-10 px-2.5 sm:px-6 print:bg-white print:p-0"
@@ -611,12 +681,12 @@ export default function UnbrandedFicha({
                 onClick={() => setBrandMode('branded')}
                 className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-extrabold uppercase tracking-wider transition-all cursor-pointer ${
                   brandMode === 'branded'
-                    ? 'bg-sky-600 text-white shadow-lg'
+                    ? 'bg-gradient-to-b from-[#f3d27a] via-[#d4af37] to-[#a87c1e] text-[#0a0a0a] shadow-lg'
                     : 'text-zinc-400 hover:text-white'
                 }`}
               >
                 <Palette className="w-3.5 h-3.5" />
-                <span>Mi Marca (Estilo Wasi)</span>
+                <span>Mi Marca Propia</span>
               </button>
 
               <button
@@ -654,7 +724,7 @@ export default function UnbrandedFicha({
                 aria-label="Estilo visual de ficha"
               >
                 <option value="dark-luxury">Dark Luxury Gold</option>
-                <option value="wasi-classic">Ejecutivo Claro (Wasi)</option>
+                <option value="wasi-classic">Ejecutivo Claro</option>
                 <option value="netlify-glass">Editorial Glass</option>
                 <option value="modern-minimal">Minimalista Claro</option>
               </select>
@@ -663,7 +733,7 @@ export default function UnbrandedFicha({
                 <button
                   type="button"
                   onClick={() => setShowCustomizer((v) => !v)}
-                  className="flex items-center gap-1.5 px-3 py-2 bg-zinc-800 hover:bg-zinc-700 text-sky-400 border border-sky-500/30 rounded-xl font-bold text-xs uppercase cursor-pointer"
+                  className="flex items-center gap-1.5 px-3 py-2 bg-[#0a0a0a] hover:bg-[#151515] text-[#d4af37] border border-[#bf953f]/35 rounded-xl font-bold text-xs uppercase cursor-pointer"
                 >
                   <Palette className="w-3.5 h-3.5" />
                   <span>Editar Marca</span>
@@ -713,7 +783,7 @@ export default function UnbrandedFicha({
           </div>
 
           {brandMode === 'branded' && showCustomizer && (
-            <div className="bg-zinc-900/95 border border-sky-500/30 rounded-2xl p-5 text-white shadow-2xl grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+            <div className="bg-[#0a0a0a]/95 border border-[#bf953f]/35 rounded-2xl p-5 text-white shadow-2xl grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-xs">
               <div>
                 <label className="text-[10px] uppercase font-bold text-zinc-400 block mb-1">Color Primario</label>
                 <div className="flex items-center gap-2">
@@ -776,14 +846,45 @@ export default function UnbrandedFicha({
                 />
               </div>
               <div className="sm:col-span-3">
-                <label className="text-[10px] uppercase font-bold text-zinc-400 block mb-1">URL Logo (PNG/WebP)</label>
-                <input
-                  type="url"
-                  value={customLogo}
-                  onChange={(e) => setCustomLogo(e.target.value)}
-                  placeholder="https://.../logo.png"
-                  className="w-full bg-black border border-white/15 rounded-lg px-3 py-2 text-white"
-                />
+                <label className="text-[10px] uppercase font-bold text-zinc-400 block mb-1">
+                  Logo de Empresa o Foto del Agente (PNG/JPG/WebP)
+                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  {resolvedBrandLogo && (
+                    <img
+                      src={resolvedBrandLogo}
+                      alt={palette.headerBrand || 'Logo'}
+                      className="w-9 h-9 rounded-lg object-contain bg-black border border-[#bf953f]/30 p-0.5 shrink-0"
+                    />
+                  )}
+                  <input
+                    type="url"
+                    value={customLogo}
+                    onChange={(e) => setCustomLogo(e.target.value)}
+                    placeholder="https://.../logo.png o sube tu imagen"
+                    className="flex-1 min-w-[180px] bg-black border border-white/15 rounded-lg px-3 py-2 text-white"
+                  />
+                  <label className="px-3 py-2 rounded-lg bg-[#d4af37] hover:bg-[#e5c258] text-black font-black uppercase text-[11px] inline-flex items-center gap-1.5 cursor-pointer shrink-0">
+                    {uploadingLogo ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                    <span>{uploadingLogo ? 'Subiendo...' : 'Subir Logo / Foto'}</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                      className="sr-only"
+                      onChange={handleLogoFileUpload}
+                      disabled={uploadingLogo}
+                    />
+                  </label>
+                  {customLogo && (
+                    <button
+                      type="button"
+                      onClick={() => setCustomLogo('')}
+                      className="px-2.5 py-2 rounded-lg bg-white/5 hover:bg-white/15 text-zinc-300 font-bold text-[11px] cursor-pointer"
+                    >
+                      Quitar
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           )}
@@ -840,7 +941,7 @@ export default function UnbrandedFicha({
             primaryColor={palette.primary}
             secondaryColor={palette.secondary}
             agencyName={palette.headerBrand}
-            customLogo={customLogo || undefined}
+            customLogo={resolvedBrandLogo || undefined}
             customPhone={customPhone || undefined}
             customEmail={customEmail || undefined}
             customWebsite={customWebsite || undefined}
@@ -861,18 +962,19 @@ export default function UnbrandedFicha({
             style={{ backgroundColor: palette.secondary, color: '#ffffff' }}
           >
             <div className="flex items-center gap-3 min-w-0">
-              {brandMode === 'branded' && customLogo ? (
+              {resolvedBrandLogo ? (
                 <img
-                  src={customLogo}
+                  src={resolvedBrandLogo}
                   alt={palette.headerBrand}
-                  className="h-11 max-w-[150px] object-contain rounded-lg bg-white/10 p-1 shrink-0"
+                  className="w-11 h-11 sm:w-12 sm:h-12 object-contain rounded-xl shrink-0"
                 />
               ) : (
                 <div
-                  className="px-3.5 py-2 rounded-xl font-black text-xs sm:text-sm tracking-widest uppercase text-black shrink-0"
-                  style={{ backgroundColor: palette.primary }}
+                  className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center font-black text-sm sm:text-base tracking-wider uppercase bg-[#0a0a0a] border shrink-0"
+                  style={{ borderColor: `${palette.primary}80`, color: palette.primary }}
+                  aria-hidden="true"
                 >
-                  {palette.headerBrand}
+                  {getBrandInitials(palette.headerBrand)}
                 </div>
               )}
               <div className="min-w-0">
@@ -1344,7 +1446,7 @@ export default function UnbrandedFicha({
                       <Phone className="w-3.5 h-3.5 text-[#d4af37]" /> +57 316 656 9719
                     </span>
                     <span className="inline-flex items-center gap-1.5">
-                      <Mail className="w-3.5 h-3.5 text-[#d4af37]" /> comercial@vecy.co
+                      <Mail className="w-3.5 h-3.5 text-[#d4af37]" /> {VECY_CONTACT_EMAIL}
                     </span>
                   </div>
                 </>
@@ -1376,7 +1478,7 @@ export default function UnbrandedFicha({
               primaryColor={palette.primary}
               secondaryColor={palette.secondary}
               agencyName={palette.headerBrand}
-              customLogo={customLogo || undefined}
+              customLogo={resolvedBrandLogo || undefined}
               customPhone={customPhone || undefined}
               customEmail={customEmail || undefined}
               customWebsite={customWebsite || undefined}
@@ -1472,6 +1574,55 @@ export default function UnbrandedFicha({
           </button>
         </div>
       </dialog>
+
+      {/* WIDGET IA SEGÚN MODO DE FICHA:
+          - Sin Marca (neutral): NUNCA aparece ningún widget IA
+          - Con Marca de Suscriptor: aparece su Agente IA personalizado (Sofía, Natalia, Juan Pablo, Daniel, María u Otro) y desaparece JanIA
+          - Oficial VECY o Administradores/Dueños: aparece siempre JanIA oficial */}
+      <div className="print:hidden">
+        {showSubscriberAiWidget && activeAgent && (
+          <AgentProToolsWidget
+            agent={{
+              ...(activeAgent as any),
+              themeConfig: {
+                ...(((activeAgent as any)?.themeConfig as Record<string, any>) || {}),
+                agencyName:
+                  customAgencyName ||
+                  ((activeAgent as any)?.themeConfig as Record<string, any>)?.agencyName,
+                primaryColor: customPrimaryColor,
+                secondaryColor: customSecondaryColor,
+                contactPhone:
+                  customPhone ||
+                  ((activeAgent as any)?.themeConfig as Record<string, any>)?.contactPhone,
+                contactEmail:
+                  customEmail ||
+                  ((activeAgent as any)?.themeConfig as Record<string, any>)?.contactEmail,
+              },
+            }}
+            propertyId={Number(property.numericId || property.id) || undefined}
+            propertyPrice={Number(property.price || 0) || undefined}
+            propertyContext={`Ficha técnica del inmueble ${cleanTitle} (${refCode}) en ${property.zone}, ${property.city}.`}
+          />
+        )}
+
+        {showOfficialJanIAWidget && (
+          <button
+            type="button"
+            onClick={() => navigate('/jania')}
+            className="fixed bottom-6 right-6 md:bottom-8 md:right-8 w-14 h-14 sm:w-16 sm:h-16 rounded-full p-1 flex items-center justify-center z-40 glow-gold overflow-hidden shadow-2xl bg-gradient-to-b from-[#1c1c22] via-[#0a0a0f] to-black border-2 border-[#d4af37] group cursor-pointer hover:scale-105 transition-transform"
+            title="Abrir JanIA Console"
+            aria-label="Abrir JanIA Console"
+          >
+            <div className="w-full h-full rounded-full overflow-hidden flex items-center justify-center bg-black/40">
+              <img
+                src="/jania_perfil.png"
+                alt="JanIA"
+                className="w-full h-full object-cover object-center scale-95 group-hover:scale-105 transition-transform duration-300"
+              />
+            </div>
+          </button>
+        )}
+      </div>
 
       {/* MODAL STUDIO COMPARTIR (SOLO EN MODO STUDIO) */}
       {isStudioMode && (

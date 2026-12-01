@@ -7,6 +7,18 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 📅 [2026-11-30] — JanIA v34.50: Identidad Negro/Oro Sin Marcas Externas, 6 Identidades IA, Logo/Foto Sin Duplicados, Correos `@vecygroup.com`, Legales, Centro de Ayuda y Guía Flotante JanIA (v34.50 - 34.50.0)
+
+#### 1. Solicitud de Eduardo A. Rivera y Decisión Arquitectónica
+- Eduardo solicitó consolidar visual y legalmente la plataforma bajo la paleta oficial negro carbón y oro de VECY sin menciones visibles a marcas externas, alinear el logo/foto único en fichas con marca, permitir elegir entre 6 identidades de agente IA, unificar los correos corporativos `@vecygroup.com` (`contacto@` y `prejuridica@`), actualizar enlaces obsoletos de Vercel en Términos y Privacidad, modernizar el Centro de Ayuda y Contacto con preguntas frecuentes y convertir el aviso de orientación en una burbuja animada junto al widget de JanIA (`"¿Te perdiste o tienes dudas? Pregúntame 👉"`).
+- También dejó registrada para fase futura la creación del agente masculino **Eddu AI** para apoyo prejurídico, financiero, marketing y gestión documental (manteniendo hoy a JanIA como única IA oficial activa).
+
+#### 2. Acciones Ejecutadas en `v34.50`
+1. **Estética Oficial Negro/Oro y Cero Marcas Externas (`index.css`, `card.tsx`, `button.tsx`, `ReportView.tsx`, `Services.tsx`, `Properties.tsx`, `PropertyDetail.tsx`, `UnbrandedFicha.tsx`, `AgentDashboard.tsx`, `AgentMicrosite.tsx`, `AgentProToolsWidget.tsx`, `AgentProptechSuite.tsx`, `PropertyBrochurePdf.tsx`, `EmailAutomationPanel.tsx`, `UrlImportStep.tsx`, `UnifiedPublishModal.tsx`):** eliminadas menciones visibles a portales/marcas externas y restaurados los fondos negro carbón/oro preservando la personalización de marca de cada suscriptor.
+2. **Identidades IA y Logo/Foto Único (`shared/agentAiPresets.ts`, `AgentDashboard.tsx`, `PrivateJaniaChannelPanel.tsx`, `UnbrandedFicha.tsx`, `PropertyBrochurePdf.tsx`, `AgentMicrosite.tsx`, `server/routers/agent.ts`):** añadidas 6 opciones de agente IA (`Sofía`, `Natalia`, `Juan Pablo`, `Daniel`, `María`, `Otro M/F`), carga directa de logo/foto (`/api/janIA/upload`), monograma de iniciales, supresión estricta de widgets IA en `mode=neutral` y separación entre marca propia de terceros y JanIA oficial.
+3. **Correos `@vecygroup.com`, Legales, Pie de Página, Centro de Ayuda y Widget JanIA (`shared/const.ts`, `TerminosCondiciones.tsx`, `PoliticaPrivacidad.tsx`, `Footer.tsx`, `Contact.tsx`, `JanIAFloatingButton.tsx`, `App.tsx`, `vite.config.ts`):** `prejuridica@vecygroup.com` y URLs canónicas `vecygroup.com` en documentos legales; `contacto@vecygroup.com` integrado en fichas, formularios y botón circular del `Footer`; nuevo Centro de Ayuda (`/contacto`, `/ayuda`) con acordeón nativo `<details>` y formulario interactivo; widget flotante de JanIA con reencuadre de rostro/torso y burbuja animada con tipeo en primera persona; proxy opcional `VITE_PROXY_TARGET` en `vite.config.ts`.
+4. **Pruebas y Gobernanza:** **Suite 236** en `regression.test.ts`, semilla `seed-identidad-negro-oro-correos-legales-centro-ayuda-jania-v34-50` y bump oficial a `v34.50` (`34.50.0`).
+
 ### 📅 [2026-11-29] — JanIA v34.49: Vecy Agenda Pro Unificada en `https://vecygroup.com/agenda` para Todos los Servicios (v34.49 - 34.49.0)
 
 #### 1. Solicitud de Eduardo A. Rivera y Decisión Arquitectónica

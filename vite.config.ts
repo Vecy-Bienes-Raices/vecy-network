@@ -60,6 +60,20 @@ export default defineConfig({
   server: {
     host: true,
     allowedHosts: ["localhost", "127.0.0.1"],
+    proxy: process.env.VITE_PROXY_TARGET
+      ? {
+          "/api": {
+            target: process.env.VITE_PROXY_TARGET,
+            changeOrigin: true,
+            secure: true,
+          },
+          "/uploads": {
+            target: process.env.VITE_PROXY_TARGET,
+            changeOrigin: true,
+            secure: true,
+          },
+        }
+      : undefined,
     fs: {
       strict: true,
       deny: ["**/.*"],
