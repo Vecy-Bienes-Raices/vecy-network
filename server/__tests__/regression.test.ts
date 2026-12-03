@@ -9949,16 +9949,16 @@ Ana Morales Castillo
       expect(cleanRawUserName("Dra. Claudia Asesora")).toBe("Claudia");
     });
 
-    it("2. Redirección y moderación en grupos utiliza el nombre de pila natural del usuario sin menciones con '@' ni sufijos comerciales", async () => {
+    it("2. Redirección y moderación en grupos elimina sufijos comerciales y usa mención azul oficial (v34.56)", async () => {
       const fs = await import("fs");
       const whatsappMatch = fs.readFileSync("server/_core/whatsapp-match.ts", "utf-8");
       const circuloHandler = fs.readFileSync("server/_core/jania/handlers/circuloHandler.ts", "utf-8");
       const consultingHandler = fs.readFileSync("server/_core/jania/handlers/consultingHandler.ts", "utf-8");
 
-      // En redirección de grupos ya no debe usarse "Hola @${rawPhone}"
+      // En redirección de grupos ya no debe usarse el antiguo "Hola @${rawPhone}" en crudo ni texto plano con sufijos
       expect(whatsappMatch).not.toContain("`Hola @${rawPhone} 👋🏻, publicaste una");
-      expect(whatsappMatch).toContain("const cleanUserName = extractFirstName(cleanRawUserName(realName || msg.pushName || \"\")) || extractFirstName(realName) || \"colega\";");
-      expect(whatsappMatch).toContain("`Hola ${cleanUserName} 👋🏻, publicaste una ${result.classification === 'INMUEBLE' ? 'oferta' : 'demanda'} inmobiliaria en este grupo.");
+      expect(whatsappMatch).toContain("buildGroup2Or3ListingRedirectMessage(");
+      expect(whatsappMatch).toContain("mentions: [participantJidForMention]");
 
       // En moderación de grupos oficiales
       expect(circuloHandler).not.toContain("`Hola @${rawPhone} (${realName})");
@@ -17020,9 +17020,397 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-identidad-negro-oro-correos-legales-centro-ayuda-jania-v34-50",
       );
       expect(seed50?.active).toBe(true);
-      expect(VECY_VERSION).toBe("v34.50");
+      expect(VECY_VERSION).toMatch(/^v34\.[5-9]\d$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toBe("34.50.0");
+      expect(pkg.version).toMatch(/^34\.[5-9]\d\.\d+$/);
+    });
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // SUITE 237: JANIA BLOQUE 1 — CATÁLOGO REAL, AGENDA PRO DM, CASCADA LLM
+  // Y URLS CANÓNICAS VECYGROUP.COM (v34.51)
+  // ═══════════════════════════════════════════════════════════════════════
+  describe("Suite 237 — JanIA Bloque 1: Catálogo Real, Agenda Pro DM, Cascada LLM y URLs vecygroup.com (v34.51)", () => {
+    it("1. Verifica mapeo de catálogo, persistencia Agenda Pro DM, preservación de tools en llm.ts y URLs vecygroup.com", async () => {
+      const fs = await import("fs");
+      const {
+        normalizeCatalogPropertyType,
+        normalizeCatalogTransactionType,
+        buildCanonicalPropertyUrl,
+        normalizeVecyPublicUrls,
+      } = await import("../_core/jania/catalogAndAgendaHelpers");
+      const { classifyLlmReasoningComplexity } = await import("../_core/llm");
+
+      expect(normalizeCatalogPropertyType("Apartamento")).toBe("apartment");
+      expect(normalizeCatalogTransactionType("comprar")).toBe("venta");
+      expect(buildCanonicalPropertyUrl(77)).toBe("https://vecygroup.com/property/77");
+      expect(normalizeVecyPublicUrls("https://vecy-bienes-raices.vercel.app/agenda")).toBe(
+        "https://vecygroup.com/agenda",
+      );
+
+      const toolIntent = classifyLlmReasoningComplexity("Muéstrame casas en venta en Cedritos", {
+        hasTools: true,
+      });
+      expect(toolIntent.highReasoning).toBe(true);
+      expect(toolIntent.reason).toBe("tool_action_intent");
+
+      const llmSrc = fs.readFileSync("server/_core/llm.ts", "utf-8");
+      const dmSrc = fs.readFileSync("server/_core/jania/handlers/dmHandler.ts", "utf-8");
+      expect(llmSrc).toContain("markModelUnavailable");
+      expect(llmSrc).not.toContain("delete payload.tools");
+      expect(dmSrc).toContain("persistDmAppointmentToAgendaAndCrm");
+      expect(dmSrc).toContain("properties.propertyType}::text");
+    });
+
+    it("2. Verifica semilla v34.51 y versión oficial v34.51 (34.51.0)", async () => {
+      const fs = await import("fs");
+      const { SEED_TEACHINGS } = await import("../_core/jania/founderKnowledgeService");
+      const { VECY_VERSION } = await import("../../shared/const");
+
+      const seed51 = SEED_TEACHINGS.find(
+        (t) => t.id === "seed-jania-bloque1-catalogo-agenda-llm-vecygroup-v34-51",
+      );
+      expect(seed51?.active).toBe(true);
+      expect(VECY_VERSION).toMatch(/^v34\.(?:5[1-9]|[6-9]\d)$/);
+      const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
+      expect(pkg.version).toMatch(/^34\.(?:5[1-9]|[6-9]\d)\.\d+$/);
+    });
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // SUITE 238: JANIA BLOQUE 2 — OPCIÓN A VITRINA, RAG DINÁMICO (~90% MENOS
+  // TOKENS) Y BUCLE MULTI-HERRAMIENTA REAL CON HISTORIAL COMPLETO (v34.52)
+  // ═══════════════════════════════════════════════════════════════════════
+  describe("Suite 238 — JanIA Bloque 2: Opción A Vitrina, RAG Dinámico y Bucle Multi-Herramienta (v34.52)", () => {
+    it("1. Verifica Opción A, prompts compactos RAG, multi-paso en llm.ts e historial en síntesis", async () => {
+      const fs = await import("fs");
+      const { isPropertyEligibleForOpenShowcase } = await import("../_core/jania/catalogAndAgendaHelpers");
+      const {
+        selectRelevantFounderTeachings,
+        buildCompactDmSystemPrompt,
+        buildCompactWebSystemPrompt,
+      } = await import("../_core/jania/promptRagService");
+      const { buildGeminiContentsFromMessages, MAX_AGENT_TOOL_STEPS } = await import("../_core/llm");
+
+      expect(MAX_AGENT_TOOL_STEPS).toBe(3);
+      expect(
+        isPropertyEligibleForOpenShowcase({
+          available: true,
+          republishToVecyStore: true,
+          visibilityScope: "public_and_agent",
+          origenTipo: "whatsapp_group",
+          createdAt: new Date(),
+          images: [],
+        }),
+      ).toBe(false);
+
+      const teachings = selectRelevantFounderTeachings("predial CHIP e IDU");
+      expect(teachings.length).toBeLessThanOrEqual(5);
+
+      const dmPrompt = buildCompactDmSystemPrompt({
+        colombiaTimeFormatted: "2 de diciembre de 2026",
+        timeOfDay: "tarde",
+        timeSalutation: "Buenas tardes",
+        isOngoingChat: false,
+        isFirstTimeUser: true,
+        userMessage: "Hola",
+      });
+      const webPrompt = buildCompactWebSystemPrompt({
+        liveStats: "Stats",
+        userContextInstruction: "Usuario",
+        userMessage: "Hola",
+      });
+      expect(dmPrompt.length).toBeLessThan(12000);
+      expect(webPrompt.length).toBeLessThan(12000);
+      expect(webPrompt).not.toContain("FORMATO ESTRICTO DE SALIDA EN JSON");
+
+      const multiContents = buildGeminiContentsFromMessages([
+        { role: "user", content: "Hola" },
+        { role: "assistant", content: "", functionCall: { name: "test_fn", args: { a: 1 } } },
+        { role: "tool", name: "test_fn", content: "ok", functionResponse: { ok: true } },
+      ]);
+      expect(multiContents[1].role).toBe("model");
+      expect(multiContents[2].parts[0].functionResponse.name).toBe("test_fn");
+
+      const dmSrc = fs.readFileSync("server/_core/jania/handlers/dmHandler.ts", "utf-8");
+      const janiaRouterSrc = fs.readFileSync("server/routers/janIA.ts", "utf-8");
+      expect(dmSrc).toContain("buildCompactDmSystemPrompt");
+      expect(dmSrc).toContain("MAX_AGENT_TOOL_STEPS");
+      expect(janiaRouterSrc).toContain("buildCompactWebSystemPrompt");
+    });
+
+    it("2. Verifica semilla v34.52 y versión oficial vigente (>= v34.52)", async () => {
+      const fs = await import("fs");
+      const { SEED_TEACHINGS } = await import("../_core/jania/founderKnowledgeService");
+      const { VECY_VERSION } = await import("../../shared/const");
+
+      const seed52 = SEED_TEACHINGS.find(
+        (t) => t.id === "seed-jania-bloque2-rag-prompts-multitool-opciona-v34-52",
+      );
+      expect(seed52?.active).toBe(true);
+      expect(VECY_VERSION).toMatch(/^v34\.(5[2-9]|[6-9]\d)$/);
+      const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
+      expect(pkg.version).toMatch(/^34\.(5[2-9]|[6-9]\d)\.0$/);
+    });
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // SUITE 239: BLINDAJE ANTI-BYPASS DE FLYERS WA, CONTACTOS EXTERNOS,
+  // CORRECCIÓN SOFÍA IA Y SANEAMIENTO BD (v34.53)
+  // ═══════════════════════════════════════════════════════════════════════
+  describe("Suite 239 — Blindaje Anti-Bypass Flyers/Contactos, Portada Neutra y Sofía IA (v34.53)", () => {
+    it("1. Verifica sanitizador anti-bypass, ingesta segura, supresión de Sofía IA y limpieza BD", async () => {
+      const fs = await import("fs");
+      const {
+        isWhatsAppFlyerImageUrl,
+        filterPublicSafePropertyImages,
+        stripExternalBrokerContactsFromText,
+        sanitizePropertyForPublicResponse,
+      } = await import("../../shared/antiBypassSanitizer");
+      const { ensureAntiBypassCatalogSanitizedOnce } = await import("../_core/jania/antiBypassMaintenance");
+
+      expect(isWhatsAppFlyerImageUrl("/uploads/flyers/wa_17647_573112911829.jpg")).toBe(true);
+      expect(filterPublicSafePropertyImages(["/uploads/flyers/wa_1.jpg", "/uploads/prop.jpg"])).toEqual([
+        "/uploads/prop.jpg",
+      ]);
+
+      const cleaned = stripExternalBrokerContactsFromText(
+        "INMO PROPIEDADES Vendo Consultorio 25 m² BROKER: JUAN PABLO TOBO 311 291 1829\n• 📞 Contacto Broker: 451218629",
+      );
+      expect(cleaned).not.toContain("311 291 1829");
+      expect(cleaned).not.toContain("451218629");
+      expect(cleaned).not.toMatch(/INMO\s+PROPIEDADES/i);
+      expect(cleaned).toContain("25 m²");
+
+      const pub = sanitizePropertyForPublicResponse(
+        {
+          id: 7797,
+          name: "Consultorio 9 con 103",
+          description: "Contacto Broker: 3112911829",
+          rawText: "3112911829",
+          idUsuarioWhatsapp: "573112911829",
+          nombreUsuarioWhatsapp: "Juan",
+          images: ["/uploads/flyers/wa_7797.jpg"],
+          amenities: { privateFlyerUrls: ["/uploads/flyers/wa_7797.jpg"] },
+        },
+        { isAdmin: false },
+      );
+      expect(pub.images).toEqual([]);
+      expect(pub.rawText).toBeNull();
+      expect(pub.idUsuarioWhatsapp).toBeNull();
+      expect((pub.amenities as any).privateFlyerUrls).toBeUndefined();
+
+      expect(typeof ensureAntiBypassCatalogSanitizedOnce).toBe("function");
+      const indexSrc = fs.readFileSync("server/_core/index.ts", "utf-8");
+      const propDetailSrc = fs.readFileSync("client/src/pages/PropertyDetail.tsx", "utf-8");
+      expect(indexSrc).toContain("ensureAntiBypassCatalogSanitizedOnce");
+      expect(propDetailSrc).toContain("hideFloatingAiWidget={true}");
+    });
+
+    it("2. Verifica semilla v34.53 y versión oficial vigente (>= v34.53)", async () => {
+      const fs = await import("fs");
+      const { SEED_TEACHINGS } = await import("../_core/jania/founderKnowledgeService");
+      const { VECY_VERSION } = await import("../../shared/const");
+
+      const seed53 = SEED_TEACHINGS.find(
+        (t) => t.id === "seed-blindaje-antibypass-flyers-contactos-sofia-v34-53",
+      );
+      expect(seed53?.active).toBe(true);
+      expect(VECY_VERSION).toMatch(/^v34\.(5[3-9]|[6-9]\d)$/);
+      const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
+      expect(pkg.version).toMatch(/^34\.(5[3-9]|[6-9]\d)\.0$/);
+    });
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // SUITE 240: JANIA BLOQUE 3 — HERRAMIENTAS CHAT WEB, TRÁMITES PUPPETEER
+  // ASÍNCRONOS Y MEMORIA UNIFICADA EN POSTGRESQL (v34.54)
+  // ═══════════════════════════════════════════════════════════════════════
+  describe("Suite 240 — JanIA Bloque 3: Herramientas Web, Cola Asíncrona TRM y Memoria PG (v34.54)", () => {
+    it("1. Verifica herramientas web, fast-race asíncrono, cero fs.writeFileSync y persistencia de grupos", async () => {
+      const fs = await import("fs");
+      const { getJaniaWebTools } = await import("../_core/jania/webToolsService");
+      const { runHeavyTaskWithFastRace, extractAsyncJobCodeFromText } = await import(
+        "../_core/jania/asyncTaskQueueService"
+      );
+
+      const webTools = getJaniaWebTools();
+      const toolNames = webTools[0].functionDeclarations.map((d: any) => d.name);
+      expect(toolNames).toContain("consultar_catalogo_inmuebles_vecy");
+      expect(toolNames).toContain("enviar_evento_visita_inmobiliaria");
+      expect(toolNames).toContain("consultar_estado_tramite_asincrono");
+
+      const fast = await runHeavyTaskWithFastRace({
+        taskType: "predial",
+        userId: "reg-suite-240",
+        channel: "web",
+        queryLabel: "AAA0001TEST",
+        fastTimeoutMs: 150,
+        execute: async () => ({ reportText: "OK AAA0001TEST" }),
+      });
+      expect(fast.deferred).toBe(false);
+      expect(extractAsyncJobCodeFromText("Consulta TRM-77ABCD")).toBe("TRM-77ABCD");
+
+      const sessionMgrSrc = fs.readFileSync("server/_core/jania/sessionManager.ts", "utf-8");
+      const janIaRouterSrc = fs.readFileSync("server/routers/janIA.ts", "utf-8");
+      expect(sessionMgrSrc).not.toContain("fs.writeFileSync");
+      expect(sessionMgrSrc).toContain("getOrLoadConsultingHistory");
+      expect(sessionMgrSrc).toContain("getOrLoadCirculoHistory");
+      expect(janIaRouterSrc).toContain("runWebAgentToolLoop");
+    });
+
+    it("2. Verifica semilla v34.54 y versión oficial vigente (>= v34.54)", async () => {
+      const fs = await import("fs");
+      const { SEED_TEACHINGS } = await import("../_core/jania/founderKnowledgeService");
+      const { VECY_VERSION } = await import("../../shared/const");
+
+      const seed54 = SEED_TEACHINGS.find(
+        (t) => t.id === "seed-jania-bloque3-web-tools-async-memory-pg-v34-54",
+      );
+      expect(seed54?.active).toBe(true);
+      expect(VECY_VERSION).toMatch(/^v34\.(5[4-9]|[6-9]\d)$/);
+      const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
+      expect(pkg.version).toMatch(/^34\.(5[4-9]|[6-9]\d)\.0$/);
+    });
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // SUITE 241: GUARDARRAÍL SOLO BIENES RAÍCES, MOTOR EDITORIAL SIN
+  // REPETICIONES, FIX "NO ME GUSTA" Y CONTROL ESTRICTO DE GASTO GEMINI (v34.55)
+  // ═══════════════════════════════════════════════════════════════════════
+  describe("Suite 241 — Guardarraíl Solo Bienes Raíces, Editorial Sin Repeticiones y Control de Gasto (v34.55)", () => {
+    it("1. Verifica bloqueo $0 COP a carbón/off-topic, fix 'No me gusta', motor editorial y cap Gemini", async () => {
+      const { checkNonRealEstatePrivateAbuse } = await import("../_core/jania/heuristics");
+      const { isUserSatisfactionOrFeedbackReply } = await import("../_core/politenessService");
+      const { selectNonRepeatingEditorialTopic, selectWeeklyServicesSpotlight } = await import(
+        "../_core/jania/editorialContentEngine"
+      );
+      const { classifyLlmReasoningComplexity } = await import("../_core/llm");
+
+      expect(
+        checkNonRealEstatePrivateAbuse("Revisa esta LOI de compra de carbón 10.500 BTU puesto en puerto").isOffTopic,
+      ).toBe(true);
+      expect(checkNonRealEstatePrivateAbuse("Vendo casa en Cedritos 3 alcobas $850 millones").isOffTopic).toBe(false);
+
+      expect(isUserSatisfactionOrFeedbackReply("No me gusta que se duplique la respuesta", true).isSatisfied).toBe(
+        false,
+      );
+
+      const t1 = selectNonRepeatingEditorialTopic([]);
+      const t2 = selectNonRepeatingEditorialTopic([t1.topicTitle]);
+      expect(t2.key).not.toBe(t1.key);
+
+      const f1 = selectWeeklyServicesSpotlight([]);
+      const f2 = selectWeeklyServicesSpotlight([f1.topicTitle]);
+      expect(f2.key).not.toBe(f1.key);
+
+      expect(
+        classifyLlmReasoningComplexity("Muéstrame casas en venta en Cedritos", { hasTools: true }).allowPaidFailover,
+      ).toBe(false);
+    });
+
+    it("2. Verifica semilla v34.55 y versión oficial vigente (>= v34.55)", async () => {
+      const fs = await import("fs");
+      const { SEED_TEACHINGS } = await import("../_core/jania/founderKnowledgeService");
+      const { VECY_VERSION } = await import("../../shared/const");
+
+      const seed55 = SEED_TEACHINGS.find(
+        (t) => t.id === "seed-jania-antiabuso-editorial-sin-repetir-control-gasto-v34-55",
+      );
+      expect(seed55?.active).toBe(true);
+      expect(VECY_VERSION).toMatch(/^v34\.(5[5-9]|[6-9]\d)$/);
+      const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
+      expect(pkg.version).toMatch(/^34\.(5[5-9]|[6-9]\d)\.0$/);
+    });
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // SUITE 242: MODERACIÓN REAL DE GRUPOS, VIDEOS PUBLICITARIOS DE INMUEBLES
+  // EN GRUPO 1, BORRADO ADMIN CON SOPORTE LID Y MENCIONES @ AZUL/@TODOS (v34.56)
+  // ═══════════════════════════════════════════════════════════════════════
+  describe("Suite 242 — Moderación Real de Grupos, Videos Publicitarios y Menciones @ Azul/@todos (v34.56)", () => {
+    it("1. Verifica manejo del video publicitario en Grupo 1, borrado de autopromoción de servicios y soporte LID/menciones", async () => {
+      const {
+        evaluateGroupModerationPolicy,
+        isBotGroupAdmin,
+        buildBlueMentionTag,
+        buildGroupAllMentions,
+      } = await import("../_core/jania/groupModerationService");
+
+      const videoDecision = evaluateGroupModerationPolicy({
+        groupKey: "grupo1",
+        text: "@todos",
+        hasVideo: true,
+        hasImageOrDoc: false,
+        senderHadRecentListing: true,
+        participantJid: "573112194836@s.whatsapp.net",
+      });
+      expect(videoDecision.action).toBe("GUIDE_VIDEO_KEEP");
+      expect(videoDecision.shouldDelete).toBe(false);
+      expect(videoDecision.warningMessage).toContain("@573112194836");
+      expect(videoDecision.warningMessage).not.toMatch(/consulta jurídica, procedimental o de avalúo/i);
+
+      const promoDecision = evaluateGroupModerationPolicy({
+        groupKey: "grupo1",
+        text: "Somos agencia de marketing inmobiliario y generamos leads con Facebook Ads",
+        hasVideo: false,
+        hasImageOrDoc: false,
+        participantJid: "573001112233@s.whatsapp.net",
+      });
+      expect(promoDecision.action).toBe("DELETE_AND_WARN");
+      expect(promoDecision.shouldDelete).toBe(true);
+      expect(promoDecision.warningMessage).toContain("@573001112233");
+
+      expect(
+        isBotGroupAdmin([{ id: "167108705018103@lid", admin: "admin" }], { id: "573192919978:15@s.whatsapp.net" }),
+      ).toBe(true);
+      expect(buildBlueMentionTag("573112194836@s.whatsapp.net").mentionText).toBe("@573112194836");
+      expect(buildGroupAllMentions([{ id: "573192919978@s.whatsapp.net" }, { id: "573112194836@s.whatsapp.net" }])).toEqual([
+        "573112194836@s.whatsapp.net",
+      ]);
+
+      // Blindaje adicional v34.56: nombre+género F/M, saludo horario y entrega de códigos #M... -> +57 316 656 9719
+      const { resolveNameAndGender } = await import("../_core/nameAndGenderResolver");
+      const { ensureColombiaTimeGreetingAndGender } = await import("../_core/jania/parsers");
+      const { formatUserMatchCodesMessage, isDirectDmPropertyOfferOrCompleteDemand } = await import(
+        "../_core/jania/dmListingAndMatchService"
+      );
+
+      expect(resolveNameAndGender("Jani Alves").gender).toBe("F");
+      expect(resolveNameAndGender("Joshua Díaz").gender).toBe("M");
+      expect(
+        ensureColombiaTimeGreetingAndGender("¡Hola, María! Bienvenido.", {
+          timeSalutation: "Buenas noches",
+          displayName: "María",
+          isOngoingChat: false,
+          gender: "F",
+        }),
+      ).toContain("¡Buenas noches, María! 👋");
+      expect(
+        isDirectDmPropertyOfferOrCompleteDemand(
+          "Vendo casa en Chía Cundinamarca 180 m2 3 alcobas valor $650 millones",
+        ).shouldSave,
+      ).toBe(true);
+      const matchMsg = formatUserMatchCodesMessage({
+        displayName: "María",
+        matches: [{ matchCode: "#M9001", score: 92, summary: "Casa en Chía" }],
+      });
+      expect(matchMsg).toContain("#M9001");
+      expect(matchMsg).toContain("316 656 9719");
+    });
+
+    it("2. Verifica semilla v34.56 y versión oficial v34.56 (34.56.0)", async () => {
+      const fs = await import("fs");
+      const { SEED_TEACHINGS } = await import("../_core/jania/founderKnowledgeService");
+      const { VECY_VERSION } = await import("../../shared/const");
+
+      const seed56 = SEED_TEACHINGS.find(
+        (t) => t.id === "seed-moderacion-grupos-borrado-videos-menciones-azul-v34-56",
+      );
+      expect(seed56?.active).toBe(true);
+      expect(VECY_VERSION).toBe("v34.56");
+      const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
+      expect(pkg.version).toBe("34.56.0");
     });
   });
 });

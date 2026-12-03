@@ -39,6 +39,19 @@ import { isNonRealEstateText } from './matching';
 import { VECY_OFFICIAL_GROUPS, VECY_BRAND, resolveOfficialVecyGroupKey } from '../../shared/const';
 import { sanitizeResponseMarkdown } from './jania/parsers';
 import { cleanRawUserName } from './nameAndGenderResolver';
+import { isEduardoOrJani } from './jania/sessionManager';
+import {
+  buildBlueMentionTag,
+  buildGroup1QueryRedirectMessage,
+  buildGroup2Or3ListingRedirectMessage,
+  buildGroupAllMentions,
+  buildGroupDeleteKey,
+  buildNormalizedChatStateNode,
+  detectGroupAddressingMode,
+  evaluateGroupModerationPolicy,
+  isBotGroupAdmin,
+  isSenderGroupAdmin,
+} from './jania/groupModerationService';
 
 
 // Tiempo de arranque para omitir mensajes históricos (con 2 min de margen por desfase de reloj)
@@ -255,6 +268,8 @@ export class JaniaMatchBot {
   private authKeyMemoryCache: Map<string, any> = new Map();
   private msgRetryCounterMap: Map<string, { val: unknown; exp: number }> = new Map();
   private participatingGroupsCache: { data: any[]; fetchedAt: number } | null = null;
+  private recentGroup1ListingBySender: Map<string, number> = new Map();
+  private subscribedPresenceTargets: Map<string, number> = new Map();
 
   public getHealthSnapshot() {
     const isEventBufferStuck = Boolean(this.sock?.ev?.isBuffering?.());
@@ -553,46 +568,98 @@ export class JaniaMatchBot {
 
   /**
    * Garantiza que WhatsApp reconozca la cuenta de JanIA como 'available' (en línea)
-   * para que nunca suprima los indicadores de 'escribiendo...' ([...]) ni 'grabando audio...' (🎙️).
+   * y con `me.name` poblado para que nunca suprima los indicadores '[...]' ni '🎙️'.
    */
   public async ensureOnlinePresence(force: boolean = false): Promise<void> {
-    if (!this.sock || typeof this.sock.sendPresenceUpdate !== 'function') return;
+    if (!this.sock) return;
+    try {
+      const me = this.sock?.authState?.creds?.me;
+      if (me && !me.name) {
+        me.name = 'JanIA VECY BIENES RAICES';
+      }
+      if (this.sock?.user && !this.sock.user.name) {
+        this.sock.user.name = 'JanIA VECY BIENES RAICES';
+      }
+    } catch (_) { }
+
     const now = Date.now();
     if (!force && (now - this.lastAvailableBroadcastAt) < 25000) return;
     this.lastAvailableBroadcastAt = now;
-    try {
-      await this.sock.sendPresenceUpdate('available');
-    } catch (_) { }
+
+    let emitted = false;
+    if (typeof this.sock.sendPresenceUpdate === 'function') {
+      try {
+        await this.sock.sendPresenceUpdate('available');
+        emitted = true;
+      } catch (_) { }
+    }
+    if (!emitted && typeof this.sock.sendNode === 'function') {
+      try {
+        await this.sock.sendNode({
+          tag: 'presence',
+          attrs: { name: 'JanIA VECY BIENES RAICES', type: 'available' },
+        });
+      } catch (_) { }
+    }
   }
 
   /**
-   * Emite chatstate ('composing' | 'recording' | 'paused') de forma confiable en WhatsApp,
-   * asegurando presencia 'available', presenceSubscribe y entrega tanto al JID telefónico
-   * (@s.whatsapp.net) como al @lid cuando corresponda.
+   * Emite chatstate ('composing' | 'recording' | 'paused') mediante nodo binario normalizado
+   * sin sufijo :device y con soporte @lid vs @s.whatsapp.net tanto en DMs como en Grupos.
    */
   public async sendPresenceSafe(type: 'composing' | 'recording' | 'paused', jid: string): Promise<void> {
-    if (!this.sock || typeof this.sock.sendPresenceUpdate !== 'function') return;
+    if (!this.sock) return;
     const targets = this.resolvePresenceTargetJids(jid);
     if (targets.length === 0) return;
     if (type !== 'paused') {
       await this.ensureOnlinePresence();
     }
+
+    const botUser = {
+      id: this.sock?.user?.id || this.sock?.authState?.creds?.me?.id || '573192919978@s.whatsapp.net',
+      lid: this.sock?.user?.lid || this.sock?.authState?.creds?.me?.lid || '167108705018103@lid',
+    };
+
     for (const target of targets) {
       try {
-        if (type !== 'paused' && typeof this.sock.presenceSubscribe === 'function') {
-          await Promise.race([
-            Promise.resolve(this.sock.presenceSubscribe(target)).catch(() => {}),
-            new Promise<void>((r) => setTimeout(r, 600))
-          ]);
+        const isGroupTarget = target.endsWith('@g.us');
+        if (type !== 'paused' && !isGroupTarget && typeof this.sock.presenceSubscribe === 'function') {
+          const lastSub = this.subscribedPresenceTargets.get(target) || 0;
+          if ((Date.now() - lastSub) > 5 * 60 * 1000) {
+            if (this.subscribedPresenceTargets.size >= 300) {
+              const oldest = this.subscribedPresenceTargets.keys().next().value;
+              if (oldest) this.subscribedPresenceTargets.delete(oldest);
+            }
+            this.subscribedPresenceTargets.set(target, Date.now());
+            await Promise.race([
+              Promise.resolve(this.sock.presenceSubscribe(target)).catch(() => {}),
+              new Promise<void>((r) => setTimeout(r, 600))
+            ]);
+          }
         }
-        await this.sock.sendPresenceUpdate(type, target);
+
+        if (typeof this.sock.sendNode === 'function') {
+          let groupMode: 'lid' | 'pn' | null = null;
+          if (isGroupTarget) {
+            try {
+              const meta = await this.getCachedGroupMetadata(target);
+              groupMode = detectGroupAddressingMode(meta);
+            } catch (_) {
+              groupMode = 'pn';
+            }
+          }
+          const chatStateNode = buildNormalizedChatStateNode(type, target, botUser, groupMode);
+          await this.sock.sendNode(chatStateNode);
+        } else if (typeof this.sock.sendPresenceUpdate === 'function') {
+          await this.sock.sendPresenceUpdate(type, target);
+        }
       } catch (_) { }
     }
   }
 
   /**
    * Inicia un bucle continuo de presencia ('composing' o 'recording') sobre todos los JIDs resueltos
-   * del chat para mantener visibles los tres puntitos bailarines ([...]) o el micrófono (🎙️).
+   * usando <chatstate> normalizado para mantener visibles '[...]' y '🎙️' en DMs y Grupos.
    */
   public startPresenceLoop(
     jid: string,
@@ -603,7 +670,14 @@ export class JaniaMatchBot {
     if (!this.sock || targets.length === 0) return () => {};
     this.ensureOnlinePresence().catch(() => {});
     const [primary, ...extra] = targets;
-    return startContinuousPresence(this.sock, primary, type, intervalMs, extra);
+    return startContinuousPresence(
+      this.sock,
+      primary,
+      type,
+      intervalMs,
+      extra,
+      (state, target) => this.sendPresenceSafe(state, target),
+    );
   }
 
   /**
@@ -1558,12 +1632,21 @@ export class JaniaMatchBot {
       });
 
       // Interceptar sendNode saliente para cancelar failsafes cuando Baileys ya envió el <ack> nativo
+      // y normalizar chatstate (@lid / sin sufijo :device) para preservar '[...]' y '🎙️'
       if (this.sock && typeof this.sock.sendNode === 'function') {
         const originalSendNode = this.sock.sendNode.bind(this.sock);
         this.sock.sendNode = async (node: any) => {
           try {
             if (node?.tag === 'ack' && node?.attrs?.id) {
               this.markStanzaAcked(node.attrs.class, node.attrs.id);
+            } else if (node?.tag === 'chatstate' && node?.attrs?.to) {
+              const targetTo = String(node.attrs.to);
+              if (targetTo.endsWith('@lid')) {
+                const normalizedLid = cleanJid(this.sock?.user?.lid || this.sock?.authState?.creds?.me?.lid || '167108705018103@lid');
+                node.attrs.from = normalizedLid;
+              } else if (node.attrs.from) {
+                node.attrs.from = cleanJid(String(node.attrs.from));
+              }
             }
           } catch (_) { }
           return originalSendNode(node);
@@ -2404,6 +2487,57 @@ export class JaniaMatchBot {
               this.recordPassiveGroupContext(chatId, msg.pushName || senderId.split('@')[0], body);
             }
 
+            const participantJidForMention = cleanJid(msg.key.participant || senderId);
+            const resolvedGroupSenderPhone = senderId.endsWith('@lid')
+              ? this.resolvePhoneForLid(senderId)
+              : null;
+            const isFounderSender =
+              isEduardoOrJani(senderId) ||
+              isEduardoOrJani(participantJidForMention) ||
+              (resolvedGroupSenderPhone ? isEduardoOrJani(resolvedGroupSenderPhone) : false) ||
+              isSenderGroupAdmin(meta?.participants, senderId, participantJidForMention, resolvedGroupSenderPhone);
+
+            const isVideoMessage = !!rawMsg?.videoMessage;
+
+            if (isOfficialGroup && resolvedOfficialKey && !isReactionMessage && !isFounderSender && !this.isFromOwnBotAccount(msg, senderId)) {
+              const recentTs = this.recentGroup1ListingBySender.get(senderId) || this.recentGroup1ListingBySender.get(participantJidForMention) || 0;
+              const senderHadRecentListing = recentTs > 0 && (Date.now() - recentTs) < 5 * 60 * 1000;
+              const modDecision = evaluateGroupModerationPolicy({
+                groupKey: resolvedOfficialKey,
+                text: body,
+                hasVideo: isVideoMessage,
+                hasImageOrDoc: hasImageOrDocMedia,
+                isFounder: isFounderSender,
+                senderHadRecentListing,
+                participantJid: participantJidForMention,
+                fallbackName: msg.pushName || undefined,
+              });
+
+              if (modDecision.action === 'DELETE_AND_WARN' && modDecision.warningMessage) {
+                await this.safeReact(chatId, msg.key, '🚫', 'WARNING-REACT');
+                await this.queuedSend(chatId, modDecision.warningMessage, {
+                  mentions: [participantJidForMention],
+                  quoted: msg,
+                  allowGroupMessage: true,
+                  allowExternalGroupResponse: true,
+                });
+                await this.logToDb(chatId, 'janIA', `[GROUP-MODERATION-DELETE] ${modDecision.warningMessage}`);
+                this.deleteGroupMessageAsAdmin(chatId, msg.key, participantJidForMention, 1200).catch(() => {});
+                continue;
+              }
+
+              if (modDecision.action === 'GUIDE_VIDEO_KEEP' && modDecision.warningMessage) {
+                await this.safeReact(chatId, msg.key, '🎬', 'VIDEO-GUIDE-REACT');
+                await this.queuedSend(chatId, modDecision.warningMessage, {
+                  mentions: [participantJidForMention],
+                  quoted: msg,
+                  allowGroupMessage: true,
+                });
+                await this.logToDb(chatId, 'janIA', `[GRUPO1-VIDEO-GUIDE] ${modDecision.warningMessage}`);
+                continue;
+              }
+            }
+
             const { checkStrictOffTopic } = await import('./jania/heuristics');
             const isStrictOffTopicInGroup = isOfficialGroup && checkStrictOffTopic(body).isOffTopic;
 
@@ -2416,7 +2550,7 @@ export class JaniaMatchBot {
             // En Soporte Legal (Buzón) y Círculo Cero, responder a consultas legítimas, moderar off-topic o continuar conversación.
             // En Grupo 1, moderar mensajes ajenos a ofertas/demandas (off-topic o charla ajena). En grupos externos, responder solo ante mención directa.
             const hasMeaningfulQuery = ((textClean.length >= 4 || isConversationalContinuation) && !isShortCourtesy && !isReactionMessage) || hasRawMedia;
-            const isMainGroupNonListingOffTopic = isMainGroup && !isListing && !isReactionMessage && (isStrictOffTopicInGroup || (!isShortCourtesy && body.trim().length >= 12));
+            const isMainGroupNonListingOffTopic = isMainGroup && !isListing && !isReactionMessage && !isVideoMessage && (isStrictOffTopicInGroup || (!isShortCourtesy && body.trim().length >= 12));
             const shouldRespond = (isBuzonGroup || isCirculoGroup)
               ? hasMeaningfulQuery
               : isMainGroup
@@ -2424,6 +2558,14 @@ export class JaniaMatchBot {
                 : hasDirectMention;
 
             if (isListing) {
+              if (isMainGroup && !isVideoMessage) {
+                if (this.recentGroup1ListingBySender.size >= 200) {
+                  const oldestKey = this.recentGroup1ListingBySender.keys().next().value;
+                  if (oldestKey) this.recentGroup1ListingBySender.delete(oldestKey);
+                }
+                this.recentGroup1ListingBySender.set(senderId, Date.now());
+                this.recentGroup1ListingBySender.set(participantJidForMention, Date.now());
+              }
               await this.handleIncomingGroupMessage(msg, chatId, body, imageBufferImmediate, pdfBufferImmediate, pdfMimeTypeImmediate);
               continue;
             }
@@ -2915,8 +3057,8 @@ export class JaniaMatchBot {
               const voiceSummary = buildConciseVoiceSummaryText(String(reply));
               const media = await textToSpeechMedia(voiceSummary.spokenText, "OGG_OPUS", { userId: senderId });
               if (media && media.data) {
-                // Mantener activa la presencia 'Grabando audio... 🎙️' durante al menos 1.8s para visibilidad total en el móvil del usuario
-                await new Promise(r => setTimeout(r, 1800));
+                // Mantener activa la presencia 'Grabando audio... 🎙️' durante al menos 2.2s para visibilidad total en el móvil/web del usuario
+                await new Promise(r => setTimeout(r, 2200));
                 const audioBuffer = Buffer.from(media.data, 'base64');
                 await this.queuedSend(senderId, {
                   audio: audioBuffer,
@@ -2967,7 +3109,7 @@ export class JaniaMatchBot {
                         const politeMsg = isRecurrent
                           ? formatPersuasiveRecurrentUserReviewMessage(userName)
                           : formatImmediatePoliteReviewMessage(userName);
-                        await new Promise(r => setTimeout(r, 1500));
+                        await new Promise(r => setTimeout(r, 2200));
                         await this.queuedSend(senderId, politeMsg, { allowDirectMessage: true, skipDelay: true });
                         await this.logToDb(senderId, 'janIA', politeMsg);
                         const { appendDmHistory } = await import('./janIA');
@@ -3169,7 +3311,7 @@ export class JaniaMatchBot {
                   const politeMsg = isRecurrentFreeBeneficiary
                     ? formatPersuasiveRecurrentUserReviewMessage(userName)
                     : formatImmediatePoliteReviewMessage(userName);
-                  await new Promise(r => setTimeout(r, 1500));
+                  await new Promise(r => setTimeout(r, 2200));
                   await this.queuedSend(senderId, politeMsg, { allowDirectMessage: true, skipDelay: true });
                   await this.logToDb(senderId, 'janIA', politeMsg);
                   const { appendDmHistory } = await import('./janIA');
@@ -3467,73 +3609,56 @@ export class JaniaMatchBot {
       }
 
       // 🛡️ MODERACIÓN ESTRICTA EN GRUPO 1: EXCLUSIVO PARA OFERTAS🏷️ Y DEMANDAS📝
+      const participantJidForMention = cleanJid((msg.key as any)?.participant || senderId);
+      let directGroupMeta: any = null;
+      try {
+        directGroupMeta = await this.getCachedGroupMetadata(chatId);
+      } catch (_) { }
+      const isFounderSender =
+        isEduardoOrJani(senderId) ||
+        isEduardoOrJani(resolvedSenderId) ||
+        isEduardoOrJani(participantJidForMention) ||
+        isSenderGroupAdmin(directGroupMeta?.participants, senderId, resolvedSenderId, participantJidForMention);
       const isMainGroupChat = chatId === this.targetGroupId;
-      if (isMainGroupChat) {
-        let isBotAdmin = false;
-        try {
-          const metadata = await this.getCachedGroupMetadata(chatId);
-          const me = this.sock.user?.id ? this.sock.user.id.split(':')[0] : '';
-          const myParticipant = metadata?.participants?.find((p: any) => p.id.split('@')[0] === me);
-          isBotAdmin = !!myParticipant && (myParticipant.admin === 'admin' || myParticipant.admin === 'superadmin');
-        } catch (_) { }
-
-        const cleanUserName = extractFirstName(cleanRawUserName(realName || msg.pushName || "")) || extractFirstName(realName) || "colega";
-        const redirectMsg =
-          `⚠️ *AVISO DE MODERACIÓN — VECY BIENES RAÍCES* ⚠️\n\n` +
-          `Hola ${cleanUserName} 👋🏻, este grupo (*${VECY_OFFICIAL_GROUPS.grupo1.name}*) está reservado *EXCLUSIVAMENTE* para la publicación de *OFERTAS🏷️ y DEMANDAS📝 inmobiliarias*.\n\n` +
-          `Para mantener este canal 100% limpio y ágil para encontrar coincidencias sin saturar a los colegas, por favor comparte tus consultas o temas en nuestros canales autorizados:\n\n` +
-          `💡 *Grupo 2 (Tips, Noticias y Consultas Inmobiliarias):*\n👉 ${VECY_OFFICIAL_GROUPS.grupo2.inviteLink}\n\n` +
-          `🚀 *Grupo 3 (Proyecto VECY BIENES RAÍCES, Casos y Foros):*\n👉 ${VECY_OFFICIAL_GROUPS.grupo3.inviteLink}\n\n` +
-          `📲 *O escríbeme directamente a mi chat privado de JanIA:*\n👉 https://wa.me/573192919978\n\n` +
-          `_Para conservar el orden del grupo, procederé a eliminar tu mensaje en unos segundos. ¡Gracias por tu comprensión y apoyo mutuo!_ 🤝✨`;
+      if (isMainGroupChat && !isFounderSender) {
+        const redirectMsg = buildGroup1QueryRedirectMessage(participantJidForMention, realName || msg.pushName || undefined);
 
         await this.safeReact(chatId, msg.key, '🚫', 'WARNING-REACT');
-        await this.queuedSend(chatId, redirectMsg, { mentions: [senderId], quoted: msg });
+        await this.queuedSend(chatId, redirectMsg, { mentions: [participantJidForMention], quoted: msg, allowGroupMessage: true });
         await this.sock.sendPresenceUpdate('paused', chatId);
         await this.logToDb(chatId, 'janIA', `[GRUPO1-MODERATION] ${redirectMsg}`);
-
-        if (isBotAdmin && msg.key?.id) {
-          setTimeout(async () => {
-            try {
-              if (this.sock) {
-                await this.sock.sendMessage(chatId, { delete: msg.key });
-                console.log(`[JANIA-MODERATION] 🗑️ Mensaje de consulta eliminado en Grupo 1: ${msg.key.id}`);
-              }
-            } catch (delErr) {
-              console.warn(`[JANIA-MODERATION] Error eliminando mensaje en Grupo 1:`, delErr);
-            }
-          }, 3500);
-        }
+        await this.deleteGroupMessageAsAdmin(chatId, msg.key, participantJidForMention, 1200);
         return;
       }
 
-      // 🛡️ MODERACIÓN PRIORITARIA EN GRUPOS 2 Y 3 ANTES DE VERIFICACIÓN ID/CONTACTO (v34.27)
+      // 🛡️ MODERACIÓN PRIORITARIA EN GRUPOS 2 Y 3 ANTES DE VERIFICACIÓN ID/CONTACTO (v34.27 / v34.56)
       const isBuzonOrCirculo = chatId === this.buzonGroupId || chatId === this.circuloGroupId;
-      if (isBuzonOrCirculo) {
-        const { checkStrictOffTopic } = await import('./jania/heuristics');
-        const offTopicEarly = checkStrictOffTopic(bodyText);
+      if (isBuzonOrCirculo && !isFounderSender) {
+        const officialGroupKeyForMod = chatId === this.buzonGroupId ? 'grupo2' : 'grupo3';
         const rawUnwrappedForMod = unwrapMessage(msg.message);
+        const modDecision = evaluateGroupModerationPolicy({
+          groupKey: officialGroupKeyForMod,
+          text: bodyText,
+          hasVideo: !!rawUnwrappedForMod?.videoMessage,
+          hasImageOrDoc: !!rawUnwrappedForMod?.imageMessage || !!rawUnwrappedForMod?.documentMessage,
+          isFounder: isFounderSender,
+          participantJid: participantJidForMention,
+          fallbackName: realName || msg.pushName || undefined,
+        });
         const isStandaloneOffTopicVideo =
           !!rawUnwrappedForMod?.videoMessage &&
           (!bodyText.trim() || !/\b(?:inmueble|arriendo|venta|consulta|ley|predial|ctl|escritura|vecy|jania)\b/i.test(bodyText));
-        if (offTopicEarly.isOffTopic || isStandaloneOffTopicVideo) {
-          const reasonLabel = offTopicEarly.reason || 'videos o material ajeno a consultas inmobiliarias';
-          const cleanUserNameMod = extractFirstName(cleanRawUserName(realName || msg.pushName || "")) || extractFirstName(realName) || "colega";
-          const modWarning =
-            `Hola ${cleanUserNameMod} 👋🏻. El contenido relacionado con *${reasonLabel}* no está permitido en este grupo oficial de VECY BIENES RAÍCES. 🚫\n\n` +
-            `Aquí atendemos consultas inmobiliarias, legales, tributarias, avalúos y novedades del proyecto. Eliminaré este mensaje para mantener el canal limpio. 🤝`;
+        if (modDecision.action === 'DELETE_AND_WARN' || isStandaloneOffTopicVideo) {
+          const { mentionText } = buildBlueMentionTag(participantJidForMention, realName || msg.pushName || undefined);
+          const fallbackWarning =
+            `🚫 *MENSAJE ELIMINADO — MODERACIÓN VECY BIENES RAÍCES* 🚫\n\n` +
+            `Hola ${mentionText} 👋🏻, como administradora acabo de eliminar este video o material ajeno a consultas inmobiliarias.\n\n` +
+            `Aquí atendemos consultas jurídicas, tributarias, avalúos y novedades del proyecto *VECY BIENES RAÍCES* en \`https://vecygroup.com\`. 🤝`;
+          const modWarning = modDecision.warningMessage || fallbackWarning;
           await this.safeReact(chatId, msg.key, '🚫', 'WARNING-REACT');
-          await this.queuedSend(chatId, modWarning, { mentions: groupMentions, quoted: msg, allowExternalGroupResponse: true });
+          await this.queuedSend(chatId, modWarning, { mentions: groupMentions, quoted: msg, allowGroupMessage: true, allowExternalGroupResponse: true });
           await this.logToDb(chatId, 'janIA', `[GROUP-MODERATION] ${modWarning}`);
-          if (msg.key?.id) {
-            setTimeout(async () => {
-              try {
-                if (this.sock) {
-                  await this.sock.sendMessage(chatId, { delete: msg.key });
-                }
-              } catch (_) { }
-            }, 3500);
-          }
+          await this.deleteGroupMessageAsAdmin(chatId, msg.key, participantJidForMention, 1200);
           await this.sock.sendPresenceUpdate('paused', chatId);
           return;
         }
@@ -3776,40 +3901,30 @@ export class JaniaMatchBot {
         return;
       }
 
-      if (result && (chatId === this.buzonGroupId || chatId === this.circuloGroupId)) {
+      if (result && (chatId === this.buzonGroupId || chatId === this.circuloGroupId) && !isFounderSender) {
+        const officialGroupKey = chatId === this.buzonGroupId ? 'grupo2' : 'grupo3';
         if (result.classification === 'INMUEBLE' || result.classification === 'REQUERIMIENTO') {
-          const cleanUserName = extractFirstName(cleanRawUserName(realName || msg.pushName || "")) || extractFirstName(realName) || "colega";
-          const redirectText =
-            `Hola ${cleanUserName} 👋🏻, publicaste una ${result.classification === 'INMUEBLE' ? 'oferta' : 'demanda'} inmobiliaria en este grupo.\n\n` +
-            `Para que JanIA y toda la comunidad puedan hacer el cruce (MATCH), por favor publícala en nuestro grupo exclusivo:\n\n` +
-            `🏢 *${VECY_OFFICIAL_GROUPS.grupo1.name}*\n👉 ${VECY_OFFICIAL_GROUPS.grupo1.inviteLink}\n\n` +
-            `_Eliminaré tu publicación de este canal en unos segundos para mantener el orden. ¡Gracias!_ 🤝✨`;
+          const redirectText = buildGroup2Or3ListingRedirectMessage(
+            officialGroupKey,
+            result.classification,
+            participantJidForMention,
+            realName || msg.pushName || undefined,
+          );
           await this.safeReact(chatId, msg.key, '🚫', 'WARNING-REACT');
-          await this.queuedSend(chatId, redirectText, { mentions: groupMentions, quoted: msg, allowExternalGroupResponse: true });
+          await this.queuedSend(chatId, redirectText, {
+            mentions: [participantJidForMention],
+            quoted: msg,
+            allowGroupMessage: true,
+            allowExternalGroupResponse: true,
+          });
           await this.logToDb(chatId, 'janIA', redirectText);
-          if (msg.key?.id) {
-            setTimeout(async () => {
-              try {
-                if (this.sock) {
-                  await this.sock.sendMessage(chatId, { delete: msg.key });
-                }
-              } catch (_) { }
-            }, 3500);
-          }
+          await this.deleteGroupMessageAsAdmin(chatId, msg.key, participantJidForMention, 1200);
           await this.sock.sendPresenceUpdate('paused', chatId);
           return;
         }
         if (result.classification === 'VIOLACION_DE_NORMAS') {
           await this.safeReact(chatId, msg.key, '🚫', 'WARNING-REACT');
-          if (msg.key?.id) {
-            setTimeout(async () => {
-              try {
-                if (this.sock) {
-                  await this.sock.sendMessage(chatId, { delete: msg.key });
-                }
-              } catch (_) { }
-            }, 3500);
-          }
+          this.deleteGroupMessageAsAdmin(chatId, msg.key, participantJidForMention, 1200).catch(() => {});
         }
       }
 
@@ -3906,7 +4021,7 @@ export class JaniaMatchBot {
               const groupUserId = msg.key.participant || msg.key.remoteJid || chatId;
               const media = await textToSpeechMedia(groupVoiceSummary.spokenText, "OGG_OPUS", { userId: groupUserId });
               if (media && media.data) {
-                await new Promise(r => setTimeout(r, 1500));
+                await new Promise(r => setTimeout(r, 2200));
                 const audioBuffer = Buffer.from(media.data, 'base64');
                 await this.queuedSend(chatId, {
                   audio: audioBuffer,
@@ -4214,9 +4329,7 @@ export class JaniaMatchBot {
       let isBotAdmin = false;
       try {
         const metadata = await this.getCachedGroupMetadata(chatId);
-        const me = this.sock.user?.id ? this.sock.user.id.split(':')[0] : '';
-        const myParticipant = metadata?.participants?.find((p: any) => p.id.split('@')[0] === me);
-        isBotAdmin = !!myParticipant && (myParticipant.admin === 'admin' || myParticipant.admin === 'superadmin');
+        isBotAdmin = isBotGroupAdmin(metadata?.participants, this.sock?.user);
       } catch (_) { }
 
       // Modo Fantasma: sin amonestaciones por doble posteo.
@@ -4673,9 +4786,7 @@ export class JaniaMatchBot {
         let isBotAdmin = false;
         try {
           const metadata = await this.getCachedGroupMetadata(chatId);
-          const me = this.sock.user?.id ? this.sock.user.id.split(':')[0] : '';
-          const myParticipant = metadata?.participants?.find((p: any) => p.id.split('@')[0] === me);
-          isBotAdmin = !!myParticipant && (myParticipant.admin === 'admin' || myParticipant.admin === 'superadmin');
+          isBotAdmin = isBotGroupAdmin(metadata?.participants, this.sock?.user);
         } catch (_) { }
 
         if (!isWarning) {
@@ -4693,31 +4804,41 @@ export class JaniaMatchBot {
           }
         } else {
           const isOfficial = chatId === this.targetGroupId || chatId === this.buzonGroupId || chatId === this.circuloGroupId;
+          const lastMsg = buffer.messages[buffer.messages.length - 1]?.originalMsg;
+          const bufferParticipantJid = cleanJid((lastMsg?.key as any)?.participant || senderId);
+          const isFounderBuffer =
+            isEduardoOrJani(senderId) ||
+            isEduardoOrJani(resolvedSenderId) ||
+            isEduardoOrJani(bufferParticipantJid) ||
+            isSenderGroupAdmin(
+              (await this.getCachedGroupMetadata(chatId).catch(() => null))?.participants,
+              senderId,
+              resolvedSenderId,
+              bufferParticipantJid,
+            );
+
           // Si el usuario cometió una infracción o publicó en grupo equivocado en un grupo oficial (1, 2 o 3)
-          if (result.classification === "VIOLACION_DE_NORMAS" && isOfficial) {
-            const lastMsg = buffer.messages[buffer.messages.length - 1]?.originalMsg;
+          if (result.classification === "VIOLACION_DE_NORMAS" && isOfficial && !isFounderBuffer) {
             if (lastMsg && lastMsg.key && lastMsg.key.id && !lastMsg.key.fromMe) {
               // 1. Reaccionar PRIMERO con 🚫 en los grupos oficiales
               await this.safeReact(chatId, lastMsg.key, '🚫', 'WARNING-REACT');
             }
             if (result.response && result.response.trim() !== "") {
-              const textToDeliver = result.response;
-              // 2. Enviar el texto cordial de advertencia y redirección citando el mensaje
-              await this.queuedSend(chatId, textToDeliver, { quoted: lastMsg });
+              const { mentionText } = buildBlueMentionTag(bufferParticipantJid, userName);
+              const textToDeliver = result.response.includes(mentionText)
+                ? result.response
+                : `${mentionText}\n${result.response}`;
+              // 2. Enviar el texto cordial de advertencia y redirección citando el mensaje con etiqueta @ azul
+              await this.queuedSend(chatId, textToDeliver, {
+                mentions: [bufferParticipantJid],
+                quoted: lastMsg,
+                allowGroupMessage: true,
+              });
               await this.logToDb(chatId, 'janIA', `[GROUP-WARNING] ${textToDeliver}`);
             }
-            // 3. Si ocurrió en cualquier grupo oficial (1, 2 o 3) y el bot es admin, eliminar el mensaje indebido tras 3.5 segundos
-            if (isOfficial && isBotAdmin && lastMsg?.key?.id) {
-              setTimeout(async () => {
-                try {
-                  if (this.sock) {
-                    await this.sock.sendMessage(chatId, { delete: lastMsg.key });
-                    console.log(`[JANIA-MODERATION] 🗑️ Mensaje indebido de buffer eliminado en grupo oficial ${chatId}: ${lastMsg.key.id}`);
-                  }
-                } catch (delErr) {
-                  console.warn(`[JANIA-MODERATION] Error eliminando mensaje de buffer en ${chatId}:`, delErr);
-                }
-              }, 3500);
+            // 3. Si ocurrió en cualquier grupo oficial (1, 2 o 3), eliminar el mensaje indebido de inmediato como administradora (soporte LID)
+            if (lastMsg?.key?.id && (isBotAdmin || isOfficial)) {
+              await this.deleteGroupMessageAsAdmin(chatId, lastMsg.key, bufferParticipantJid, 1200);
             }
           }
         }
@@ -5098,6 +5219,26 @@ Aquí tienes el contacto directo del aliado que ofrece la propiedad:
           if (options.mentions) {
             messagePayload.mentions = options.mentions;
           }
+        }
+
+        // 📣 Soporte @todos (mentionAll) en grupos cuando JanIA envía comunicados generales como administradora
+        if (options.mentionAll === true && targetJid.endsWith('@g.us')) {
+          try {
+            const groupMetaAll = await this.getCachedGroupMetadata(targetJid);
+            const allParticipantJids = buildGroupAllMentions(groupMetaAll?.participants, [
+              this.sock?.user?.id || '',
+              this.sock?.user?.lid || '',
+            ]);
+            if (allParticipantJids.length > 0) {
+              const merged = Array.from(new Set([...(messagePayload.mentions || []), ...allParticipantJids]));
+              messagePayload.mentions = merged;
+            }
+            if (typeof messagePayload.text === 'string' && !/@todos\b|@all\b/i.test(messagePayload.text)) {
+              messagePayload.text = `@todos\n\n${messagePayload.text}`;
+            } else if (typeof messagePayload.caption === 'string' && !/@todos\b|@all\b/i.test(messagePayload.caption)) {
+              messagePayload.caption = `@todos\n\n${messagePayload.caption}`;
+            }
+          } catch (_) { }
         }
         // Si es un objeto de tipo MessageMedia (de whatsapp-web.js)
         else if (content && content.data && content.mimetype) {
@@ -5641,6 +5782,54 @@ Aquí tienes el contacto directo del aliado que ofrece la propiedad:
   }
 
   /**
+   * 🗑️ Elimina un mensaje infractor en grupo como administradora (soporte LID + PN en Baileys v34.56)
+   */
+  public async deleteGroupMessageAsAdmin(
+    chatId: string,
+    msgKey: any,
+    fallbackParticipantJid?: string,
+    delayMs: number = 1200,
+  ): Promise<boolean> {
+    if (!this.sock || !msgKey?.id) return false;
+    const isOfficial = Boolean(
+      resolveOfficialVecyGroupKey(chatId) ||
+        chatId === this.targetGroupId ||
+        chatId === this.buzonGroupId ||
+        chatId === this.circuloGroupId,
+    );
+    let isBotAdmin = false;
+    try {
+      const metadata = await this.getCachedGroupMetadata(chatId);
+      isBotAdmin = isBotGroupAdmin(metadata?.participants, this.sock?.user);
+    } catch (_) { }
+
+    if (!isBotAdmin && !isOfficial) {
+      return false;
+    }
+
+    const deleteKey = buildGroupDeleteKey(chatId, msgKey, fallbackParticipantJid);
+    const executeDelete = async (): Promise<boolean> => {
+      try {
+        if (!this.sock) return false;
+        await this.sock.sendMessage(chatId, { delete: deleteKey });
+        console.log(`[JANIA-MODERATION] 🗑️ Mensaje eliminado como admin en ${chatId}: ${deleteKey.id}`);
+        return true;
+      } catch (delErr) {
+        console.warn(`[JANIA-MODERATION] No se pudo eliminar mensaje ${deleteKey.id} en ${chatId}:`, delErr);
+        return false;
+      }
+    };
+
+    if (delayMs <= 0) {
+      return executeDelete();
+    }
+    setTimeout(() => {
+      void executeDelete();
+    }, delayMs);
+    return true;
+  }
+
+  /**
    * 🗑️ Elimina inmediatamente un mensaje infractor en WhatsApp por su key (v33.17)
    */
   public async deleteMessage(targetJid: string, messageKey: any): Promise<boolean> {
@@ -5680,7 +5869,13 @@ Aquí tienes el contacto directo del aliado que ofrece la propiedad:
     }
   }
 
-  public async sendToGroup(text: string, mediaPath?: string, mentions?: string[], groupId?: string) {
+  public async sendToGroup(
+    text: string,
+    mediaPath?: string,
+    mentions?: string[],
+    groupId?: string,
+    options?: { mentionAll?: boolean },
+  ) {
     try {
       const target = groupId || this.targetGroupId;
       let targetJid = target;
@@ -5721,10 +5916,13 @@ Aquí tienes el contacto directo del aliado que ofrece la propiedad:
 
       // Los canales de WhatsApp no admiten menciones grupales
       if (mentions && mentions.length > 0 && !targetJid.endsWith('@newsletter')) {
-        messagePayload.mentions = mentions.map(m => m.endsWith('@s.whatsapp.net') ? m : m.replace('@c.us', '@s.whatsapp.net'));
+        messagePayload.mentions = mentions.map(m => m.endsWith('@s.whatsapp.net') || m.endsWith('@lid') ? m : m.replace('@c.us', '@s.whatsapp.net'));
       }
 
-      const sent = await this.queuedSend(targetJid, messagePayload);
+      const sent = await this.queuedSend(targetJid, messagePayload, {
+        allowGroupMessage: true,
+        ...(options?.mentionAll ? { mentionAll: true } : {}),
+      });
       if (sent && sent.key && sent.key.id) {
         console.log(`[JANIA-MATCH] ✓ Mensaje enviado al destino ${targetJid} (ID: ${sent.key.id}).`);
         return { success: true, messageId: sent.key.id };

@@ -58,6 +58,19 @@ import {
 import { resolveNameAndGender } from "../../nameAndGenderResolver";
 import { getGreetingByTime, getColombiaDateTimeContext } from "../parsers";
 import { extractStickerTagFromReply, getJaniaStickerByKey, selectContextualStickerForDm } from "../stickerService";
+import {
+  DEFAULT_PUPPETEER_FAST_RACE_MS,
+  extractAsyncJobCodeFromText,
+  formatAsyncTaskStatusReply,
+  getAsyncTaskStatus,
+  getLatestAsyncTaskForUser,
+  isAsyncJobStatusQuery,
+  runHeavyTaskWithFastRace,
+} from "../asyncTaskQueueService";
+import {
+  buildNonRealEstateBoundaryReply,
+  checkNonRealEstatePrivateAbuse,
+} from "../heuristics";
 
 export interface WebSkillEvaluationResult {
   handled: boolean;
@@ -170,6 +183,37 @@ export async function evaluateWebDeterministicSkills(params: {
   const { message, userId, userName, hasActiveHistory, lastAssistantText, formatRawListingGuide } = params;
   const clean = (message || "").trim();
   if (!clean) return { handled: false };
+
+  // 0. Seguimiento instantáneo de trámites asíncronos (radicado TRM-XXXXXX)
+  const requestedJobCode = extractAsyncJobCodeFromText(clean);
+  if (requestedJobCode || isAsyncJobStatusQuery(clean)) {
+    const job = requestedJobCode
+      ? await getAsyncTaskStatus(requestedJobCode)
+      : await getLatestAsyncTaskForUser(userId);
+    if (requestedJobCode || job) {
+      return {
+        handled: true,
+        replyText: formatAsyncTaskStatusReply(job, requestedJobCode || undefined),
+        pdfUrl: job?.pdfUrl,
+        pdfFileName: job?.pdfFileName,
+        stickerKey: "ok",
+        stickerUrl: "/assets/stickers/jania_ok.webp",
+      };
+    }
+  }
+
+  // 0.5 Guardarraíl estricto Solo Bienes Raíces ($0 COP antes del LLM)
+  const nonRealEstateWeb = checkNonRealEstatePrivateAbuse(clean, {
+    recentHistoryText: lastAssistantText,
+  });
+  if (nonRealEstateWeb.isOffTopic) {
+    return {
+      handled: true,
+      replyText: buildNonRealEstateBoundaryReply(nonRealEstateWeb.reason, userName),
+      stickerKey: "ok",
+      stickerUrl: "/assets/stickers/jania_ok.webp",
+    };
+  }
 
   // 1. Guías rápidas Predial / Cédula
   const helpType = isServiceHelpRequest(clean);
@@ -354,8 +398,29 @@ export async function evaluateWebDeterministicSkills(params: {
 
   // 8. IDU Paz y Salvo Valorización Bogotá
   if (isIduInquiry(clean) || hasPendingIduSession(userId)) {
-    const iduCheck = await executeIduAssistanceFromWhatsApp(clean, userId, true);
-    if (iduCheck.isIduRequest && iduCheck.reportText) {
+    let iduCheck: any;
+    if (process.env.NODE_ENV !== "test") {
+      const iduRace = await runHeavyTaskWithFastRace({
+        taskType: "idu",
+        userId,
+        channel: "web",
+        queryLabel: clean.slice(0, 80),
+        fastTimeoutMs: DEFAULT_PUPPETEER_FAST_RACE_MS,
+        execute: () => executeIduAssistanceFromWhatsApp(clean, userId, true),
+      });
+      if (iduRace.deferred) {
+        return {
+          handled: true,
+          replyText: iduRace.ackMessage,
+          stickerKey: "ok",
+          stickerUrl: "/assets/stickers/jania_ok.webp",
+        };
+      }
+      iduCheck = iduRace.result;
+    } else {
+      iduCheck = await executeIduAssistanceFromWhatsApp(clean, userId, true);
+    }
+    if (iduCheck?.isIduRequest && iduCheck?.reportText) {
       const pdfUrl = persistWebGeneratedPdf(iduCheck.pdfBuffer, iduCheck.pdfFileName);
       const reply = appendGroupSatisfactionClosing(iduCheck.reportText) +
         (pdfUrl ? `\n\n📥 *Descargar Certificado IDU PDF:* ${pdfUrl}` : "");
@@ -372,8 +437,30 @@ export async function evaluateWebDeterministicSkills(params: {
   }
 
   // 9. Predial Bogotá (CHIP + Cédula/NIT)
-  const predialCheck = await executePredialAssistanceFromWhatsApp(clean, userId, true);
-  if (predialCheck.isPredialRequest && predialCheck.reportText) {
+  const looksLikePredialQuery = /\b(?:chip|predial|impuesto\s+predial|shd|hacienda|aaa\d{4})\b/i.test(clean);
+  let predialCheck: any;
+  if (process.env.NODE_ENV !== "test" && looksLikePredialQuery) {
+    const predialRace = await runHeavyTaskWithFastRace({
+      taskType: "predial",
+      userId,
+      channel: "web",
+      queryLabel: clean.slice(0, 80),
+      fastTimeoutMs: DEFAULT_PUPPETEER_FAST_RACE_MS,
+      execute: () => executePredialAssistanceFromWhatsApp(clean, userId, true),
+    });
+    if (predialRace.deferred) {
+      return {
+        handled: true,
+        replyText: predialRace.ackMessage,
+        stickerKey: "ok",
+        stickerUrl: "/assets/stickers/jania_ok.webp",
+      };
+    }
+    predialCheck = predialRace.result;
+  } else {
+    predialCheck = await executePredialAssistanceFromWhatsApp(clean, userId, true);
+  }
+  if (predialCheck?.isPredialRequest && predialCheck?.reportText) {
     const pdfUrl = persistWebGeneratedPdf(predialCheck.pdfBuffer, predialCheck.pdfFileName);
     const reply = appendGroupSatisfactionClosing(predialCheck.reportText) +
       (pdfUrl ? `\n\n📥 *Descargar Factura Predial PDF:* ${pdfUrl}` : "");
@@ -391,13 +478,40 @@ export async function evaluateWebDeterministicSkills(params: {
   // 10. Verificación de Identidad (CC/CE) y RUES Empresas
   const idItems = extractAllCedulasForVerification(clean, false);
   if (idItems.length > 0 || isExplicitCompanyRuesQuery(clean) || Boolean(getPendingCedulaSession(userId))) {
-    const idCheck = await executeIdentityVerificationFromWhatsApp(
-      clean,
-      true,
-      userId,
-      idItems.length > 0 ? idItems : undefined
-    );
-    if (idCheck.isVerificationRequest && idCheck.reportText) {
+    let idCheck: any;
+    if (process.env.NODE_ENV !== "test") {
+      const idRace = await runHeavyTaskWithFastRace({
+        taskType: isExplicitCompanyRuesQuery(clean) ? "empresa" : "cedula",
+        userId,
+        channel: "web",
+        queryLabel: clean.slice(0, 80),
+        fastTimeoutMs: DEFAULT_PUPPETEER_FAST_RACE_MS,
+        execute: () =>
+          executeIdentityVerificationFromWhatsApp(
+            clean,
+            true,
+            userId,
+            idItems.length > 0 ? idItems : undefined
+          ),
+      });
+      if (idRace.deferred) {
+        return {
+          handled: true,
+          replyText: idRace.ackMessage,
+          stickerKey: "ok",
+          stickerUrl: "/assets/stickers/jania_ok.webp",
+        };
+      }
+      idCheck = idRace.result;
+    } else {
+      idCheck = await executeIdentityVerificationFromWhatsApp(
+        clean,
+        true,
+        userId,
+        idItems.length > 0 ? idItems : undefined
+      );
+    }
+    if (idCheck?.isVerificationRequest && idCheck?.reportText) {
       return {
         handled: true,
         replyText: appendGroupSatisfactionClosing(idCheck.reportText),
@@ -495,7 +609,7 @@ export async function evaluateWebDeterministicSkills(params: {
     const guideReply = formatRawListingGuide
       ? formatRawListingGuide({ userName, isRequirement: isReq })
       : `¡Hola${userName ? `, ${userName}` : ""}! 🏡 Con gusto recibo tu ${isReq ? "requerimiento de búsqueda" : "inmueble en oferta"} y te guío para que nuestro motor de MATCH (85%–100%) lo cruce al instante.\n\n` +
-        `Para que quede indexado automáticamente en tiempo real en toda la red VECY BIENES RAÍCES, puedes publicarlo directamente desde tu cuenta gratuita en nuestro portal (https://vecy-bienes-raices.vercel.app/) o enviarlo en nuestro:\n\n` +
+        `Para que quede indexado automáticamente en tiempo real en toda la red VECY BIENES RAÍCES, puedes publicarlo directamente desde tu cuenta gratuita en nuestro portal (https://vecygroup.com/) o enviarlo en nuestro:\n\n` +
         `👉 *Grupo 1 Oficial: 𝗩𝗘𝗖𝗬 𝗜𝗡𝗠𝗢🏠 𝗢𝗙𝗘𝗥𝗧𝗔𝗦🏷️ 𝗬 𝗗𝗘𝗠𝗔𝗡𝗗𝗔𝗦📝 𝗖𝗢𝗟𝗢𝗠𝗕𝗜𝗔🇨🇴*\n` +
         `🔗 https://chat.whatsapp.com/GzMbjNs1P2tHI7D0V4h8wZ\n\n` +
         `📌 *Usa esta plantilla estandarizada para que tu publicación sea captada al 100% por JanIA (1=1 en alcobas, área ≥ mínima, baños/garajes ≥):*\n` +
@@ -560,7 +674,7 @@ export async function buildWebChatLlmContext(params: {
 
   const userContextInstruction = isRegistered
     ? `\n\n[INFORMACIÓN DEL USUARIO EN SESIÓN WEB]:\n- Estado: REGISTRADO EN VECY BIENES RAÍCES ✅\n- Nombre resuelto: "${resolvedDisplayName || registeredName}" (Género gramatical detectado: ${nameInfo.isFemale ? "Femenino" : "Masculino"})\n- Hoy en Bogotá: ${colDateTime.fullFormatted} (${timeGreeting})\n- Conversación en curso: ${hasPreviousMessages ? "SÍ (no repitas saludos iniciales ni el nombre en cada frase)" : "NO (primer turno: saluda con calidez por su nombre)"}\n`
-    : `\n\n[INFORMACIÓN DEL VISITANTE WEB]:\n- Estado: ${resolvedDisplayName ? `IDENTIFICADO EN CHAT COMO "${resolvedDisplayName}" ✅` : "VISITANTE AÚN SIN NOMBRE EN EL CHAT"}\n- Género gramatical detectado: ${nameInfo.isFemale ? "Femenino" : "Masculino"}\n- Hoy en Bogotá: ${colDateTime.fullFormatted} (${timeGreeting})\n- Conversación en curso: ${hasPreviousMessages ? "SÍ (mantén la continuidad sin repetir saludos)" : "NO (primer mensaje)"}\n- INSTRUCCIÓN:\n  1. ${resolvedDisplayName ? `Ya sabes que se llama "${resolvedDisplayName}"; trátalo(a) de tú con ese nombre de forma orgánica sin volver a preguntarle cómo se llama.` : `Si aún no conoces su nombre, saluda con calidez ("${timeGreeting}") y pregunta brevemente con quién tienes el gusto de hablar para llamarlo(a) por su nombre y adaptar tu género gramatical.`}\n  2. Invítalo(a) con sutileza cuando aporte valor a registrarse gratis en https://vecy-bienes-raices.vercel.app/ (KYC Ultra-Light) para guardar historial y publicar ilimitadamente.\n`;
+    : `\n\n[INFORMACIÓN DEL VISITANTE WEB]:\n- Estado: ${resolvedDisplayName ? `IDENTIFICADO EN CHAT COMO "${resolvedDisplayName}" ✅` : "VISITANTE AÚN SIN NOMBRE EN EL CHAT"}\n- Género gramatical detectado: ${nameInfo.isFemale ? "Femenino" : "Masculino"}\n- Hoy en Bogotá: ${colDateTime.fullFormatted} (${timeGreeting})\n- Conversación en curso: ${hasPreviousMessages ? "SÍ (mantén la continuidad sin repetir saludos)" : "NO (primer mensaje)"}\n- INSTRUCCIÓN:\n  1. ${resolvedDisplayName ? `Ya sabes que se llama "${resolvedDisplayName}"; trátalo(a) de tú con ese nombre de forma orgánica sin volver a preguntarle cómo se llama.` : `Si aún no conoces su nombre, saluda con calidez ("${timeGreeting}") y pregunta brevemente con quién tienes el gusto de hablar para llamarlo(a) por su nombre y adaptar tu género gramatical.`}\n  2. Invítalo(a) con sutileza cuando aporte valor a registrarse gratis en https://vecygroup.com/ (KYC Ultra-Light) para guardar historial y publicar ilimitadamente.\n`;
 
   const needsLiveSearch = /\b(?:noticias?|actualidad|hoy|2025|2026|tendencias?|tasas?\s+de\s+inter[eé]s|banrep|banco\s+de\s+la\s+rep[uú]blica|d[oó]lar|trm|uvt|salario\s+m[ií]nimo|dane|camacol|fedelonjas|inflaci[oó]n|ipc|mercado\s+mundial|global)\b/i.test(
     message

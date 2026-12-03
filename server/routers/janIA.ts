@@ -9,6 +9,7 @@ import { scrapePropertyLink } from '../_core/scraper';
 import { importPropertyFromUrl, validateAndAssertSafeUrl } from '../_core/urlImportService';
 import { assertCanImportByUrl, getUserEffectiveEntitlements, incrementUsageQuota } from '../_core/planEntitlements';
 import { shieldRequirementForPublicView } from './matching';
+import { stripExternalBrokerContactsFromText } from '../../shared/antiBypassSanitizer';
 import {
   JANIA_PROMPT,
   processWhatsAppMessage,
@@ -32,6 +33,7 @@ import path from 'path';
 import { transcribeAudioBuffer } from '../_core/voiceTranscription';
 import { storagePut } from '../storage';
 import { invalidatePropertiesListCache } from './properties';
+import { normalizeVecyPublicUrls } from '../_core/jania/catalogAndAgendaHelpers';
 
 // In-memory micro-cache for blazing fast admin responsiveness & Supabase Egress protection
 let cachedAllMatchesData: any = null;
@@ -153,7 +155,7 @@ export function sanitizeWebChatResponse(raw: string): string {
     .replace(/[ \t]{2,}/g, " ")
     .replace(/\n{3,}/g, "\n\n");
 
-  return text.trim();
+  return normalizeVecyPublicUrls(text.trim());
 }
 
 /**
@@ -381,15 +383,16 @@ export const janIARouter = router({
         });
 
         if (skillRes.handled && skillRes.replyText) {
-          janIAResponse = skillRes.replyText;
+          janIAResponse = normalizeVecyPublicUrls(skillRes.replyText);
           stickerKey = skillRes.stickerKey;
           stickerUrl = skillRes.stickerUrl;
           pdfUrl = skillRes.pdfUrl;
           pdfFileName = skillRes.pdfFileName;
         } else {
-          // Razonamiento IA Pura con memoria de 20 turnos, grounding en vivo para noticias/actualidad y stickers 3D
+          // Razonamiento IA Pura con memoria de 20 turnos, grounding en vivo, RAG compacto y stickers 3D
           const { invokeLLM, classifyLlmReasoningComplexity } = await import("../_core/llm");
-          const { buildSystemPrompt, getLiveStats } = await import("../_core/janIA");
+          const { getLiveStats } = await import("../_core/janIA");
+          const { buildCompactWebSystemPrompt } = await import("../_core/jania/promptRagService");
           const { getGreetingByTime } = await import("../_core/whatsapp-utils");
 
           const timeGreeting = getGreetingByTime();
@@ -406,16 +409,20 @@ export const janIARouter = router({
             } catch (_) {}
           }
 
-          const systemPrompt = `${buildSystemPrompt('web')}\n\n${liveStats}${webContext.userContextInstruction}${webContext.onboardingDirectivesBlock ? `\n${webContext.onboardingDirectivesBlock}` : ""}${liveNewsGrounding}\n\n[INSTRUCCIÓN MAESTRA Y CRÍTICA DE SALIDA — CONSOLA WEB JANIA]:
-1. Eres JanIA, la Inteligencia Artificial pura, autónoma y senior de VECY BIENES RAÍCES (Eduardo A. Rivera - Director de Tecnología y Jani Alves - Directora de Operaciones). Jamás te atribuyas cargos directivos ("directora").
-2. Responde directamente en Markdown natural con solvencia jurídica, arquitectónica/valuatoria (urbano m², comercial m², rural en fanegadas de 6.400 m² y hectáreas de 10.000 m²), financiera/tributaria, periodística (noticias del sector), de marketing/community manager y pedagógica sobre el proyecto VECY (Dinosaurios Inmobiliarios vs Evolución VECY, 80/20 con 5 días de gracia, 40/20/40 + 10% Bolsa Colaborativa, KYC Ultra-Light, reglas del MATCH 85-100% y guía paso a paso de publicación).
-3. STICKERS 3D EXPRESIVOS: Puedes añadir al final de tu mensaje una sola etiqueta cuando corresponda emocionalmente: [STICKER:ternura], [STICKER:abacho], [STICKER:gracias_ternura], [STICKER:gracias_alegre], [STICKER:gracias_brillo], [STICKER:ok], [STICKER:mmm], [STICKER:jajaja], [STICKER:jajaja_fuerte], [STICKER:juajuajua], [STICKER:queee], [STICKER:oh_por_dios], [STICKER:ush], [STICKER:nooo_por_que]. El sistema la extraerá y mostrará el sticker gráfico.
-4. FORMATO OBLIGATORIO: Responde DIRECTAMENTE con tu texto conversacional. ESTÁ ESTRICTAMENTE PROHIBIDO emitir objetos JSON o campos técnicos ("shouldSendDM", "missingFields", "reactionEmoji", "wantsVoice", "voiceResponse").`;
-
           const formattedHistory = recentHistory.reverse().map(m => ({
             role: m.role === "janIA" ? "assistant" : "user",
             content: m.content
           }));
+          const recentWebHistoryText = formattedHistory.slice(-4).map(m => m.content).join(" ");
+
+          const systemPrompt = buildCompactWebSystemPrompt({
+            liveStats,
+            userContextInstruction: webContext.userContextInstruction,
+            onboardingDirectivesBlock: webContext.onboardingDirectivesBlock,
+            liveNewsGrounding,
+            userMessage: input.message,
+            recentHistoryText: recentWebHistoryText,
+          });
 
           const llmMessages = [
             { role: "system", content: systemPrompt },
@@ -425,21 +432,30 @@ export const janIARouter = router({
 
           const complexity = classifyLlmReasoningComplexity(input.message, {
             enableSearch: webContext.needsLiveSearch,
+            hasTools: !webContext.needsLiveSearch,
           });
 
           try {
-            const llmRes = await invokeLLM({
+            const { runWebAgentToolLoop } = await import("../_core/jania/webToolsService");
+            const loopRes = await runWebAgentToolLoop({
               messages: llmMessages,
+              userMessage: input.message,
+              userId: mockUserId,
+              userName: webContext.resolvedDisplayName || mockUserName,
               highReasoning: complexity.highReasoning,
               allowPaidFailover: complexity.allowPaidFailover,
               enableSearch: webContext.needsLiveSearch && process.env.NODE_ENV !== "test",
             });
 
-            const rawContent = (llmRes as any)?.choices?.[0]?.message?.content || "";
+            const rawContent = loopRes.replyText || "";
             const stickerResolved = resolveWebStickerFromReply(input.message, rawContent, mockUserId);
             janIAResponse = sanitizeWebChatResponse(stickerResolved.cleanText);
             stickerKey = stickerResolved.stickerKey;
             stickerUrl = stickerResolved.stickerUrl;
+            if (loopRes.pdfUrl) {
+              pdfUrl = loopRes.pdfUrl;
+              pdfFileName = loopRes.pdfFileName;
+            }
           } catch (llmErr: any) {
             console.warn("[JanIA-Chat] Fallback en LLM por congestión:", llmErr?.message);
             janIAResponse = `¡Hola${webContext.resolvedDisplayName ? `, ${webContext.resolvedDisplayName}` : ""}! Con gusto te asesoro. He recibido tu consulta: "${input.message.slice(0, 120)}". En este instante nuestros servicios de inteligencia inmobiliaria están activos y cruzando oportunidades. ¿Deseas que realicemos un cálculo específico, estudio de mercado o revisión de documentos?`;
@@ -2053,8 +2069,14 @@ export const janIARouter = router({
           anonymizedPublicSummary: requirements.anonymizedPublicSummary,
         })
         .from(requirements)
-        .where(eq(requirements.status, 'active'))
-        .orderBy(desc(requirements.id))
+        .where(
+          and(
+            eq(requirements.status, 'active'),
+            // Regla Doctrinal v32.58: Demandas vigentes máximo 15 días con sus actualizaciones/republicaciones
+            sql`COALESCE(${requirements.fechaUltimaPublicacion}, ${requirements.updatedAt}, ${requirements.createdAt}) >= NOW() - INTERVAL '15 days'`
+          )
+        )
+        .orderBy(desc(sql`COALESCE(${requirements.fechaUltimaPublicacion}, ${requirements.updatedAt}, ${requirements.createdAt})`), desc(requirements.id))
         .limit(input?.limit || 150);
 
       let proposalCountsMap = new Map<number, number>();
@@ -2097,8 +2119,17 @@ export const janIARouter = router({
             ...r,
             nombreUsuarioWhatsapp: advisorName,
           });
+          if (shielded.caracteristicasDeseadas && typeof shielded.caracteristicasDeseadas === 'object') {
+            delete (shielded.caracteristicasDeseadas as Record<string, unknown>).privateFlyerUrls;
+          }
           return {
             ...shielded,
+            name: stripExternalBrokerContactsFromText(shielded.name) || shielded.name,
+            rawText: typeof shielded.rawText === 'string' ? stripExternalBrokerContactsFromText(shielded.rawText) : shielded.rawText,
+            anonymizedPublicSummary:
+              typeof shielded.anonymizedPublicSummary === 'string'
+                ? stripExternalBrokerContactsFromText(shielded.anonymizedPublicSummary)
+                : shielded.anonymizedPublicSummary,
             proposalsCount: proposalCountsMap.get(r.id) ?? 0,
           };
         })
@@ -2602,6 +2633,21 @@ Devuelve ÚNICAMENTE el objeto JSON sin bloques de código ni comentarios.`;
         signerIp,
         method: input.signatureBase64 ? "canvas" : "whatsapp_text",
       });
+    }),
+
+  /**
+   * Consulta el estado de un trámite oficial pesado en ejecución asíncrona por código TRM-... (v34.54)
+   */
+  getAsyncTaskStatus: publicProcedure
+    .input(z.object({ jobId: z.string().min(4).max(32) }))
+    .query(async ({ input }) => {
+      const { getAsyncTaskStatus, formatAsyncTaskStatusReply } = await import("../_core/jania/asyncTaskQueueService");
+      const job = await getAsyncTaskStatus(input.jobId);
+      return {
+        found: Boolean(job),
+        job,
+        formattedReply: formatAsyncTaskStatusReply(job, input.jobId.toUpperCase()),
+      };
     }),
 });
 

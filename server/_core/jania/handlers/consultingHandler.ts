@@ -5,6 +5,7 @@
 import {
   resolveRealName,
   getConsultingHistory,
+  getOrLoadConsultingHistory,
   appendConsultingHistory,
   checkAlreadyGreeted,
   markUserGreetedToday,
@@ -14,9 +15,17 @@ import {
   isEduardoOrJani,
 } from "../sessionManager";
 import { checkStrictOffTopic } from "../heuristics";
+import { buildBlueMentionTag, detectServiceSelfPromotion } from "../groupModerationService";
 import { transcribeAudio } from "../../voiceTranscription";
 import { resolveNameAndGender } from "../../nameAndGenderResolver";
-import { getGreetingByTime, getColombiaDateTimeContext, extractFirstName, sanitizeResponseMarkdown, parseSafeJSON } from "../parsers";
+import {
+  getGreetingByTime,
+  getColombiaDateTimeContext,
+  extractFirstName,
+  sanitizeResponseMarkdown,
+  parseSafeJSON,
+  ensureColombiaTimeGreetingAndGender,
+} from "../parsers";
 import { invokeLLM, classifyLlmReasoningComplexity } from "../../llm";
 import { JanIAResult } from "../types";
 import { VECY_OFFICIAL_GROUPS } from "../../../../shared/const";
@@ -141,13 +150,18 @@ export async function processConsultingMessage(
     const rawPhone = userId.split('@')[0];
     const realName = await resolveRealName(userId, userName);
 
-    // Intercepción estricta de mensajes OFF-TOPIC prohibidos (Política, Religión, Cursos, Links ajenos, Memes, Spam)
+    // Intercepción estricta de mensajes OFF-TOPIC prohibidos (Política, Religión, Cursos, Links ajenos, Memes, Spam, Autopromoción)
     const strictOffTopic = checkStrictOffTopic(text);
-    if (strictOffTopic.isOffTopic) {
-      console.log(`[JanIA-Consulting-OffTopic] Mensaje prohibido en Soporte Legal para ${userId}: "${text.substring(0, 50)}...". (${strictOffTopic.reason})`);
+    const selfPromo = !strictOffTopic.isOffTopic ? detectServiceSelfPromotion(text) : { isSelfPromotion: false };
+    if (strictOffTopic.isOffTopic || selfPromo.isSelfPromotion) {
+      const modReason = strictOffTopic.reason || selfPromo.reason || "contenido no autorizado";
+      console.log(`[JanIA-Consulting-OffTopic] Mensaje prohibido en Soporte Legal para ${userId}: "${text.substring(0, 50)}...". (${modReason})`);
+      const { mentionText } = buildBlueMentionTag(userId, realName);
       const cleanFirstName = extractFirstName(realName);
-      const targetUserGreeting = cleanFirstName && !["hola", "buenas", "buenos", "asesor"].includes(cleanFirstName.toLowerCase()) ? cleanFirstName : "colega";
-      const warningText = `Hola ${targetUserGreeting} 👋🏻. El contenido relacionado con ${strictOffTopic.reason} está estrictamente prohibido en los grupos oficiales de VECY BIENES RAÍCES. 🚫\n\nNuestra comunidad es 100% profesional y dedicada exclusivamente al corretaje, asesoría legal, tributaria y avalúos inmobiliarios. ¡Te invitamos cordialmente a eliminar este mensaje de inmediato! 🤝`;
+      const targetUserGreeting = mentionText.startsWith("@")
+        ? mentionText
+        : (cleanFirstName && !["hola", "buenas", "buenos", "asesor"].includes(cleanFirstName.toLowerCase()) ? cleanFirstName : "colega");
+      const warningText = `🚫 *MENSAJE ELIMINADO — MODERACIÓN VECY* 🚫\n\nHola ${targetUserGreeting} 👋🏻. El contenido relacionado con *${modReason}* está estrictamente prohibido en los grupos oficiales de *VECY BIENES RAÍCES*.\n\nEste grupo es exclusivamente para consultas jurídicas, tributarias, avalúos y tips inmobiliarios donde *JanIA* te atiende en línea. Como administradora eliminaré este mensaje de inmediato para mantener el canal limpio. 🤝`;
       return {
         classification: "VIOLACION_DE_NORMAS",
         response: warningText,
@@ -161,7 +175,7 @@ export async function processConsultingMessage(
 
     // 🛡️ BLINDAJE DE MENSAJES VACÍOS O SIN CONTENIDO SUSTANCIAL:
     const isAffirmativeShort = /^(?:s[ií]|ok|dale|claro|de\s*una|si\s*👍|s[ií]\s*👍)(?:[\s!.,]|$)/i.test(cleanText);
-    const hasActiveHistory = getConsultingHistory(userId).length > 0;
+    const hasActiveHistory = (await getOrLoadConsultingHistory(userId)).length > 0;
     if (cleanText.length < 3 && !isMediaOrAudio && !quotedContext && !isAffirmativeShort && !hasActiveHistory) {
       console.log(`[JanIA-Consulting] Mensaje vacío o insignificante descartado para ${userId}: "${text}"`);
       return {
@@ -251,7 +265,7 @@ export async function processConsultingMessage(
       isCreativeImgReq ||
       isExplicitLegalPdfRequest(messageToProcess) ||
       extractAllCedulasForVerification(messageToProcess, false).length > 0;
-    const consultingHistoryTurns = getConsultingHistory(userId);
+    const consultingHistoryTurns = await getOrLoadConsultingHistory(userId);
     const lastConsultingAssistantText =
       consultingHistoryTurns.slice().reverse().find((t) => t.role === "assistant")?.content || "";
     const satFeedback = isUserSatisfactionOrFeedbackReply(messageToProcess, hasActiveHistory, {
@@ -727,7 +741,7 @@ export async function processConsultingMessage(
     const hour = nowBogota.getHours();
     const colDateTime = getColombiaDateTimeContext();
 
-    const history = getConsultingHistory(userId);
+    const history = await getOrLoadConsultingHistory(userId);
     const isOngoingChat = alreadyGreeted || history.length > 0;
 
     // Detectar si la respuesta es tardía (más de 6 horas desde el mensaje original)
@@ -892,6 +906,12 @@ Se ha adjuntado un documento PDF. Analízalo con tus capacidades nativas:
       if (isOngoingChat && finalResp) {
         finalResp = stripLeadingGreetingsAndCourtesies(finalResp);
       }
+      finalResp = ensureColombiaTimeGreetingAndGender(finalResp, {
+        timeSalutation: timeGreeting,
+        displayName: targetName || undefined,
+        isOngoingChat,
+        gender: nameInfo.gender,
+      });
 
       // 🎨 Extracción y resolución limpia de Stickers 3D para Grupos (v34.00)
       const { extractStickerTagFromReply, getJaniaStickerByKey } = await import("../stickerService");
@@ -945,6 +965,12 @@ Se ha adjuntado un documento PDF. Analízalo con tus capacidades nativas:
       if (isOngoingChat && finalResp) {
         finalResp = stripLeadingGreetingsAndCourtesies(finalResp);
       }
+      finalResp = ensureColombiaTimeGreetingAndGender(finalResp, {
+        timeSalutation: timeGreeting,
+        displayName: targetName || undefined,
+        isOngoingChat,
+        gender: nameInfo.gender,
+      });
       const { extractStickerTagFromReply, getJaniaStickerByKey } = await import("../stickerService");
       const stickerExtracted = extractStickerTagFromReply(finalResp);
       let groupStickerKey = stickerExtracted.stickerKey;

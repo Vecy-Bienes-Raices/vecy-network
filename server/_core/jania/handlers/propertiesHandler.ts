@@ -37,6 +37,11 @@ import { buscarLugarColombia } from "../../colombia-geography";
 import { isValidFlyerVisionExtraction } from "../vision";
 import { parseArea } from "../../../../shared/colombianRealEstateParser";
 import {
+  filterPublicSafePropertyImages,
+  isWhatsAppFlyerImageUrl,
+  stripExternalBrokerContactsFromText,
+} from "../../../../shared/antiBypassSanitizer";
+import {
   findMatchesForProperty,
   findMatchesForRequirement,
   isNonRealEstateText,
@@ -558,7 +563,7 @@ async function saveProperty(data: any, userId: string, realName: string, imageBu
     return null;
   }
 
-  const rawTextContent = `${data.rawText || ""} ${data.description || ""} ${data.name || ""}`;
+  const rawTextContent = `${data.rawText || ""} ${data.description || ""} ${data.name || ""} ${data.contactPhone || data.telefonoContacto || ""}`;
   const effectivePhone = resolveContactPhone(userId, rawTextContent, realName, data.idUsuarioWhatsapp);
   const rawPhone = effectivePhone;
   const user = await findOrCreateUserByPhone(effectivePhone, realName);
@@ -566,12 +571,12 @@ async function saveProperty(data: any, userId: string, realName: string, imageBu
   let imageUrl: string | undefined;
   if (imageBuffer) {
     try {
-      console.log(`[JanIA-SaveProperty] Subiendo imagen flyer de WhatsApp para ${realName}...`);
+      console.log(`[JanIA-SaveProperty] Subiendo imagen flyer de WhatsApp a bóveda privada para ${realName}...`);
       const buffer = Buffer.from(imageBuffer, 'base64');
       const filename = `flyers/wa_${Date.now()}_${rawPhone}.jpg`;
       const uploadResult = await storagePut(filename, buffer, 'image/jpeg');
       imageUrl = uploadResult.url;
-      console.log(`[JanIA-SaveProperty] Imagen subida exitosamente: ${imageUrl}`);
+      console.log(`[JanIA-SaveProperty] Flyer resguardado en bóveda privada: ${imageUrl}`);
     } catch (err) {
       console.error("[JanIA-SaveProperty] Error subiendo imagen:", err);
     }
@@ -591,16 +596,26 @@ async function saveProperty(data: any, userId: string, realName: string, imageBu
     }
   }
 
-  // Para VRIF Core v1.0, guardamos el flyer directo de WhatsApp y URLs adicionales
-  const finalImages: string[] = [];
-  if (imageUrl) {
-    finalImages.push(imageUrl);
+  // Blindaje Anti-Bypass (v34.53): Flyers de WhatsApp van únicamente a bóveda privada
+  // (amenities.privateFlyerUrls) para /admin y Match 85%-100%, NUNCA a properties.images público.
+  const privateFlyerUrls: string[] = [];
+  if (imageUrl && !privateFlyerUrls.includes(imageUrl)) {
+    privateFlyerUrls.push(imageUrl);
+  }
+  const existingVault = Array.isArray(data.amenities?.privateFlyerUrls) ? data.amenities.privateFlyerUrls : [];
+  for (const vUrl of existingVault) {
+    if (typeof vUrl === 'string' && vUrl.trim() && !privateFlyerUrls.includes(vUrl.trim())) {
+      privateFlyerUrls.push(vUrl.trim());
+    }
   }
   if (Array.isArray(data.images)) {
     for (const img of data.images) {
-      if (img && typeof img === 'string' && !finalImages.includes(img)) finalImages.push(img);
+      if (typeof img === 'string' && isWhatsAppFlyerImageUrl(img) && !privateFlyerUrls.includes(img.trim())) {
+        privateFlyerUrls.push(img.trim());
+      }
     }
   }
+  const finalImages: string[] = filterPublicSafePropertyImages(data.images);
 
   if (pdfUrl) {
     data.externalUrl = data.externalUrl || pdfUrl;
@@ -618,7 +633,8 @@ async function saveProperty(data: any, userId: string, realName: string, imageBu
     tipoPisos: data.tipoPisos || data.amenities?.tipoPisos,
     depositos: data.depositos || data.amenities?.depositos,
     comisiones: data.comisiones || data.amenities?.comisiones,
-    antiguedad: data.antiguedad || data.amenities?.antiguedad
+    antiguedad: data.antiguedad || data.amenities?.antiguedad,
+    ...(privateFlyerUrls.length > 0 ? { privateFlyerUrls } : {}),
   };
 
   // ── DESAMBIGUACIÓN GEOGRÁFICA v18.0 ──────────────────────────────────────────
@@ -805,7 +821,11 @@ async function saveProperty(data: any, userId: string, realName: string, imageBu
 
   const insertData = {
     ...data,
-    name: safeSlice(data.name || `Propiedad en ${data.city || data.zone || "Colombia"}`, 255) || "Propiedad",
+    name: safeSlice(stripExternalBrokerContactsFromText(data.name) || data.name || `Propiedad en ${data.city || data.zone || "Colombia"}`, 255) || "Propiedad",
+    description: (() => {
+      const cleaned = stripExternalBrokerContactsFromText(data.description || data.rawText);
+      return cleaned ? safeSlice(cleaned, 4000) : null;
+    })(),
     city: safeSlice(data.city || data.ciudadDeseada, 100) || null,
     zone: (() => {
       const explicit = data.zone || data.addressNeighborhood;
@@ -1140,14 +1160,16 @@ async function saveRequirement(data: any, userId: string, realName: string, imag
     }
   }
 
+  let reqFlyerUrl: string | undefined;
   const isRequirementFlyer = !!(data.isFlyerOrBanner || (data.flyerVerbatimText && data.flyerVerbatimText.trim().length >= 15));
   if (imageBuffer && isRequirementFlyer) {
     try {
       const buffer = Buffer.from(imageBuffer, 'base64');
       const filename = `flyers/req_wa_${Date.now()}_${rawPhone}.jpg`;
       const uploadResult = await storagePut(filename, buffer, 'image/jpeg');
+      reqFlyerUrl = uploadResult.url;
       data.enlaceOrigen = uploadResult.url;
-      console.log(`[JanIA-SaveRequirement] ✅ Flyer de requerimiento guardado localmente en VPS: ${uploadResult.url}`);
+      console.log(`[JanIA-SaveRequirement] ✅ Flyer de requerimiento guardado en bóveda privada VPS: ${uploadResult.url}`);
     } catch (err) {
       console.error("[JanIA-SaveRequirement] Error subiendo imagen:", err);
     }
@@ -1178,7 +1200,8 @@ async function saveRequirement(data: any, userId: string, realName: string, imag
     estudio: reqRequiresObligatoryStudy ? "obligatorio" : (reqHasStudy ? "deseado" : (data.caracteristicasDeseadas?.estudio || null)),
     pisoMinimo: reqPisoMin ?? data.caracteristicasDeseadas?.pisoMinimo ?? null,
     adminFeeIncluded: reqAdminFeeInc || Boolean(data.caracteristicasDeseadas?.adminFeeIncluded),
-    amoblado: reqIsAmoblado ? true : (rawLowerAll.includes("sin amoblar") ? false : (data.caracteristicasDeseadas?.amoblado ?? null))
+    amoblado: reqIsAmoblado ? true : (rawLowerAll.includes("sin amoblar") ? false : (data.caracteristicasDeseadas?.amoblado ?? null)),
+    ...(reqFlyerUrl ? { privateFlyerUrls: [reqFlyerUrl] } : {}),
   };
 
   // ── RESOLUCIÓN GEOGRÁFICA INTELIGENTE DE INTERSECCIONES Y CRUCES (Solo Bogotá) ──
@@ -3084,7 +3107,7 @@ Por lo tanto, DEBES hacer lo siguiente:
           `1️⃣ Al publicar, mi sistema registrará la propiedad e iniciará una búsqueda de coincidencias (matches) automáticamente a nivel nacional.\n` +
           `2️⃣ Si encuentro un MATCH, te notificaré y te enviaré un mensaje por *chat privado (DM)* solicitando tu confirmación.\n` +
           `3️⃣ Si ambos aliados confirman interés en privado, les entregaré sus contactos directos para que cierren el negocio. 🤝🚀\n\n` +
-          `Si tienes dudas o prefieres usar mi menú de soporte y búsqueda de propiedades privado, escríbeme directamente en nuestra Consola Web:\n👉 https://vecy-bienes-raices.vercel.app/jania`;
+          `Si tienes dudas o prefieres usar mi menú de soporte y búsqueda de propiedades privado, escríbeme directamente en nuestra Consola Web:\n👉 https://vecygroup.com/jania`;
         result.classification = "CONSULTA_GENERAL";
       } else if (isAboutVecy) {
         const isCompetitorQuery =
@@ -3102,9 +3125,18 @@ Por lo tanto, DEBES hacer lo siguiente:
         result.classification = "VIOLACION_DE_NORMAS";
         result.reactionEmoji = "🚫";
       } else {
-        result.response = `💡 *𝗩𝗘𝗖𝗬 𝗧𝗜𝗣𝗦💡/𝗡𝗢𝗧𝗜𝗖𝗜𝗔𝗦📰/𝗖𝗢𝗡𝗦𝗨𝗟𝗧𝗔𝗦 𝗜𝗡𝗠𝗢𝗕𝗜𝗟𝗜𝗔𝗥𝗜𝗔𝗦⁉️🏠* 💡\n\n${greetingPrefix}, veo que tienes una consulta jurídica, procedimental o de avalúo. Para darte una respuesta detallada con mis motores legales y de mercado sin saturar este canal de ofertas y requerimientos, te invito a realizar tu pregunta en nuestro grupo especializado **𝗩𝗘𝗖𝗬 𝗧𝗜𝗣𝗦💡/𝗡𝗢𝗧𝗜𝗖𝗜𝗔𝗦📰/𝗖𝗢𝗡𝗦𝗨𝗟𝗧𝗔𝗦 𝗜𝗡𝗠𝗢𝗕𝗜𝗟𝗜𝗔𝗥𝗜𝗔𝗦⁉️🏠**:\n👉 https://chat.whatsapp.com/J4u1h7NUL1i1B1wAIyTUN6\n\n¡Allí te responderé al instante con toda la información! 🚀🎯`;
-        result.classification = "VIOLACION_DE_NORMAS";
-        result.reactionEmoji = "🚫";
+        const textWithoutMentions = textLower
+          .replace(/@todos\b|@all\b|@\d{5,18}\b/gi, "")
+          .trim();
+        if (textWithoutMentions.length < 6) {
+          result.response = "";
+          result.classification = "CONSULTA_GENERAL";
+          result.reactionEmoji = "";
+        } else {
+          result.response = `💡 *𝗩𝗘𝗖𝗬 𝗧𝗜𝗣𝗦💡/𝗡𝗢𝗧𝗜𝗖𝗜𝗔𝗦📰/𝗖𝗢𝗡𝗦𝗨𝗟𝗧𝗔𝗦 𝗜𝗡𝗠𝗢𝗕𝗜𝗟𝗜𝗔𝗥𝗜𝗔𝗦⁉️🏠* 💡\n\n${greetingPrefix}, veo que tienes una consulta jurídica, procedimental o de avalúo. Para darte una respuesta detallada con mis motores legales y de mercado sin saturar este canal de ofertas y requerimientos, te invito a realizar tu pregunta en nuestro grupo especializado **𝗩𝗘𝗖𝗬 𝗧𝗜𝗣𝗦💡/𝗡𝗢𝗧𝗜𝗖𝗜𝗔𝗦📰/𝗖𝗢𝗡𝗦𝗨𝗟𝗧𝗔𝗦 𝗜𝗡𝗠𝗢𝗕𝗜𝗟𝗜𝗔𝗥𝗜𝗔𝗦⁉️🏠**:\n👉 https://chat.whatsapp.com/J4u1h7NUL1i1B1wAIyTUN6\n\n¡Allí te responderé al instante con toda la información! 🚀🎯`;
+          result.classification = "VIOLACION_DE_NORMAS";
+          result.reactionEmoji = "🚫";
+        }
       }
     }
 

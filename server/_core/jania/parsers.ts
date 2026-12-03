@@ -250,6 +250,92 @@ export function enforceColombiaTimeGreeting(
   });
 }
 
+/**
+ * Ajusta únicamente las concordancias de género dirigidas al interlocutor (Femenino / Masculino),
+ * sin alterar expresiones propias de JanIA en primera persona ("estoy lista", "quedo atenta").
+ */
+export function enforceGenderConcordance(
+  text: string,
+  gender: "F" | "M" | "N" = "N",
+): string {
+  if (!text || gender === "N") return text;
+
+  let result = text;
+  if (gender === "F") {
+    result = result
+      .replace(/\bbienvenido\b/g, "bienvenida")
+      .replace(/\bBienvenido\b/g, "Bienvenida")
+      .replace(/\bestimado(?=\s+[A-ZÁÉÍÓÚÑ])/g, "estimada")
+      .replace(/\bEstimado(?=\s+[A-ZÁÉÍÓÚÑ])/g, "Estimada")
+      .replace(/\bquerido(?=\s+[A-ZÁÉÍÓÚÑ])/g, "querida")
+      .replace(/\bQuerido(?=\s+[A-ZÁÉÍÓÚÑ])/g, "Querida")
+      .replace(/\bquedas\s+registrado\b/gi, (m) => (m[0] === "Q" ? "Quedas registrada" : "quedas registrada"))
+      .replace(/\bquedar[aá]s\s+registrado\b/gi, (m) => (m[0] === "Q" ? "Quedarás registrada" : "quedarás registrada"))
+      .replace(/\bte\s+dejo\s+verificado\b/gi, (m) => (m[0] === "T" ? "Te dejo verificada" : "te dejo verificada"))
+      .replace(/\best[aá]s\s+interesado\b/gi, (m) => (m[0] === "E" ? "Estás interesada" : "estás interesada"));
+  } else if (gender === "M") {
+    result = result
+      .replace(/\bbienvenida\b/g, "bienvenido")
+      .replace(/\bBienvenida\b/g, "Bienvenido")
+      .replace(/\bestimada(?=\s+[A-ZÁÉÍÓÚÑ])/g, "estimado")
+      .replace(/\bEstimada(?=\s+[A-ZÁÉÍÓÚÑ])/g, "Estimado")
+      .replace(/\bquerida(?=\s+[A-ZÁÉÍÓÚÑ])/g, "querido")
+      .replace(/\bQuerida(?=\s+[A-ZÁÉÍÓÚÑ])/g, "Querido")
+      .replace(/\bquedas\s+registrada\b/gi, (m) => (m[0] === "Q" ? "Quedas registrado" : "quedas registrado"))
+      .replace(/\bquedar[aá]s\s+registrada\b/gi, (m) => (m[0] === "Q" ? "Quedarás registrado" : "quedarás registrado"))
+      .replace(/\bte\s+dejo\s+verificada\b/gi, (m) => (m[0] === "T" ? "Te dejo verificado" : "te dejo verificado"))
+      .replace(/\best[aá]s\s+interesada\b/gi, (m) => (m[0] === "E" ? "Estás interesado" : "estás interesado"));
+  }
+  return result;
+}
+
+/**
+ * Garantiza determinísticamente en el primer mensaje del día (y concordancia de género en todos los turnos):
+ * 1) Que JanIA salude según la franja horaria oficial de Colombia (Buenos días / Buenas tardes / Buenas noches),
+ *    convirtiendo incluso saludos genéricos ("¡Hola, María!") a la franja horaria real de Bogotá.
+ * 2) Que respete el género M/F del usuario en bienvenida y trato.
+ */
+export function ensureColombiaTimeGreetingAndGender(
+  text: string,
+  options: {
+    timeSalutation?: string;
+    displayName?: string;
+    isOngoingChat?: boolean;
+    gender?: "F" | "M" | "N";
+    referenceDate?: Date;
+  } = {},
+): string {
+  if (!text || !text.trim()) return text;
+
+  const targetSalutation = (options.timeSalutation || getGreetingByTime(options.referenceDate)).trim();
+  const cleanName = String(options.displayName || "").trim();
+  const gender = options.gender || "N";
+
+  if (options.isOngoingChat) {
+    return enforceGenderConcordance(text, gender);
+  }
+
+  let updated = enforceColombiaTimeGreeting(text.trim(), targetSalutation, options.referenceDate);
+  const hasExplicitTimeGreeting = /^(?:¡?\s*(?:(?:hola|hey)[,!\s]+)?(?:muy\s+)?)?buen[ao]s?\s+(?:d[ií]as?|tardes?|noches?)\b/i.test(
+    updated,
+  );
+
+  if (!hasExplicitTimeGreeting) {
+    const header = `¡${targetSalutation}${cleanName ? `, ${cleanName}` : ""}! 👋`;
+    const genericHolaMatch = updated.match(
+      /^¡?\s*(?:hola|hey)(?:\s*,\s*[A-Za-záéíóúÁÉÍÓÚñÑ]+(?:\s+[A-Za-záéíóúÁÉÍÓÚñÑ]+)?)?[!,.\s]*([\s\S]*)$/i,
+    );
+    if (genericHolaMatch) {
+      const rest = String(genericHolaMatch[1] || "").replace(/^👋[🏻🏼🏽🏾🏿]?\s*/, "").trim();
+      updated = rest ? `${header}\n\n${rest}` : header;
+    } else {
+      updated = `${header}\n\n${updated}`;
+    }
+  }
+
+  return enforceGenderConcordance(updated, gender);
+}
+
 export interface ColombiaDateTimeContext {
   hour: number;
   minute: number;
@@ -488,7 +574,11 @@ export function hasRealEstateTextKeyword(cleanText: string): boolean {
     text.includes("requerimiento");
 }
 
-export function buildFlyerBreakdownText(extracted: any, fallbackText?: string): string {
+export function buildFlyerBreakdownText(
+  extracted: any,
+  fallbackText?: string,
+  options?: { includeContact?: boolean },
+): string {
   if (!extracted) return fallbackText || "";
   const parts: string[] = [];
 
@@ -537,12 +627,12 @@ export function buildFlyerBreakdownText(extracted: any, fallbackText?: string): 
   if (city) {
     specs.push(`🏙️ Ciudad: ${city}`);
   }
-  if (extracted.contactPhone || extracted.telefonoContacto) {
+  if (options?.includeContact === true && (extracted.contactPhone || extracted.telefonoContacto)) {
     specs.push(`📞 Contacto Broker: ${extracted.contactPhone || extracted.telefonoContacto}`);
   }
 
   if (specs.length > 0) {
-    parts.push(`📋 Ficha Técnica Extraída de Flyer / Banner:\n• ` + specs.join('\n• '));
+    parts.push(`📌 Resumen Técnico Verificado:\n• ` + specs.join('\n• '));
   }
 
   if (parts.length > 0) return parts.join('\n\n');

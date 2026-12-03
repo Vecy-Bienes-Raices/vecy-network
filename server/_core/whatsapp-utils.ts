@@ -1174,7 +1174,8 @@ export function startContinuousPresence(
   jid: string,
   type: 'composing' | 'recording' = 'composing',
   intervalMs: number = 3500,
-  extraJids: string[] = []
+  extraJids: string[] = [],
+  customEmitter?: (state: 'composing' | 'recording' | 'paused', target: string) => void | Promise<void>
 ): (opts?: { sendPaused?: boolean }) => void {
   if (!sock || !jid) return () => {};
   const targets = Array.from(new Set([jid, ...(extraJids || [])].filter(Boolean)));
@@ -1183,7 +1184,11 @@ export function startContinuousPresence(
   const emitAll = (state: 'composing' | 'recording' | 'paused', includeSubscribe: boolean) => {
     for (const target of targets) {
       try {
-        if (includeSubscribe) {
+        if (customEmitter) {
+          Promise.resolve(customEmitter(state, target)).catch(() => {});
+          continue;
+        }
+        if (includeSubscribe && !target.endsWith('@g.us')) {
           sock.presenceSubscribe?.(target)?.catch?.(() => {});
         }
         sock.sendPresenceUpdate?.(state, target)?.catch?.(() => {});

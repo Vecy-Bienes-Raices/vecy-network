@@ -1,18 +1,32 @@
 import { useState, useRef, useEffect, type TouchEvent } from 'react';
-import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, X, ShieldCheck, Building2, CalendarCheck, MapPin } from 'lucide-react';
+import { filterPublicSafePropertyImages } from '../../../shared/antiBypassSanitizer';
 
 interface PropertyGalleryProps {
   images: string[];
   propertyName: string;
+  propertyType?: string;
+  zone?: string;
+  price?: number;
+  refCode?: string;
+  onRequestVisit?: () => void;
 }
 
-export default function PropertyGallery({ images: rawImages, propertyName }: PropertyGalleryProps) {
-  const safeArray = Array.isArray(rawImages) ? rawImages.filter(Boolean) : (typeof rawImages === 'string' ? [rawImages] : []);
-  const images = (safeArray.length > 0 ? safeArray : ['https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?w=1200&auto=format&fit=crop&q=80'])
-    .map(u => {
-      if (u && typeof u === 'string' && u.includes('/uploads/')) return u.substring(u.indexOf('/uploads/'));
-      return String(u);
-    });
+export default function PropertyGallery({
+  images: rawImages,
+  propertyName,
+  propertyType,
+  zone,
+  price,
+  refCode,
+  onRequestVisit,
+}: PropertyGalleryProps) {
+  const safeArray = filterPublicSafePropertyImages(rawImages);
+  const hasRealPhotos = safeArray.length > 0;
+  const images = safeArray.map((u) => {
+    if (u && typeof u === 'string' && u.includes('/uploads/')) return u.substring(u.indexOf('/uploads/'));
+    return String(u);
+  });
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -70,6 +84,74 @@ export default function PropertyGallery({ images: rawImages, propertyName }: Pro
       touchEndX.current = null;
     },
   };
+
+  if (!hasRealPhotos) {
+    return (
+      <div className="relative w-full min-h-[300px] sm:min-h-[380px] rounded-2xl overflow-hidden border border-[#bf953f]/40 bg-gradient-to-br from-[#14110b] via-[#090909] to-black p-6 sm:p-10 flex flex-col justify-between shadow-[0_0_45px_rgba(191,149,63,0.12)]">
+        <div
+          className="absolute inset-0 opacity-15 pointer-events-none"
+          style={{
+            backgroundImage:
+              'radial-gradient(circle at 20% 20%, rgba(212,175,55,0.45), transparent 55%), radial-gradient(circle at 80% 80%, rgba(191,149,63,0.3), transparent 50%)',
+          }}
+        />
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#bf953f]/15 border border-[#bf953f]/40 text-[#fcf6ba] text-[10px] sm:text-xs font-black uppercase tracking-widest">
+            <ShieldCheck className="w-4 h-4 text-primary" />
+            Portafolio Verificado · Galería Privada VECY
+          </span>
+          {refCode && (
+            <span className="text-[11px] font-mono font-bold text-zinc-400 bg-black/60 px-3 py-1 rounded-lg border border-white/10">
+              {refCode}
+            </span>
+          )}
+        </div>
+
+        <div className="relative z-10 my-6 space-y-3 max-w-2xl">
+          <div className="inline-flex items-center gap-2 text-primary text-xs font-black uppercase tracking-widest">
+            <Building2 className="w-4 h-4" />
+            <span>{propertyType || 'Activo Inmobiliario'}</span>
+            {zone && (
+              <>
+                <span className="text-zinc-600">•</span>
+                <span className="inline-flex items-center gap-1 text-zinc-300">
+                  <MapPin className="w-3.5 h-3.5 text-primary" />
+                  {zone}
+                </span>
+              </>
+            )}
+          </div>
+          <h4 className="text-xl sm:text-3xl font-black text-white uppercase tracking-tight leading-snug">
+            {propertyName}
+          </h4>
+          {price && price > 0 && (
+            <p className="text-lg sm:text-2xl font-black text-primary">
+              ${Number(price).toLocaleString('es-CO')} <span className="text-xs text-zinc-400 font-bold">COP</span>
+            </p>
+          )}
+          <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
+            Para proteger la confidencialidad del inmueble y la operación comercial, el dossier fotográfico completo se entrega directamente mediante asesoría verificada de Vecy Bienes Raíces.
+          </p>
+        </div>
+
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-white/10">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+            Atención oficial protegida · Cero intermediación no autorizada
+          </span>
+          {onRequestVisit && (
+            <button
+              type="button"
+              onClick={onRequestVisit}
+              className="btn-gold px-5 py-3 text-xs font-black uppercase tracking-widest inline-flex items-center gap-2 cursor-pointer"
+            >
+              <CalendarCheck className="w-4 h-4 text-black" />
+              <span>Solicitar Fotos y Agendar Visita</span>
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <>

@@ -47,6 +47,10 @@ import {
   type FichaBrandMode,
   type FichaTemplateStyle,
 } from '../../../shared/propertyFichaTemplates';
+import {
+  filterPublicSafePropertyImages,
+  stripExternalBrokerContactsFromText,
+} from '../../../shared/antiBypassSanitizer';
 
 interface UnbrandedFichaProps {
   overridePropertyId?: number;
@@ -286,13 +290,15 @@ export default function UnbrandedFicha({
         if (Array.isArray(rawAm.caracteristicasExternas)) extList = rawAm.caracteristicasExternas.filter(Boolean);
         if (Array.isArray(rawAm.caracteristicasInternas)) intList = rawAm.caracteristicasInternas.filter(Boolean);
       }
-      const rawImgs = Array.isArray(dbProperty.images) ? dbProperty.images : [];
+      const rawImgs = filterPublicSafePropertyImages(dbProperty.images);
       const cleanImgs = rawImgs.map(normalizeMediaUrl).filter(Boolean);
+      const safeName = stripExternalBrokerContactsFromText(dbProperty.name) || dbProperty.name;
+      const safeDesc = stripExternalBrokerContactsFromText(dbProperty.description);
       return {
         ...dbProperty,
         id: String(dbProperty.id),
         numericId: dbProperty.id,
-        name: dbProperty.name,
+        name: safeName,
         propertyType: (rawAm && rawAm.tipoExacto) || dbProperty.propertyType || 'Inmueble',
         rawPropertyType: dbProperty.propertyType,
         tipoExacto: rawAm && rawAm.tipoExacto ? rawAm.tipoExacto : null,
@@ -315,8 +321,7 @@ export default function UnbrandedFicha({
         longitude: dbProperty.longitude,
         videoUrl: dbProperty.videoUrl || null,
         description:
-          dbProperty.description ||
-          dbProperty.rawText ||
+          safeDesc ||
           'Inmueble seleccionado con excelentes especificaciones técnicas y ubicación estratégica.',
         images:
           cleanImgs.length > 0

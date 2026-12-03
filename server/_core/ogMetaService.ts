@@ -4,6 +4,10 @@
 import { asc, eq, or } from "drizzle-orm";
 import { agencies, properties, propertyImages, users } from "../../drizzle/schema";
 import { sanitizeTextForWhiteLabel } from "../../shared/propertyFichaTemplates";
+import {
+  filterPublicSafePropertyImages,
+  stripExternalBrokerContactsFromText,
+} from "../../shared/antiBypassSanitizer";
 import { extractTenantSlugFromHost, isCustomWhiteLabelHost, normalizeHostname } from "../../shared/whitelabel";
 import { resolveAgendaServiceFromQuery } from "../../shared/agendaServices";
 import { getDb } from "../db";
@@ -365,16 +369,16 @@ export async function resolveOpenGraphMeta(params: {
         if (db && propId > 0) {
           const [prop] = await db.select().from(properties).where(eq(properties.id, propId)).limit(1);
           if (prop) {
-            const imgs = Array.isArray(prop.images) ? (prop.images as string[]) : [];
-            let firstImg = imgs.find((u) => typeof u === "string" && u.trim().length > 0);
+            const imgs = filterPublicSafePropertyImages(prop.images);
+            let firstImg = imgs[0];
             if (!firstImg) {
               const fallbackImgs = await db
                 .select({ imageUrl: propertyImages.imageUrl })
                 .from(propertyImages)
                 .where(eq(propertyImages.propertyId, propId))
                 .orderBy(asc(propertyImages.displayOrder))
-                .limit(1);
-              firstImg = fallbackImgs[0]?.imageUrl;
+                .limit(10);
+              firstImg = filterPublicSafePropertyImages(fallbackImgs.map((r) => r.imageUrl))[0];
             }
             const priceFormatted =
               Number(prop.price || 0) > 0
@@ -419,8 +423,10 @@ export async function resolveOpenGraphMeta(params: {
             }
 
             const sanitizeMode = isNeutralMode ? "neutral" : isBrandedMode ? "branded" : "vecy";
-            const cleanName = sanitizeTextForWhiteLabel(prop.name, sanitizeMode) || prop.name;
-            const cleanDesc = sanitizeTextForWhiteLabel(String(prop.description || ""), sanitizeMode).slice(0, 140);
+            const baseCleanName = stripExternalBrokerContactsFromText(prop.name) || prop.name;
+            const baseCleanDesc = stripExternalBrokerContactsFromText(String(prop.description || ""));
+            const cleanName = sanitizeTextForWhiteLabel(baseCleanName, sanitizeMode) || baseCleanName;
+            const cleanDesc = sanitizeTextForWhiteLabel(baseCleanDesc, sanitizeMode).slice(0, 140);
             const brandSuffix = isNeutralMode
               ? ""
               : isBrandedMode && customBrandName

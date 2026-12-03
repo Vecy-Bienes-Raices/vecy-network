@@ -484,7 +484,33 @@ export function checkStrictOffTopic(text: string): { isOffTopic: boolean; reason
     return { isOffTopic: true, reason: 'publicidad no autorizada, apuestas, venta de cursos o spam' };
   }
 
-  const hasRealEstateAnchor = /\b(?:apartamento|apto|casa|finca|lote|bodega|local|oficina|consultorio|edificio|hotel|inmueble|propiedad|predio|arriendo|venta|permuta|canon|m2|metro|inmobiliari)\b/i.test(clean);
+  // 4.1 Invitación a canales, transmisiones Zoom/Meet o redes sociales externas (protegiendo redes y enlaces oficiales VECY)
+  const isOfficialVecyDomainOrHandle =
+    clean.includes('vecybienesraices') ||
+    clean.includes('vecygroup.com') ||
+    clean.includes('gzmbjns1p2thi7d0v4h8wz') ||
+    clean.includes('j4u1h7nul1i1b1waiytun6') ||
+    clean.includes('cszrkr6cr56haiehheauqyu') ||
+    clean.includes('cszrkr6cr56haieehauqyu') ||
+    clean.includes('0029vb5iyuycmy0a94zqti1b');
+
+  if (
+    /\b(?:discord\.gg|discord\.com\/invite)\//i.test(clean) ||
+    /\b(?:zoom\.us|meet\.google\.com|teams\.microsoft\.com|teams\.live\.com|webex\.com|streamyard\.com)\//i.test(clean) ||
+    /\b(?:transmisi[oó]n\s+en\s+vivo|link\s+de\s+(?:zoom|meet|teams)|sala\s+de\s+zoom|reuni[oó]n\s+por\s+(?:zoom|meet)|[uú]nete\s+a\s+(?:mi|nuestro)\s+(?:grupo|canal)|te\s+invito\s+a\s+(?:mi|nuestro)\s+(?:grupo|canal))\b/i.test(clean)
+  ) {
+    return { isOffTopic: true, reason: 'invitaciones a otros grupos, canales o transmisiones Zoom/Meet externas' };
+  }
+
+  if (
+    !isOfficialVecyDomainOrHandle &&
+    (/(?:instagram\.com\/|facebook\.com\/|fb\.com\/|tiktok\.com\/|youtube\.com\/(?:@|channel\/|c\/)|linkedin\.com\/(?:in|company)\/|threads\.net\/|kwai\.com\/|linktr\.ee\/)/i.test(clean) ||
+      /\b(?:s[ií]gueme\s+en\s+(?:instagram|facebook|tiktok|youtube|redes)|s[ií]guenos\s+en\s+(?:instagram|facebook|tiktok|youtube|nuestras\s+redes)|suscr[ií]bete\s+a\s+(?:mi|nuestro)\s+canal)\b/i.test(clean))
+  ) {
+    return { isOffTopic: true, reason: 'invitaciones a redes sociales externas' };
+  }
+
+  const hasRealEstateAnchor = /\b(?:apartamento|apto|casa|finca|lote|bodega|local|oficina|consultorio|edificio|hotel|caba[ñn]a|loft|apartaestudio|penthouse|inmueble|propiedad|predio|terreno|arriendo|venta|permuta|canon|m2|metro|inmobiliari[ao]?|vecy|jania|predial|chip|idu|aval[uú]o|acm|pot|sinupot|ley\s*820|ley\s*675|propiedad\s+horizontal|tradici[oó]n\s+y\s+libertad|ctl|promesa\s+de\s+compraventa|escritura|corretaje|hipotec|leasing\s+habitacional)\b/i.test(clean);
   if (
     !hasRealEstateAnchor &&
     /\b(?:vendo\s+(?:ropa|zapatos|tenis|perfumes|celulares|iphone|samsung|moto|carro|camioneta|empanadas|tamales)|catalogo\s+de\s+ropa|recargas\s+de\s+diamantes)\b/i.test(clean)
@@ -492,5 +518,92 @@ export function checkStrictOffTopic(text: string): { isOffTopic: boolean; reason
     return { isOffTopic: true, reason: 'comercio ajeno al sector inmobiliario' };
   }
 
+  // 4.2 Autopromoción explícita de servicios externos / marketing digital cuando no describe un inmueble en oferta o demanda
+  if (
+    !hasStrongRealEstateListingSignals(clean) &&
+    /\b(?:agencia\s+de\s+marketing|community\s+manager|tr[aá]fico\s+pago|pauta\s+(?:en\s+)?(?:meta|facebook|instagram|tiktok)|generamos\s+leads|ofrezco\s+mis\s+servicios\s+de|prestamos\s+servicios\s+de\s+(?:dise[ñn]o|marketing|pauta|publicidad|remodelaci[oó]n|mudanza|seguros)|pr[eé]stamos?\s+(?:por\s+libranza|sin\s+codeudor|gota\s+a\s+gota))\b/i.test(clean)
+  ) {
+    return { isOffTopic: true, reason: 'autopromoción de servicios, marketing o publicidad externa' };
+  }
+
+  // 5. Commodities, minería, comercio exterior (carbón/FOB/CIF) y tareas o consultas ajenas a bienes raíces
+  if (!hasStrongRealEstateListingSignals(clean) && !hasRealEstateAnchor) {
+    const commodityOrMiningRegex =
+      /\b(?:carb[oó]n(?:\s+(?:t[eé]rmico|metal[uú]rgico|tipo\s+[a-z0-9]|mineral|coque))?|loi\s+(?:de\s+)?(?:compra\s+de\s+)?carb[oó]n|toneladas?\s+m[eé]tricas?|puesto\s+en\s+(?:puerto|despacho)|boca\s+de\s+mina|\bfob\b|\bcif\b|\bbtu\b|kilocalor[ií]as|cenizas?\s*(?:y|,)?\s*humedad|lingotes?\s+de\s+oro|oro\s+en\s+barras|concentrado\s+de\s+cobre|exportaci[oó]n\s+de\s+(?:carb[oó]n|caf[eé]|petr[oó]leo|az[uú]car|oro)|mineral\s+de\s+hierro)\b/i;
+    if (commodityOrMiningRegex.test(clean)) {
+      return {
+        isOffTopic: true,
+        reason: 'comercio de carbón, minería, commodities o exportación ajeno a bienes raíces',
+      };
+    }
+
+    const nonRealEstateServiceRegex =
+      /\b(?:receta\s+de\s+(?:cocina|torta|arroz)|tarea\s+de\s+(?:matem[aá]ticas|historia|biolog[ií]a|qu[ií]mica|f[ií]sica|ingl[eé]s)|c[oó]digo\s+en\s+(?:python|javascript|java|c\+\+|php)|macro\s+de\s+excel|diagn[oó]stico\s+m[eé]dico|qu[eé]\s+medicamento\s+tomo)\b/i;
+    if (nonRealEstateServiceRegex.test(clean)) {
+      return {
+        isOffTopic: true,
+        reason: 'consulta académica, médica o técnica ajena al sector inmobiliario',
+      };
+    }
+  }
+
   return { isOffTopic: false };
+}
+
+/**
+ * Guardarraíl anti-abuso para canales conversacionales (DM WhatsApp y Chat Web) a costo $0 COP:
+ * bloquea temas ajenos al sector inmobiliario incluso si el usuario insiste en turnos cortos
+ * tras haber introducido carbón, minería o comercio exterior en los mensajes previos.
+ */
+export function checkNonRealEstatePrivateAbuse(
+  text: string,
+  options?: { recentHistoryText?: string },
+): { isOffTopic: boolean; reason?: string } {
+  const direct = checkStrictOffTopic(text);
+  if (direct.isOffTopic) return direct;
+
+  const clean = String(text || "").trim();
+  const hasRealEstateAnchor =
+    /\b(?:apartamento|apto|casa|finca|lote|bodega|local|oficina|consultorio|edificio|hotel|inmueble|propiedad|predio|terreno|arriendo|venta|permuta|canon|m2|metro|inmobiliari[ao]?|vecy|jania|predial|chip|idu|aval[uú]o|acm|pot|ctl|promesa|escritura|corretaje|hipotec)\b/i.test(
+      clean,
+    );
+  if (hasRealEstateAnchor) {
+    return { isOffTopic: false };
+  }
+
+  const recent = String(options?.recentHistoryText || "").trim();
+  if (!recent) return { isOffTopic: false };
+
+  const recentHadCommodityOrOffTopic =
+    /\b(?:carb[oó]n|toneladas?\s+m[eé]tricas?|\bfob\b|\bcif\b|\bbtu\b|boca\s+de\s+mina|loi.*carb[oó]n|comercio\s+de\s+carb[oó]n|solo\s+bienes\s+ra[ií]ces)\b/i.test(
+      recent,
+    );
+  const isShortFollowUpOrDoc =
+    clean.length <= 220 &&
+    (/^(?:s[ií]|ok|dale|claro|es\s+fob|puesto\s+en|puerto\s+de|de\s+nuevo|porfa|lee|rev[ií]sala)/i.test(clean) ||
+      /\[(?:Documento|Fotograf[ií]a)/i.test(clean) ||
+      /\b(?:puerto|buque|tonelada|mineral|loi|intenci[oó]n\s+de\s+compra|comprador|vendedor)\b/i.test(clean));
+
+  if (recentHadCommodityOrOffTopic && isShortFollowUpOrDoc) {
+    return {
+      isOffTopic: true,
+      reason: 'seguimiento sobre carbón, minería o comercio exterior ajeno a bienes raíces',
+    };
+  }
+
+  return { isOffTopic: false };
+}
+
+/**
+ * Respuesta breve, cordial y firme ($0 COP) cuando alguien intenta usar a JanIA fuera de Bienes Raíces.
+ */
+export function buildNonRealEstateBoundaryReply(reason?: string, userName?: string): string {
+  const firstName = String(userName || "").trim().split(/\s+/)[0];
+  const greeting = firstName && !/^\d+$/.test(firstName) ? `Hola, ${firstName}. ` : "";
+  const detail = reason ? ` (${reason})` : "";
+
+  return (
+    `${greeting}Con mucho respeto te aclaro que *JanIA* y el ecosistema *VECY BIENES RAÍCES* atendemos EXCLUSIVAMENTE asuntos del *sector inmobiliario en Colombia* 🏠🇨🇴; no redactamos ni auditamos contratos o trámites ajenos a finca raíz${detail}.\n\n` +
+    `Con todo gusto te ayudo de inmediato si necesitas publicar o buscar inmuebles, revisar un Certificado de Tradición y Libertad (CTL), liquidar Predial/IDU, calcular un estudio de mercado (ACM), proyectar gastos notariales o redactar contratos inmobiliarios en 👉 https://vecygroup.com 🤝✨.`
+  );
 }

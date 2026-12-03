@@ -41,6 +41,10 @@ import UnifiedPublishModal from '@/components/publish/UnifiedPublishModal';
 import { ScrollReveal } from '@/components/ScrollReveal';
 import { useAuth } from '@/_core/hooks/useAuth';
 import { buildCategorySpecs } from '../../../shared/propertyFichaTemplates';
+import {
+  filterPublicSafePropertyImages,
+  stripExternalBrokerContactsFromText,
+} from '../../../shared/antiBypassSanitizer';
 
 export default function PropertyDetail() {
   const [match, params] = useRoute('/property/:id');
@@ -253,7 +257,7 @@ export default function PropertyDetail() {
                 </div>
 
                 <h1 className="text-lg sm:text-3xl md:text-4xl font-extrabold text-white uppercase tracking-tight font-display leading-snug break-words">
-                  {property.name}
+                  {stripExternalBrokerContactsFromText(property.name) || property.name}
                 </h1>
 
                 <div className="flex items-start gap-2 text-zinc-300 text-xs sm:text-sm font-semibold">
@@ -408,7 +412,17 @@ export default function PropertyDetail() {
               <h3 className="text-xs font-black text-white mb-4 uppercase tracking-[0.25em] flex items-center gap-2">
                 <Sparkles className="w-3.5 h-3.5 text-primary" /> Galería Fotográfica del Inmueble
               </h3>
-              <PropertyGallery images={(property.images as string[]) || []} propertyName={property.name} />
+              <PropertyGallery
+                images={filterPublicSafePropertyImages(property.images)}
+                propertyName={stripExternalBrokerContactsFromText(property.name) || property.name}
+                propertyType={displayType}
+                zone={property.addressNeighborhood || property.zone || property.city || 'Colombia'}
+                price={Number(property.price || 0)}
+                refCode={refCode}
+                onRequestVisit={() => {
+                  navigate(`/agenda/${property.id}?nombre=${encodeURIComponent(stripExternalBrokerContactsFromText(property.name) || property.name)}&codigo=${encodeURIComponent(refCode)}${effectiveAgentId ? `&agentId=${effectiveAgentId}` : ''}`);
+                }}
+              />
             </ScrollReveal>
           </div>
         </div>
@@ -520,7 +534,8 @@ export default function PropertyDetail() {
               <span className="text-primary">📝</span> Descripción del Inmueble
             </h3>
             <p className="text-zinc-300 leading-relaxed text-sm whitespace-pre-wrap break-words font-sans">
-              {property.description || property.rawText || 'Sin descripción detallada disponible.'}
+              {stripExternalBrokerContactsFromText(property.description) ||
+                'Inmueble verificado en la red de Vecy Bienes Raíces. Solicita la ficha completa y agenda tu visita oficial con nuestro equipo.'}
             </p>
           </div>
         </ScrollReveal>
@@ -531,10 +546,11 @@ export default function PropertyDetail() {
         {!isStealth && brandingAgent && (
           <AgentProToolsWidget
             agent={brandingAgent as any}
-            propertyContext={`${property.name} en ${property.addressNeighborhood || property.zone} — Precio: $${Number(property.price).toLocaleString('es-CO')} COP, Área: ${property.areaTotal} m²`}
+            propertyContext={`${stripExternalBrokerContactsFromText(property.name) || property.name} en ${property.addressNeighborhood || property.zone} — Precio: $${Number(property.price).toLocaleString('es-CO')} COP, Área: ${property.areaTotal} m²`}
             propertyPrice={Number(property.price) || 450000000}
             propertyId={property.id}
             showRoiCalculatorInline={true}
+            hideFloatingAiWidget={true}
           />
         )}
 

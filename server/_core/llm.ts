@@ -53,6 +53,46 @@ export const MECHANICAL_MODELS = [
 // Modelos ordenados por prioridad de fallback ligero (priorizando modelos Flash-Lite gratuitos de baja latencia)
 const FALLBACK_MODELS = MECHANICAL_MODELS;
 
+// Caché en memoria con TTL para evitar reintentos repetidos contra modelos retirados (404)
+export const UNAVAILABLE_MODEL_TTL_MS = 60 * 60 * 1000;
+const unavailableModelsCache = new Map<string, number>();
+
+export function isModelMarkedUnavailable(model: string, now: number = Date.now()): boolean {
+  const expiresAt = unavailableModelsCache.get(model);
+  if (!expiresAt) return false;
+  if (now >= expiresAt) {
+    unavailableModelsCache.delete(model);
+    return false;
+  }
+  return true;
+}
+
+export function markModelUnavailable(
+  model: string,
+  ttlMs: number = UNAVAILABLE_MODEL_TTL_MS,
+  now: number = Date.now()
+): void {
+  if (!model) return;
+  unavailableModelsCache.set(model, now + Math.max(1000, ttlMs));
+}
+
+export function clearUnavailableModelsCache(): void {
+  unavailableModelsCache.clear();
+}
+
+export function buildModelExecutionOrder(
+  baseModels: string[],
+  customModel?: string,
+  now: number = Date.now()
+): string[] {
+  const combined = customModel
+    ? [customModel, ...baseModels.filter(m => m !== customModel)]
+    : [...baseModels];
+  const unique = Array.from(new Set(combined.filter(Boolean)));
+  const available = unique.filter(m => !isModelMarkedUnavailable(m, now));
+  return available.length > 0 ? available : unique;
+}
+
 export interface LlmReasoningClassification {
   highReasoning: boolean;
   allowPaidFailover: boolean;
@@ -61,7 +101,8 @@ export interface LlmReasoningClassification {
 
 /**
  * Clasificador determinístico ($0 COP) de complejidad cognitiva para gobernanza de Gemini.
- * Evita desperdiciar modelos de alto razonamiento o la clave de pago en saludos o charla simple.
+ * Evita desperdiciar modelos de alto razonamiento o la clave de pago en saludos o charla simple,
+ * pero eleva a modelos con mejor soporte de tool-calling cuando hay intención operativa de herramientas.
  */
 export function classifyLlmReasoningComplexity(
   text: string,
@@ -84,8 +125,14 @@ export function classifyLlmReasoningComplexity(
   if (isComplexDomain) {
     return { highReasoning: true, allowPaidFailover: true, reason: "complex_domain_query" };
   }
+  if (options?.hasTools) {
+    const hasOperationalToolIntent = /\b(cat[aá]logo|apartamentos?|aptos?|casas?|locales?|oficinas?|bodegas?|lotes?|fincas?|penthouses?|inmuebles?|disponibles?|mu[eé]strame|qu[eé]\s+(?:tienes|tienen|hay)|busco|necesito|requiero|registrar|publicar|subir|radicar|agendar|agenda|cita|visita|c[eé]dula|antecedentes|adres|eps|nit|rues|empresa|predial|chip|idu|paz\s+y\s+salvo|notar[ií]a|gastos\s+notariales|escritura|liquidar|sondeo|acm|aval[uú]o|cu[aá]nto\s+vale|match|#?[mpr]\d+|minuta|contrato|pdf|flyer|imagen|banner|pot|sinupot|propiedad\s+horizontal|https?:\/\/)\b/i.test(normalized);
+    if (hasOperationalToolIntent) {
+      return { highReasoning: true, allowPaidFailover: false, reason: "tool_action_intent" };
+    }
+  }
   if (options?.enableSearch || normalized.length > 260) {
-    return { highReasoning: true, allowPaidFailover: true, reason: "long_or_search_query" };
+    return { highReasoning: true, allowPaidFailover: false, reason: "long_or_search_query" };
   }
   return { highReasoning: false, allowPaidFailover: false, reason: "lightweight_conversational" };
 }
@@ -143,6 +190,88 @@ export async function invokeLLM({
   return await invokeGemini(messages, responseFormat, model, imageBuffer, pdfBuffer, pdfMimeType, enableSearch, tools, highReasoning, temperature, allowPaidFailover);
 }
 
+export const MAX_AGENT_TOOL_STEPS = 3;
+
+/**
+ * Serializa mensajes de conversación (incluyendo turnos multi-herramienta functionCall/functionResponse)
+ * al formato exacto `contents` de la API Gemini v1beta.
+ */
+export function buildGeminiContentsFromMessages(
+  userMessages: any[],
+  options?: { imageBuffer?: string; pdfBuffer?: string; pdfMimeType?: string }
+): any[] {
+  let lastTextUserIdx = -1;
+  for (let i = userMessages.length - 1; i >= 0; i--) {
+    const msg = userMessages[i];
+    if (msg && msg.role !== "assistant" && msg.role !== "tool" && !msg.functionResponse) {
+      lastTextUserIdx = i;
+      break;
+    }
+  }
+
+  return userMessages.map((m, idx) => {
+    if (m && (m.role === "tool" || m.functionResponse)) {
+      const responsePayload =
+        m.functionResponse && typeof m.functionResponse === "object"
+          ? m.functionResponse
+          : { result: m.content ?? "" };
+      return {
+        role: "user",
+        parts: [
+          {
+            functionResponse: {
+              name: String(m.name || "tool"),
+              response: responsePayload
+            }
+          }
+        ]
+      };
+    }
+
+    if (m && m.role === "assistant" && m.functionCall) {
+      const fnParts: any[] = [];
+      if (typeof m.content === "string" && m.content.trim() !== "") {
+        fnParts.push({ text: m.content });
+      }
+      fnParts.push({
+        functionCall: {
+          name: String(m.functionCall.name),
+          args: m.functionCall.args ?? m.functionCall.arguments ?? {}
+        }
+      });
+      return {
+        role: "model",
+        parts: fnParts
+      };
+    }
+
+    const parts: any[] = [{ text: String(m?.content ?? "") }];
+    if (idx === lastTextUserIdx) {
+      if (options?.imageBuffer) {
+        parts.push({
+          inlineData: {
+            mimeType: "image/jpeg",
+            data: options.imageBuffer
+          }
+        });
+      }
+      if (options?.pdfBuffer) {
+        parts.push({
+          inlineData: {
+            mimeType: options.pdfMimeType || "application/pdf",
+            data: options.pdfBuffer
+          }
+        });
+      }
+    }
+
+    return {
+      role: m?.role === "assistant" ? "model" : "user",
+      parts
+    };
+  });
+}
+
 /**
  * Invocación a Google Gemini con cascada de modelos, rotación de claves y retry inteligente
  */
@@ -164,38 +293,16 @@ async function invokeGemini(
       ? allowPaidFailover
       : Boolean(highReasoning || imageBuffer || pdfBuffer);
   const baseModelList = highReasoning ? HIGH_REASONING_MODELS : FALLBACK_MODELS;
-  const modelsToTry = customModel ? [customModel, ...baseModelList.filter(m => m !== customModel)] : baseModelList;
+  const modelsToTry = buildModelExecutionOrder(baseModelList, customModel);
   const allKeys = getGeminiKeys();
 
   const systemMessage = messages.find(m => m.role === "system");
   const userMessages = messages.filter(m => m.role !== "system");
 
-  const contents = userMessages.map((m, idx) => {
-    const parts: any[] = [{ text: m.content }];
-    
-    if (idx === userMessages.length - 1 && m.role !== "assistant") {
-      if (imageBuffer) {
-        parts.push({
-          inlineData: {
-            mimeType: "image/jpeg",
-            data: imageBuffer
-          }
-        });
-      }
-      if (pdfBuffer) {
-        parts.push({
-          inlineData: {
-            mimeType: pdfMimeType || "application/pdf",
-            data: pdfBuffer
-          }
-        });
-      }
-    }
-
-    return {
-      role: m.role === "assistant" ? "model" : "user",
-      parts
-    };
+  const contents = buildGeminiContentsFromMessages(userMessages, {
+    imageBuffer,
+    pdfBuffer,
+    pdfMimeType
   });
 
   const canUseSearch = !!enableSearch && !imageBuffer && !pdfBuffer;
@@ -221,6 +328,7 @@ async function invokeGemini(
     payload.tools = [{ googleSearch: {} }];
   }
 
+  const hasConfiguredTools = Boolean(payload.tools && payload.tools.length > 0);
   let lastError: any = null;
   const inTest = isTestEnvironment();
   const targetModels = inTest ? modelsToTry.slice(0, 1) : modelsToTry;
@@ -229,6 +337,7 @@ async function invokeGemini(
   for (const currentModel of targetModels) {
     let modelUnavailable = false;
     const keysTriedThisModel = new Set<string>();
+    const modelPayload: any = { ...payload };
     // Intentar a través de las claves del Pool (Nivel 1 Gratis -> Nivel 2 Pago de Emergencia)
     for (let keyAttempt = 0; keyAttempt < totalAttempts; keyAttempt++) {
       if (modelUnavailable) break;
@@ -254,7 +363,7 @@ async function invokeGemini(
           console.log(`[JanIA-LLM] Ejecutando IA con ${currentModel} (${tierTag}: ...${activeKey.slice(-6)})...`);
           
           // Timeout seguro de 25 segundos para razonamientos jurídicos complejos y function calling
-          const response = await axios.post(apiUrl, payload, { timeout: inTest ? 600 : 25000 });
+          const response = await axios.post(apiUrl, modelPayload, { timeout: inTest ? 600 : 25000 });
 
           if (response.data.candidates && response.data.candidates[0]) {
             const parts: any[] = response.data.candidates[0].content?.parts || [];
@@ -301,18 +410,19 @@ async function invokeGemini(
           const status = error.response?.status;
           const errorMsg = error.response?.data?.error?.message || error.message;
 
-          // Si el modelo fue retirado o no está disponible (404 / "no longer available"), pasar de inmediato al siguiente modelo sin gastar las demás claves
+          // Si el modelo fue retirado o no está disponible (404 / "no longer available"), marcar en caché TTL y pasar al siguiente modelo
           if (status === 404 || /no longer available|not found for API version|is not found/i.test(String(errorMsg || ""))) {
             console.warn(`[JanIA-LLM] Modelo ${currentModel} no disponible (${errorMsg}). Conmutando inmediatamente al siguiente modelo.`);
+            markModelUnavailable(currentModel);
             modelUnavailable = true;
             break;
           }
 
-          // Error 400 con herramientas: Declaración de esquema inválida o rechazada por el modelo -> Desactivar tools y reintentar de inmediato
-          if (status === 400 && payload.tools) {
-            console.warn(`[JanIA-LLM] ⚠️ Error 400 en declaración de herramientas (${errorMsg}). Desactivando tools y reintentando llamada conversacional pura...`);
-            delete payload.tools;
-            continue;
+          // Error 400 con herramientas (no por API key): NO destruir payload.tools; rotar al siguiente modelo manteniendo tools intactas
+          if (status === 400 && modelPayload.tools && !/API key not valid|API_KEY_INVALID/i.test(String(errorMsg || ""))) {
+            console.warn(`[JanIA-LLM] ⚠️ Error 400 con herramientas en ${currentModel} (${errorMsg}). Probando siguiente modelo manteniendo tools intactas...`);
+            modelUnavailable = true;
+            break;
           }
 
           // Error 402: Créditos prepagados agotados en la clave de pago de Google Cloud Billing -> Pausar por 15 min para reintento automático posterior y continuar rotando claves gratuitas
@@ -368,20 +478,32 @@ async function invokeGemini(
     }
   }
 
-  // Si falló con tools, intento final de rescate sin tools rotando modelos sanos de alta disponibilidad
-  if (payload.tools) {
+  // Si todos los modelos fallaron con tools, intento final de rescate sin tools rotando modelos sanos de alta disponibilidad
+  if (hasConfiguredTools && !inTest) {
     console.warn("[JanIA-LLM] 🛡️ Intento final de rescate: ejecutando sin herramientas sobre modelos sanos...");
-    delete payload.tools;
-    for (const rescueModel of ["gemini-3.5-flash", "gemini-3.5-flash-lite"]) {
+    const rescuePayload: any = { ...payload };
+    delete rescuePayload.tools;
+    const rescueModels = buildModelExecutionOrder([
+      "gemini-flash-latest",
+      "gemini-flash-lite-latest",
+      "gemini-3.5-flash",
+      "gemini-3.5-flash-lite"
+    ]);
+    for (const rescueModel of rescueModels) {
       try {
         const rescueKeyInfo = geminiKeyManager.getActiveKey({
           allowPaidFailover: false,
           model: rescueModel
         });
         const rescueUrl = `https://generativelanguage.googleapis.com/v1beta/models/${rescueModel}:generateContent?key=${rescueKeyInfo.key}`;
-        const rescueRes = await axios.post(rescueUrl, payload, { timeout: inTest ? 600 : 15000 });
-        const text = rescueRes.data?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (text && text.trim()) {
+        const rescueRes = await axios.post(rescueUrl, rescuePayload, { timeout: inTest ? 600 : 15000 });
+        const parts: any[] = rescueRes.data?.candidates?.[0]?.content?.parts || [];
+        const text = parts
+          .filter((p: any) => p && typeof p.text === "string" && !p.thought)
+          .map((p: any) => p.text)
+          .join("")
+          .trim();
+        if (text) {
           return { choices: [{ message: { content: text } }] };
         }
       } catch (rescueErr: any) {

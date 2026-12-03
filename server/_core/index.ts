@@ -1758,6 +1758,11 @@ Dirección obligatoria:
 
     // Inicializar el orquestador de agendas automatizadas (Cron)
     initCronScheduler();
+
+    // Saneamiento anti-bypass único y no-bloqueante (mueve flyers WA históricos a bóveda privada)
+    void import("./jania/antiBypassMaintenance")
+      .then(({ ensureAntiBypassCatalogSanitizedOnce }) => ensureAntiBypassCatalogSanitizedOnce())
+      .catch(() => {});
   });
 }
 

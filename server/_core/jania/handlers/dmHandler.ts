@@ -29,12 +29,50 @@ import {
 } from "./dmOnboardingAndDocsHelper";
 import { fetchWebUrlContent } from "../../scraper";
 import { getDb } from "../../../db";
-import { properties, solicitudes } from "../../../../drizzle/schema";
+import { properties, requirements, solicitudes } from "../../../../drizzle/schema";
 import { cleanColombianPhone, resolvePropertyAddress } from "../../agendaWhatsAppService";
-import { eq, and, or, sql, desc } from "drizzle-orm";
-import { extractFirstName, sanitizeResponseMarkdown, enforceColombiaTimeGreeting, getColombiaDateTimeContext } from "../parsers";
+import { stripExternalBrokerContactsFromText } from "../../../../shared/antiBypassSanitizer";
+import {
+  DEFAULT_PUPPETEER_FAST_RACE_MS,
+  deliverCompletedAsyncJobToWhatsApp,
+  extractAsyncJobCodeFromText,
+  formatAsyncTaskStatusReply,
+  getAsyncTaskStatus,
+  getLatestAsyncTaskForUser,
+  isAsyncJobStatusQuery,
+  runHeavyTaskWithFastRace,
+} from "../asyncTaskQueueService";
+import {
+  buildNonRealEstateBoundaryReply,
+  checkNonRealEstatePrivateAbuse,
+} from "../heuristics";
+import {
+  normalizeCatalogPropertyType,
+  normalizeCatalogTransactionType,
+  getCompatibleTransactionTypesForCatalog,
+  buildCanonicalPropertyUrl,
+  normalizeVecyPublicUrls,
+  persistDmAppointmentToAgendaAndCrm,
+  VECY_CANONICAL_REQUIREMENTS_URL
+} from "../catalogAndAgendaHelpers";
+import { eq, and, or, sql, desc, isNull, ne } from "drizzle-orm";
+import {
+  extractFirstName,
+  sanitizeResponseMarkdown,
+  enforceColombiaTimeGreeting,
+  enforceGenderConcordance,
+  ensureColombiaTimeGreetingAndGender,
+  getColombiaDateTimeContext
+} from "../parsers";
+import {
+  isDirectDmPropertyOfferOrCompleteDemand,
+  isUserMatchCheckRequest,
+  lookupUserMatchesAndFormatReply,
+  saveDmListingAndCheckMatches
+} from "../dmListingAndMatchService";
 import { resolveNameAndGender, getCanonicalCompositeName, extractIntroducedName, isGenericOrNumericName } from "../../nameAndGenderResolver";
-import { invokeLLM, classifyLlmReasoningComplexity } from "../../llm";
+import { invokeLLM, classifyLlmReasoningComplexity, MAX_AGENT_TOOL_STEPS } from "../../llm";
+import { buildCompactDmSystemPrompt } from "../promptRagService";
 import { enhanceResponseWithCommercialFunnel, isHighValueLegalOrTaxInquiry, COMMERCIAL_CLOSING_CTA, PATRIMONIAL_RISK_ALERT } from "../../commercialFunnelService";
 import { getVecyInstitutionalKnowledge, JANIA_ARGON_COGNITIVE_CORE } from "../prompts";
 import { executeMarketValuationSurvey } from "../../valuation";
@@ -313,14 +351,18 @@ export const JANIA_DM_TOOLS = [
       },
       {
         name: "enviar_evento_visita_inmobiliaria",
-        description: "Agenda y despacha una tarjeta de evento formal para visitas a inmuebles, reuniones o comités notariales a través de Vecy Agenda Pro.",
+        description: "Agenda y registra en Vecy Agenda Pro (base de datos y CRM) y despacha una tarjeta de evento formal para visitas a inmuebles, asesorías o reuniones en Colombia.",
         parameters: {
           type: "OBJECT",
           properties: {
             tituloVisita: { type: "STRING", description: "Título del evento o visita inmobiliaria" },
-            fechaHora: { type: "STRING", description: "Fecha y hora propuesta para la visita" },
+            fechaHora: { type: "STRING", description: "Fecha y hora propuesta para la visita (ej. 2026-12-05 10:00 AM)" },
             direccionOBarrio: { type: "STRING", description: "Dirección, conjunto o barrio del inmueble" },
-            detalles: { type: "STRING", description: "Observaciones de la visita o registro de portería" }
+            detalles: { type: "STRING", description: "Observaciones de la visita o registro de portería" },
+            codigoInmueble: { type: "STRING", description: "Código o ID del inmueble si aplica (ej. #P123 o ID-123)" },
+            servicioSolicitado: { type: "STRING", description: "Tipo de servicio (ej. Visitar inmueble, Avalúo, Asesoría Jurídica)" },
+            correoCliente: { type: "STRING", description: "Correo electrónico del interesado si lo proporcionó" },
+            modalidad: { type: "STRING", description: "visita_presencial, llamada o videollamada" }
           },
           required: ["tituloVisita", "fechaHora"]
         }
@@ -348,10 +390,11 @@ export const JANIA_DM_TOOLS = [
       },
       {
         name: "consultar_catalogo_inmuebles_vecy",
-        description: "Consulta el catálogo oficial y base de datos de propiedades de VECY BIENES RAÍCES (Atención Bróker 3166569719), filtrando por tipo de inmueble, tipo de negocio (venta, arriendo), zona/barrio, rango de precio o características, entregando fichas y sondeos de $/m² al instante.",
+        description: "Consulta el catálogo oficial de Ofertas (inmuebles disponibles) y el catálogo de Requerimientos/Demandas vigentes (≤ 15 días con sus actualizaciones) de VECY BIENES RAÍCES (Atención Bróker 3166569719), filtrando por tipo de catálogo ('ofertas', 'demandas' o 'ambos'), tipo de inmueble, tipo de negocio, zona/barrio y rango de precio.",
         parameters: {
           type: "OBJECT",
           properties: {
+            tipoCatalogo: { type: "STRING", description: "'ofertas' (por defecto), 'demandas' (clientes buscando) o 'ambos'" },
             tipoInmueble: { type: "STRING", description: "apartamento, casa, oficina, local, lote, etc." },
             tipoNegocio: { type: "STRING", description: "venta, arriendo, venta_o_arriendo" },
             zona: { type: "STRING", description: "Zona o barrio de Bogotá o municipio" },
@@ -706,7 +749,28 @@ export async function executeJaniaDmTool(
       const { executeAdminMatchSearch } = await import("../../adminMatchAssistantService");
       const isEduardo = /eduardo/i.test(_userName || "") || userId.includes("3192919978") || userId.includes("225954035179724") || userId.includes("167108705018103");
       const isJani = /jani/i.test(_userName || "") || userId.includes("3188096811") || userId.includes("182781141344345") || userId.includes("218820279050385");
-      const res = await executeAdminMatchSearch(query, isEduardo || isJani, userId);
+      const isAdminCaller = isEduardo || isJani || userId.includes("3166569719");
+
+      if (!isAdminCaller) {
+        const publicMatchRes = await lookupUserMatchesAndFormatReply({
+          userId,
+          userText: query,
+          displayName: _userName,
+        });
+        return {
+          toolType: "match",
+          resultJson: {
+            solicitud: "consulta_matches",
+            consulta: query,
+            reporteOficial: publicMatchRes.reply,
+            matchesEncontrados: publicMatchRes.matches,
+            totalFound: publicMatchRes.totalFound,
+            contactoMesaCoincidencias: "+57 316 656 9719 (Jani Alves / Eduardo Rivera)",
+          }
+        };
+      }
+
+      const res = await executeAdminMatchSearch(query, true, userId);
       return {
         toolType: "match",
         resultJson: {
@@ -810,33 +874,10 @@ export async function executeJaniaDmTool(
         }
       }
 
-      const { isEduardoOrJani, getUserPerpetualSession } = await import("../sessionManager");
-      const isFounderUser = isEduardoOrJani(userId);
-      let signatureUrl: string | undefined;
-      let signatureRequiredBeforeCodes = false;
+      const signatureUrl: string | undefined = undefined;
+      const signatureRequiredBeforeCodes = false;
 
-      if (matchesSummary.length > 0 && !isFounderUser) {
-        try {
-          const { createMatchSignatureRequest } = await import("../../matchSignatureService");
-          const sessRole = (await getUserPerpetualSession(userId)).keyFacts?.businessRole || "comprador_inversionista";
-          const sigCreated = await createMatchSignatureRequest({
-            userJid: userId,
-            userName: _userName,
-            userRole: String(sessRole),
-            requirementId: res.savedId,
-            requirementTitle: res.classification,
-            matches: matchesSummary,
-          });
-          signatureUrl = sigCreated.url;
-          signatureRequiredBeforeCodes = true;
-        } catch (sigErr: any) {
-          console.warn("[dmHandler] Error generando token de firma de match:", sigErr?.message);
-        }
-      }
-
-      const matchesForLlm = signatureRequiredBeforeCodes
-        ? matchesSummary.map(({ matchCode: _hiddenCode, propertyCode: _hiddenProp, ...safePreview }: any) => safePreview)
-        : matchesSummary;
+      const matchesForLlm = matchesSummary;
 
       return {
         toolType: "registro_inmueble",
@@ -857,14 +898,12 @@ export async function executeJaniaDmTool(
           detalle: res.inserted && res.savedId
             ? `Registro guardado exitosamente en la base de datos de VECY BIENES RAÍCES con código oficial ${res.savedType === 'requirement' ? 'REQ-' : 'PROP-'}${res.savedId} (ID #${res.savedId}). ` +
               (args.esPropietarioDirecto
-                ? "PROPIETARIOS DIRECTOS (VENTA/ARRIENDO): JanIA debe exigir la aceptación de los Términos y Condiciones de corretaje virtual y pedir su correo electrónico para el envío formal. Indicarle que, si bien queda registrado (ID #" + res.savedId + "), debe comunicarse directamente con Jani o Eduardo al 3166569719 (+57 316 656 9719) para formalizar y concretar el contrato de corretaje, explicarle las condiciones previas a la publicación en el portal (https://vecy-bienes-raices.vercel.app/) y acordar la comisión ante un cierre comercial. "
+                ? "PROPIETARIOS DIRECTOS (VENTA/ARRIENDO): JanIA debe exigir la aceptación de los Términos y Condiciones de corretaje virtual y pedir su correo electrónico para el envío formal. Indicarle que, si bien queda registrado (ID #" + res.savedId + "), debe comunicarse directamente con Jani o Eduardo al 3166569719 (+57 316 656 9719) para formalizar y concretar el contrato de corretaje, explicarle las condiciones previas a la publicación en el portal (https://vecygroup.com/) y acordar la comisión ante un cierre comercial. "
                 : (args.acepta402040 === false
                   ? "AGENTE QUE RECHAZA EL MODELO 40/20/40: Confírmale que queda registrado en el sistema con su radicado oficial, pero adviértele que la gratuidad de MATCHES aplica únicamente bajo el esquema 40/20/40 y que será contactado por la dirección comercial para adquirir un plan de pago mensual o anual. "
                   : "")) +
               (matchesSummary.length > 0
-                ? (signatureRequiredBeforeCodes && signatureUrl
-                  ? `Se encontraron ${matchesSummary.length} cruces de alta afinidad (Match). CÓDIGOS RETENIDOS HASTA FIRMA: Envía al usuario el enlace de firma de T&C y Privacidad (${signatureUrl}) o indícale responder "Sí acepto" para desbloquear los códigos #M y PROP y recibir su PDF firmado automáticamente.`
-                  : `Se encontraron ${matchesSummary.length} cruces de alta afinidad (Match).`)
+                ? `Se encontraron ${matchesSummary.length} cruces de alta afinidad (Match). ENTREGA DIRECTAMENTE los códigos de MATCH (#M...) y características generales (JAMÁS reveles teléfonos ni nombres de contrapartes) e indica al usuario comunicarse con Jani Alves o Eduardo Rivera al +57 316 656 9719 pasando esos códigos del MATCH para ubicarlos en nuestra Bandeja de Coincidencias y conectar a las partes.`
                 : "No se encontraron coincidencias inmediatas con el umbral 85%-100%, pero el registro quedó 100% activo en el radar 24/7 de VECY Network.")
             : "No se pudo insertar el registro (datos incompletos o faltantes)."
         }
@@ -962,7 +1001,35 @@ export async function executeJaniaDmTool(
       }
 
       const queryStr = doc.toUpperCase().startsWith(tipo.toUpperCase()) ? doc : `${tipo} ${doc}`;
-      const res = await executeIdentityVerificationFromWhatsApp(queryStr, true, userId);
+      let res: any;
+      if (process.env.NODE_ENV !== "test") {
+        const idRace = await runHeavyTaskWithFastRace({
+          taskType: "cedula",
+          userId,
+          channel: "whatsapp",
+          queryLabel: `${tipo} ${doc}`,
+          fastTimeoutMs: DEFAULT_PUPPETEER_FAST_RACE_MS,
+          execute: () => executeIdentityVerificationFromWhatsApp(queryStr, true, userId),
+          onBackgroundComplete: (rec) => deliverCompletedAsyncJobToWhatsApp(userId, rec),
+        });
+        if (idRace.deferred) {
+          return {
+            toolType: "cedula",
+            resultJson: {
+              solicitud: "verificacion_identidad",
+              numeroDocumento: doc,
+              tipoDocumento: tipo,
+              enProcesoAsincrono: true,
+              jobId: idRace.jobId,
+              reporteOficial: idRace.ackMessage,
+              exitoso: true,
+            },
+          };
+        }
+        res = idRace.result;
+      } else {
+        res = await executeIdentityVerificationFromWhatsApp(queryStr, true, userId);
+      }
       const isCompanyReport = tipo === "NIT" || Boolean(res.reportText?.includes("VERIFICACIÓN OFICIAL DE EMPRESA"));
 
       let adresData: { eps?: string; estado?: string; regimen?: string } | null = null;
@@ -1010,7 +1077,34 @@ export async function executeJaniaDmTool(
     case "consultar_paz_y_salvo_idu": {
       const chip = String(args.chip || rawUserText || "").trim();
       const { executeIduValorizacionFromWhatsApp } = await import("../../iduValorizacionService");
-      const res = await executeIduValorizacionFromWhatsApp(chip, userId, true);
+      let res: any;
+      if (process.env.NODE_ENV !== "test") {
+        const iduRace = await runHeavyTaskWithFastRace({
+          taskType: "idu",
+          userId,
+          channel: "whatsapp",
+          queryLabel: chip,
+          fastTimeoutMs: DEFAULT_PUPPETEER_FAST_RACE_MS,
+          execute: () => executeIduValorizacionFromWhatsApp(chip, userId, true),
+          onBackgroundComplete: (rec) => deliverCompletedAsyncJobToWhatsApp(userId, rec),
+        });
+        if (iduRace.deferred) {
+          return {
+            toolType: "idu",
+            resultJson: {
+              solicitud: "paz_y_salvo_idu",
+              chip,
+              enProcesoAsincrono: true,
+              jobId: iduRace.jobId,
+              reporteOficial: iduRace.ackMessage,
+              exitoso: true,
+            },
+          };
+        }
+        res = iduRace.result;
+      } else {
+        res = await executeIduValorizacionFromWhatsApp(chip, userId, true);
+      }
       if (res.pdfBuffer) {
         setLatestDmPdf(userId, { pdfBuffer: res.pdfBuffer, pdfFileName: res.pdfFileName || `Paz_y_Salvo_IDU_${chip}_2026.pdf` });
       }
@@ -1029,7 +1123,34 @@ export async function executeJaniaDmTool(
       const doc = args.documentoTitular ? String(args.documentoTitular).trim() : undefined;
       const { executePredialAssistanceFromWhatsApp } = await import("../../predialService");
       const queryStr = doc ? `${chip} ${doc}` : chip;
-      const res = await executePredialAssistanceFromWhatsApp(queryStr, userId, true);
+      let res: any;
+      if (process.env.NODE_ENV !== "test") {
+        const predialRace = await runHeavyTaskWithFastRace({
+          taskType: "predial",
+          userId,
+          channel: "whatsapp",
+          queryLabel: queryStr,
+          fastTimeoutMs: DEFAULT_PUPPETEER_FAST_RACE_MS,
+          execute: () => executePredialAssistanceFromWhatsApp(queryStr, userId, true),
+          onBackgroundComplete: (rec) => deliverCompletedAsyncJobToWhatsApp(userId, rec),
+        });
+        if (predialRace.deferred) {
+          return {
+            toolType: "predial",
+            resultJson: {
+              solicitud: "factura_predial_bogota",
+              chip,
+              enProcesoAsincrono: true,
+              jobId: predialRace.jobId,
+              reporteOficial: predialRace.ackMessage,
+              exitoso: true,
+            },
+          };
+        }
+        res = predialRace.result;
+      } else {
+        res = await executePredialAssistanceFromWhatsApp(queryStr, userId, true);
+      }
       if (res.pdfBuffer) {
         setLatestDmPdf(userId, { pdfBuffer: res.pdfBuffer, pdfFileName: res.pdfFileName || `Factura_Predial_${chip}_2026.pdf` });
       }
@@ -1130,7 +1251,42 @@ export async function executeJaniaDmTool(
         ""
       ).trim();
       const { queryEmpresaOrNit } = await import("../../identityVerificationService");
-      const empRes = await queryEmpresaOrNit(q, userId);
+      let empRes: any;
+      if (process.env.NODE_ENV !== "test") {
+        const empRace = await runHeavyTaskWithFastRace({
+          taskType: "empresa",
+          userId,
+          channel: "whatsapp",
+          queryLabel: q,
+          fastTimeoutMs: DEFAULT_PUPPETEER_FAST_RACE_MS,
+          execute: async () => {
+            const rawEmp = await queryEmpresaOrNit(q, userId);
+            return {
+              ...rawEmp,
+              reportText: rawEmp?.razonSocial
+                ? `🏢 *VERIFICACIÓN EMPRESARIAL RUES:* ${rawEmp.razonSocial} (NIT ${rawEmp.nitCompleto || rawEmp.nit || q}) — Estado: ${rawEmp.estado || "ACTIVA"}`
+                : undefined,
+            };
+          },
+          onBackgroundComplete: (rec) => deliverCompletedAsyncJobToWhatsApp(userId, rec),
+        });
+        if (empRace.deferred) {
+          return {
+            toolType: "empresa",
+            resultJson: {
+              solicitud: "consulta_empresa_o_nit",
+              termino: q,
+              enProcesoAsincrono: true,
+              jobId: empRace.jobId,
+              reporteOficial: empRace.ackMessage,
+              exitoso: true,
+            },
+          };
+        }
+        empRes = empRace.result;
+      } else {
+        empRes = await queryEmpresaOrNit(q, userId);
+      }
       return {
         toolType: "empresa",
         resultJson: {
@@ -1206,15 +1362,27 @@ export async function executeJaniaDmTool(
       const titulo = String(args.tituloVisita || args.titulo || "Visita Inmobiliaria").trim();
       const descripcion = String(args.detalles || args.descripcion || "").trim();
       const ubicacion = String(args.direccionOBarrio || args.ubicacion || "").trim();
-      const rawFecha = args.fechaHora || args.fechaHoraIso;
-      const parsedTime = rawFecha ? new Date(rawFecha).getTime() : NaN;
-      const fechaHora = !Number.isNaN(parsedTime) ? parsedTime : Date.now() + 86400000;
+      const rawFecha = args.fechaHora || args.fechaHoraIso || "Por confirmar";
+      const parsedTime = rawFecha ? new Date(String(rawFecha)).getTime() : NaN;
+      const fechaHoraMs = !Number.isNaN(parsedTime) ? parsedTime : Date.now() + 86400000;
       const { sendNativeWhatsAppEvent } = await import("../../whatsapp-match");
       const eventSent = await sendNativeWhatsAppEvent(userId, {
         name: titulo,
         description: descripcion,
         location: ubicacion,
-        startTime: fechaHora
+        startTime: fechaHoraMs
+      });
+      const agendaRecord = await persistDmAppointmentToAgendaAndCrm({
+        userId,
+        userName: _userName || "Cliente WhatsApp",
+        tituloVisita: titulo,
+        fechaHoraTexto: String(rawFecha || "Por confirmar"),
+        ubicacion: ubicacion || undefined,
+        detalles: descripcion || undefined,
+        codigoInmueble: args.codigoInmueble ? String(args.codigoInmueble) : undefined,
+        servicioSolicitado: args.servicioSolicitado ? String(args.servicioSolicitado) : undefined,
+        correoCliente: args.correoCliente ? String(args.correoCliente) : undefined,
+        modalidad: args.modalidad ? String(args.modalidad) : undefined
       });
       return {
         toolType: "evento",
@@ -1222,16 +1390,24 @@ export async function executeJaniaDmTool(
           solicitud: "evento_inmobiliario",
           titulo,
           ubicacion,
+          codigoCita: agendaRecord.appointmentCode,
+          solicitudId: agendaRecord.solicitudId,
+          leadId: agendaRecord.leadId,
+          registradoEnAgendaPro: agendaRecord.persisted,
+          agendaUrl: agendaRecord.agendaUrl,
           enviado: eventSent,
-          reporteOficial: `📅 *Evento Agendado:* "${titulo}" en ${ubicacion || "Virtual"}.`
+          reporteOficial: agendaRecord.persisted && agendaRecord.appointmentCode
+            ? `📅 *Cita Registrada en Vecy Agenda Pro (${agendaRecord.appointmentCode}):* "${titulo}" en ${ubicacion || "Bogotá"}. Enlace oficial de seguimiento: ${agendaRecord.agendaUrl}`
+            : `📅 *Evento Agendado:* "${titulo}" en ${ubicacion || "Virtual"}. Completa o consulta tu cita en Vecy Agenda Pro: ${agendaRecord.agendaUrl}`
         }
       };
     }
     case "enviar_catalogo_servicios": {
       const catalogMsg =
         `🏬 *CATÁLOGO DE SERVICIOS Y PORTAL WEB — VECY BIENES RAÍCES*\n\n` +
-        `🌐 *Portal Oficial:* https://vecy-bienes-raices.vercel.app/\n` +
-        `🤖 *JanIA Landing:* https://vecy-bienes-raices.vercel.app/jania\n` +
+        `🌐 *Portal Oficial:* https://vecygroup.com/\n` +
+        `🤖 *JanIA Consola Web:* https://vecygroup.com/jania\n` +
+        `📅 *Vecy Agenda Pro:* https://vecygroup.com/agenda\n` +
         `📱 *Canal de WhatsApp:* https://whatsapp.com/channel/0029Vb5iYUYCMY0A94zqti1b\n\n` +
         `📌 *Servicios Destacados:*\n` +
         `• Cruce de Inmuebles y Demandas en Tiempo Real (Match 40/20/40).\n` +
@@ -1282,53 +1458,216 @@ export async function executeJaniaDmTool(
       };
     }
     case "consultar_catalogo_inmuebles_vecy": {
-      const tipoInmueble = String(args.tipoInmueble || "").toLowerCase().trim();
-      const tipoNegocio = String(args.tipoNegocio || "").toLowerCase().trim();
+      const tipoInmuebleRaw = String(args.tipoInmueble || "").trim();
+      const tipoNegocioRaw = String(args.tipoNegocio || "").trim();
       const zona = String(args.zona || "").trim();
       const precioMax = Number(args.precioMaximo || 0);
+      const rawCatalogScope = String(args.tipoCatalogo || "").toLowerCase().trim();
+      const rawTextLower = String(rawUserText || "").toLowerCase();
+
+      const wantsBoth =
+        rawCatalogScope === "ambos" ||
+        /\bofertas?\s+y\s+demandas?\b|\bdemandas?\s+y\s+ofertas?\b/.test(rawTextLower);
+      const wantsDemandas =
+        wantsBoth ||
+        rawCatalogScope === "demandas" ||
+        rawCatalogScope === "requerimientos" ||
+        (!rawCatalogScope && /\b(?:demandas?|requerimientos?|clientes?\s+buscando|qu[eé]\s+est[aá]n\s+buscando)\b/.test(rawTextLower));
+      const wantsOfertas = wantsBoth || !wantsDemandas || rawCatalogScope === "ofertas";
+
+      const mappedPropType = normalizeCatalogPropertyType(tipoInmuebleRaw);
+      const mappedTxType = normalizeCatalogTransactionType(tipoNegocioRaw);
+      const compatibleTxTypes = getCompatibleTransactionTypesForCatalog(mappedTxType);
 
       const db = await getDb();
       let foundProps: any[] = [];
+      let foundReqs: any[] = [];
+      let esBusquedaAmpliada = false;
+
+      const buildCatalogConditions = (opts: { includeZona: boolean; priceMultiplier: number }) => {
+        const conditions: any[] = [
+          eq(properties.available, true),
+          or(eq(properties.republishToVecyStore, true), isNull(properties.republishToVecyStore)),
+          or(
+            and(ne(properties.visibilityScope, "agent_only"), ne(properties.visibilityScope, "private")),
+            isNull(properties.visibilityScope)
+          ),
+          // Regla Doctrinal v32.58 + v34.25: Portal web vigente siempre; ofertas de grupos <= 15 días con sus actualizaciones
+          sql`(${properties.origenTipo} = 'web_admin_unified' OR ${properties.canonicalExternalId} LIKE 'VECY:%' OR ${properties.origenTipo} IS NULL OR COALESCE(${properties.fechaUltimaPublicacion}, ${properties.updatedAt}, ${properties.createdAt}) >= NOW() - INTERVAL '15 days')`,
+          // Opción A + Anti-Bypass v34.53: Catálogo público prioriza fichas del portal web o inmuebles con fotos reales limpias;
+          // ofertas crudas o flyers WhatsApp de grupos quedan reservados exclusivamente para la Mesa de Coincidencias (Match 85%-100%)
+          sql`(${properties.origenTipo} = 'web_admin_unified' OR ${properties.canonicalExternalId} LIKE 'VECY:%' OR ${properties.origenTipo} IS NULL OR (jsonb_typeof(${properties.images}) = 'array' AND jsonb_array_length(${properties.images}) > 0 AND ${properties.images}::text NOT ILIKE '%flyers/wa_%'))`
+        ];
+        if (mappedPropType) {
+          conditions.push(sql`${properties.propertyType}::text = ${mappedPropType}`);
+        }
+        if (compatibleTxTypes.length > 0) {
+          conditions.push(
+            sql`${properties.transactionType}::text IN (${sql.join(compatibleTxTypes.map(t => sql`${t}`), sql`, `)})`
+          );
+        }
+        if (opts.includeZona && zona) {
+          const pattern = `%${zona.toLowerCase()}%`;
+          conditions.push(
+            or(
+              sql`LOWER(COALESCE(${properties.zone}, '')) LIKE ${pattern}`,
+              sql`LOWER(COALESCE(${properties.addressNeighborhood}, '')) LIKE ${pattern}`,
+              sql`LOWER(COALESCE(${properties.addressLocality}, '')) LIKE ${pattern}`,
+              sql`LOWER(COALESCE(${properties.city}, '')) LIKE ${pattern}`,
+              sql`LOWER(COALESCE(${properties.addressCity}, '')) LIKE ${pattern}`,
+              sql`LOWER(COALESCE(${properties.name}, '')) LIKE ${pattern}`
+            )
+          );
+        }
+        if (precioMax > 0) {
+          const cap = Math.round(precioMax * opts.priceMultiplier);
+          if (mappedTxType === "arriendo") {
+            conditions.push(sql`COALESCE(${properties.rentPrice}, ${properties.price}) <= ${cap}`);
+          } else {
+            conditions.push(
+              sql`(${properties.price} <= ${cap} OR (${properties.rentPrice} IS NOT NULL AND ${properties.rentPrice} <= ${cap}))`
+            );
+          }
+        }
+        return conditions;
+      };
+
+      const buildRequirementConditions = (opts: { includeZona: boolean }) => {
+        const conditions: any[] = [
+          eq(requirements.status, "active"),
+          or(eq(requirements.publishToReqStore, true), isNull(requirements.publishToReqStore)),
+          // Regla Doctrinal v32.58: Demandas vigentes máximo 15 días con sus actualizaciones/republicaciones
+          sql`COALESCE(${requirements.fechaUltimaPublicacion}, ${requirements.updatedAt}, ${requirements.createdAt}) >= NOW() - INTERVAL '15 days'`
+        ];
+        if (mappedPropType) {
+          conditions.push(sql`${requirements.tipoInmuebleDeseado}::text = ${mappedPropType}`);
+        }
+        if (compatibleTxTypes.length > 0) {
+          conditions.push(
+            sql`${requirements.tipoNegocioDeseado}::text IN (${sql.join(compatibleTxTypes.map(t => sql`${t}`), sql`, `)})`
+          );
+        }
+        if (opts.includeZona && zona) {
+          const pattern = `%${zona.toLowerCase()}%`;
+          conditions.push(
+            or(
+              sql`LOWER(COALESCE(${requirements.zonaDeseada}, '')) LIKE ${pattern}`,
+              sql`LOWER(COALESCE(${requirements.addressNeighborhood}, '')) LIKE ${pattern}`,
+              sql`LOWER(COALESCE(${requirements.addressLocality}, '')) LIKE ${pattern}`,
+              sql`LOWER(COALESCE(${requirements.ciudadDeseada}, '')) LIKE ${pattern}`,
+              sql`LOWER(COALESCE(${requirements.addressCity}, '')) LIKE ${pattern}`,
+              sql`LOWER(COALESCE(${requirements.name}, '')) LIKE ${pattern}`
+            )
+          );
+        }
+        if (precioMax > 0) {
+          conditions.push(
+            sql`(${requirements.presupuestoMax} IS NULL OR ${requirements.presupuestoMax} >= ${Math.round(precioMax * 0.85)})`
+          );
+        }
+        return conditions;
+      };
+
+      const selectFields = {
+        id: properties.id,
+        name: properties.name,
+        propertyType: properties.propertyType,
+        transactionType: properties.transactionType,
+        city: properties.city,
+        addressCity: properties.addressCity,
+        zone: properties.zone,
+        price: properties.price,
+        rentPrice: properties.rentPrice,
+        areaTotal: properties.areaTotal,
+        bedrooms: properties.bedrooms,
+        bathrooms: properties.bathrooms,
+        garages: properties.garages,
+        description: properties.description
+      };
+
+      const selectReqFields = {
+        id: requirements.id,
+        name: requirements.name,
+        tipoInmuebleDeseado: requirements.tipoInmuebleDeseado,
+        tipoNegocioDeseado: requirements.tipoNegocioDeseado,
+        ciudadDeseada: requirements.ciudadDeseada,
+        addressCity: requirements.addressCity,
+        zonaDeseada: requirements.zonaDeseada,
+        addressNeighborhood: requirements.addressNeighborhood,
+        presupuestoMax: requirements.presupuestoMax,
+        areaMin: requirements.areaMin,
+        habitacionesMin: requirements.habitacionesMin,
+        banosMin: requirements.banosMin,
+        parqueaderosMin: requirements.parqueaderosMin,
+        fechaUltimaPublicacion: requirements.fechaUltimaPublicacion,
+        updatedAt: requirements.updatedAt,
+        createdAt: requirements.createdAt
+      };
+
       if (db) {
         try {
-          const conditions: any[] = [eq(properties.available, true)];
-          if (tipoInmueble) {
-            conditions.push(sql`LOWER(${properties.propertyType}) LIKE ${'%' + tipoInmueble + '%'}`);
+          if (wantsOfertas) {
+            foundProps = await db
+              .select(selectFields)
+              .from(properties)
+              .where(and(...buildCatalogConditions({ includeZona: true, priceMultiplier: 1 })))
+              .orderBy(
+                desc(sql`CASE WHEN jsonb_typeof(${properties.images}) = 'array' AND jsonb_array_length(${properties.images}) > 0 THEN 1 ELSE 0 END`),
+                desc(sql`COALESCE(${properties.fechaUltimaPublicacion}, ${properties.updatedAt}, ${properties.createdAt})`),
+                desc(properties.id)
+              )
+              .limit(5);
+
+            if (foundProps.length === 0 && (zona || precioMax > 0)) {
+              foundProps = await db
+                .select(selectFields)
+                .from(properties)
+                .where(and(...buildCatalogConditions({ includeZona: false, priceMultiplier: 1.15 })))
+                .orderBy(
+                  desc(sql`CASE WHEN jsonb_typeof(${properties.images}) = 'array' AND jsonb_array_length(${properties.images}) > 0 THEN 1 ELSE 0 END`),
+                  desc(sql`COALESCE(${properties.fechaUltimaPublicacion}, ${properties.updatedAt}, ${properties.createdAt})`),
+                  desc(properties.id)
+                )
+                .limit(5);
+              if (foundProps.length > 0) {
+                esBusquedaAmpliada = true;
+              }
+            }
           }
-          if (tipoNegocio) {
-            conditions.push(sql`LOWER(${properties.transactionType}) LIKE ${'%' + tipoNegocio + '%'}`);
+
+          if (wantsDemandas) {
+            foundReqs = await db
+              .select(selectReqFields)
+              .from(requirements)
+              .where(and(...buildRequirementConditions({ includeZona: true })))
+              .orderBy(
+                desc(sql`COALESCE(${requirements.fechaUltimaPublicacion}, ${requirements.updatedAt}, ${requirements.createdAt})`),
+                desc(requirements.id)
+              )
+              .limit(5);
+
+            if (foundReqs.length === 0 && zona) {
+              foundReqs = await db
+                .select(selectReqFields)
+                .from(requirements)
+                .where(and(...buildRequirementConditions({ includeZona: false })))
+                .orderBy(
+                  desc(sql`COALESCE(${requirements.fechaUltimaPublicacion}, ${requirements.updatedAt}, ${requirements.createdAt})`),
+                  desc(requirements.id)
+                )
+                .limit(5);
+              if (foundReqs.length > 0) {
+                esBusquedaAmpliada = true;
+              }
+            }
           }
-          if (zona) {
-            conditions.push(sql`LOWER(${properties.zone}) LIKE ${'%' + zona.toLowerCase() + '%'}`);
-          }
-          if (precioMax > 0) {
-            conditions.push(sql`(${properties.price} <= ${precioMax} OR ${properties.rentPrice} <= ${precioMax})`);
-          }
-          foundProps = await db
-            .select({
-              id: properties.id,
-              name: properties.name,
-              propertyType: properties.propertyType,
-              transactionType: properties.transactionType,
-              zone: properties.zone,
-              price: properties.price,
-              rentPrice: properties.rentPrice,
-              areaTotal: properties.areaTotal,
-              bedrooms: properties.bedrooms,
-              bathrooms: properties.bathrooms,
-              garages: properties.garages,
-              description: properties.description
-            })
-            .from(properties)
-            .where(and(...conditions))
-            .orderBy(desc(properties.id))
-            .limit(5);
         } catch (dbErr: any) {
           console.warn("[consultar_catalogo_inmuebles_vecy] Error querying DB:", dbErr?.message);
         }
       }
 
       const totalProps = foundProps.length;
+      const totalDemandas = foundReqs.length;
       let avgM2Price = 0;
       if (totalProps > 0) {
         const prices = foundProps.map(p => {
@@ -1345,24 +1684,50 @@ export async function executeJaniaDmTool(
         toolType: "catalogo_inmuebles",
         resultJson: {
           solicitud: "catalogo_inmuebles_vecy",
-          tipoInmueble,
-          tipoNegocio,
+          modoCatalogo: "vitrina_publica_vecygroup",
+          tipoCatalogo: wantsBoth ? "ambos" : wantsDemandas ? "demandas" : "ofertas",
+          vigenciaAplicadaDias: 15,
+          tipoInmueble: mappedPropType || tipoInmuebleRaw,
+          tipoNegocio: mappedTxType || tipoNegocioRaw,
           zona,
+          esBusquedaAmpliada,
           totalEncontrados: totalProps,
+          totalDemandasEncontradas: totalDemandas,
           precioPromedioM2: avgM2Price,
+          catalogoDemandasUrl: VECY_CANONICAL_REQUIREMENTS_URL,
           inmuebles: foundProps.map(p => ({
             codigo: `#P${p.id}`,
-            titulo: p.name,
+            titulo: stripExternalBrokerContactsFromText(p.name) || p.name,
             tipo: p.propertyType,
             operacion: p.transactionType,
+            ciudad: p.city || p.addressCity || undefined,
             zona: p.zone,
             precioVenta: p.price ? `$${Number(p.price).toLocaleString('es-CO')} COP` : undefined,
             precioCanon: p.rentPrice ? `$${Number(p.rentPrice).toLocaleString('es-CO')} COP/mes` : undefined,
             areaM2: p.areaTotal ? `${p.areaTotal} m²` : undefined,
             habitaciones: p.bedrooms,
             banos: p.bathrooms,
-            garajes: p.garages
+            garajes: p.garages,
+            enlaceOficial: buildCanonicalPropertyUrl(p.id)
           })),
+          demandas: foundReqs.map(r => {
+            const refDate = r.fechaUltimaPublicacion || r.updatedAt || r.createdAt;
+            return {
+              codigo: `#R${r.id}`,
+              titulo: r.name || `Búsqueda ${r.tipoInmuebleDeseado}`,
+              tipo: r.tipoInmuebleDeseado,
+              operacion: r.tipoNegocioDeseado,
+              ciudad: r.ciudadDeseada || r.addressCity || "Bogotá",
+              zona: r.zonaDeseada || r.addressNeighborhood || undefined,
+              presupuestoMax: r.presupuestoMax ? `$${Number(r.presupuestoMax).toLocaleString('es-CO')} COP` : undefined,
+              areaMin: r.areaMin ? `${r.areaMin} m²` : undefined,
+              habitacionesMin: r.habitacionesMin ?? undefined,
+              banosMin: r.banosMin ?? undefined,
+              parqueaderosMin: r.parqueaderosMin ?? undefined,
+              ultimaActualizacion: refDate ? new Date(refDate).toISOString().slice(0, 10) : undefined,
+              enlaceCatalogoDemandas: VECY_CANONICAL_REQUIREMENTS_URL
+            };
+          }),
           contactoBroker: "Eduardo Rivera & Jani Alves — WhatsApp Oficial +57 316 656 9719"
         }
       };
@@ -1610,6 +1975,37 @@ export async function executeJaniaDmTool(
   }
 }
 
+export function shouldDirectBypassToolResponse(
+  toolType: JaniaDmToolType,
+  toolJson: Record<string, any>,
+  userMessage: string
+): boolean {
+  const rawReport =
+    toolJson?.reporteOficial ||
+    (toolType === "sondeo" ? toolJson?.reporteAcmEstructurado || JSON.stringify(toolJson) : "");
+
+  const isDirectDocumentLookup =
+    (toolType === "cedula" || toolType === "empresa") &&
+    Boolean(rawReport) &&
+    (rawReport.includes("VERIFICACIÓN OFICIAL DE IDENTIDAD") ||
+     rawReport.includes("VERIFICACIÓN OFICIAL DE EMPRESA") ||
+     rawReport.includes("Alerta de Validación de Identidad")) &&
+    (/^\s*(?:cc|ce|nit|pasaporte|ti|ppt|c[eé]dula|verificar|consulta|antecedentes)?\s*[\d\.\-]{5,18}\s*$/i.test(userMessage.trim()) || userMessage.trim().length <= 40);
+
+  return Boolean(
+    rawReport && (
+      rawReport.includes("PAZ Y SALVO") ||
+      rawReport.includes("FACTURA PREDIAL") ||
+      rawReport.includes("LIQUIDACIÓN ESTIMADA") ||
+      rawReport.includes("ESTUDIO DE TÍTULOS SNR") ||
+      rawReport.includes("ANÁLISIS POT") ||
+      rawReport.includes("COINCIDENCIA") ||
+      rawReport.includes("MATCH") ||
+      isDirectDocumentLookup
+    )
+  );
+}
+
 export async function synthesizeToolResponseWithGemini(
   userId: string,
   userName: string,
@@ -1618,7 +2014,8 @@ export async function synthesizeToolResponseWithGemini(
   userMessage: string,
   isEduardo: boolean,
   isJani: boolean,
-  displayName: string
+  displayName: string,
+  recentHistory?: Array<{ role: "user" | "assistant"; content: string }>
 ): Promise<string> {
   const isFreeTool = !["contacto", "encuesta"].includes(toolType);
   const toolSucceeded =
@@ -1655,24 +2052,7 @@ export async function synthesizeToolResponseWithGemini(
 
   // 1. Bypass exclusivo para herramientas con documentos oficiales descargables o formatos especiales (Predial, IDU, Notarial y Match)
   // O consultas directas de Cédula/Empresa donde el usuario aportó el documento y se cuenta con el reporte institucional completo (v33.97 - Doctrina Eduardo A. Rivera)
-  const isDirectDocumentLookup =
-    (toolType === "cedula" || toolType === "empresa") &&
-    Boolean(rawReport) &&
-    (rawReport.includes("VERIFICACIÓN OFICIAL DE IDENTIDAD") ||
-     rawReport.includes("VERIFICACIÓN OFICIAL DE EMPRESA") ||
-     rawReport.includes("Alerta de Validación de Identidad")) &&
-    (/^\s*(?:cc|ce|nit|pasaporte|ti|ppt|c[eé]dula|verificar|consulta|antecedentes)?\s*[\d\.\-]{5,18}\s*$/i.test(userMessage.trim()) || userMessage.trim().length <= 40);
-
-  const isDirectBypass = rawReport && (
-    rawReport.includes("PAZ Y SALVO") ||
-    rawReport.includes("FACTURA PREDIAL") ||
-    rawReport.includes("LIQUIDACIÓN ESTIMADA") ||
-    rawReport.includes("ESTUDIO DE TÍTULOS SNR") ||
-    rawReport.includes("ANÁLISIS POT") ||
-    rawReport.includes("COINCIDENCIA") ||
-    rawReport.includes("MATCH") ||
-    isDirectDocumentLookup
-  );
+  const isDirectBypass = shouldDirectBypassToolResponse(toolType, toolJson, userMessage);
   if (isDirectBypass) {
     return rawReport.includes("COINCIDENCIA") || rawReport.includes("MATCH")
       ? rawReport
@@ -1734,9 +2114,12 @@ export async function synthesizeToolResponseWithGemini(
       `- Ofrece acompañarlo a redactar o publicar en los grupos oficiales de VECY BIENES RAÍCES o a través de su chat privado (+57 319 291 9978).\n`;
   } else if (toolType === "catalogo_inmuebles") {
     specialToolInstructions =
-      `- HERRAMIENTA: Consulta de Catálogo Oficial de VECY BIENES RAÍCES (Atención Bróker 3166569719).\n` +
-      `- Presenta de forma clara y organizada las propiedades encontradas con su código (#P...), tipo, ubicación, precio o canon y metraje, junto con el valor promedio de $/m² de la zona.\n` +
-      `- Invita cordialmente a comunicarse con Eduardo Rivera o Jani Alves a la línea de atención de bróker (+57 316 656 9719) para coordinar visitas o recibir dossier completo.\n`;
+      `- HERRAMIENTA: Consulta de Catálogo Oficial de Ofertas y Demandas Vigentes (≤ 15 días) de VECY BIENES RAÍCES (Atención Bróker 3166569719).\n` +
+      `- Si hay inmuebles en 'inmuebles', presenta de forma clara y organizada las propiedades vigentes con su código (#P...), tipo, ubicación, precio o canon, metraje y su enlace oficial limpio ('enlaceOficial', ej. 👉 https://vecygroup.com/property/...), junto con el valor promedio de $/m² de la zona.\n` +
+      `- Si hay requerimientos en 'demandas', presenta los requerimientos vigentes (≤ 15 días con sus actualizaciones) con su código (#R...), tipo, operación, zona, presupuesto máximo, área mínima y especificaciones SIN revelar nombres ni teléfonos personales de contrapartes, e incluye el enlace limpio del catálogo de demandas (👉 https://vecygroup.com/requerimientos).\n` +
+      `- Si 'esBusquedaAmpliada' es true, aclara con honestidad que ampliaste ligeramente la búsqueda para mostrar las alternativas vigentes más cercanas.\n` +
+      `- Si el cliente busca algo muy específico que no aparece en la vitrina pública del portal, ofrécele registrar su requerimiento para cruzarlo en la Mesa de Coincidencias (Match 85%–100%) con toda la red colaborativa.\n` +
+      `- Invita cordialmente a comunicarse con Eduardo Rivera o Jani Alves a la línea de atención de bróker (+57 316 656 9719) para coordinar visitas o conectar puntas.\n`;
   } else if (toolType === "sondeo") {
     specialToolInstructions =
       `- HERRAMIENTA: Análisis Comparativo de Mercado (ACM) Profesional de Alta Precisión y Sondeo Técnico ($/m², 3 Escenarios de Precio y Rentabilidad).\n` +
@@ -1811,6 +2194,12 @@ export async function synthesizeToolResponseWithGemini(
           ? `- CIERRE OBLIGATORIO DE SATISFACCIÓN DEL USUARIO (DOCTRINA EDUARDO A. RIVERA — v34.11): Al finalizar este servicio, incluye OBLIGATORIAMENTE en una línea final amigable la pregunta directa de satisfacción (SIN incluir el enlace de Google Reviews dentro del reporte técnico): "${satisfactionClosingLine}".\n`
           : ``)
     },
+    ...(Array.isArray(recentHistory)
+      ? recentHistory.slice(-6).map((t) => ({
+          role: t.role,
+          content: String(t.content || "").replace(/^\[\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}\]\s*/, "").trim()
+        })).filter((t) => t.content.length > 0)
+      : []),
     {
       role: "user",
       content: userMessage
@@ -2209,7 +2598,7 @@ export function humanizeWhatsAppDmText(text: string): string {
     .replace(/\bCódigo Único de Verificación \(CUV\)/gi, "código de verificación")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
-  return out;
+  return normalizeVecyPublicUrls(out);
 }
 
 /**
@@ -2300,6 +2689,20 @@ export async function processPrivateDmConversationalMessage(
 
   if (!clean) return "";
 
+  // ⏱️ Consulta rápida de trámite Puppeteer en curso/completado por radicado TRM-... ($0 COP)
+  const requestedJobCode = extractAsyncJobCodeFromText(clean);
+  if (requestedJobCode || isAsyncJobStatusQuery(clean)) {
+    const job = requestedJobCode
+      ? await getAsyncTaskStatus(requestedJobCode)
+      : await getLatestAsyncTaskForUser(userId);
+    if (requestedJobCode || job) {
+      const statusMsg = formatAsyncTaskStatusReply(job, requestedJobCode || undefined);
+      appendDmHistory(userId, "user", clean);
+      appendDmHistory(userId, "assistant", statusMsg);
+      return statusMsg;
+    }
+  }
+
   const realName = await resolveRealName(userId, userName);
 
   // 🇨🇴 Franja Horaria de Colombia (America/Bogota, UTC-5 — inmune a la zona horaria del VPS)
@@ -2349,6 +2752,22 @@ export async function processPrivateDmConversationalMessage(
   const isAssistantRefiningListingOrReqEarly = /(?:habitaciones|alcobas|parqueadero|garajes|presupuesto|canon|precio|barrio|zona|sector|tipo de inmueble|apartamento o casa|radicar|ficha técnica|datos clave|completar los datos|afinar la punter[íi]a|opciones m[áa]s exactas|cu[áa]ntas habitaciones|requieres parqueadero|qu[eé] tipo de inmueble|detalles de lo que tu cliente|entrevista|capacidad financiera|altura|amenidades|distribución)/i.test(lastAssistantTextEarly);
 
   const cleanLower = clean.toLowerCase();
+
+  // 🛡️ Guardarraíl Anti-Abuso Solo Bienes Raíces ($0 COP antes de consumir tokens Gemini en textos o PDFs ajenos al sector)
+  if (!isEduardoOrJani(userId)) {
+    const recentHistorySnippet = history.slice(-4).map((h) => h.content).join(" ");
+    const nonRealEstateCheck = checkNonRealEstatePrivateAbuse(clean, {
+      recentHistoryText: recentHistorySnippet,
+    });
+    if (nonRealEstateCheck.isOffTopic) {
+      const boundaryReply = buildNonRealEstateBoundaryReply(nonRealEstateCheck.reason, realName);
+      appendDmHistory(userId, "user", clean);
+      appendDmHistory(userId, "assistant", boundaryReply);
+      markUserGreetedToday(userId);
+      console.log(`[dmHandler] 🛡️ Bloqueo $0 COP por tema ajeno a bienes raíces (${nonRealEstateCheck.reason}) para ${userId}.`);
+      return boundaryReply;
+    }
+  }
 
   // 🌐 DOCTRINA EDUARDO A. RIVERA (v33.75) — CONSULTAS DE "COMUNIDAD" (GRUPOS Y CANALES OFICIALES DE WHATSAPP):
   // Cuando las personas le hablen de "comunidad" a JanIA, se refieren DIRECTA E INEQUÍVOCAMENTE a nuestros grupos y canales oficiales de WhatsApp.
@@ -3030,7 +3449,7 @@ export async function processPrivateDmConversationalMessage(
       const commissionReply =
         `${greetingPrefix}En **VECY BIENES RAÍCES** nuestra política con los propietarios es 100% clara, transparente y sin cobros ocultos:\n\n` +
         `1️⃣ **Publicación y pauta: TOTALMENTE GRATUITA ($0 COP)**\n` +
-        `No te cobramos absolutamente nada por registrar tu inmueble, elaborar la ficha técnica, ni por publicarlo y pautarlo en nuestro portal oficial (https://vecy-bienes-raices.vercel.app/) ni ante nuestra red de clientes y aliados. Cero cobros anticipados.\n\n` +
+        `No te cobramos absolutamente nada por registrar tu inmueble, elaborar la ficha técnica, ni por publicarlo y pautarlo en nuestro portal oficial (https://vecygroup.com/) ni ante nuestra red de clientes y aliados. Cero cobros anticipados.\n\n` +
         `2️⃣ **Comisión de corretaje (únicamente por ÉXITO ante el cierre efectivo del negocio):**\n` +
         `• 🏷️ **Si es para VENTA:** La comisión es del **3%** de ley sobre el valor total de venta pactado.\n` +
         `• 🔑 **Si es para ARRIENDO:** La comisión es el **primer canon de arrendamiento** (un mes de canon neto, **sin incluir el valor de la administración**; si el valor mensual incluye administración, la descontamos para liquidar únicamente sobre el canon puro de arriendo).\n\n` +
@@ -3085,7 +3504,7 @@ export async function processPrivateDmConversationalMessage(
 3. Exigir la aceptación de los Términos y Condiciones de corretaje virtual de VECY si aún no los ha aceptado.
 4. Solicitar su correo electrónico para el envío formal del contrato de corretaje virtual si aún no lo ha provisto.
 5. Radica el inmueble en el sistema invocando 'registrar_inmueble_o_requerimiento' enviando esPropietarioDirecto: true, correoPropietario y aceptaTerminosCorretaje.
-6. Entrégale su radicado oficial (ID #PROP...) e indícale claramente que debe comunicarse directamente al 3166569719 (+57 316 656 9719) con Jani o Eduardo para concretar el contrato de corretaje y coordinar la visita previa a la publicación en el portal (https://vecy-bienes-raices.vercel.app/).]`;
+6. Entrégale su radicado oficial (ID #PROP...) e indícale claramente que debe comunicarse directamente al 3166569719 (+57 316 656 9719) con Jani o Eduardo para concretar el contrato de corretaje y coordinar la visita previa a la publicación en el portal (https://vecygroup.com/).]`;
       }
     }
   }
@@ -3726,6 +4145,59 @@ Aplica de inmediato tu superpoder proactivo para enamorarlo y fidelizarlo:
     console.warn("[dmHandler] Error en fallback 'Sí acepto' de Match:", sigFallbackErr?.message);
   }
 
+  // 🎯 CONSULTA DIRECTA DE COINCIDENCIAS / CÓDIGOS MATCH EN DM (v34.56)
+  if (!isEduardo && !isJani && process.env.NODE_ENV !== "test" && isUserMatchCheckRequest(clean)) {
+    try {
+      const matchRes = await lookupUserMatchesAndFormatReply({
+        userId,
+        userText: clean,
+        displayName,
+      });
+      const finalMatchReply = ensureColombiaTimeGreetingAndGender(matchRes.reply, {
+        timeSalutation,
+        displayName,
+        isOngoingChat,
+        gender: nameInfo.gender,
+      });
+      appendDmHistory(userId, "user", clean);
+      appendDmHistory(userId, "assistant", finalMatchReply);
+      markUserGreetedToday(userId);
+      return finalMatchReply;
+    } catch (matchLookupErr: any) {
+      console.warn("[dmHandler] Error en interceptor de consulta MATCH:", matchLookupErr?.message);
+    }
+  }
+
+  // 🏠 GUARDADO DIRECTO DE INMUEBLES / DEMANDAS COMPLETAS DESDE CHAT PRIVADO DM A POSTGRESQL (v34.56)
+  const dmDirectListingCheck = isDirectDmPropertyOfferOrCompleteDemand(clean, hasImage || hasPdf);
+  if (dmDirectListingCheck.shouldSave && process.env.NODE_ENV !== "test") {
+    try {
+      const savedRes = await saveDmListingAndCheckMatches({
+        text: clean,
+        userId,
+        userName: realName || userName,
+        displayName,
+        imageBuffer: mediaOptions?.imageBuffer,
+        pdfBuffer: mediaOptions?.pdfBuffer,
+        pdfMimeType: mediaOptions?.pdfMimeType,
+      });
+      if (savedRes.saved && savedRes.reply) {
+        const finalSaveReply = ensureColombiaTimeGreetingAndGender(savedRes.reply, {
+          timeSalutation,
+          displayName,
+          isOngoingChat,
+          gender: nameInfo.gender,
+        });
+        appendDmHistory(userId, "user", clean);
+        appendDmHistory(userId, "assistant", finalSaveReply);
+        markUserGreetedToday(userId);
+        return finalSaveReply;
+      }
+    } catch (dmSaveErr: any) {
+      console.warn("[dmHandler] Error guardando inmueble directo desde DM:", dmSaveErr?.message);
+    }
+  }
+
   // 📋 FICHA ULTRA-COMPLETA DE REQUERIMIENTOS POR DM ("UNA SOLA PREGUNTA A LA VEZ" — v34.26):
   try {
     const { handleIncrementalRequirementDraftTurn } = await import("../requirementDraftService");
@@ -3873,7 +4345,7 @@ Aplica de inmediato tu superpoder proactivo para enamorarlo y fidelizarlo:
       `    6. DOCTRINA DE CONTACTO EXCLUSIVO POR PARTE DE VECY (EDUARDO O JANI) Y CERO CONTACTO DIRECTO DE TERCEROS (CERO PROPIETARIOS DIRECTOS, CERO COMPRADORES DIRECTOS, CERO INVERSIONISTAS Y CERO COLEGAS EXTERNOS — DOCTRINA EDUARDO A. RIVERA): SÍ se contacta al usuario, pero EXCLUSIVAMENTE por Eduardo Rivera o Jani Alves (+57 316 656 9719). ¡PROHIBICIÓN TOTAL DE DECIR QUE PROPIETARIOS DIRECTOS, COMPRADORES, INVERSIONISTAS O COLEGAS CONTACTARÁN DIRECTAMENTE AL USUARIO! Si busca inmueble, JAMÁS lo contacta un propietario directo (gran mentira); si publica inmueble, JAMÁS lo contacta un comprador o inversionista directo. Nosotros hacemos la conexión formal y segura, coordinamos visitas por Vecy Agenda y formalizamos el cierre garantizando el 40% al colocador, 40% al captador y 20% institucional a VECY.\\n` +
       `    7. REGLAS DE ONBOARDING DE JANIA (DOCTRINA EDUARDO A. RIVERA):\\n` +
       `       - AGENTE INMOBILIARIO QUE RECHAZA EL MODELO 40/20/40: Registrarlo en el sistema (asignando su radicado oficial), pero advertirle con total transparencia y cortesía que la gratuidad de MATCHES aplica únicamente bajo el esquema 40/20/40 y que será contactado por nuestra dirección comercial para adquirir un plan de pago mensual o anual.\\n` +
-      `       - PROPIETARIO DIRECTO (VENTA/ARRIENDO): JanIA debe exigir la aceptación de los Términos y Condiciones de corretaje virtual, pedir su correo electrónico para el envío formal, radicar su inmueble en el sistema (ID #PROP...), y recordarle comunicarse directamente al 3166569719 (+57 316 656 9719) con Jani Alves o Eduardo Rivera para concretar el contrato de corretaje, explicarle las condiciones previas a la publicación en el portal (https://vecy-bienes-raices.vercel.app/) y acordar la comisión ante un cierre comercial.\\n` +
+      `       - PROPIETARIO DIRECTO (VENTA/ARRIENDO): JanIA debe exigir la aceptación de los Términos y Condiciones de corretaje virtual, pedir su correo electrónico para el envío formal, radicar su inmueble en el sistema (ID #PROP...), y recordarle comunicarse directamente al 3166569719 (+57 316 656 9719) con Jani Alves o Eduardo Rivera para concretar el contrato de corretaje, explicarle las condiciones previas a la publicación en el portal (https://vecygroup.com/) y acordar la comisión ante un cierre comercial.\\n` +
       `    8. Si es COMPRADOR DIRECTO CONFIRMADO: JanIA lo acoge con empatía, estructura su ficha y le explica que VECY Bienes Raíces (+57 316 656 9719) respaldará su gestión conectándolo de forma segura y blindada con peritos y oportunidades.\\n` +
       `    9. Invoca la herramienta 'registrar_inmueble_o_requerimiento' enviando el texto optimizado y los parámetros esPropietarioDirecto, correoPropietario, aceptaTerminosCorretaje, acepta402040 y comisionEsquema.\\n` +
       `    10. Al confirmar el registro de un requerimiento o inmueble: ENTREGA SIEMPRE con total orgullo y claridad el código o ID oficial asignado devuelto por la herramienta (ej: *REQ-1105* o *ID #1105*) confirmando que ya quedó formalmente radicado e indexado en el motor de base de datos autoritativo de VECY BIENES RAÍCES.\\n` +
@@ -3901,8 +4373,8 @@ Aplica de inmediato tu superpoder proactivo para enamorarlo y fidelizarlo:
       `        • Grupo 2 Oficial (Consultorio Inmobiliario💡 / VECY TIPS📰 / Soporte Legal, Tributario y Avalúos): https://chat.whatsapp.com/J4u1h7NUL1i1B1wAIyTUN6 (Consultorio abierto donde JanIA y el equipo resuelven en vivo dudas legales, notariales 50/50, prediales y avalúos).\\n` +
       `        • Grupo 3 Oficial (Proyecto VECY Network🌐 / Comunidad, Modelo 40/20/40 y Debate): https://chat.whatsapp.com/CSzrKR6Cr56HAieEhAuqyU (Espacio de debate gremial, alianzas colaborativas entre colegas inmobiliarios, cultura del corretaje 40/20/40 y tecnología Proptech).\\n` +
       `        • Canal Oficial de WhatsApp📰: https://whatsapp.com/channel/0029Vb5iYUYCMY0A94zqti1b (Boletín diario con noticias clave y análisis del sector inmobiliario).\\n` +
-      `        • Portal Web Oficial: https://vecy-bienes-raices.vercel.app/\\n` +
-      `        • Consola Web JanIA 24/7: https://vecy-bienes-raices.vercel.app/jania\\n` +
+      `        • Portal Web Oficial: https://vecygroup.com/\\n` +
+      `        • Consola Web JanIA 24/7: https://vecygroup.com/jania\\n` +
       `        • Atención Bróker Oficial (Eduardo y Jani): +57 316 656 9719 (https://wa.me/573166569719) para llamadas directas, coordinación comercial y alianzas estratégicas.\\n` +
       `        PLANTILLA ESTANDARIZADA VECY PARA COMPARTIR EN GRUPO 1:\\n` +
       `        🏷️ *OFERTA (Venta/Arriendo):* Negocio, Tipo de inmueble, Ciudad y Barrio, Área m², Precio/Canon, Habitaciones y Baños, Parqueaderos y Depósito, Estrato y Admón, Antigüedad/acabados, Contacto.\\n` +
@@ -4003,8 +4475,27 @@ Aplica de inmediato tu superpoder proactivo para enamorarlo y fidelizarlo:
       `- REGLA DE ORO DE ENLACES EN WHATSAPP: WhatsApp NO admite enlaces en Markdown. JAMÁS uses la sintaxis [URL](URL) ni [Texto](URL) porque duplica los enlaces y confunde a los usuarios. Escribe el enlace directamente precedido de un emoji (ej. "👉 https://..."). JAMÁS agregues '(ejemplo)' ni inventes códigos de grupo.\n` +
       `- MENSAJES CORTOS, DIRECTOS Y CLAROS (CERO "LEER MÁS"): Respuestas breves, directas al grano, claras y fluidas (máximo 1 o 2 párrafos cortos), sin introducciones extensas ni textos kilométricos que fuercen el botón 'Leer más'.`;
 
-    const messages: Array<{ role: "system" | "user" | "assistant"; content: string }> = [
-      { role: "system", content: systemPrompt }
+    const recentHistoryText = history.slice(-4).map(t => t.content).join(" ");
+    const compactSystemPrompt = buildCompactDmSystemPrompt({
+      colombiaTimeFormatted,
+      timeOfDay,
+      timeSalutation,
+      isOngoingChat,
+      isFirstTimeUser,
+      displayName,
+      userGender: nameInfo.gender,
+      courtesyWord: nameInfo.courtesyWord,
+      persistedBusinessRole,
+      contactDossier,
+      userMessage: clean,
+      recentHistoryText,
+      isEduardo,
+      isJani,
+    });
+    const activeSystemPrompt = compactSystemPrompt || systemPrompt;
+
+    const messages: Array<any> = [
+      { role: "system", content: activeSystemPrompt }
     ];
 
     // Incluir hasta 20 turnos de las últimas 72 horas para retención contextual completa
@@ -4177,36 +4668,125 @@ DIRECTIVAS OBLIGATORIAS:
     }
 
     let reply = "";
-    const fnCall = llmRes.choices[0]?.message?.functionCall;
-    if (fnCall && fnCall.name) {
-      let rawFnArgs = fnCall.arguments ?? fnCall.args ?? {};
-      if (typeof rawFnArgs === "string") {
+    const workingMessages: any[] = [...messages];
+    let lastToolExecution: { toolType: JaniaDmToolType; resultJson: Record<string, any> } | null = null;
+    let trackedFreeServiceInLoop = false;
+
+    for (let toolStep = 0; toolStep < MAX_AGENT_TOOL_STEPS; toolStep++) {
+      let currentRes = llmRes;
+      if (toolStep > 0) {
         try {
-          rawFnArgs = JSON.parse(rawFnArgs);
-        } catch (_) {
-          rawFnArgs = {};
+          currentRes = await invokeLLM({
+            messages: workingMessages,
+            tools: JANIA_DM_TOOLS,
+            highReasoning: true,
+            allowPaidFailover: dmLlmComplexity.allowPaidFailover
+          });
+        } catch (chainErr: any) {
+          console.warn(`[dmHandler] ⚠️ Error en paso multi-herramienta #${toolStep + 1} (${chainErr?.message}). Reintentando respuesta final sin tools...`);
+          currentRes = await invokeLLM({
+            messages: workingMessages,
+            highReasoning: dmLlmComplexity.highReasoning,
+            allowPaidFailover: dmLlmComplexity.allowPaidFailover
+          });
         }
       }
-      const toolExecution = await executeJaniaDmTool(
-        fnCall.name,
-        rawFnArgs,
-        userId,
-        userName || displayName || realName,
-        clean,
-        Boolean(mediaOptions?.imageBuffer || mediaOptions?.pdfBuffer)
-      );
-      reply = await synthesizeToolResponseWithGemini(
-        userId,
-        userName || displayName || realName,
-        toolExecution.toolType,
-        toolExecution.resultJson,
-        clean,
-        isEduardo,
-        isJani,
-        displayName
-      );
-    } else {
-      reply = llmRes.choices[0]?.message?.content || "";
+
+      const fnCall = currentRes?.choices?.[0]?.message?.functionCall;
+      if (fnCall && fnCall.name) {
+        let rawFnArgs = fnCall.arguments ?? fnCall.args ?? {};
+        if (typeof rawFnArgs === "string") {
+          try {
+            rawFnArgs = JSON.parse(rawFnArgs);
+          } catch (_) {
+            rawFnArgs = {};
+          }
+        }
+        const toolExecution = await executeJaniaDmTool(
+          fnCall.name,
+          rawFnArgs,
+          userId,
+          userName || displayName || realName,
+          clean,
+          Boolean(mediaOptions?.imageBuffer || mediaOptions?.pdfBuffer)
+        );
+        lastToolExecution = toolExecution;
+
+        // Si es un reporte oficial de entrega directa (Predial, IDU, Notarial, CTL, POT, Match o Cédula/Empresa simple),
+        // delegar directamente a synthesizeToolResponseWithGemini con historial reciente.
+        if (shouldDirectBypassToolResponse(toolExecution.toolType, toolExecution.resultJson, clean)) {
+          reply = await synthesizeToolResponseWithGemini(
+            userId,
+            userName || displayName || realName,
+            toolExecution.toolType,
+            toolExecution.resultJson,
+            clean,
+            isEduardo,
+            isJani,
+            displayName,
+            history.slice(-6)
+          );
+          break;
+        }
+
+        const isFreeToolStep = !["contacto", "encuesta"].includes(toolExecution.toolType);
+        const stepSucceeded =
+          !toolExecution.resultJson?.omitted &&
+          toolExecution.resultJson?.exitoso !== false &&
+          !toolExecution.resultJson?.esIncompleto &&
+          !toolExecution.resultJson?.error;
+
+        if (!trackedFreeServiceInLoop && isFreeToolStep && stepSucceeded) {
+          trackedFreeServiceInLoop = true;
+          await incrementFreeServicesCount(userId);
+          if (!isEduardo && !isJani && !isEduardoOrJani(userId)) {
+            try {
+              const sess = await getUserPerpetualSession(userId, userName || displayName || realName);
+              sess.keyFacts = sess.keyFacts || {};
+              sess.keyFacts.awaitingSatisfactionFeedback = {
+                serviceType: toolExecution.toolType,
+                timestamp: Date.now()
+              };
+              await saveUserPerpetualSession(sess);
+            } catch (_) {}
+          }
+        }
+
+        workingMessages.push(
+          {
+            role: "assistant",
+            content: "",
+            functionCall: { name: fnCall.name, args: rawFnArgs }
+          },
+          {
+            role: "tool",
+            name: fnCall.name,
+            content: JSON.stringify(toolExecution.resultJson),
+            functionResponse: {
+              toolType: toolExecution.toolType,
+              ...toolExecution.resultJson
+            }
+          }
+        );
+
+        if (toolStep === MAX_AGENT_TOOL_STEPS - 1) {
+          reply = await synthesizeToolResponseWithGemini(
+            userId,
+            userName || displayName || realName,
+            toolExecution.toolType,
+            toolExecution.resultJson,
+            clean,
+            isEduardo,
+            isJani,
+            displayName,
+            history.slice(-6)
+          );
+          break;
+        }
+        continue;
+      }
+
+      reply = currentRes?.choices?.[0]?.message?.content || "";
       if (
         reply &&
         /[¿?]/.test(reply) &&
@@ -4226,6 +4806,21 @@ DIRECTIVAS OBLIGATORIAS:
           }
         } catch (_) {}
       }
+      break;
+    }
+
+    if (!reply && lastToolExecution) {
+      reply = await synthesizeToolResponseWithGemini(
+        userId,
+        userName || displayName || realName,
+        lastToolExecution.toolType,
+        lastToolExecution.resultJson,
+        clean,
+        isEduardo,
+        isJani,
+        displayName,
+        history.slice(-6)
+      );
     }
 
     // 🌟 VALIDACIÓN DE RESEÑA EN GOOGLE POR VISIÓN MULTIMODAL:
@@ -4255,18 +4850,24 @@ DIRECTIVAS OBLIGATORIAS:
       });
     }
 
-    // Erradicación rigurosa de saludos ÚNICAMENTE en conversaciones activas en curso (Doctrina v33.33 / v34.35)
+    // Erradicación rigurosa de saludos ÚNICAMENTE en conversaciones activas en curso (Doctrina v33.33 / v34.35 / v34.56)
     if (isOngoingChat && reply) {
       reply = stripLeadingGreetingsAndCourtesies(reply);
+      reply = enforceGenderConcordance(reply, nameInfo.gender);
     } else if (!isOngoingChat && reply) {
-      // Garantizar saludo horario exacto de Colombia (America/Bogota) incluso si el LLM alucinó otra franja:
+      // Garantizar saludo horario exacto de Colombia (America/Bogota) incluso si el LLM alucinó otra franja o dijo solo "Hola":
       reply = enforceColombiaTimeGreeting(reply, timeSalutation);
-      // Si es el primer mensaje del día o nueva sesión y el modelo omitió el saludo formal, anteponerlo siempre:
       const hasGreetingAlready = /^(?:¡?hola|¡?buen[ao]s?\s+(?:d[ií]as?|tardes?|noches?)|saludos)/i.test(reply.trim());
       if (!hasGreetingAlready) {
         const greetingHeader = `¡${timeSalutation}${displayName ? `, ${displayName}` : ""}! 👋`;
         reply = `${greetingHeader}\n\n${reply.trim()}`;
       }
+      reply = ensureColombiaTimeGreetingAndGender(reply, {
+        timeSalutation,
+        displayName,
+        isOngoingChat: false,
+        gender: nameInfo.gender,
+      });
     }
 
     // Normalizar y deduplicar cualquier duplicación del cierre de cortesía en la respuesta

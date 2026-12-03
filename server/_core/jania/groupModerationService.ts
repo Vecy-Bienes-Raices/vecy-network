@@ -1,0 +1,764 @@
+/**
+ * JanIA Group Moderation Service - VECY BIENES RAÍCES (v34.56)
+ * Política unificada de moderación para los 3 grupos oficiales de WhatsApp:
+ * - Borrado real como administradora (soporte LID + PN en Baileys).
+ * - Menciones reales en azul (@<digitos>) y soporte @todos para comunicados generales.
+ * - Manejo inteligente de videos publicitarios de inmuebles en Grupo 1 (no borrar si son inmuebles;
+ *   orientar si faltan título, características, descripción, contacto o condiciones 50/50 / tercerías).
+ * - Eliminación de ipso facto para autopromoción de servicios, marketing, política, ventas ajenas y spam.
+ */
+import { VECY_OFFICIAL_GROUPS } from "../../../shared/const";
+import { checkStrictOffTopic, hasStrongRealEstateListingSignals } from "./heuristics";
+
+export type OfficialGroupKey = "grupo1" | "grupo2" | "grupo3";
+
+export type GroupModerationAction =
+  | "ALLOW"
+  | "GUIDE_VIDEO_KEEP"
+  | "DELETE_AND_WARN"
+  | "DELETE_AND_REDIRECT_LISTING"
+  | "DELETE_AND_REDIRECT_QUERY";
+
+export interface GroupModerationDecision {
+  action: GroupModerationAction;
+  shouldDelete: boolean;
+  reactionEmoji: string;
+  warningMessage?: string;
+  reason?: string;
+  missingVideoFields?: string[];
+}
+
+export interface GroupParticipantLike {
+  id?: string;
+  lid?: string;
+  phoneNumber?: string;
+  admin?: string | null;
+}
+
+const DEFAULT_BOT_IDENTIFIERS = ["573192919978", "167108705018103"];
+const DEFAULT_ADMIN_PHONE_IDENTIFIERS = [
+  "3192919978",
+  "573192919978",
+  "3166569719",
+  "573166569719",
+  "3188096811",
+  "573188096811",
+  "3118536968",
+  "573118536968",
+  "167108705018103",
+  "182781141344345",
+  "225954035179724",
+  "218820279050385",
+];
+
+function isOfficialVecyReferenceUrl(textLower: string): boolean {
+  return (
+    textLower.includes("vecygroup.com") ||
+    textLower.includes("vecy-bienes-raices") ||
+    textLower.includes("vecybienesraices") ||
+    textLower.includes("gzmbjns1p2thi7d0v4h8wz") ||
+    textLower.includes("j4u1h7nul1i1b1waiytun6") ||
+    textLower.includes("cszrkr6cr56haiehheauqyu") ||
+    textLower.includes("cszrkr6cr56haieehauqyu") ||
+    textLower.includes("0029vb5iyuycmy0a94zqti1b")
+  );
+}
+
+function normalizeJidSimple(jid?: string | null): string {
+  if (!jid || typeof jid !== "string") return "";
+  const trimmed = jid.trim();
+  if (!trimmed) return "";
+  if (trimmed.includes("@")) {
+    const [userPart, domainPart] = trimmed.split("@");
+    const cleanUser = userPart.split(":")[0];
+    return `${cleanUser}@${domainPart}`;
+  }
+  return `${trimmed.replace(/\D/g, "")}@s.whatsapp.net`;
+}
+
+function extractCoreId(raw?: string | null): string {
+  if (!raw || typeof raw !== "string") return "";
+  return raw.trim().split("@")[0].split(":")[0].toLowerCase();
+}
+
+/**
+ * Construye una etiqueta @usuario válida para WhatsApp/Baileys que se renderiza en azul
+ * cuando `mentionJid` se incluye en el array `mentions` del payload.
+ */
+export function buildBlueMentionTag(
+  participantJid: string,
+  fallbackDisplayName?: string,
+): { mentionText: string; mentionJid: string; digits: string } {
+  const normalizedJid = normalizeJidSimple(participantJid);
+  const digits = extractCoreId(normalizedJid).replace(/\D/g, "");
+  if (digits.length >= 5) {
+    return {
+      mentionText: `@${digits}`,
+      mentionJid: normalizedJid,
+      digits,
+    };
+  }
+  const cleanFallback = String(fallbackDisplayName || "colega").trim() || "colega";
+  return {
+    mentionText: cleanFallback,
+    mentionJid: normalizedJid,
+    digits: "",
+  };
+}
+
+/**
+ * Construye el arreglo `mentions` con todos los participantes del grupo (excluyendo a JanIA)
+ * para menciones grupales @todos desde cuenta administradora.
+ */
+export function buildGroupAllMentions(
+  participants: GroupParticipantLike[] | undefined,
+  botIdentifiers: string[] = [],
+): string[] {
+  if (!Array.isArray(participants) || participants.length === 0) return [];
+  const botSet = new Set<string>(
+    [...DEFAULT_BOT_IDENTIFIERS, ...botIdentifiers]
+      .map((id) => extractCoreId(id))
+      .filter(Boolean),
+  );
+
+  const seen = new Set<string>();
+  const mentions: string[] = [];
+
+  for (const participant of participants) {
+    const rawId = participant?.id || participant?.lid || participant?.phoneNumber || "";
+    const normalized = normalizeJidSimple(rawId);
+    const core = extractCoreId(normalized);
+    const altLidCore = extractCoreId(participant?.lid);
+    const altPnCore = extractCoreId(participant?.phoneNumber);
+    if (!normalized) continue;
+    if (botSet.has(core) || (altLidCore && botSet.has(altLidCore)) || (altPnCore && botSet.has(altPnCore))) {
+      continue;
+    }
+    if (!seen.has(normalized)) {
+      seen.add(normalized);
+      mentions.push(normalized);
+    }
+  }
+
+  return mentions;
+}
+
+/**
+ * Verifica si JanIA es administradora del grupo soportando identificadores PN (@s.whatsapp.net)
+ * y LID (@lid) en Baileys moderno.
+ */
+export function isBotGroupAdmin(
+  participants: GroupParticipantLike[] | undefined,
+  botUser?: { id?: string; lid?: string } | null,
+): boolean {
+  if (!Array.isArray(participants) || participants.length === 0) return false;
+  const botCores = new Set<string>(
+    [...DEFAULT_BOT_IDENTIFIERS, botUser?.id || "", botUser?.lid || ""]
+      .map((item) => extractCoreId(item))
+      .filter(Boolean),
+  );
+
+  for (const participant of participants) {
+    const isAdminRole = participant?.admin === "admin" || participant?.admin === "superadmin";
+    if (!isAdminRole) continue;
+    const candidateCores = [
+      extractCoreId(participant?.id),
+      extractCoreId(participant?.lid),
+      extractCoreId(participant?.phoneNumber),
+    ].filter(Boolean);
+    if (candidateCores.some((core) => botCores.has(core))) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Verifica si el remitente del mensaje es administrador del grupo o línea administrativa oficial
+ * (como +573166569719, fundadores Eduardo/Jani o cualquier admin/superadmin de `participants`),
+ * garantizando soporte tanto para JID telefónico como para @lid en Baileys.
+ */
+export function isSenderGroupAdmin(
+  participants: GroupParticipantLike[] | undefined,
+  ...senderCandidates: Array<string | null | undefined>
+): boolean {
+  const candidateCores = new Set<string>(
+    senderCandidates.map((item) => extractCoreId(item)).filter(Boolean),
+  );
+  if (candidateCores.size === 0) return false;
+
+  for (const core of Array.from(candidateCores)) {
+    const digitsOnly = core.replace(/\D/g, "");
+    if (
+      DEFAULT_ADMIN_PHONE_IDENTIFIERS.some(
+        (adminId) => core === adminId || (digitsOnly.length >= 10 && adminId.endsWith(digitsOnly.slice(-10))),
+      )
+    ) {
+      return true;
+    }
+  }
+
+  if (!Array.isArray(participants) || participants.length === 0) return false;
+
+  for (const participant of participants) {
+    const isAdminRole = participant?.admin === "admin" || participant?.admin === "superadmin";
+    if (!isAdminRole) continue;
+    const participantCores = [
+      extractCoreId(participant?.id),
+      extractCoreId(participant?.lid),
+      extractCoreId(participant?.phoneNumber),
+    ].filter(Boolean);
+    if (participantCores.some((pCore) => candidateCores.has(pCore))) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Detecta invitaciones a otros grupos/canales externos, transmisiones Zoom/Meet/Teams/Lives
+ * o invitaciones a redes sociales externas en grupos oficiales.
+ * Protege enlaces y redes oficiales de VECY BIENES RAÍCES.
+ */
+export function detectExternalInvitationOrSocialPromo(text: string): { isExternalInvite: boolean; reason?: string } {
+  if (!text || typeof text !== "string") return { isExternalInvite: false };
+  const clean = text.trim();
+  if (!clean) return { isExternalInvite: false };
+
+  // Extraer todas las URLs para discriminar si hay alguna ajena a VECY y portales inmobiliarios reales
+  const urls = clean.match(/https?:\/\/[^\s)]+|(?:www\.)?[a-z0-9.-]+\.[a-z]{2,}\/[^\s)]+/gi) || [];
+  const externalUrls = urls.filter((u) => !isOfficialVecyReferenceUrl(u.toLowerCase()));
+  const textWithoutOfficialVecyUrls = urls.reduce((acc, u) => {
+    return isOfficialVecyReferenceUrl(u.toLowerCase()) ? acc.split(u).join(" ") : acc;
+  }, clean);
+
+  // 1. Invitaciones a transmisiones por Zoom / Google Meet / Teams / Webex / Lives de terceros
+  const hasMeetingPlatformUrl = externalUrls.some((u) =>
+    /(?:zoom\.us|meet\.google\.com|teams\.microsoft\.com|teams\.live\.com|webex\.com|streamyard\.com|youtube\.com\/live|youtu\.be|fb\.watch|facebook\.com\/.*\/videos|facebook\.com\/.*\/live|instagram\.com\/.*\/live|tiktok\.com\/.*\/live)/i.test(
+      u,
+    ),
+  );
+  const hasMeetingInvitePhrase =
+    /\b(?:link\s+de\s+(?:zoom|meet|teams|la\s+reuni[oó]n)|sala\s+de\s+zoom|con[eé]ctate\s+(?:al|por)\s+(?:zoom|meet|live)|reuni[oó]n\s+(?:por|en)\s+(?:zoom|meet|google\s+meet)|transmisi[oó]n\s+en\s+vivo|en\s+vivo\s+(?:hoy|por\s+(?:zoom|meet|instagram|facebook|tiktok|youtube))|invitaci[oó]n\s+al\s+(?:live|zoom|meet|webinar)|id\s+de\s+reuni[oó]n\s*[:#]?\s*\d{6,})\b/i.test(
+      textWithoutOfficialVecyUrls,
+    );
+  if (hasMeetingPlatformUrl || hasMeetingInvitePhrase) {
+    return {
+      isExternalInvite: true,
+      reason: "invitaciones a transmisiones, Zoom, Google Meet o eventos externos",
+    };
+  }
+
+  // 2. Invitaciones a otros grupos o canales externos
+  const hasExternalGroupUrl = externalUrls.some((u) =>
+    /(?:chat\.whatsapp\.com\/|whatsapp\.com\/channel\/|t\.me\/|telegram\.me\/|discord\.gg\/|discord\.com\/invite\/)/i.test(
+      u,
+    ),
+  );
+  const hasExternalGroupInvitePhrase =
+    /\b(?:[uú]nete\s+a\s+(?:mi|nuestro|este)\s+(?:grupo|canal|comunidad)|link\s+de\s+(?:mi|nuestro)\s+(?:grupo|canal)|te\s+invito\s+a\s+(?:mi|nuestro)\s+(?:grupo|canal)|canal\s+de\s+telegram|nuevo\s+grupo\s+inmobiliario|otro\s+grupo\s+de\s+whatsapp)\b/i.test(
+      textWithoutOfficialVecyUrls,
+    );
+  if (hasExternalGroupUrl || hasExternalGroupInvitePhrase) {
+    return {
+      isExternalInvite: true,
+      reason: "invitaciones a otros grupos o canales externos",
+    };
+  }
+
+  // 3. Invitaciones a redes sociales externas (Instagram, Facebook, TikTok, YouTube, LinkedIn, X/Twitter, Linktree)
+  // Excluye videos o fichas de portales inmobiliarios legítimos y enlaces oficiales de VECY.
+  const hasExternalSocialUrl = externalUrls.some((u) =>
+    /(?:instagram\.com\/|facebook\.com\/|fb\.com\/|tiktok\.com\/|youtube\.com\/(?:@|channel\/|c\/|user\/)|linkedin\.com\/(?:in|company)\/|(?:twitter|x)\.com\/|threads\.net\/|kwai\.com\/|linktr\.ee\/)/i.test(
+      u,
+    ),
+  );
+  const hasSocialPromoPhrase =
+    /\b(?:s[ií]gueme\s+en\s+(?:instagram|facebook|tiktok|youtube|linkedin|redes)|s[ií]guenos\s+en\s+(?:instagram|facebook|tiktok|youtube|nuestras\s+redes)|suscr[ií]bete\s+a\s+(?:mi|nuestro)\s+canal|visita\s+(?:mi|nuestro)\s+perfil\s+de\s+(?:instagram|facebook|tiktok)|dale\s+like\s+y\s+comparte\s+(?:nuestra\s+p[aá]gina|este\s+reel))\b/i.test(
+      textWithoutOfficialVecyUrls,
+    );
+  if (hasExternalSocialUrl || hasSocialPromoPhrase) {
+    return {
+      isExternalInvite: true,
+      reason: "invitaciones a redes sociales externas",
+    };
+  }
+
+  return { isExternalInvite: false };
+}
+
+/**
+ * Construye el nodo binario <chatstate> normalizado para WhatsApp/Baileys sin sufijo :device
+ * y respetando @lid vs @s.whatsapp.net tanto en DMs como en grupos (addressingMode: 'lid' vs 'pn').
+ */
+export function buildNormalizedChatStateNode(
+  type: "composing" | "recording" | "paused",
+  targetJid: string,
+  botUser?: { id?: string; lid?: string } | null,
+  groupAddressingMode?: "lid" | "pn" | null,
+): {
+  tag: "chatstate";
+  attrs: { from: string; to: string };
+  content: Array<{ tag: string; attrs: Record<string, string> }>;
+} {
+  const botPnJid = normalizeJidSimple(botUser?.id || "573192919978@s.whatsapp.net");
+  const botLidJid = normalizeJidSimple(botUser?.lid || "167108705018103@lid");
+
+  let fromJid = botPnJid;
+  if (targetJid.endsWith("@lid")) {
+    fromJid = botLidJid;
+  } else if (targetJid.endsWith("@g.us")) {
+    fromJid = groupAddressingMode === "lid" ? botLidJid : botPnJid;
+  }
+
+  return {
+    tag: "chatstate",
+    attrs: {
+      from: fromJid,
+      to: targetJid,
+    },
+    content: [
+      {
+        tag: type === "recording" ? "composing" : type,
+        attrs: type === "recording" ? { media: "audio" } : {},
+      },
+    ],
+  };
+}
+
+/**
+ * Determina el modo de direccionamiento del grupo ('lid' o 'pn') a partir de sus metadatos.
+ */
+export function detectGroupAddressingMode(metadata: any): "lid" | "pn" {
+  if (metadata?.addressingMode === "lid") return "lid";
+  if (metadata?.addressingMode === "pn") return "pn";
+  const participants = metadata?.participants;
+  if (Array.isArray(participants) && participants.length > 0) {
+    let lidCount = 0;
+    let pnCount = 0;
+    for (const p of participants) {
+      const id = String(p?.id || "");
+      if (id.endsWith("@lid")) lidCount++;
+      else if (id.endsWith("@s.whatsapp.net")) pnCount++;
+    }
+    if (lidCount > pnCount) return "lid";
+  }
+  return "pn";
+}
+
+/**
+ * Construye una llave `msg.key` completa para borrar mensajes de otros usuarios en grupo como admin.
+ */
+export function buildGroupDeleteKey(
+  chatId: string,
+  msgKey: any,
+  fallbackParticipantJid?: string,
+): any {
+  const remoteJid = normalizeJidSimple(msgKey?.remoteJid || chatId);
+  const participant = msgKey?.participant
+    ? normalizeJidSimple(msgKey.participant)
+    : fallbackParticipantJid
+      ? normalizeJidSimple(fallbackParticipantJid)
+      : undefined;
+
+  return {
+    remoteJid,
+    fromMe: false,
+    id: msgKey?.id,
+    ...(participant ? { participant } : {}),
+  };
+}
+
+/**
+ * Detecta autopromoción de servicios inmobiliarios o de otra índole (marketing, pauta,
+ * cursos/webinars para agentes, fotografía/renders/drones, créditos/seguros/remodelación externos,
+ * agencia buscando consignaciones, etc.) evitando falsos positivos en ofertas o demandas de inmuebles reales.
+ */
+export function detectServiceSelfPromotion(text: string): { isSelfPromotion: boolean; reason?: string } {
+  if (!text || typeof text !== "string") return { isSelfPromotion: false };
+  const clean = text.trim();
+  if (!clean) return { isSelfPromotion: false };
+
+  const concreteListingOperation =
+    /\b(?:vendo|se\s+vende|arriendo|se\s+arrienda|alquilo|se\s+alquila|busco|requiero|compro|permuto|se\s+permuta)\s+(?:un|una|este|esta|lindo|hermoso|espectacular|amplio|amplia)?\s*(?:apartamento|apto|casa|finca|lote|bodega|local|oficina|consultorio|edificio|penthouse|apartaestudio|caba[ñn]a)\b/i.test(
+      clean,
+    );
+
+  // Primero: patrones inequívocos de autopromoción de servicios / marketing / consultoría externa
+  const explicitServicePromoRules: Array<{ regex: RegExp; reason: string }> = [
+    {
+      regex:
+        /\b(?:ofrezco\s+(?:mis\s+)?servicios|ofrecemos\s+servicios\s+de|prestamos\s+servicios\s+de|portafolio\s+de\s+servicios|contrat[aá](?:nos|me)\s+para)\b/i,
+      reason: "autopromoción o oferta comercial de servicios",
+    },
+    {
+      regex:
+        /\b(?:consigna\s+(?:tu|su)\s+inmueble\s+conmigo|te\s+ayudo\s+a\s+vender\s+(?:tu|su)\s+(?:casa|apto|apartamento|finca|inmueble|propiedad)|vendemos\s+(?:tu|su)\s+inmueble\s+en\s+\d+\s+d[ií]as|somos\s+tu\s+mejor\s+aliado\s+para\s+vender|publica\s+tus\s+inmuebles\s+en\s+(?:nuestra|mi)\s+(?:plataforma|red|app|portal))\b/i,
+      reason: "autopromoción de captación o servicios inmobiliarios",
+    },
+    {
+      regex:
+        /\b(?:agencia\s+de\s+marketing|marketing\s+inmobiliario|pauta\s+(?:en\s+)?(?:meta|facebook|instagram|tiktok|google)|tr[aá]fico\s+pago|generamos\s+leads|conseguimos\s+clientes\s+potenciales|dise[ñn]o\s+(?:de\s+)?(?:flyers?|videos?|renders?|recorridos?\s+virtuales?)|fotograf[ií]a\s+y\s+video\s+(?:con\s+dron|inmobiliari[ao])|community\s+manager|embudo\s+de\s+ventas|funnel\s+inmobiliario|crm\s+inmobiliario)\b/i,
+      reason: "publicidad de servicios de marketing, diseño, leads o software",
+    },
+    {
+      regex:
+        /\b(?:tramitamos\s+(?:tu|su)\s+cr[eé]dito|pr[eé]stamos?\s+(?:inmediatos?|f[aá]ciles?|sobre\s+hipoteca|por\s+libranza|sin\s+codeudor)|cr[eé]ditos\s+de\s+libre\s+inversi[oó]n|seguros?\s+de\s+(?:vida|arrendamiento|todo\s+riesgo)|p[oó]lizas?\s+de\s+cumplimiento|servicios\s+de\s+(?:mudanza|acarreo|remodelaci[oó]n|pintura|plomer[ií]a|aseo|fumigaci[oó]n)|hacemos\s+aval[uú]os\s+certificados\s+(?:cont[aá]ct|escr[ií]b))\b/i,
+      reason: "promoción de servicios financieros, seguros, mudanzas o afines no autorizados",
+    },
+    {
+      regex:
+        /\b(?:curso\s+para\s+(?:agentes|asesores|brokers)|capacitaci[oó]n\s+inmobiliaria|mentor[ií]a\s+(?:para\s+)?inmobiliari[ao]s?|masterclass|webinar|taller\s+de\s+cierre|entrenamiento\s+en\s+ventas|cupos\s+limitados\s+inscr[ií]bete)\b/i,
+      reason: "promoción de cursos, mentorías, talleres o eventos externos",
+    },
+    {
+      regex:
+        /\b(?:oportunidad\s+de\s+negocio|[uú]nete\s+a\s+mi\s+equipo|trabaja\s+con\s+nosotros\s+como\s+asociado|reclutamos\s+asesores|importamos\s+y\s+vendemos|venta\s+de\s+(?:veh[ií]culos|carros|motos|maquinaria|ropa|tecnolog[ií]a|suplementos))\b/i,
+      reason: "promoción comercial, reclutamiento o ventas ajenas al canal",
+    },
+  ];
+
+  for (const rule of explicitServicePromoRules) {
+    if (rule.regex.test(clean)) {
+      // Si simultáneamente es una ficha inmobiliaria real con precio/área (no agencia de marketing/curso), permitirla
+      const isHardNonListing = /agencia\s+de\s+marketing|pauta|tr[aá]fico\s+pago|masterclass|webinar|curso|mentor[ií]a|community\s+manager|crm\s+inmobiliario/i.test(
+        clean,
+      );
+      if (!isHardNonListing && concreteListingOperation && hasStrongRealEstateListingSignals(clean)) {
+        return { isSelfPromotion: false };
+      }
+      return { isSelfPromotion: true, reason: rule.reason };
+    }
+  }
+
+  return { isSelfPromotion: false };
+}
+
+function getGroupIdentityExplanation(groupKey: OfficialGroupKey): {
+  groupTitle: string;
+  purpose: string;
+  howJaniaWorks: string;
+} {
+  if (groupKey === "grupo1") {
+    return {
+      groupTitle: VECY_OFFICIAL_GROUPS.grupo1.name,
+      purpose:
+        "exclusivo para publicar únicamente *OFERTAS🏷️ y DEMANDAS📝 de venta, compra, arriendo, permuta o arriendo con opción de compra* de inmuebles reales en Colombia (prohibidas invitaciones a otros grupos, canales, Zoom/Meet, redes sociales o servicios ajenos).",
+      howJaniaWorks:
+        "En este grupo *JanIA* opera automatizada leyendo cada oferta y demanda con IA para registrarla en `https://vecygroup.com`, reaccionar con el emoji de negocio y cruzarla en nuestra *Mesa de Coincidencias (Match 85%–100%)* avisándote en privado si hay cliente o inmueble compatible.",
+    };
+  }
+  if (groupKey === "grupo2") {
+    return {
+      groupTitle: VECY_OFFICIAL_GROUPS.grupo2.name,
+      purpose:
+        "dedicado exclusivamente a *consultas jurídicas, tributarias, notariales, avalúos, estudios de títulos (CTL), normas urbanas (POT) y tips reales de corretaje inmobiliario*.",
+      howJaniaWorks:
+        "Aquí *JanIA* responde públicamente en texto o audio con base jurídica colombiana (Ley 820, Ley 675, DIAN, Predial, IDU, avalúos y cálculos notariales), manteniendo el canal libre de spam y publicidad.",
+    };
+  }
+  return {
+    groupTitle: VECY_OFFICIAL_GROUPS.grupo3.name,
+    purpose:
+      "enfocado en el *Proyecto VECY BIENES RAÍCES*, su modelo colaborativo, uso de la plataforma `https://vecygroup.com`, planes, soporte tecnológico PropTech y foros inmobiliarios.",
+    howJaniaWorks:
+      "Aquí *JanIA* orienta a brókers, agentes y propietarios sobre cómo usar las herramientas de la plataforma, fichas marca blanca, agenda unificada y automatizaciones del ecosistema VECY.",
+  };
+}
+
+function buildDeletedOffTopicWarning(params: {
+  groupKey: OfficialGroupKey;
+  participantJid: string;
+  reason: string;
+  fallbackName?: string;
+}): string {
+  const { mentionText } = buildBlueMentionTag(params.participantJid, params.fallbackName);
+  const info = getGroupIdentityExplanation(params.groupKey);
+
+  return (
+    `🚫 *MENSAJE ELIMINADO — MODERACIÓN VECY BIENES RAÍCES* 🚫\n\n` +
+    `Hola ${mentionText} 👋🏻, como administradora del grupo acabo de *eliminar de inmediato* tu publicación.\n\n` +
+    `📌 *Motivo:* No se permite *${params.reason}* en este canal.\n\n` +
+    `🏠 *¿De qué trata este grupo (${info.groupTitle})?*\n` +
+    `Es un espacio ${info.purpose}\n\n` +
+    `🤖 *¿Cómo funciona JanIA aquí?*\n` +
+    `${info.howJaniaWorks}\n\n` +
+    `🙏 Gracias por respetar las normas de nuestra comunidad inmobiliaria. Si necesitas publicar inmuebles hazlo en *Grupo 1* (${VECY_OFFICIAL_GROUPS.grupo1.inviteLink}) o si tienes dudas sobre el sector pregúntame en *Grupo 2* (${VECY_OFFICIAL_GROUPS.grupo2.inviteLink}).`
+  );
+}
+
+/**
+ * Evalúa un mensaje con video enviado en Grupo 1:
+ * - Si el texto es spam, política, marketing o autopromoción de servicios -> DELETE_AND_WARN.
+ * - Si NO es off-topic (ej. video publicitario de finca/inmueble con o sin texto): JAMÁS se borra ni se confunde
+ *   con consulta jurídica. Si trae la ficha completa (título, características, descripción, contacto y condiciones
+ *   de tercerías o 50/50) -> ALLOW. Si falta algo (como el caption "@todos") -> GUIDE_VIDEO_KEEP citando con @ azul.
+ */
+export function analyzeGroup1VideoListing(params: {
+  text: string;
+  participantJid: string;
+  senderHadRecentListing?: boolean;
+  fallbackName?: string;
+}): GroupModerationDecision {
+  const rawText = String(params.text || "").trim();
+  const textWithoutAtAll = rawText.replace(/@todos\b|@all\b/gi, "").trim();
+
+  const offTopic = checkStrictOffTopic(textWithoutAtAll);
+  if (offTopic.isOffTopic) {
+    const reason = offTopic.reason || "contenido ajeno al sector inmobiliario";
+    return {
+      action: "DELETE_AND_WARN",
+      shouldDelete: true,
+      reactionEmoji: "🚫",
+      reason,
+      warningMessage: buildDeletedOffTopicWarning({
+        groupKey: "grupo1",
+        participantJid: params.participantJid,
+        reason,
+        fallbackName: params.fallbackName,
+      }),
+    };
+  }
+
+  const externalInvite = detectExternalInvitationOrSocialPromo(textWithoutAtAll);
+  if (externalInvite.isExternalInvite) {
+    const reason = externalInvite.reason || "invitaciones a canales, eventos o redes sociales externas";
+    return {
+      action: "DELETE_AND_WARN",
+      shouldDelete: true,
+      reactionEmoji: "🚫",
+      reason,
+      warningMessage: buildDeletedOffTopicWarning({
+        groupKey: "grupo1",
+        participantJid: params.participantJid,
+        reason,
+        fallbackName: params.fallbackName,
+      }),
+    };
+  }
+
+  const selfPromo = detectServiceSelfPromotion(textWithoutAtAll);
+  if (selfPromo.isSelfPromotion) {
+    const reason = selfPromo.reason || "autopromoción o publicidad de servicios";
+    return {
+      action: "DELETE_AND_WARN",
+      shouldDelete: true,
+      reactionEmoji: "🚫",
+      reason,
+      warningMessage: buildDeletedOffTopicWarning({
+        groupKey: "grupo1",
+        participantJid: params.participantJid,
+        reason,
+        fallbackName: params.fallbackName,
+      }),
+    };
+  }
+
+  // Verificar los 5 requisitos obligatorios para aceptar videos publicitarios en Grupo 1 con máxima efectividad
+  const hasTitle =
+    /\b(?:se\s+)?(?:vende|vendo|arrienda|arriendo|permuta|permuto|ofrezco)\b.*\b(?:apartamento|apto|casa|finca|lote|bodega|local|oficina|consultorio|edificio|penthouse|apartaestudio|caba[ñn]a|predio|terreno|inmueble)\b/i.test(
+      textWithoutAtAll,
+    ) ||
+    /^[A-ZÁÉÍÓÚÑ0-9\s🏠🏡🏢🌾📍⭐✨-]{12,}$/m.test(textWithoutAtAll);
+
+  const hasCharacteristics =
+    /\b(?:\d+[\.,]?\d*\s*(?:m2|m²|mts2?|metros|ha|hect[aá]reas?|fanegadas?|alcobas?|habitaciones?|ba[ñn]os?|garajes?|parqueaderos?)|estrato\s*\d)\b/i.test(
+      textWithoutAtAll,
+    ) &&
+    /(?:\$\s*\d|\d+\s*(?:millones?|mil\s+millones?|m\b)|valor|precio|canon)/i.test(textWithoutAtAll);
+
+  const hasDescription = textWithoutAtAll.length >= 45;
+
+  const hasContactInfo =
+    /(?:\+?57\s*)?3\d{2}[\s.-]?\d{3}[\s.-]?\d{4}|\b(?:contacto|whatsapp|cel|celular|tel[eé]fono|llamar|escribir\s+al)\b/i.test(
+      textWithoutAtAll,
+    );
+
+  const hasCommissionTerms =
+    /\b(?:tercer[ií]as?|50\s*\/\s*50|50\s*y\s*50|comisi[oó]n\s*(?:compartida|del\s+\d+%|directa)|compart[eo]\s+comisi[oó]n|colegaje|solo\s+directo|no\s+tercer[ií]as?)\b/i.test(
+      textWithoutAtAll,
+    );
+
+  const missingVideoFields: string[] = [];
+  if (!hasTitle) missingVideoFields.push("título claro del inmueble");
+  if (!hasCharacteristics) missingVideoFields.push("características técnicas completas (ubicación, área, precio/canon, alcobas/baños/parqueaderos)");
+  if (!hasDescription) missingVideoFields.push("descripción comercial del inmueble");
+  if (!hasContactInfo) missingVideoFields.push("datos de contacto");
+  if (!hasCommissionTerms) missingVideoFields.push("condiciones de colegaje (indicar si acepta tercerías o solo 50/50)");
+
+  if (missingVideoFields.length === 0) {
+    return {
+      action: "ALLOW",
+      shouldDelete: false,
+      reactionEmoji: "👍",
+      missingVideoFields: [],
+    };
+  }
+
+  const { mentionText } = buildBlueMentionTag(params.participantJid, params.fallbackName);
+  const complementNote = params.senderHadRecentListing
+    ? `Vi que acabas de compartir un afiche/flyer hace un instante; si este video corresponde al mismo inmueble, recuerda pegarle la ficha escrita completa al texto del grupo para que no quede incompleto en la galería. `
+    : "";
+
+  const warningMessage =
+    `🎬 *GUÍA PARA VIDEOS PUBLICITARIOS EN VECY* 🎬\n\n` +
+    `Hola ${mentionText} 👋🏻, *SÍ aceptamos y NO eliminamos videos publicitarios de inmuebles* (incluso si fueron creados con IA) aquí en *${VECY_OFFICIAL_GROUPS.grupo1.name}*. ${complementNote}✨\n\n` +
+    `Sin embargo, para que nuestro motor de Inteligencia Artificial *JanIA* pueda leer tu oferta y cruzarla automáticamente en nuestra *Mesa de Coincidencias (Match 85%–100%)* con clientes reales, todo video debe ir acompañado en el texto de los siguientes datos completos:\n` +
+    `1️⃣ *Título del inmueble* (ej. Finca en venta en Subachoque / Apto en Cedritos).\n` +
+    `2️⃣ *Todas las características* (ciudad/municipio, sector, área exacta, precio o canon, estrato, habitaciones, baños y parqueaderos).\n` +
+    `3️⃣ *Descripción completa* del inmueble y sus beneficios.\n` +
+    `4️⃣ *Datos de contacto* claros.\n` +
+    `5️⃣ *Condiciones de negociación/comisión:* aclarar expresamente si *acepta tercerías* o si trabaja *solo 50/50*.\n\n` +
+    `📌 *Lo que faltó en el texto de tu video:* ${missingVideoFields.join(", ")}.\n` +
+    `👉 Por favor responde citando tu video (o vuelve a pegar abajo la ficha escrita completa) para dejarlo indexado de inmediato. 🤝🏠`;
+
+  return {
+    action: "GUIDE_VIDEO_KEEP",
+    shouldDelete: false,
+    reactionEmoji: "🎬",
+    missingVideoFields,
+    warningMessage,
+  };
+}
+
+/**
+ * Política unificada de moderación previa para Grupo 1, Grupo 2 y Grupo 3.
+ * Protege a los fundadores (Eduardo y Jani), elimina de ipso facto spam, política,
+ * marketing y autopromoción de servicios en todos los grupos oficiales, y orienta
+ * los videos publicitarios de inmuebles en Grupo 1 sin borrarlos ni confundirlos con consultas legales.
+ */
+export function evaluateGroupModerationPolicy(params: {
+  groupKey: OfficialGroupKey;
+  text: string;
+  hasVideo: boolean;
+  hasImageOrDoc: boolean;
+  isFounder?: boolean;
+  senderHadRecentListing?: boolean;
+  participantJid: string;
+  fallbackName?: string;
+}): GroupModerationDecision {
+  if (params.isFounder) {
+    return {
+      action: "ALLOW",
+      shouldDelete: false,
+      reactionEmoji: "",
+    };
+  }
+
+  const rawText = String(params.text || "").trim();
+  const textWithoutAtAll = rawText.replace(/@todos\b|@all\b/gi, "").trim();
+
+  if (params.groupKey === "grupo1" && params.hasVideo) {
+    return analyzeGroup1VideoListing({
+      text: rawText,
+      participantJid: params.participantJid,
+      senderHadRecentListing: params.senderHadRecentListing,
+      fallbackName: params.fallbackName,
+    });
+  }
+
+  const strictOffTopic = checkStrictOffTopic(textWithoutAtAll);
+  if (strictOffTopic.isOffTopic) {
+    const reason = strictOffTopic.reason || "contenido no permitido ajeno al sector inmobiliario";
+    return {
+      action: "DELETE_AND_WARN",
+      shouldDelete: true,
+      reactionEmoji: "🚫",
+      reason,
+      warningMessage: buildDeletedOffTopicWarning({
+        groupKey: params.groupKey,
+        participantJid: params.participantJid,
+        reason,
+        fallbackName: params.fallbackName,
+      }),
+    };
+  }
+
+  const externalInvite = detectExternalInvitationOrSocialPromo(textWithoutAtAll);
+  if (externalInvite.isExternalInvite) {
+    const reason = externalInvite.reason || "invitaciones a canales, transmisiones o redes sociales externas";
+    return {
+      action: "DELETE_AND_WARN",
+      shouldDelete: true,
+      reactionEmoji: "🚫",
+      reason,
+      warningMessage: buildDeletedOffTopicWarning({
+        groupKey: params.groupKey,
+        participantJid: params.participantJid,
+        reason,
+        fallbackName: params.fallbackName,
+      }),
+    };
+  }
+
+  const selfPromo = detectServiceSelfPromotion(textWithoutAtAll);
+  if (selfPromo.isSelfPromotion) {
+    const reason = selfPromo.reason || "autopromoción o publicidad de servicios no autorizada";
+    return {
+      action: "DELETE_AND_WARN",
+      shouldDelete: true,
+      reactionEmoji: "🚫",
+      reason,
+      warningMessage: buildDeletedOffTopicWarning({
+        groupKey: params.groupKey,
+        participantJid: params.participantJid,
+        reason,
+        fallbackName: params.fallbackName,
+      }),
+    };
+  }
+
+  return {
+    action: "ALLOW",
+    shouldDelete: false,
+    reactionEmoji: "",
+  };
+}
+
+/**
+ * Mensaje de redirección con etiqueta @ azul cuando alguien publica una consulta o charla
+ * real (no un inmueble ni video) en el Grupo 1 (solo Ofertas y Demandas).
+ */
+export function buildGroup1QueryRedirectMessage(
+  participantJid: string,
+  fallbackName?: string,
+): string {
+  const { mentionText } = buildBlueMentionTag(participantJid, fallbackName);
+  const info = getGroupIdentityExplanation("grupo1");
+  return (
+    `⚠️ *AVISO DE MODERACIÓN — VECY BIENES RAÍCES* ⚠️\n\n` +
+    `Hola ${mentionText} 👋🏻, este canal (*${info.groupTitle}*) es ${info.purpose}\n\n` +
+    `🤖 ${info.howJaniaWorks}\n\n` +
+    `Para consultas jurídicas, avalúos, trámites o preguntas sobre el proyecto sin saturar el canal de negocios, traslada tu mensaje a:\n` +
+    `💡 *Grupo 2 (Tips, Noticias y Consultas Inmobiliarias):* ${VECY_OFFICIAL_GROUPS.grupo2.inviteLink}\n` +
+    `🚀 *Grupo 3 (Proyecto VECY BIENES RAÍCES):* ${VECY_OFFICIAL_GROUPS.grupo3.inviteLink}\n` +
+    `📲 *Chat privado JanIA:* https://wa.me/573192919978\n\n` +
+    `_Procederé a eliminar este mensaje del Grupo 1 para conservar el canal limpio. ¡Gracias por apoyarnos!_ 🤝✨`
+  );
+}
+
+/**
+ * Mensaje de redirección con etiqueta @ azul cuando alguien publica una oferta o demanda
+ * en Grupo 2 o Grupo 3 en lugar del Grupo 1.
+ */
+export function buildGroup2Or3ListingRedirectMessage(
+  groupKey: "grupo2" | "grupo3",
+  classification: "INMUEBLE" | "REQUERIMIENTO",
+  participantJid: string,
+  fallbackName?: string,
+): string {
+  const { mentionText } = buildBlueMentionTag(participantJid, fallbackName);
+  const info = getGroupIdentityExplanation(groupKey);
+  const itemLabel = classification === "INMUEBLE" ? "oferta inmobiliaria" : "demanda o requerimiento inmobiliario";
+
+  return (
+    `🚫 *REDIRECCIÓN OBLIGATORIA AL CANAL DE OFERTAS Y DEMANDAS* 🚫\n\n` +
+    `Hola ${mentionText} 👋🏻, publicaste una *${itemLabel}* en *${info.groupTitle}*, el cual está ${info.purpose}\n\n` +
+    `🤖 *¿Cómo funciona JanIA aquí?* ${info.howJaniaWorks}\n\n` +
+    `Para que nuestro motor de Inteligencia Artificial indexe tu inmueble/búsqueda y genere cruces reales (*Match 85%–100%*), publícalo exclusivamente en:\n` +
+    `🏢 *${VECY_OFFICIAL_GROUPS.grupo1.name}*\n👉 ${VECY_OFFICIAL_GROUPS.grupo1.inviteLink}\n\n` +
+    `_Eliminaré tu mensaje de este canal de inmediato para mantener el orden. ¡Te esperamos allí!_ 🤝✨`
+  );
+}

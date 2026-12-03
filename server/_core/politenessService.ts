@@ -365,6 +365,14 @@ export function isUserSatisfactionOrFeedbackReply(
     return { isSatisfied: false, hasConstructiveSuggestion: false, constructiveTopic: null };
   }
 
+  // Jamás interpretar una queja, reclamo o negación ("No me gusta que se esté duplicando...") como reseña positiva
+  const negativeOrComplaintPatterns =
+    /\b(?:no\s+me\s+(?:ha(?:n)?\s+)?(?:gusta|gusto|gustado|gustaron|encanta|encanto|sirve|sirvio|parece|ayuda|ayudo)|no\s+quede\s+satisfech|que\s+esta\s+pasando|por\s+que\s+(?:se\s+)?duplica|est[ae]\s+duplicando|sigue\s+duplicando|mensajes?\s+duplicad|respuesta\s+duplicada|no\s+entiendo\s+tu\s+respuesta|no\s+sirve|mal\s+servicio|pesim[oa]|horrible|molest[oa]|enojad[oa]|queja|reclamo|error\s+tecnico|fallando)\b/i;
+
+  if (negativeOrComplaintPatterns.test(normalized)) {
+    return { isSatisfied: false, hasConstructiveSuggestion: false, constructiveTopic: null };
+  }
+
   const positivePatterns =
     /\b(me\s+(?:ha(?:n)?\s+)?gust(?:o|a|ado|aron)|me\s+(?:ha(?:n)?\s+)?encant(?:o|a|ado|aron)|excelente|muy\s+(?:bien|bueno|buena|completo|completa|preciso|precisa|util)|quede\s+satisfech[oa]|muy\s+satisfech[oa]|si\s+me\s+sirvi[oó]|super\s+(?:bien|completo|util)|maravilloso|genial|fabuloso|increible|espectacular|impresionante)\b/i;
 

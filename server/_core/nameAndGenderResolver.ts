@@ -158,12 +158,16 @@ const FEMALE_EXPLICIT_NAMES = new Set([
   "fabiola", "blanca", "esperanza", "dora", "yolanda", "lucero", "yamile", "leidys", "leidy",
   "yeimy", "yuliana", "yuri", "ingrid", "katherin", "katherine", "stefany", "stephanie",
   "flor", "floralba", "florencia", "florinda",
-  "rosmery", "rosemary", "rosmary", "rosmeri", "rosita", "marleny", "marly", "maryuri", "yurani"
+  "rosmery", "rosemary", "rosmary", "rosmeri", "rosita", "marleny", "marly", "maryuri", "yurani",
+  "jani", "lincy", "claudeth", "mapau", "majo", "caro", "vicky", "gaby", "isa", "kata",
+  "betty", "lupe", "pao", "aleja", "yulieth", "julieth", "xiomara", "nathaly", "nataly",
+  "aracely", "magaly", "sindy", "cindy", "michelle", "nicolle", "yudy", "mery", "dary",
+  "yanet", "yenny", "lady", "lizeth", "sol", "irene", "nieves"
 ]);
 
 // 3. Excepciones Masculinas que terminan en 'A'
 const MALE_EXCEPTIONS_ENDING_IN_A = new Set([
-  "luca", "borja", "joshua", "bautista", "sasha", "elias", "elías", "ezra", "tobias", "tobías",
+  "luca", "borja", "joshua", "bautista", "nikola", "sasha", "elias", "elías", "ezra", "tobias", "tobías",
   "matias", "matías", "jeremias", "jeremías", "isaias", "isaías", "jonas", "jonás", "nicolas",
   "nicolás", "tomas", "tomás", "lucas"
 ]);
@@ -228,8 +232,9 @@ export interface NameAndGenderResult {
   displayName: string;
   firstName: string;
   isFemale: boolean;
+  gender: "F" | "M" | "N";
   genderTerm: string;     // "estimada Jeannette" | "estimado Juan Pablo"
-  courtesyWord: string;   // "estimada" | "estimado"
+  courtesyWord: string;   // "estimada" | "estimado" | "colega"
   greeting: string;       // "Buenas noches, estimada Jeannette 👋🏻"
 }
 
@@ -314,6 +319,13 @@ export function isGenericOrNumericName(rawName?: string | null): boolean {
   if (/^\+?\d[\d\s\-().]+$/.test(cleaned)) return true;
   if (
     /^(?:usuario(?:\s+web)?|asesor(?:\s+\+?\d+)?|colega|cliente|propietario|propietaria|comprador|compradora|arrendatario|arrendataria|invitado|anonimo|anónimo|desconocido|navegante|sin\s+nombre)$/i.test(
+      cleaned
+    )
+  ) {
+    return true;
+  }
+  if (
+    /^(?:mercado(?:\s+oferta(?:\s+promoci[oó]n)?)?|oferta[s]?|promoci[oó]n|ventas?|arriendos?|propiedades?|inmobiliaria|bienes\s+ra[ií]ces)$/i.test(
       cleaned
     )
   ) {
@@ -473,17 +485,29 @@ export function resolveNameAndGender(rawName: string, timeGreeting?: string): Na
     }
   }
 
-  const courtesyWord = isFemale ? "estimada" : "estimado";
+  const isNeutralEntity =
+    !resolvedDisplayName ||
+    resolvedDisplayName === "colega" ||
+    isGenericOrNumericName(resolvedDisplayName);
+
+  const gender: "F" | "M" | "N" = isNeutralEntity ? "N" : isFemale ? "F" : "M";
+  // Preservar retrocompatibilidad exacta en genderTerm / courtesyWord cuando resolvedDisplayName === "colega" (Suite 85)
+  const effectiveIsFemale = resolvedDisplayName === "colega" ? isFemale : gender === "F";
+  const courtesyWord = effectiveIsFemale ? "estimada" : "estimado";
   const genderTerm = resolvedDisplayName ? `${courtesyWord} ${resolvedDisplayName}` : courtesyWord;
   const effectiveGreeting = timeGreeting || "Hola";
-  const fullGreeting = resolvedDisplayName && resolvedDisplayName !== "colega" ? `${effectiveGreeting}, ${genderTerm} 👋🏻` : `${effectiveGreeting} 👋🏻`;
+  const fullGreeting =
+    !isNeutralEntity && resolvedDisplayName && resolvedDisplayName !== "colega"
+      ? `${effectiveGreeting}, ${genderTerm} 👋🏻`
+      : `${effectiveGreeting} 👋🏻`;
 
   return {
     rawName,
     cleanName: cleaned,
-    displayName: resolvedDisplayName,
-    firstName: firstWordClean,
-    isFemale,
+    displayName: isNeutralEntity && resolvedDisplayName !== "colega" ? "" : resolvedDisplayName,
+    firstName: isNeutralEntity && resolvedDisplayName !== "colega" ? "" : firstWordClean,
+    isFemale: effectiveIsFemale,
+    gender,
     genderTerm,
     courtesyWord,
     greeting: fullGreeting

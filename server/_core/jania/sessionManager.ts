@@ -27,6 +27,23 @@ export function cleanSessionJid(jid: string): string {
   return jid.split(':')[0].split('@')[0];
 }
 
+export const MAX_GREETED_CACHE_ENTRIES = 1000;
+export const MAX_GROUP_HISTORY_CHATS = 300;
+export const MAX_DM_HISTORY_CHATS = 500;
+export const MAX_USER_SESSION_CACHE_ENTRIES = 1000;
+
+function setBoundedMapEntry<K, V>(map: Map<K, V>, key: K, value: V, maxEntries: number): void {
+  if (map.has(key)) {
+    map.delete(key);
+  }
+  map.set(key, value);
+  while (map.size > maxEntries) {
+    const oldestKey = map.keys().next().value;
+    if (oldestKey === undefined) break;
+    map.delete(oldestKey);
+  }
+}
+
 export async function muteSession(userId: string, isMuted: boolean): Promise<void> {
   try {
     const db = await getDb();
@@ -175,8 +192,8 @@ export async function checkAlreadyGreeted(userId: string): Promise<boolean> {
   }
   const dbGreeted = await hasGreetedUserToday(userId);
   if (dbGreeted) {
-    GREETED_TODAY.set(userId, todayStr);
-    if (cleanJid) GREETED_TODAY.set(cleanJid, todayStr);
+    setBoundedMapEntry(GREETED_TODAY, userId, todayStr, MAX_GREETED_CACHE_ENTRIES);
+    if (cleanJid) setBoundedMapEntry(GREETED_TODAY, cleanJid, todayStr, MAX_GREETED_CACHE_ENTRIES);
     return true;
   }
   return false;
@@ -185,8 +202,8 @@ export async function checkAlreadyGreeted(userId: string): Promise<boolean> {
 export function markUserGreetedToday(userId: string): void {
   const todayStr = new Date().toISOString().split("T")[0];
   const cleanJid = cleanSessionJid(userId);
-  GREETED_TODAY.set(userId, todayStr);
-  if (cleanJid) GREETED_TODAY.set(cleanJid, todayStr);
+  setBoundedMapEntry(GREETED_TODAY, userId, todayStr, MAX_GREETED_CACHE_ENTRIES);
+  if (cleanJid) setBoundedMapEntry(GREETED_TODAY, cleanJid, todayStr, MAX_GREETED_CACHE_ENTRIES);
 }
 
 export async function getRecentChatHistory(userId: string, limit = 20): Promise<{ role: "user" | "assistant", content: string }[]> {
@@ -339,6 +356,64 @@ export function analyzeSender(name: string, userId: string, alreadyGreeted: bool
   };
 }
 
+// ─── Persistencia unificada de historiales de grupo en PostgreSQL (v34.54) ──
+const GROUP_HISTORY_TTL_MS = 12 * 3600 * 1000;
+
+async function persistGroupHistoryToDb(
+  namespace: "group_consulting_history" | "group_circulo_history",
+  userId: string,
+  turns: ConsultingTurn[],
+): Promise<void> {
+  if (process.env.NODE_ENV === "test") return;
+  const cleanJid = cleanSessionJid(userId) || userId;
+  if (!cleanJid) return;
+  try {
+    const db = await getDb();
+    if (!db) return;
+    await db
+      .insert(pendingSessions)
+      .values({
+        jid: `${namespace}:${cleanJid}`,
+        sessionData: { turns: turns.slice(-20), updatedAt: Date.now() },
+        updatedAt: new Date(),
+      })
+      .onConflictDoUpdate({
+        target: pendingSessions.jid,
+        set: {
+          sessionData: { turns: turns.slice(-20), updatedAt: Date.now() },
+          updatedAt: new Date(),
+        },
+      });
+  } catch (err: any) {
+    console.warn(`[sessionManager] Error persistiendo ${namespace} en BD:`, err?.message || err);
+  }
+}
+
+async function loadGroupHistoryFromDb(
+  namespace: "group_consulting_history" | "group_circulo_history",
+  userId: string,
+): Promise<ConsultingTurn[]> {
+  if (process.env.NODE_ENV === "test") return [];
+  const cleanJid = cleanSessionJid(userId) || userId;
+  if (!cleanJid) return [];
+  try {
+    const db = await getDb();
+    if (!db) return [];
+    const [row] = await db
+      .select()
+      .from(pendingSessions)
+      .where(eq(pendingSessions.jid, `${namespace}:${cleanJid}`))
+      .limit(1);
+    const rawTurns = (row?.sessionData as any)?.turns;
+    if (!Array.isArray(rawTurns)) return [];
+    const now = Date.now();
+    return rawTurns.filter((h: any) => h && typeof h.content === "string" && now - Number(h.ts || 0) < GROUP_HISTORY_TTL_MS);
+  } catch (err: any) {
+    console.warn(`[sessionManager] Error cargando ${namespace} desde BD:`, err?.message || err);
+    return [];
+  }
+}
+
 // ─── Memoria Conversacional Grupo 2: Consultoría Legal/Avalúos (Singleton) ───
 export const consultingConversationHistory = new Map<string, ConsultingTurn[]>();
 
@@ -346,14 +421,25 @@ export function getConsultingHistory(userId: string): ConsultingTurn[] {
   const history = consultingConversationHistory.get(userId) || [];
   const now = Date.now();
   // Conservar mensajes de las últimas 12 horas
-  return history.filter(h => now - h.ts < 12 * 3600 * 1000);
+  return history.filter(h => now - h.ts < GROUP_HISTORY_TTL_MS);
+}
+
+export async function getOrLoadConsultingHistory(userId: string): Promise<ConsultingTurn[]> {
+  const inMemory = getConsultingHistory(userId);
+  if (inMemory.length > 0) return inMemory;
+  const restored = await loadGroupHistoryFromDb("group_consulting_history", userId);
+  if (restored.length > 0) {
+    setBoundedMapEntry(consultingConversationHistory, userId, restored.slice(-20), MAX_GROUP_HISTORY_CHATS);
+  }
+  return restored;
 }
 
 export function appendConsultingHistory(userId: string, role: "user" | "assistant", content: string) {
   const history = getConsultingHistory(userId);
   history.push({ role, content, ts: Date.now() });
   if (history.length > 20) history.shift();
-  consultingConversationHistory.set(userId, history);
+  setBoundedMapEntry(consultingConversationHistory, userId, history, MAX_GROUP_HISTORY_CHATS);
+  void persistGroupHistoryToDb("group_consulting_history", userId, history);
 }
 
 // ─── Memoria Conversacional DMs Privados (Singleton) ─────────────────────────
@@ -413,7 +499,7 @@ export async function getOrLoadDmHistory(userId: string): Promise<DmTurn[]> {
               ts: new Date(m.createdAt).getTime()
             };
           });
-          dmConversationHistory.set(userId, restored);
+          setBoundedMapEntry(dmConversationHistory, userId, restored, MAX_DM_HISTORY_CHATS);
           return restored;
         }
       }
@@ -436,7 +522,7 @@ export function appendDmHistory(userId: string, role: "user" | "assistant", cont
   history.push({ role, content: taggedContent, ts: now.getTime() });
   // Conservar siempre los últimos 20 turnos
   while (history.length > 20) history.shift();
-  dmConversationHistory.set(userId, history);
+  setBoundedMapEntry(dmConversationHistory, userId, history, MAX_DM_HISTORY_CHATS);
 }
 
 /**
@@ -504,14 +590,25 @@ export function getCirculoHistory(userId: string): ConsultingTurn[] {
   const history = circuloConversationHistory.get(userId) || [];
   const now = Date.now();
   // Conservar mensajes de las últimas 12 horas
-  return history.filter(h => now - h.ts < 12 * 3600 * 1000);
+  return history.filter(h => now - h.ts < GROUP_HISTORY_TTL_MS);
+}
+
+export async function getOrLoadCirculoHistory(userId: string): Promise<ConsultingTurn[]> {
+  const inMemory = getCirculoHistory(userId);
+  if (inMemory.length > 0) return inMemory;
+  const restored = await loadGroupHistoryFromDb("group_circulo_history", userId);
+  if (restored.length > 0) {
+    setBoundedMapEntry(circuloConversationHistory, userId, restored.slice(-20), MAX_GROUP_HISTORY_CHATS);
+  }
+  return restored;
 }
 
 export function appendCirculoHistory(userId: string, role: "user" | "assistant", content: string) {
   const history = getCirculoHistory(userId);
   history.push({ role, content, ts: Date.now() });
   if (history.length > 20) history.shift();
-  circuloConversationHistory.set(userId, history);
+  setBoundedMapEntry(circuloConversationHistory, userId, history, MAX_GROUP_HISTORY_CHATS);
+  void persistGroupHistoryToDb("group_circulo_history", userId, history);
 }
 
 // ─── Memoria y Persistencia de Sesión Empresarial RUES (v33.29) ───────────────
@@ -669,32 +766,38 @@ function ensureLoadedFromDisk(): void {
   }
 }
 
-function saveSessionsToDisk(): void {
+let diskBackupTimer: ReturnType<typeof setTimeout> | null = null;
+
+function scheduleAsyncDiskBackup(): void {
   if (process.env.NODE_ENV === "test") return;
-  try {
-    const dir = path.dirname(PERSISTENT_SESSIONS_FILE);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
-    const all = Array.from(userPerpetualSessionMap.values());
-    fs.writeFileSync(PERSISTENT_SESSIONS_FILE, JSON.stringify(all, null, 2), "utf-8");
-  } catch (err: any) {
-    console.warn("[sessionManager] Error saving persistent sessions to disk:", err?.message);
-  }
+  if (diskBackupTimer) return;
+  diskBackupTimer = setTimeout(() => {
+    diskBackupTimer = null;
+    void (async () => {
+      try {
+        const dir = path.dirname(PERSISTENT_SESSIONS_FILE);
+        await fs.promises.mkdir(dir, { recursive: true });
+        const all = Array.from(userPerpetualSessionMap.values());
+        await fs.promises.writeFile(PERSISTENT_SESSIONS_FILE, JSON.stringify(all, null, 2), "utf-8");
+      } catch (err: any) {
+        console.warn("[sessionManager] Error en respaldo asíncrono de sesiones:", err?.message);
+      }
+    })();
+  }, 3000);
 }
 
 export async function getUserPerpetualSession(userId: string, userName?: string): Promise<UserPerpetualSession> {
   ensureLoadedFromDisk();
   const cleanJid = cleanSessionJid(userId);
 
-  // 1. Memoria RAM
+  // 1. Memoria RAM acotada
   let session = userPerpetualSessionMap.get(cleanJid);
   if (session) {
     if (userName && !session.name) session.name = userName;
     return session;
   }
 
-  // 2. Base de Datos PostgreSQL (omitir en NODE_ENV=test para evitar contaminación entre corridas)
+  // 2. Base de Datos PostgreSQL (fuente primaria en producción; omitir en NODE_ENV=test)
   if (process.env.NODE_ENV !== "test") {
     try {
       const db = await getDb();
@@ -703,8 +806,8 @@ export async function getUserPerpetualSession(userId: string, userName?: string)
         const [existing] = await db.select().from(pendingSessions).where(eq(pendingSessions.jid, dbKey)).limit(1);
         if (existing && existing.sessionData && typeof existing.sessionData === "object") {
           session = existing.sessionData as UserPerpetualSession;
-          userPerpetualSessionMap.set(cleanJid, session);
-          saveSessionsToDisk();
+          setBoundedMapEntry(userPerpetualSessionMap, cleanJid, session, MAX_USER_SESSION_CACHE_ENTRIES);
+          scheduleAsyncDiskBackup();
           return session;
         }
       }
@@ -728,15 +831,15 @@ export async function getUserPerpetualSession(userId: string, userName?: string)
     notes: [],
     keyFacts: {}
   };
-  userPerpetualSessionMap.set(cleanJid, session);
-  saveSessionsToDisk();
+  setBoundedMapEntry(userPerpetualSessionMap, cleanJid, session, MAX_USER_SESSION_CACHE_ENTRIES);
+  scheduleAsyncDiskBackup();
   return session;
 }
 
 export async function saveUserPerpetualSession(session: UserPerpetualSession): Promise<void> {
   ensureLoadedFromDisk();
-  userPerpetualSessionMap.set(session.userId, session);
-  saveSessionsToDisk();
+  setBoundedMapEntry(userPerpetualSessionMap, session.userId, session, MAX_USER_SESSION_CACHE_ENTRIES);
+  scheduleAsyncDiskBackup();
 
   if (process.env.NODE_ENV === "test") return;
 

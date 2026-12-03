@@ -3,6 +3,7 @@ import {
   resolveRealName,
   checkAlreadyGreeted,
   getCirculoHistory,
+  getOrLoadCirculoHistory,
   appendCirculoHistory,
   markUserGreetedToday,
   persistIntroducedNameInSession,
@@ -16,8 +17,10 @@ import {
   sanitizeResponseMarkdown,
   getGreetingByTime,
   getColombiaDateTimeContext,
+  ensureColombiaTimeGreetingAndGender,
 } from "../parsers";
 import { checkStrictOffTopic } from "../heuristics";
+import { buildBlueMentionTag, detectServiceSelfPromotion } from "../groupModerationService";
 import { resolveNameAndGender } from "../../nameAndGenderResolver";
 import { invokeLLM, classifyLlmReasoningComplexity } from "../../llm";
 import { JANIA_ARGON_COGNITIVE_CORE } from "../prompts";
@@ -74,12 +77,15 @@ export async function processCirculoMessage(
     const cleanFirstName = firstName && !["hola", "buenas", "buenos", "asesor", "colega"].includes(firstName.toLowerCase()) ? firstName : "";
     const userGreetingName = cleanFirstName ? ` ${cleanFirstName}` : "";
 
-    // Intercepción estricta de mensajes OFF-TOPIC prohibidos (Política, Religión, Cursos, Links ajenos, Memes, Spam)
+    // Intercepción estricta de mensajes OFF-TOPIC prohibidos (Política, Religión, Cursos, Links ajenos, Memes, Spam, Autopromoción)
     const strictOffTopic = checkStrictOffTopic(text);
-    if (strictOffTopic.isOffTopic) {
-      console.log(`[JanIA-Circulo-OffTopic] Mensaje prohibido en Proyecto VECY BIENES RAÍCES para ${userId}: "${text.substring(0, 50)}...". (${strictOffTopic.reason})`);
-      const targetUserGreeting = cleanFirstName || "colega";
-      const warningText = `Hola ${targetUserGreeting} 👋🏻. El contenido relacionado con ${strictOffTopic.reason} está estrictamente prohibido en nuestra comunidad de VECY BIENES RAÍCES. 🚫\n\nNuestros canales son 100% profesionales y dedicados exclusivamente a la tecnología, comisiones y el modelo colaborativo inmobiliario. ¡Te invitamos cordialmente a eliminar este mensaje de inmediato! 🤝`;
+    const selfPromo = !strictOffTopic.isOffTopic ? detectServiceSelfPromotion(text) : { isSelfPromotion: false };
+    if (strictOffTopic.isOffTopic || selfPromo.isSelfPromotion) {
+      const modReason = strictOffTopic.reason || selfPromo.reason || "contenido no autorizado";
+      console.log(`[JanIA-Circulo-OffTopic] Mensaje prohibido en Proyecto VECY BIENES RAÍCES para ${userId}: "${text.substring(0, 50)}...". (${modReason})`);
+      const { mentionText } = buildBlueMentionTag(userId, realName);
+      const targetUserGreeting = mentionText.startsWith("@") ? mentionText : (cleanFirstName || "colega");
+      const warningText = `🚫 *MENSAJE ELIMINADO — MODERACIÓN VECY* 🚫\n\nHola ${targetUserGreeting} 👋🏻. El contenido relacionado con *${modReason}* está estrictamente prohibido en nuestra comunidad de *VECY BIENES RAÍCES*.\n\nEste grupo es exclusivo para conocer el proyecto VECY, herramientas de \`https://vecygroup.com\`, planes y alianzas inmobiliarias donde *JanIA* te guía. Como administradora eliminaré este mensaje de inmediato para mantener el canal limpio. 🤝`;
       return {
         classification: "VIOLACION_DE_NORMAS",
         response: warningText,
@@ -458,7 +464,7 @@ export async function processCirculoMessage(
     const isFemale = nameInfo.isFemale;
     const genderTerm = targetName ? (isFemale ? `estimada ${targetName}` : `estimado ${targetName}`) : "colega";
 
-    const circuloHistory = getCirculoHistory(userId);
+    const circuloHistory = await getOrLoadCirculoHistory(userId);
     const isOngoingChat = alreadyGreeted || circuloHistory.length > 0;
 
     const greetingInstruction = `\n\n[SISTEMA - INTELIGENCIA PURA, CORTESÍA NATURAL Y CONTINUIDAD DE DEBATE]:
@@ -563,6 +569,12 @@ export async function processCirculoMessage(
       if (isOngoingChat && cleanResponse) {
         cleanResponse = stripLeadingGreetingsAndCourtesies(cleanResponse);
       }
+      cleanResponse = ensureColombiaTimeGreetingAndGender(cleanResponse, {
+        timeSalutation: timeGreeting,
+        displayName: targetName || undefined,
+        isOngoingChat,
+        gender: nameInfo.gender,
+      });
       const normalizedClassification = parsed.classification || "CONSULTA_GENERAL";
       const finalEmoji = parsed.reactionEmoji || (
         normalizedClassification === "VIOLACION_DE_NORMAS" ||
@@ -589,6 +601,12 @@ export async function processCirculoMessage(
       if (isOngoingChat && cleanResponse) {
         cleanResponse = stripLeadingGreetingsAndCourtesies(cleanResponse);
       }
+      cleanResponse = ensureColombiaTimeGreetingAndGender(cleanResponse, {
+        timeSalutation: timeGreeting,
+        displayName: targetName || undefined,
+        isOngoingChat,
+        gender: nameInfo.gender,
+      });
       appendCirculoHistory(userId, "user", text);
       appendCirculoHistory(userId, "assistant", cleanResponse);
       markUserGreetedToday(userId);

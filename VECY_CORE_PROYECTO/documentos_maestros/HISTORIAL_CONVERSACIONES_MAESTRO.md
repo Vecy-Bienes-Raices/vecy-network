@@ -7,6 +7,112 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 📅 [2026-12-02] — JanIA v34.56: Moderación Real de Grupos (1, 2 y 3), Guía de Videos Publicitarios de Inmuebles, Borrado Admin LID y Menciones `@` Azul / `@todos` (v34.56 - 34.56.0)
+
+#### 1. Solicitud de Eduardo A. Rivera y Diagnóstico sobre Video de Finca en Subachoque (Grupo 1)
+- Eduardo reportó un fallo en **Grupo 1** con un usuario que publicó primero un flyer de finca en Subachoque y enseguida un video publicitario hecho con IA acompañado solo del texto `@todos`, a lo cual JanIA respondió equivocadamente *"veo que tienes una consulta jurídica, procedimental o de avalúo"* redirigiéndolo al Grupo 2 y sin usar `@` en azul.
+- Causas raíz detectadas:
+  1. `whatsapp-match.ts` (`isPossibleListing` / `!rawMsg?.videoMessage`) mandaba el video con caption `@todos` al fallback genérico de `propertiesHandler.ts`, disparando el mensaje de *"consulta jurídica, procedimental o de avalúo"*.
+  2. La detección de administradora (`isBotAdmin`) no reconocía el `@lid` del bot en WhatsApp moderno, impidiendo el borrado real (`{ delete: ... }`).
+  3. Las amonestaciones usaban texto plano en lugar de `@<digitos>` + `mentions: [participantJid]` para salir en **azul**, y no existía soporte `mentionAll` para `@todos`.
+  4. Faltaba regla dedicada para detectar autopromoción de servicios inmobiliarios/externos o marketing cuando incluían palabras clave inmobiliarias.
+
+#### 2. Acciones Ejecutadas en `v34.56` (incluyendo ampliación solicitada antes de desplegar)
+1. **Servicio Unificado `server/_core/jania/groupModerationService.ts` (`$0 COP`):**
+   - `evaluateGroupModerationPolicy`, `analyzeGroup1VideoListing`, `detectServiceSelfPromotion`, `detectExternalInvitationOrSocialPromo`, `isSenderGroupAdmin`, `buildBlueMentionTag`, `buildGroupAllMentions`, `isBotGroupAdmin`, `buildGroupDeleteKey`, `buildNormalizedChatStateNode`, `detectGroupAddressingMode`, `buildGroup1QueryRedirectMessage` y `buildGroup2Or3ListingRedirectMessage`.
+   - Bloqueo estricto en Grupo 1, 2 y 3 de invitaciones a otros grupos/canales externos, transmisiones Zoom/Google Meet/Teams/Lives y redes sociales externas (protegiendo enlaces/redes oficiales VECY); exención total para administradores (`+573166569719`, Eduardo, Jani y participantes `admin`/`superadmin`).
+2. **Heurísticas (`server/_core/jania/heuristics.ts`):**
+   - Añadido bloqueo de Zoom/Meet/Teams/Webex/StreamYard, enlaces promocionales externos (`discord.gg`) e invitaciones a redes sociales externas o autopromoción de servicios/marketing/agencias cuando no describen un inmueble en oferta/demanda.
+3. **Baileys, Presencia `[...]` / `🎙️` y Handlers (`server/_core/whatsapp-match.ts`, `whatsapp-utils.ts`, `propertiesHandler.ts`, `consultingHandler.ts`, `circuloHandler.ts`):**
+   - Borrado real como administradora (`deleteGroupMessageAsAdmin` con soporte `@lid`), menciones reales en azul `@<digitos>`, soporte `mentionAll` (`@todos`), guía constructiva sin borrado para videos de inmuebles en Grupo 1 (exigiendo título, características, descripción, contacto y si acepta tercerías o solo 50/50) y eliminación de ipso facto en Grupos 1, 2 y 3.
+   - Reparación de animaciones `composing` (`[...]`) y `recording` (`🎙️`) en DMs y grupos mediante `<chatstate>` normalizado (`from` sin `:device`, soporte `addressingMode: 'lid'` vs `'pn'`, `me.name` garantizado para `available`, y `customEmitter` en `startContinuousPresence`).
+4. **Blindaje Nombre + Género (M/F) + Saludo Horario de Colombia (`nameAndGenderResolver.ts`, `parsers.ts`, `promptRagService.ts`, `dmHandler.ts`, `consultingHandler.ts`, `circuloHandler.ts`):**
+   - `resolveNameAndGender` incorpora `gender: "F" | "M" | "N"` y detección de cuentas comerciales neutras; `enforceGenderConcordance` + `ensureColombiaTimeGreetingAndGender` aseguran el saludo exacto según hora oficial de Colombia (`Buenos días`, `Buenas tardes`, `Buenas noches`, reemplazando `"Hola"` inicial) y trato concordante con el género del usuario en DM, Grupo 2 y Grupo 3.
+5. **Guardado de Inmuebles en BD desde DM y Códigos MATCH (`dmListingAndMatchService.ts`, `dmHandler.ts`):**
+   - `saveDmListingAndCheckMatches` guarda ofertas y demandas completas enviadas en chat privado directo en PostgreSQL (`properties`/`requirements`) igual que en grupos; `lookupUserMatchesAndFormatReply` y `formatUserMatchCodesMessage` entregan los códigos del MATCH (`#M...`) sin exponer contactos de contrapartes y remiten al usuario a **Jani Alves o Eduardo Rivera al `+57 316 656 9719`** para ubicarlos en la Bandeja de Coincidencias y hacer la conexión de las partes.
+6. **Pruebas y Gobernanza:** `groupModerationVideoAndMentionsV34_56.test.ts` (12 pruebas `$0 COP`), `nameGenderGreetingDmSaveAndMatchV34_56.test.ts` (7 pruebas `$0 COP`), semilla `seed-moderacion-grupos-borrado-videos-menciones-azul-v34-56`, **Suite 242** en `regression.test.ts`, bump oficial `v34.56` (`34.56.0`).
+
+### 📅 [2026-12-02] — JanIA v34.55: Guardarraíl Solo Bienes Raíces ($0 COP), Motor Editorial Sin Repeticiones, Fix "No Me Gusta" y Control Estricto de Gasto Gemini (v34.55 - 34.55.0)
+
+#### 1. Solicitud de Eduardo A. Rivera y Diagnóstico sobre Capturas Reales
+- Eduardo compartió 5 capturas reales mostrando:
+  1. Un usuario (Miguel) que abusó del chat privado enviando PDFs y consultas de **compra/exportación FOB de carbón térmico**, logrando que JanIA le revisara la LOI y consumiera tokens/PDFs fuera del sector inmobiliario.
+  2. Un fallo en `isUserSatisfactionOrFeedbackReply`: al decir *"No me gusta que se esté duplicando..."*, JanIA detectó la subcadena `"me gusta"` y respondió enviando el link de Google Reviews.
+  3. Agotamiento de `$15.000 COP` prepagados en Google AI Studio entre el 20 y 26 de noviembre (en el VPS aún corría la versión previa al RAG compacto y con tope diario de 120 llamadas pagas).
+  4. Necesidad de eliminar publicaciones repetidas en grupos/canal y rotar temas reales basados en casos y necesidades de los agentes (jurídica, ventas, marketing, cómo publicar para Match 85%–100%, tutoriales de trámites, reglas/sanciones de grupos y guía completa de `vecygroup.com` + JanIA).
+
+#### 2. Acciones Ejecutadas en `v34.55`
+1. **Guardarraíl Solo Bienes Raíces (`heuristics.ts`, `dmHandler.ts`, `webChatService.ts`, `promptRagService.ts`):**
+   - `checkNonRealEstatePrivateAbuse` y `buildNonRealEstateBoundaryReply` cortan a `$0 COP` antes del LLM cualquier consulta/PDF de carbón, minería, exportaciones FOB/CIF, commodities o temas ajenos al sector inmobiliario, protegiendo topónimos e inmuebles reales.
+2. **Corrección `"No me gusta..."` (`politenessService.ts`):**
+   - Guardas explícitas de negación y queja en `isUserSatisfactionOrFeedbackReply`.
+3. **Motor Editorial Sin Repeticiones (`editorialContentEngine.ts`, `cronService.ts`):**
+   - Biblioteca curricular de 12 pilares con rotación anual anti-repetición de 60 días, pulso anonimizado de `requirements` en BD, fuentes externas del sector, 6 formatos rotativos de teaser para Grupos 2/3, 6 ediciones rotativas de viernes y URLs canónicas `https://vecygroup.com`.
+4. **Control Estricto de Gasto Gemini (`geminiKeyManager.ts`, `llm.ts`, `cronService.ts`):**
+   - Tope diario por defecto bajado de `120` a `30` llamadas de pago (`GEMINI_FREE_ONLY_MODE=true` opcional = `0`), y `allowPaidFailover: false` en crons diarios, `tool_action_intent` y `long_or_search_query`.
+5. **Pruebas y Gobernanza:** creada `antiAbuseEditorialAndCostControlV34_55.test.ts` (`$0 COP`), semilla `seed-jania-antiabuso-editorial-sin-repetir-control-gasto-v34-55`, **Suite 241** en `regression.test.ts`, bump oficial `v34.55` (`34.55.0`), `0` cambios en `server/_core/whatsapp-match.ts`.
+
+### 📅 [2026-12-02] — JanIA v34.54: Bloque 3 — Herramientas Reales en Chat Web, Trámites Puppeteer Asíncronos (`TRM-...`) y Memoria Unificada en PostgreSQL (v34.54 - 34.54.0)
+
+#### 1. Solicitud de Eduardo A. Rivera
+- Tras confirmar el Blindaje Anti-Bypass (`v34.53`), Eduardo indicó **"siguiente 3"** para completar el tercer y último bloque de mejora integral de JanIA.
+
+#### 2. Acciones Ejecutadas en `v34.54`
+1. **Herramientas Reales (Function Calling Multi-Paso) en Chat Web (`server/_core/jania/webToolsService.ts`, `server/routers/janIA.ts`):**
+   - Implementados `getJaniaWebTools()` y `runWebAgentToolLoop()` conectando el Chat Web de `vecygroup.com` a las herramientas reales de JanIA (catálogo SQL de Ofertas y Demandas, Vecy Agenda Pro, liquidación notarial, ACM, minutas PDF, POT, CTL, PH, marketing y consulta de trámites asíncronos), con respeto estricto de no combinar `googleSearch` con `functionDeclarations`.
+2. **Trámites Puppeteer Asíncronos con Fast-Race y Radicado `TRM-...` (`server/_core/jania/asyncTaskQueueService.ts`, `dmHandler.ts`, `webChatService.ts`, `server/routers/janIA.ts`):**
+   - Implementado `runHeavyTaskWithFastRace` (`DEFAULT_PUPPETEER_FAST_RACE_MS = 8500`) sobre Predial, IDU, Cédula/Antecedentes y RUES: entrega inmediata si responde rápido o radicado `TRM-XXXXXX` instantáneo si el portal gubernamental tarda, persistencia en `pending_sessions`, entrega automática en WhatsApp (`deliverCompletedAsyncJobToWhatsApp`) y consulta instantánea por radicado tanto en chat como vía `janIA.getAsyncTaskStatus`.
+3. **Memoria Unificada en PostgreSQL (`server/_core/jania/sessionManager.ts`, `consultingHandler.ts`, `circuloHandler.ts`):**
+   - Eliminado `fs.writeFileSync` bloqueante en sesiones (`scheduleAsyncDiskBackup` asíncrono con debounce de 3s), añadidas cachés `Map` acotadas (`setBoundedMapEntry`) contra fugas de RAM en el VPS y persistencia real en `pending_sessions` para los historiales de Grupo 2 (`getOrLoadConsultingHistory`) y Grupo 3 (`getOrLoadCirculoHistory`).
+4. **Pruebas y Gobernanza:** creada suite `server/__tests__/janiaBlock3WebToolsAsyncAndMemoryV34_54.test.ts` (`$0 COP`), semilla `seed-jania-bloque3-web-tools-async-memory-pg-v34-54`, **Suite 240** en `regression.test.ts`, bump oficial a `v34.54` (`34.54.0`), y `0` cambios en `server/_core/whatsapp-match.ts`.
+
+### 📅 [2026-12-02] — Blindaje Anti-Bypass Completo: Flyers WhatsApp en Bóveda Privada, Cero Contactos Externos, Corrección de "Sofía IA" y Saneamiento BD (v34.53 - 34.53.0)
+
+#### 1. Solicitud de Eduardo A. Rivera y Diagnóstico sobre `#7797`
+- Eduardo compartió 3 capturas de `https://vecygroup.com/property/7797` (*Consultorio odontológico en la 9 con 103*) mostrando cómo los flyers capturados de WhatsApp (`flyers/wa_...jpg`) y el OCR de descripción exponían el logo, rostro y teléfono de contacto de brókers externos, además del globo flotante `"Sofía IA"` en la esquina inferior derecha del portal oficial.
+- Se acordó mantener la vitrina abierta SEO (sin login obligatorio a la entrada ni recorte pesado de flyers con IA) y ejecutar primero el **Blindaje Anti-Bypass** antes de avanzar a `"siguiente 3"`.
+
+#### 2. Acciones Ejecutadas en `v34.53`
+1. **Sanitizador Isomórfico y Blindaje de Ingesta (`shared/antiBypassSanitizer.ts`, `parsers.ts`, `propertiesHandler.ts`):**
+   - Creado `shared/antiBypassSanitizer.ts`: `isWhatsAppFlyerImageUrl`, `filterPublicSafePropertyImages`, `extractPrivateFlyerUrls`, `stripExternalBrokerContactsFromText`, `sanitizePublicPropertyDescription` y `sanitizePropertyForPublicResponse`.
+   - En ingesta (`propertiesHandler.ts` + `parsers.ts`), todo flyer `flyers/wa_...` se resguarda únicamente en `amenities.privateFlyerUrls` para `/admin` y Mesa de Coincidencias (`Match 85%–100%`), limpiando `name` y `description` mientras se conservan `rawText`, `idUsuarioWhatsapp` y `nombreUsuarioWhatsapp` para el cruce interno.
+2. **Blindaje de APIs Públicas, OpenGraph y UI (`properties.ts`, `ogMetaService.ts`, `catalogAndAgendaHelpers.ts`, `dmHandler.ts`, `janIA.ts`, `AgentProToolsWidget.tsx`, `PropertyDetail.tsx`, `PropertyGallery.tsx`, `PropertyCard.tsx`, `UnbrandedFicha.tsx`):**
+   - Sanitizadas las salidas públicas (`list`, `listCatalog`, `getById`, `ogMetaService.ts`, `listActiveRequirements` y Opción A de `consultar_catalogo_inmuebles_vecy`).
+   - Añadida `hideFloatingAiWidget={true}` en `PropertyDetail.tsx` para suprimir `"Sofía IA"` en `vecygroup.com/property/:id` (dejando únicamente a **JanIA** oficial), eliminado el fallback a `property.rawText` y añadida Portada Editorial Neutra Negro/Oro (`$0 COP`) en `PropertyGallery.tsx` y `PropertyCard.tsx`.
+3. **Saneamiento Automático y CLI en PostgreSQL (`server/_core/jania/antiBypassMaintenance.ts`, `server/_core/index.ts`, `scripts/clean_existing_flyers_and_contacts_v34_53.ts`):**
+   - Conectado `ensureAntiBypassCatalogSanitizedOnce()` al arranque del servidor para sanear automáticamente la BD del VPS al desplegar y ejecutado el script CLI sobre la BD remota conectada (`58` inmuebles movidos a bóveda privada y `54` filas de `propertyImages` depuradas).
+4. **Pruebas y Gobernanza:** creada `server/__tests__/antiBypassFlyersAndSofiaFixV34_53.test.ts` (`$0 COP`), semilla `seed-blindaje-antibypass-flyers-contactos-sofia-v34-53`, **Suite 239** en `regression.test.ts` y bump oficial a `v34.53` (`34.53.0`), con `0` cambios en `server/_core/whatsapp-match.ts`.
+
+### 📅 [2026-12-02] — JanIA v34.52: Bloque 2 — Opción A Vitrina Pública, Motor RAG Local (~90% menos tokens) y Bucle Multi-Herramienta con Historial Completo (v34.52 - 34.52.0)
+
+#### 1. Solicitud de Eduardo A. Rivera y Decisión Arquitectónica
+- Eduardo instruyó avanzar con **"siguiente 2"** eligiendo la **Opción A**: respetar en el catálogo abierto los filtros públicos de `vecygroup.com` (priorizando fichas del portal web o con fotos reales) y dejar las ofertas crudas de grupos exclusivamente para la **Mesa de Coincidencias (Match 85%–100%)**, solicitando además una explicación sencilla de por qué funciona así.
+
+#### 2. Acciones Ejecutadas en `v34.52`
+1. **Opción A en Vitrina Pública (`server/_core/jania/catalogAndAgendaHelpers.ts`, `dmHandler.ts`):**
+   - Añadido `isPropertyEligibleForOpenShowcase` y filtro SQL en `consultar_catalogo_inmuebles_vecy` (`modoCatalogo: "vitrina_publica_vecygroup"`) para mostrar en vitrina abierta únicamente propiedades del portal web o con fotos reales vigentes (`<= 15 días`), reservando ofertas crudas de grupos sin fotos para la Mesa de Coincidencias (`85%-100%`).
+2. **Motor RAG Local y Prompts Compactos (`server/_core/jania/promptRagService.ts`, `dmHandler.ts`, `server/routers/janIA.ts`):**
+   - Creado `promptRagService.ts` (`$0 COP`): `tokenizeQueryForRag`, `selectRelevantFounderTeachings` (máx. 5 directivas relevantes, 2 en saludos), `selectRelevantDoctrineModules` (máx. 3 módulos doctrinales), `buildCompactDmSystemPrompt` y `buildCompactWebSystemPrompt`, reduciendo el prompt por turno en más de 85% (`< 12.000 chars`) y eliminando la contradicción JSON vs. Markdown en Web.
+3. **Bucle Multi-Herramienta Real e Historial en Síntesis (`server/_core/llm.ts`, `dmHandler.ts`):**
+   - Implementado `buildGeminiContentsFromMessages` (`functionCall` -> `functionResponse`) y `MAX_AGENT_TOOL_STEPS = 3`; extraído `shouldDirectBypassToolResponse` para preservar bypass directo de documentos oficiales; y añadido `recentHistory` (últimos 6 turnos) a `synthesizeToolResponseWithGemini` para erradicar la amnesia post-herramienta.
+4. **Pruebas y Gobernanza:** creada suite `server/__tests__/janiaBlock2RagAndToolLoopV34_52.test.ts` (`$0 COP`), semilla `seed-jania-bloque2-rag-prompts-multitool-opciona-v34-52`, **Suite 238** en `regression.test.ts`, bump oficial a `v34.52` (`34.52.0`).
+
+### 📅 [2026-12-02] — JanIA v34.51: Bloque 1 — Catálogo Real, Agenda Pro DM + CRM, Cascada LLM y URLs `vecygroup.com` (v34.51 - 34.51.0)
+
+#### 1. Solicitud de Eduardo A. Rivera y Diagnóstico Técnico
+- Eduardo preguntó cómo mejorar a JanIA para que sea más eficiente, deje de perderse y ejecute realmente lo que ofrece. La auditoría reveló sobrecarga de prompts (~70k tokens), un bug SQL + idioma en `consultar_catalogo_inmuebles_vecy` (términos en español contra `pgEnum` en inglés sin cast `::text`), desconexión de `enviar_evento_visita_inmobiliaria` con `solicitudes`/`leads`, pérdida de `payload.tools` en `llm.ts` tras errores `400` y URLs legadas `vecy-bienes-raices.vercel.app`.
+- Eduardo aprobó ejecutar el plan por fases iniciando con el **Bloque 1** (100% aditivo sin modificar `server/_core/whatsapp-match.ts`).
+
+#### 2. Acciones Ejecutadas en `v34.51`
+1. **Catálogo Real (Ofertas y Demandas ≤ 15 días + Privacidad) y Agenda Pro DM (`server/_core/jania/catalogAndAgendaHelpers.ts`, `dmHandler.ts`, `properties.ts`, `janIA.ts`):**
+   - Implementados `normalizeCatalogPropertyType`, `normalizeCatalogTransactionType`, `getCompatibleTransactionTypesForCatalog`, `buildCanonicalPropertyUrl`, `isListingWithinFreshnessWindow`, `isPropertyEligibleForPublicCatalog` e `isRequirementEligibleForPublicCatalog`. Reparado `consultar_catalogo_inmuebles_vecy` con cast `::text`, búsqueda en 6 columnas geográficas, fallback ampliado, soporte para **Ofertas (`properties`) y Requerimientos/Demandas (`requirements`)** bajo la **regla doctrinal de vigencia de 15 días con sus actualizaciones/republicaciones** (`v32.58 + v34.25`) y blindaje de privacidad (`visibilityScope`, `republishToVecyStore`, `publishToReqStore`, sin exponer teléfonos/nombres en demandas), también replicado en los catálogos web (`server/routers/properties.ts` y `janIA.listPublicRequirements`), entregando `https://vecygroup.com/property/:id` y `https://vecygroup.com/requerimientos`.
+   - Implementado `persistDmAppointmentToAgendaAndCrm` y conectado en `enviar_evento_visita_inmobiliaria` para registrar citas reales en `solicitudes` (`VIS-...`) y prospectos en `leads` (CRM), devolviendo enlace a `https://vecygroup.com/agenda`.
+2. **Cascada LLM y Caché 404 (`server/_core/llm.ts`):**
+   - Añadida caché TTL de modelos no disponibles (`markModelUnavailable`, `isModelMarkedUnavailable`, `buildModelExecutionOrder`), promoción `tool_action_intent` en `classifyLlmReasoningComplexity` cuando `hasTools: true`, aislamiento de `modelPayload` por modelo para preservar `payload.tools` ante errores `400`, y rescate sin tools sobre modelos activos.
+3. **Normalización de URLs a `https://vecygroup.com` (`catalogAndAgendaHelpers.ts`, `dmHandler.ts`, `webChatService.ts`, `server/routers/janIA.ts`, `conocimiento_vecy.md`, `web_console.md`):**
+   - Aplicado `normalizeVecyPublicUrls` en `humanizeWhatsAppDmText` y `sanitizeWebChatResponse` y actualizados los enlaces operativos a `https://vecygroup.com`.
+4. **Pruebas y Gobernanza:** creada suite `server/__tests__/janiaBlock1ToolsAndLlmFixV34_51.test.ts` (`$0 COP`), semilla `seed-jania-bloque1-catalogo-agenda-llm-vecygroup-v34-51`, **Suite 237** en `regression.test.ts`, bump oficial a `v34.51` (`34.51.0`).
+
 ### 📅 [2026-11-30] — JanIA v34.50: Identidad Negro/Oro Sin Marcas Externas, 6 Identidades IA, Logo/Foto Sin Duplicados, Correos `@vecygroup.com`, Legales, Centro de Ayuda y Guía Flotante JanIA (v34.50 - 34.50.0)
 
 #### 1. Solicitud de Eduardo A. Rivera y Decisión Arquitectónica

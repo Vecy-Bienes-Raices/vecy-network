@@ -1238,6 +1238,78 @@ export const SEED_TEACHINGS: FounderTeaching[] = [
       "v34.50: Estética negro/oro sin marcas externas, 6 identidades IA, subida directa de logo/foto, correos @vecygroup.com, legales vecygroup.com, Centro de Ayuda moderno y widget flotante de JanIA con guía tipeada.",
     createdAt: "2026-11-30T21:59:00.000Z",
     active: true
+  },
+  {
+    id: "seed-jania-bloque1-catalogo-agenda-llm-vecygroup-v34-51",
+    founderName: "Eduardo Rivera",
+    phoneOrJid: "573192919978@s.whatsapp.net",
+    topic: "JanIA Bloque 1: Catálogo Real, Agenda Pro DM, Cascada LLM y URLs vecygroup.com (v34.51)",
+    directive:
+      "JanIA opera en v34.51 con 4 mejoras de ejecución inmediata en server/_core/jania/catalogAndAgendaHelpers.ts, server/_core/llm.ts, server/_core/jania/handlers/dmHandler.ts, server/routers/properties.ts y server/routers/janIA.ts: 1) consultar_catalogo_inmuebles_vecy traduce términos en español al enum real de PostgreSQL usando cast ::text, busca en zona/barrio/localidad/ciudad tanto Ofertas (properties) como Requerimientos/Demandas (requirements) aplicando la regla doctrinal de vigencia de 15 días con sus actualizaciones/republicaciones y privacidad (sin private/agent_only ni datos personales en demandas), y entrega https://vecygroup.com/property/:id o https://vecygroup.com/requerimientos; 2) enviar_evento_visita_inmobiliaria persiste la cita real en solicitudes de Vecy Agenda Pro (código VIS-...) y registra el prospecto en leads del CRM; 3) llm.ts cachea modelos 404 con TTL, promueve tool_action_intent cuando hasTools es true y preserva payload.tools en la cascada ante errores 400; 4) normalizeVecyPublicUrls unifica los enlaces salientes hacia https://vecygroup.com.",
+    rawText:
+      "v34.51: Corrección de consultar_catalogo_inmuebles_vecy, persistencia real en solicitudes/CRM desde DM, preservación de tools y caché 404 en llm.ts, y normalización de URLs públicas a vecygroup.com.",
+    createdAt: "2026-12-02T15:25:00.000Z",
+    active: true
+  },
+  {
+    id: "seed-jania-bloque2-rag-prompts-multitool-opciona-v34-52",
+    founderName: "Eduardo Rivera",
+    phoneOrJid: "573192919978@s.whatsapp.net",
+    topic: "JanIA Bloque 2: Opción A Vitrina, RAG Dinámico (~90% menos tokens) y Bucle Multi-Herramienta (v34.52)",
+    directive:
+      "JanIA opera en v34.52 con tres mejoras cognitivas clave: 1) Opción A en vitrina abierta (consultar_catalogo_inmuebles_vecy muestra inmuebles del portal web o con fotos reales vigentes <= 15 días, dejando ofertas crudas de grupos exclusivamente para la Mesa de Coincidencias Match 85%-100%); 2) server/_core/jania/promptRagService.ts selecciona dinámicamente a $0 COP solo las 2-5 directivas relevantes y hasta 3 módulos doctrinales por turno (buildCompactDmSystemPrompt y buildCompactWebSystemPrompt), reduciendo el prompt en >85% y eliminando contradicciones JSON vs Markdown; 3) server/_core/llm.ts (buildGeminiContentsFromMessages) y dmHandler.ts ejecutan bucle multi-herramienta real de hasta MAX_AGENT_TOOL_STEPS = 3 pasos con functionCall/functionResponse y synthesizeToolResponseWithGemini recibe el historial reciente.",
+    rawText:
+      "v34.52: Opción A en catálogo público, RAG local de directivas/doctrina (>85% menos tokens) y bucle multi-herramienta real con historial completo.",
+    createdAt: "2026-12-02T16:08:00.000Z",
+    active: true
+  },
+  {
+    id: "seed-blindaje-antibypass-flyers-contactos-sofia-v34-53",
+    founderName: "Eduardo Rivera",
+    phoneOrJid: "573192919978@s.whatsapp.net",
+    topic: "Blindaje Anti-Bypass: Flyers en Bóveda Privada, Cero Contactos Externos y JanIA Única Flotante (v34.53)",
+    directive:
+      "Regla Doctrinal Anti-Bypass v34.53 (shared/antiBypassSanitizer.ts): Ningún flyer captado desde WhatsApp (flyers/wa_... ni flyers/req_wa_...) ni ningún teléfono/nombre de inmobiliaria externa puede exponerse públicamente en vecygroup.com, fichas o OpenGraph. Los flyers se guardan en bóveda privada (amenities.privateFlyerUrls) exclusiva para /admin y Mesa de Coincidencias (Match 85%-100%), mientras el público ve una Portada Editorial Neutra Negro/Oro con CTA oficial hacia Vecy Agenda Pro. En las fichas principales de vecygroup.com/property/:id la única asistente flotante oficial es JanIA (sin superponer el widget flotante de Sofía IA ni hacer fallback a rawText).",
+    rawText:
+      "v34.53: Blindaje anti-bypass de flyers WA y teléfonos externos en público/OG/ingesta, portada editorial neutra $0 COP, supresión de Sofía IA en portal oficial y saneamiento en BD.",
+    createdAt: "2026-12-02T17:55:00.000Z",
+    active: true
+  },
+  {
+    id: "seed-jania-bloque3-web-tools-async-memory-pg-v34-54",
+    founderName: "Eduardo Rivera",
+    phoneOrJid: "573192919978@s.whatsapp.net",
+    topic: "JanIA Bloque 3: Herramientas Chat Web, Trámites Puppeteer Asíncronos y Memoria PG Unificada (v34.54)",
+    directive:
+      "JanIA opera en v34.54 con tres pilares arquitectónicos finales: 1) Chat Web con Function Calling real multi-paso (server/_core/jania/webToolsService.ts + server/routers/janIA.ts) conectando catálogo, Vecy Agenda Pro, liquidaciones y PDFs sin mezclar googleSearch con tools; 2) Trámites Puppeteer pesados (Predial, IDU, Cédula/Antecedentes, RUES) con fast-race y cola asíncrona TRM-XXXXXX (server/_core/jania/asyncTaskQueueService.ts) que responde de inmediato, procesa en segundo plano y persiste en PostgreSQL; 3) Memoria unificada en PostgreSQL (sessionManager.ts, consultingHandler.ts, circuloHandler.ts) sin fs.writeFileSync bloqueante y con cachés LRU acotadas.",
+    rawText:
+      "v34.54: Herramientas reales en Chat Web, trámites Puppeteer asíncronos con radicado TRM-..., y memoria unificada en PostgreSQL sin fs.writeFileSync.",
+    createdAt: "2026-12-02T18:10:00.000Z",
+    active: true
+  },
+  {
+    id: "seed-jania-antiabuso-editorial-sin-repetir-control-gasto-v34-55",
+    founderName: "Eduardo Rivera",
+    phoneOrJid: "573192919978@s.whatsapp.net",
+    topic: "Guardarraíl Solo Bienes Raíces, Motor Editorial Sin Repeticiones, Fix 'No Me Gusta' y Control Gasto Gemini (v34.55)",
+    directive:
+      "Doctrina v34.55: 1) checkNonRealEstatePrivateAbuse (heuristics.ts) bloquea a $0 COP en DM, Chat Web y grupos toda consulta de carbón/minería/exportaciones FOB-CIF o temas ajenos a finca raíz sin afectar inmuebles reales; 2) isUserSatisfactionOrFeedbackReply (politenessService.ts) prohíbe interpretar quejas ('No me gusta...', 'se está duplicando...') como reseñas positivas; 3) editorialContentEngine.ts + cronService.ts rotan 12 pilares reales sin repetir en 60 días usando necesidades reales anonimizadas de BD, fuentes del sector y guías de vecygroup.com, Matching 85%-100%, técnicas jurídicas/ventas/marketing, trámites y reglas de grupos; 4) geminiKeyManager.ts (tope diario por defecto 30 o GEMINI_FREE_ONLY_MODE=true) y llm.ts/cronService.ts protegen los créditos prepagados.",
+    rawText:
+      "v34.55: Bloqueo $0 COP off-topic (carbón/commodities), fix 'No me gusta', motor editorial sin repeticiones en grupos/canal y tope estricto de gasto Gemini.",
+    createdAt: "2026-12-02T18:35:00.000Z",
+    active: true
+  },
+  {
+    id: "seed-moderacion-grupos-borrado-videos-menciones-azul-v34-56",
+    founderName: "Eduardo Rivera",
+    phoneOrJid: "573192919978@s.whatsapp.net",
+    topic: "Moderación Real de Grupos (1, 2 y 3), Presencia '[...]'/'🎙️', Nombre+Género M/F, Saludo Horario, Guardado DM en BD y Códigos MATCH '#M...' (v34.56)",
+    directive:
+      "Doctrina v34.56: 1) groupModerationService.ts + whatsapp-match.ts soportan etiquetas en azul (@<dígitos>), @todos, borrado admin @lid, bloqueo de invitaciones a otros grupos/canales, Zoom/Meet/Lives y redes sociales externas en Grupos 1-3, exención total admins (3166569719/fundadores/admins) y guía sin borrar para videos de inmuebles en Grupo 1; 2) Presencia Baileys normalizada (<chatstate> sin :device con soporte LID/PN + me.name) para '[...]' y '🎙️'; 3) nameAndGenderResolver.ts + parsers.ts + promptRagService.ts blindan nombre, género M/F/N (enforceGenderConcordance) y saludo horario de Colombia (Buenos días/tardes/noches vía ensureColombiaTimeGreetingAndGender) en DM, Grupo 2 y Grupo 3; 4) dmListingAndMatchService.ts + dmHandler.ts guardan ofertas/demandas completas enviadas por DM directo en PostgreSQL y, cuando existen coincidencias >=85%, entregan los códigos oficiales del MATCH (#M...) sin datos de terceros indicando contactar a Jani Alves o Eduardo Rivera al +57 316 656 9719 para conectar las partes desde la Bandeja de Coincidencias.",
+    rawText:
+      "v34.56: Moderación real grupos 1-3, presencia Baileys '[...]'/'🎙️', blindaje nombre+género+saludo horario Colombia, guardado DM en PostgreSQL y entrega de códigos #M... remitiendo a +57 316 656 9719.",
+    createdAt: "2026-12-02T20:42:00.000Z",
+    active: true
   }
 ];
 

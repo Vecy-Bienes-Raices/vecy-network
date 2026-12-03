@@ -51,9 +51,14 @@ function getBogotaDateKey(): string {
 }
 
 function getPaidDailyCap(): number {
+  if (String(process.env.GEMINI_FREE_ONLY_MODE || "").toLowerCase() === "true") {
+    return 0;
+  }
   const raw = Number(process.env.GEMINI_PAID_DAILY_CAP);
-  if (Number.isFinite(raw) && raw >= 0) return Math.floor(raw);
-  return 120;
+  if (process.env.GEMINI_PAID_DAILY_CAP !== undefined && Number.isFinite(raw) && raw >= 0) {
+    return Math.floor(raw);
+  }
+  return 30;
 }
 
 function getPaidAlertThreshold(cap: number): number {

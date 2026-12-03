@@ -15,11 +15,14 @@ import {
   Share2, 
   Calendar, 
   ChevronLeft, 
-  ChevronRight 
+  ChevronRight,
+  Building2,
+  ShieldCheck
 } from 'lucide-react';
 import { useLocation } from 'wouter';
 import PropertyShareSheetModal from '@/components/PropertyShareSheetModal';
 import { buildCardSummaryMetrics } from '../../../shared/propertyFichaTemplates';
+import { filterPublicSafePropertyImages } from '../../../shared/antiBypassSanitizer';
 
 // ─── Tipos de propiedad soportados ────────────────────────────────────────────
 type PropertyType =
@@ -178,18 +181,18 @@ export default function PropertyCard({
     touchEndX.current = null;
   };
 
-  const VECY_FALLBACK = 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?q=80&w=2070&auto=format&fit=crop';
-  
   const formatImageUrl = (u: string | null | undefined): string => {
-    if (!u) return VECY_FALLBACK;
+    if (!u) return '';
     if (u.includes('/uploads/')) {
       return u.substring(u.indexOf('/uploads/'));
     }
     return u;
   };
 
-  const images: string[] = (gallery && gallery.length > 0 ? gallery : [image]).map(formatImageUrl);
-  const displayImage = imgError ? VECY_FALLBACK : (images[currentImageIndex] || VECY_FALLBACK);
+  const safePool = filterPublicSafePropertyImages(gallery && gallery.length > 0 ? gallery : [image]);
+  const images: string[] = safePool.map(formatImageUrl).filter(Boolean);
+  const hasRealPhotos = images.length > 0 && !imgError;
+  const displayImage = images[currentImageIndex] || '';
 
   // ─── Desambiguación Doctrinal de Barrio, Localidad y Ciudad ───────────────────
   const propertyLabel = PROPERTY_TYPE_LABELS[propertyType as PropertyType] || 'Inmueble';
@@ -258,12 +261,39 @@ export default function PropertyCard({
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
       >
-        <img 
-          src={displayImage} 
-          alt={formattedTitle} 
-          className="w-full h-full object-cover object-center group-hover:scale-105 transition-all duration-500" 
-          onError={() => setImgError(true)} 
-        />
+        {hasRealPhotos ? (
+          <img 
+            src={displayImage} 
+            alt={formattedTitle} 
+            className="w-full h-full object-cover object-center group-hover:scale-105 transition-all duration-500" 
+            onError={() => setImgError(true)} 
+          />
+        ) : (
+          <div
+            onClick={() => (onViewDetails ? onViewDetails() : navigate(`/property/${id}`))}
+            className="w-full h-full bg-gradient-to-br from-[#161209] via-[#090909] to-black p-5 flex flex-col justify-between cursor-pointer border-b border-[#bf953f]/25"
+          >
+            <span className="inline-flex self-start items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#bf953f]/15 border border-[#bf953f]/35 text-[#fcf6ba] text-[9px] font-black uppercase tracking-widest">
+              <ShieldCheck className="w-3 h-3 text-primary" />
+              Fotos Bajo Solicitud · VECY
+            </span>
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2 text-primary text-[10px] font-black uppercase tracking-widest">
+                <Building2 className="w-3.5 h-3.5" />
+                <span>{propertyLabel}</span>
+              </div>
+              <p className="text-sm font-black text-white uppercase leading-snug line-clamp-2">
+                {formattedTitle}
+              </p>
+              <p className="text-[11px] text-zinc-400 font-semibold truncate">
+                {locationText}
+              </p>
+            </div>
+            <span className="text-[9px] font-bold uppercase tracking-widest text-zinc-500">
+              Ficha #P{id} · Solicita galería con asesor oficial
+            </span>
+          </div>
+        )}
         
         {/* 🏷️ Etiqueta de Negocio sobre la Foto (Estilo Wix Eduardo) */}
         <div className="absolute top-0 right-0 z-10 pointer-events-none">

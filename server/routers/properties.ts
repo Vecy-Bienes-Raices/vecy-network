@@ -15,6 +15,7 @@ import { getPropertyRefCityPrefix, findDepartmentForCity, BOGOTA_LOCALITIES } fr
 import { parseArea } from "../../shared/colombianRealEstateParser";
 import { buscarLugarColombia } from "../_core/colombia-geography";
 import { extractFallbackDataFromText } from "../_core/janIA";
+import { sanitizePropertyForPublicResponse } from "../../shared/antiBypassSanitizer";
 
 const propertyInputSchema = z.object({
   name: z.string().min(2),
@@ -612,7 +613,7 @@ function buildStoreWhereConditions(input?: z.infer<typeof storeListInputSchema>)
 
   if (input?.onlyWithPhotos) {
     whereConditions.push(
-      sql`jsonb_typeof(${properties.images}) = 'array' AND jsonb_array_length(${properties.images}) > 0`
+      sql`jsonb_typeof(${properties.images}) = 'array' AND jsonb_array_length(${properties.images}) > 0 AND ${properties.images}::text NOT ILIKE '%flyers/wa_%'`
     );
   }
 
@@ -627,14 +628,19 @@ function buildStoreWhereConditions(input?: z.infer<typeof storeListInputSchema>)
       isNull(properties.visibilityScope)
     )
   );
+  // Regla Doctrinal v32.58 + v34.25: Inmuebles del portal web vigentes siempre;
+  // ofertas de grupos/redes vigentes máximo 15 días con sus actualizaciones/republicaciones
+  whereConditions.push(
+    sql`(${properties.origenTipo} = 'web_admin_unified' OR ${properties.canonicalExternalId} LIKE 'VECY:%' OR ${properties.origenTipo} IS NULL OR COALESCE(${properties.fechaUltimaPublicacion}, ${properties.updatedAt}, ${properties.createdAt}) >= NOW() - INTERVAL '15 days')`
+  );
 
   return whereConditions;
 }
 
 function getStoreOrderBy(sortBy: string | undefined) {
-  const hasPhotosExpr = sql`CASE WHEN jsonb_typeof(${properties.images}) = 'array' AND jsonb_array_length(${properties.images}) > 0 THEN 1 ELSE 0 END DESC`;
+  const hasPhotosExpr = sql`CASE WHEN jsonb_typeof(${properties.images}) = 'array' AND jsonb_array_length(${properties.images}) > 0 AND ${properties.images}::text NOT ILIKE '%flyers/wa_%' THEN 1 ELSE 0 END DESC`;
   const completenessExpr = sql`(
-    (CASE WHEN jsonb_typeof(${properties.images}) = 'array' AND jsonb_array_length(${properties.images}) > 0 THEN 4 ELSE 0 END) +
+    (CASE WHEN jsonb_typeof(${properties.images}) = 'array' AND jsonb_array_length(${properties.images}) > 0 AND ${properties.images}::text NOT ILIKE '%flyers/wa_%' THEN 4 ELSE 0 END) +
     (CASE WHEN ${properties.agentId} IS NOT NULL THEN 2 ELSE 0 END) +
     (CASE WHEN ${properties.areaTotal} IS NOT NULL AND CAST(${properties.areaTotal} AS NUMERIC) > 0 THEN 1 ELSE 0 END) +
     (CASE WHEN length(COALESCE(${properties.description}, '')) >= 30 THEN 1 ELSE 0 END)
@@ -674,7 +680,7 @@ export const propertiesRouter = router({
         .limit(input?.limit || 100)
         .offset(input?.offset || 0);
 
-      return items;
+      return items.map((item) => sanitizePropertyForPublicResponse(item, { isAdmin: false }));
     }),
 
   listCatalog: publicProcedure
@@ -719,7 +725,7 @@ export const propertiesRouter = router({
       const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
       return {
-        items,
+        items: items.map((item) => sanitizePropertyForPublicResponse(item, { isAdmin: false })),
         total,
         page,
         pageSize,
@@ -728,11 +734,12 @@ export const propertiesRouter = router({
     }),
   getById: publicProcedure
     .input(z.object({ id: z.number() }))
-    .query(async ({ input }) => {
+    .query(async ({ ctx, input }) => {
+      const isAdmin = ctx.user?.role === "admin";
       const now = Date.now();
       const cached = propertyGetByIdCache.get(input.id);
       if (cached && cached.expiresAt > now) {
-        return cached.data;
+        return sanitizePropertyForPublicResponse(cached.data, { isAdmin });
       }
 
       const db = await getDb();
@@ -753,7 +760,7 @@ export const propertiesRouter = router({
       };
 
       propertyGetByIdCache.set(input.id, { data: result, expiresAt: now + 60000 });
-      return result;
+      return sanitizePropertyForPublicResponse(result, { isAdmin });
     }),
 
   // --- IMPORTADOR INTELIGENTE POR URL (2 PASOS — SIN COPIA DE MEDIOS EXTERNOS) ---

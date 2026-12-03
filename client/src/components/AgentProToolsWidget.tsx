@@ -16,6 +16,7 @@ interface AgentProToolsWidgetProps {
   propertyPrice?: number;
   propertyId?: number;
   showRoiCalculatorInline?: boolean;
+  hideFloatingAiWidget?: boolean;
 }
 
 export const PERSONALITY_BADGES: Record<string, { label: string; desc: string }> = {
@@ -33,6 +34,7 @@ export default function AgentProToolsWidget({
   propertyPrice = 450000000,
   propertyId,
   showRoiCalculatorInline = false,
+  hideFloatingAiWidget = false,
 }: AgentProToolsWidgetProps) {
   const theme = (agent?.themeConfig as any) || {};
   const tools = (agent?.activeTools as any) || {};
@@ -251,7 +253,7 @@ export default function AgentProToolsWidget({
       )}
 
       {/* 2. Widget Flotante del Agente IA Personalizable del Suscriptor */}
-      {aiConfig.enabled !== false && (
+      {!hideFloatingAiWidget && aiConfig.enabled !== false && (
         <div className="fixed bottom-24 right-6 z-50 print:hidden">
           {!isOpen ? (
             <button

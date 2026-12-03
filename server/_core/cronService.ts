@@ -13,6 +13,14 @@ import { runNightlyRematch } from '../jobs/nightlyRematch';
 import { invokeLLM } from './llm';
 import { VECY_OFFICIAL_GROUPS, VECY_SOCIAL_NETWORKS } from '../../shared/const';
 import { generateDailyChannelEditorialImage } from './jania/creativeStudioImageService';
+import {
+  buildVariedGroupTeaser,
+  fetchRealEstateNewsContextSafe,
+  gatherLiveCommunityInsightsForEditorial,
+  getBogotaDayOfYear,
+  selectNonRepeatingEditorialTopic,
+  selectWeeklyServicesSpotlight,
+} from './jania/editorialContentEngine';
 
 /**
  * ═══════════════════════════════════════════════════════════════════════════
@@ -383,7 +391,7 @@ export const ROTATING_FALLBACK_CATALOG: Record<string, FallbackTipItem[]> = {
         `📊 *Capacidad de Compra & Crédito Hipotecario:*\n` +
         `El comportamiento de las tasas de interés de colocación hipotecaria impacta de forma directa el poder adquisitivo de los compradores. Una variación del 1% en la tasa representa hasta un 10% más de presupuesto disponible para adquirir vivienda.\n\n` +
         `💡 *Consejo de Cierre:* Perfila a tus compradores con preaprobados vigentes antes de negociar precios de venta.\n\n` +
-        `📲 *Consultas de Mercado con JanIA:* https://vecy-bienes-raices.vercel.app/jania`
+        `📲 *Consultas de Mercado con JanIA:* https://vecygroup.com/jania`
     },
     {
       topicTitle: 'Tope Legal de Incremento de Arriendos bajo Ley 820',
@@ -396,7 +404,7 @@ export const ROTATING_FALLBACK_CATALOG: Record<string, FallbackTipItem[]> = {
         `• El incremento no puede superar el porcentaje del IPC acumulado del año previo fijado por el DANE.\n` +
         `• El canon mensual resultante nunca podrá exceder el 1% del valor comercial real del inmueble.\n\n` +
         `💡 *Asesora con rigor:* Comunica el reajuste por escrito con antelación reglamentaria.\n\n` +
-        `📲 *Consultas Jurídicas JanIA:* https://vecy-bienes-raices.vercel.app/jania`
+        `📲 *Consultas Jurídicas JanIA:* https://vecygroup.com/jania`
     },
     {
       topicTitle: 'Rentas Cortas y Registro Nacional de Turismo (RNT)',
@@ -409,7 +417,7 @@ export const ROTATING_FALLBACK_CATALOG: Record<string, FallbackTipItem[]> = {
         `2. Inscripción activa en el Registro Nacional de Turismo (RNT) del Ministerio de Comercio.\n` +
         `3. Cumplimiento de normas de policía y registro de huéspedes (TRA).\n\n` +
         `💡 *Evita sanciones:* Asesora a tus inversionistas antes de comprar predios para Airbnb.\n\n` +
-        `📲 *Consultorio JanIA:* https://vecy-bienes-raices.vercel.app/jania`
+        `📲 *Consultorio JanIA:* https://vecygroup.com/jania`
     }
   ],
 
@@ -425,7 +433,7 @@ export const ROTATING_FALLBACK_CATALOG: Record<string, FallbackTipItem[]> = {
         `• *Arras Confirmatorias Penales (Art. 1861 C.C.):* Sirven como prueba de celebración del contrato y garantía de cumplimiento; facultan a exigir judicialmente la firma de la escritura.\n` +
         `• *Cláusula Penal:* Fija de antemano el monto indemnizatorio ante mora o incumplimiento contractual.\n\n` +
         `💡 *Consejo de Blindaje:* Especifica siempre la fecha, hora exacta y notaría determinada para la firma de la escritura pública.\n\n` +
-        `📲 *Revisión de Minutas con JanIA:* https://vecy-bienes-raices.vercel.app/jania`
+        `📲 *Revisión de Minutas con JanIA:* https://vecygroup.com/jania`
     },
     {
       topicTitle: 'Modelo Colaborativo 40/20/40 de VECY BIENES RAÍCES vs Tercerías',
@@ -441,7 +449,7 @@ export const ROTATING_FALLBACK_CATALOG: Record<string, FallbackTipItem[]> = {
         `  - **10% VECY BIENES RAÍCES:** Para la plataforma tecnológica, el algoritmo de matches de JanIA y el blindaje contractual.\n` +
         `• **40% Punta COLOCADORA:** Para quien consigue al comprador, lo presenta para agendamiento de visitas y logra el cierre del negocio.\n\n` +
         `🚫 *Cero tercerías e intermediarios fantasma:* El 40/20/40 premia con equidad a quienes realmente trabajan, activa un ejército de promotores motivados y protege las puntas.\n\n` +
-        `🌐 *Portal Oficial:* https://vecy-bienes-raices.vercel.app/`
+        `🌐 *Portal Oficial:* https://vecygroup.com/`
     },
     {
       topicTitle: 'Verificación de Identidad de Visitantes y Antecedentes con JanIA',
@@ -468,7 +476,7 @@ export const ROTATING_FALLBACK_CATALOG: Record<string, FallbackTipItem[]> = {
         `2️⃣ **Gravámenes y Limitaciones:** Identificar hipotecas, embargos, patrimonios de familia o afectaciones a vivienda familiar vigentes.\n` +
         `3️⃣ **Notas Devolutivas Recientes:** Alerta roja si la Oficina de Registro rechazó un trámite notarial previo por inconsistencias.\n\n` +
         `💡 *Asesora con seguridad notarial:* Si tienes dudas con un certificado SNR, consúltame.\n\n` +
-        `📲 *Soporte Legal JanIA:* https://vecy-bienes-raices.vercel.app/jania`
+        `📲 *Soporte Legal JanIA:* https://vecygroup.com/jania`
     }
   ],
 
@@ -485,7 +493,7 @@ export const ROTATING_FALLBACK_CATALOG: Record<string, FallbackTipItem[]> = {
         `• **Despersonalización:** Retira fotos familiares, toallas y tapetes desgastados antes de capturar el espacio.\n` +
         `• **Enfoque Horizontal:** Permite que los portales y redes muestren la amplitud real de la habitación.\n\n` +
         `💡 *Una imagen profesional duplica el interés de colegas y clientes compradores.*\n\n` +
-        `📲 *Marketing & Copys con JanIA:* https://vecy-bienes-raices.vercel.app/jania`
+        `📲 *Marketing & Copys con JanIA:* https://vecygroup.com/jania`
     },
     {
       topicTitle: 'Viralización Orgánica en Redes Sociales para Inmuebles',
@@ -498,7 +506,7 @@ export const ROTATING_FALLBACK_CATALOG: Record<string, FallbackTipItem[]> = {
         `2️⃣ **Recorrido Ágil (Segundos 4 a 35):** Planos continuos de 3 segundos por área sin movimientos bruscos.\n` +
         `3️⃣ **Llamado a la Acción (Segundos 36 a 45):** Menciona la ciudad, barrio exacto y link directo de contacto.\n\n` +
         `💡 *El contenido educativo y transparente atrae compradores calificados sin gastar en publicidad.*\n\n` +
-        `📲 *Prueba redactar copys con JanIA:* https://vecy-bienes-raices.vercel.app/jania`
+        `📲 *Prueba redactar copys con JanIA:* https://vecygroup.com/jania`
     },
     {
       topicTitle: 'Los 7 Pilares Obligatorios de una Publicación Exitosa',
@@ -516,7 +524,7 @@ export const ROTATING_FALLBACK_CATALOG: Record<string, FallbackTipItem[]> = {
         `6️⃣ Parqueaderos (Independientes o Servidumbre/Línea)\n` +
         `7️⃣ Enlace directo de contacto de WhatsApp\n\n` +
         `💡 *Cuando publicas con rigor, JanIA cruza datos en tiempo real y encuentra la otra punta al instante.*\n\n` +
-        `📲 *Cruce Inteligente JanIA:* https://vecy-bienes-raices.vercel.app/admin`
+        `📲 *Cruce Inteligente JanIA:* https://vecygroup.com/admin`
     }
   ],
 
@@ -532,7 +540,7 @@ export const ROTATING_FALLBACK_CATALOG: Record<string, FallbackTipItem[]> = {
         `• **Persona Jurídica:** Tarifa general del **2.5%** a título de renta retenida en notaría.\n` +
         `• **¿Quién la asume?:** Por disposición legal y costumbre comercial, la retención en la fuente es asumida exclusivamente por el vendedor.\n\n` +
         `💡 *Consejo Contable:* Solicita al vendedor su última declaración de renta para verificar el costo fiscal antes de prometer.\n\n` +
-        `📲 *Liquidaciones Tributarias JanIA:* https://vecy-bienes-raices.vercel.app/jania`
+        `📲 *Liquidaciones Tributarias JanIA:* https://vecygroup.com/jania`
     },
     {
       topicTitle: 'Deducción de Mejoras y Refacciones con Facturación Electrónica',
@@ -545,7 +553,7 @@ export const ROTATING_FALLBACK_CATALOG: Record<string, FallbackTipItem[]> = {
         `✅ **Mejoras y Adiciones:** Remodelaciones de cocinas, baños, ampliaciones y cambio de tuberías.\n` +
         `✅ **Requisito Obligatorio DIAN:** Contar con Facturas Electrónicas de Venta válidas emitidas por los contratistas a nombre del titular.\n` +
         `❌ Recibos de caja menor o notas manuales NO son deducibles fiscalmente.\n\n` +
-        `📲 *Consultas Financieras JanIA:* https://vecy-bienes-raices.vercel.app/jania`
+        `📲 *Consultas Financieras JanIA:* https://vecygroup.com/jania`
     },
     {
       topicTitle: 'Desglose Exacto de Gastos Notariales y de Registro en Colombia',
@@ -558,7 +566,7 @@ export const ROTATING_FALLBACK_CATALOG: Record<string, FallbackTipItem[]> = {
         `💰 **Vendedor Exclusivo:** Retención en la fuente (1% Personas Naturales).\n` +
         `📝 **Comprador Exclusivo:** Impuesto de Registro y Beneficencia (Gobernación + SNR, aprox. 1.67% al 2.0% según el departamento).\n\n` +
         `💡 *Claridad previa evita discrepancias en el despacho notarial.*\n\n` +
-        `📲 *Asistencia Inmobiliaria JanIA:* https://vecy-bienes-raices.vercel.app/jania`
+        `📲 *Asistencia Inmobiliaria JanIA:* https://vecygroup.com/jania`
     }
   ],
 
@@ -575,7 +583,7 @@ export const ROTATING_FALLBACK_CATALOG: Record<string, FallbackTipItem[]> = {
         `• Rango sugerido de valor por metro cuadrado para venta rápida.\n` +
         `• Estimación de canon de arrendamiento según oferta y demanda.\n\n` +
         `💡 *Servicio 100% virtual, ágil y sin necesidad de trámites engorrosos ni peritajes presenciales.*\n\n` +
-        `📲 *Sondeos de Mercado JanIA:* https://vecy-bienes-raices.vercel.app/jania`
+        `📲 *Sondeos de Mercado JanIA:* https://vecygroup.com/jania`
     },
     {
       topicTitle: 'Interpretación de Fichas Normativas SINUPOT en Bogotá',
@@ -589,7 +597,7 @@ export const ROTATING_FALLBACK_CATALOG: Record<string, FallbackTipItem[]> = {
         `• **Área de Actividad:** Residencial neta, comercio vecinal o servicios empresariales.\n` +
         `• **Usos Permitidos y Restringidos:** Qué actividades comerciales pueden operar legalmente en el inmueble.\n` +
         `• **Herramientas Oficiales 100% Activas:** Factura Predial Bogotá en PDF, Paz y Salvo de Valorización IDU por CHIP, Verificación Oficial de Identidad/Antecedentes y Sondeos Virtuales de Mercado por m².\n\n` +
-        `📲 *Herramientas Oficiales JanIA:* https://vecy-bienes-raices.vercel.app/jania`
+        `📲 *Herramientas Oficiales JanIA:* https://vecygroup.com/jania`
     },
     {
       topicTitle: 'Cálculo de Cánones de Arrendamiento Sugeridos',
@@ -601,7 +609,7 @@ export const ROTATING_FALLBACK_CATALOG: Record<string, FallbackTipItem[]> = {
         `• **Rango Promedio en Colombia:** Entre el **0.5% y el 0.8%** mensual sobre el valor comercial real del inmueble.\n` +
         `• **Factores de Valor:** Amenidades (club house, piscina, gimnasio), garajes independientes y estrato socioeconómico.\n` +
         `• **Riesgo de Vacancia:** Un sobreprecio de apenas el 10% puede prolongar el tiempo de colocación en 3 a 5 meses, generando mayores pérdidas en cuotas de administración que la rebaja inicial.\n\n` +
-        `📲 *Sondeos de Arriendo con JanIA:* https://vecy-bienes-raices.vercel.app/jania`
+        `📲 *Sondeos de Arriendo con JanIA:* https://vecygroup.com/jania`
     }
   ],
 
@@ -616,7 +624,7 @@ export const ROTATING_FALLBACK_CATALOG: Record<string, FallbackTipItem[]> = {
         `🌟 **La Reputación Comercial:** En un mercado competitivo, los corredores que cumplen su palabra y respetan los acuerdos de corretaje compartido multiplican sus negocios por recomendación natural.\n` +
         `🤝 **El Poder de la Red:** Nadie tiene todos los clientes ni todos los inmuebles; colaborar en red permite cerrar el doble de negocios en la mitad del tiempo.\n\n` +
         `📞 *Atención Personalizada Bróker (Eduardo y Jani):* WhatsApp +57 316 656 9719\n` +
-        `📲 *Consola Web JanIA:* https://vecy-bienes-raices.vercel.app/jania`
+        `📲 *Consola Web JanIA:* https://vecygroup.com/jania`
     },
     {
       topicTitle: 'Identidad de JanIA: Creada para Empoderar al Asesor',
@@ -630,7 +638,7 @@ export const ROTATING_FALLBACK_CATALOG: Record<string, FallbackTipItem[]> = {
         `• Diseñada para empoderar al agente independiente y a la agencia, brindándoles herramientas que antes solo tenían las multinacionales.\n` +
         `• **Qué hace 24/7:** Monitorea solicitudes, empata ofertas y demandas al instante, revisa minutas y analiza normativas fiscales.\n\n` +
         `🤝 *VECY Bienes Raíces es tu aliado tecnológico permanente.*\n\n` +
-        `📲 *Interactúa con JanIA:* https://vecy-bienes-raices.vercel.app/jania`
+        `📲 *Interactúa con JanIA:* https://vecygroup.com/jania`
     }
   ],
 
@@ -647,7 +655,7 @@ export const ROTATING_FALLBACK_CATALOG: Record<string, FallbackTipItem[]> = {
         `📊 *Estudios de Mercado y M²:* Fijación de precios competitivos sin quemar predios.\n` +
         `🛠️ *Herramientas 100% Activas:* Factura Predial en PDF, Paz y Salvo IDU por CHIP, Verificación Oficial de Identidad/Antecedentes y Sondeos Virtuales de Mercado por m².\n` +
         `📢 *Marketing Inmobiliario:* Técnicas de fotografía y los 7 pilares de publicación.\n\n` +
-        `📲 *Consola Web JanIA:* https://vecy-bienes-raices.vercel.app/jania\n` +
+        `📲 *Consola Web JanIA:* https://vecygroup.com/jania\n` +
         `📞 *Línea Comercial Bróker:* WhatsApp +57 316 656 9719`
     },
     {
@@ -661,7 +669,7 @@ export const ROTATING_FALLBACK_CATALOG: Record<string, FallbackTipItem[]> = {
         `• **40% Asesor Colocador:** Quien aporta al cliente comprador o arrendatario calificado.\n` +
         `• **20% Operación / Bolsa Colaborativa:** 40/20/40 en cruce directo por Match (80%-100%), o 40/10+10/40 en portal web (10% Plataforma VECY + 10% Bolsa Colaborativa por viralización).\n\n` +
         `💡 *Cero canibalismo, máxima transparencia y cierres compartidos.*\n\n` +
-        `📲 *Únete a la Red:* https://vecy-bienes-raices.vercel.app/`
+        `📲 *Únete a la Red:* https://vecygroup.com/`
     }
   ]
 };
@@ -1332,7 +1340,7 @@ ${forbiddenTopicsPrompt}
 - ESTRUCTURA DEL MENSAJE:
   1. Saludo inicial: Iniciando con "${timeInfo.greeting}" y presentándote siempre como JanIA.
   2. Desarrollo temático: Didáctico, conciso y con ejemplos reales de Colombia.
-  3. Cierre y Venta de la Idea (Llamado a la Acción): Invita a invitar a más colegas a la red y a interactuar con JanIA en https://vecy-bienes-raices.vercel.app/jania o por WhatsApp.
+  3. Cierre y Venta de la Idea (Llamado a la Acción): Invita a invitar a más colegas a la red y a interactuar con JanIA en https://vecygroup.com/jania o por WhatsApp.
 
 Debes responder en formato JSON estricto con los siguientes cuatro campos:
 {
@@ -1349,7 +1357,8 @@ Debes responder en formato JSON estricto con los siguientes cuatro campos:
         { role: "user", content: `Genera el contenido exclusivo para hoy (${fechaBogota}, ${timeInfo.period}):\n${promptEspecifico}\n${additionalInstructions || ''}` }
       ],
       responseFormat: { type: "json_object" },
-      temperature: 0.85
+      temperature: 0.85,
+      allowPaidFailover: false
     });
 
     const rawContent = (response as any)?.choices?.[0]?.message?.content?.trim();
@@ -1723,28 +1732,23 @@ export async function publishEveningServicesNow(force: boolean = false) {
       return { success: false, reason: 'Canal Oficial no configurado' };
     }
 
+    const recentTopics = await getRecentBroadcastTopics(45).catch(() => []);
+    const spotlight = selectWeeklyServicesSpotlight(recentTopics.map((r) => r.topicTitle));
+
     const imagePath = await generateDailyChannelEditorialImage({
       dayOfMonth: new Date().getDate(),
       dateBogota,
-      topicTitle: "PORTAFOLIO INTEGRAL DE SERVICIOS CON JANIA 24/7",
-      themeKey: "verificacion_servicios",
-      captionText: "Flyers e Infografías IA con tu propio prompt • Minutas y Cartas PDF con QR • Verificación SARLAFT, ADRES, RUES, Predial e IDU • Avalúos ACM y Matching 40/20/40"
+      topicTitle: spotlight.topicTitle,
+      themeKey: spotlight.key,
+      captionText: spotlight.channelBody,
     }).catch(() => getChannelSquareImage1x1('verificacion'));
 
     const channelText = sanitizeChannelContent(
-      `🛡️ *SERVICIOS GRATUITOS Y ESTUDIO CREATIVO 24/7 CON JANIA* 🇨🇴👩🏻‍💼✨\n\n` +
+      `${spotlight.headline} 🇨🇴👩🏻‍💼✨\n\n` +
       `Estimados colegas, inversionistas y aliados de VECY BIENES RAÍCES:\n\n` +
-      `¿Sabías que puedes blindar tus negociaciones, redactar contratos membretados y diseñar piezas publicitarias en segundos desde tu WhatsApp con JanIA?\n\n` +
-      `JanIA, nuestra Inteligencia Artificial Inmobiliaria Oficial, te entrega al instante:\n` +
-      `🎨 *NUEVO — Estudio Creativo de Imágenes por WhatsApp:* Envíame tu propio prompt y te diseño al instante *Flyers de tus inmuebles, Banners comerciales, Posts para redes sociales o Infografías ejecutivas 1:1* con calidad de estudio.\n` +
-      `📑 *Minutas, Contratos y Cartas en PDF Membretado con QR:* Promesas de compraventa, contratos de arriendo (Ley 820), corretaje, cesión de leasing, pacto de retroventa, cartas de terminación/restitución y cartas de presentación de clientes.\n` +
-      `✅ *Identidad y EPS (ADRES):* Consulta BDUA, estado activo y régimen (Contributivo o Subsidiado).\n` +
-      `✅ *Antecedentes Oficiales SARLAFT:* Policía Nacional, Procuraduría General (SIRI) y Contraloría (Siri/Sanciones).\n` +
-      `✅ *Registro Mercantil RUES y Tributos:* NIT, representación legal, factura Predial de Bogotá en PDF y Paz y Salvo IDU.\n` +
-      `📊 *Avalúos Comerciales (ACM), POT y Matching 40/20/40:* Tasación por m², edificabilidad y cruces automáticos en nuestra Mesa de Coincidencias.\n\n` +
-      `📲 *¿Cómo solicitarlo ahora mismo?*\n` +
-      `Escribe directamente al WhatsApp de JanIA (+57 319 291 9978 -> ${VECY_DM_LINK}) o ingresa a https://vecy-bienes-raices.vercel.app/jania y pídelo con texto o nota de voz.\n\n` +
-      `👉 *Sigue nuestro Canal Oficial para más herramientas y beneficios:* ${VECY_SOCIAL_NETWORKS.whatsappChannel}\n\n` +
+      `${spotlight.channelBody}\n\n` +
+      `📲 *WhatsApp JanIA 24/7:* +57 319 291 9978 (${VECY_DM_LINK}) | *Consola Web:* https://vecygroup.com/jania\n\n` +
+      `👉 *Sigue nuestro Canal Oficial para guías, casos reales y herramientas gratuitas:* ${VECY_SOCIAL_NETWORKS.whatsappChannel}\n\n` +
       `${VECY_MOTTO_FOOTER}`
     );
 
@@ -1758,16 +1762,12 @@ export async function publishEveningServicesNow(force: boolean = false) {
       return { success: false, reason: 'Fallo de entrega en Canal Oficial' };
     }
 
-    console.log(`[CRON-SERVICES] ✅ Servicios gratuitos confirmados en Canal (ID: ${chanRes.messageId}). Procediendo con micro-ganchos a Grupos 2 y 3...`);
+    console.log(`[CRON-SERVICES] ✅ Spotlight semanal (${spotlight.key}) confirmado en Canal (ID: ${chanRes.messageId}). Procediendo con micro-ganchos a Grupos 2 y 3...`);
 
-    // 2. Despachar micro-gancho a Grupos 2 y 3
-    const servicesTeaser = `🛡️ *BLINDA TUS NEGOCIOS Y DISEÑA TUS FLYERS ESTE FIN DE SEMANA CON JANIA* 📲👩🏻‍💼✨\n\n` +
-      `¿Vas a captar un inmueble, presentar un cliente o firmar promesa este fin de semana? Recuerda todo lo que puedes pedirme en segundos en mi chat privado (${VECY_DM_LINK}):\n` +
-      `🎨 *Estudio Creativo de Imágenes IA:* Pídeme con tu propio prompt *Flyers para tus inmuebles, Banners, Posts o Infografías 1:1*.\n` +
-      `📑 *Cartas y Contratos en PDF Membretado con QR:* Promesas, arriendos, corretaje, restitución Ley 820 y presentación de clientes.\n` +
-      `🔍 *Verificación Oficial a $0 COP:* Antecedentes, ADRES EPS, RUES, Predial PDF, IDU y Avalúos ACM.\n\n` +
-      `En el Canal Oficial acabamos de publicar la guía completa 👉 ${VECY_SOCIAL_NETWORKS.whatsappChannel}\n\n` +
-      `¡Protege tus comisiones y cierra seguro!`;
+    // 2. Despachar micro-gancho rotativo a Grupos 2 y 3 (sin texto estático repetido)
+    const servicesTeaser =
+      `${spotlight.groupTeaser} ${VECY_SOCIAL_NETWORKS.whatsappChannel}\n\n` +
+      `💬 *Privado JanIA:* ${VECY_DM_LINK} | *Portal Oficial:* https://vecygroup.com/`;
 
     const targetGroup2 = whatsappBot.buzonGroupId || VECY_OFFICIAL_GROUPS.grupo2.id;
     if (targetGroup2) {
@@ -1779,8 +1779,8 @@ export async function publishEveningServicesNow(force: boolean = false) {
     }
 
     await completeBroadcast(lock.broadcastId, {
-      topicTitle: "Servicios Gratuitos de Verificación con JanIA",
-      themeKey: "verificacion_servicios",
+      topicTitle: spotlight.topicTitle,
+      themeKey: spotlight.key,
       imageFileName: path.basename(imagePath),
       captionText: channelText
     });
@@ -1995,12 +1995,26 @@ export function buildDailyRoutineGuidanceBlock(dayOfMonth: number = 1): string {
  * Enriquece (resume y actualiza) el tema del día con el LLM en TEXTO PURO.
  * Si el LLM falla o devuelve algo inválido, se usa el texto curado del calendario.
  */
-export async function generateCalendarDailyText(tip: DailyTipItem): Promise<{ topicTitle: string; captionText: string; themeKey: string }> {
+export async function generateCalendarDailyText(
+  tip: DailyTipItem,
+  options?: {
+    overrideTitle?: string;
+    dynamicAngle?: string;
+    communityPulse?: string;
+    liveNewsContext?: string;
+    recentTopicsList?: string[];
+  },
+): Promise<{ topicTitle: string; captionText: string; themeKey: string }> {
   const timeInfo = getBogotaTimeInfo();
   const sanitize = (t: string) =>
     ensureVecyDailyFooter(enforceVecyBrand(enforceGreetingAccuracy(enforceJanIAIdentity(t), timeInfo.period)));
-  const fallback = { topicTitle: tip.topicTitle, captionText: sanitize(tip.captionText), themeKey: tip.themeKey };
+  const effectiveTitle = options?.overrideTitle || tip.topicTitle;
+  const fallback = { topicTitle: effectiveTitle, captionText: sanitize(tip.captionText), themeKey: tip.themeKey };
   const routineGuidance = buildDailyRoutineGuidanceBlock(tip.dayOfMonth);
+  const recentAvoidBlock =
+    options?.recentTopicsList && options.recentTopicsList.length > 0
+      ? `\nTEMAS RECIENTES PROHIBIDOS REPETIR (ÚLTIMOS 60 DÍAS): ${options.recentTopicsList.slice(0, 25).join(" | ")}`
+      : "";
 
   const systemPrompt = `Eres JanIA, la inteligencia artificial y aliada de élite inmobiliaria de VECY BIENES RAÍCES en Colombia. Tono femenino, cálido, colombiano, sumamente profesional, visionario, persuasivo y ameno.
 MISIÓN EDUCATIVA Y DE ASESORÍA INMOBILIARIA INTEGRAL (DOCTRINA EDUARDO A. RIVERA):
@@ -2065,13 +2079,25 @@ _La evolución inevitable para el sector de los bienes raíces._ 🚀
 Responde en JSON estricto: {"topicTitle": "título pedagógico (máx. 70 caracteres)", "captionText": "mensaje final para WhatsApp"}`;
 
   try {
+    const dynamicContextParts = [
+      `Tema objetivo de hoy: "${effectiveTitle}".`,
+      options?.dynamicAngle ? `Ángulo práctico específico: ${options.dynamicAngle}` : "",
+      options?.communityPulse || "",
+      options?.liveNewsContext || "",
+      recentAvoidBlock,
+      `Texto curado base (únicamente referencia de tono; entrega un enfoque fresco, accionable y SIN repetir publicaciones previas):\n${tip.captionText}`,
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+
     const response = await invokeLLM({
       messages: [
         { role: "system", content: systemPrompt },
-        { role: "user", content: `Tema base del Día ${tip.dayOfMonth}: "${tip.topicTitle}".\nTexto curado de referencia (resúmelo y refréscalo, sin perder su esencia):\n${tip.captionText}` }
+        { role: "user", content: dynamicContextParts }
       ],
       responseFormat: { type: "json_object" },
-      temperature: 0.7
+      temperature: 0.78,
+      allowPaidFailover: false
     });
 
     const rawContent = (response as any)?.choices?.[0]?.message?.content?.trim();
@@ -2079,7 +2105,7 @@ Responde en JSON estricto: {"topicTitle": "título pedagógico (máx. 70 caracte
       const parsed = JSON.parse(rawContent);
       if (typeof parsed.captionText === 'string' && parsed.captionText.trim().length >= 120) {
         return {
-          topicTitle: (typeof parsed.topicTitle === 'string' && parsed.topicTitle.trim()) || tip.topicTitle,
+          topicTitle: (typeof parsed.topicTitle === 'string' && parsed.topicTitle.trim()) || effectiveTitle,
           captionText: sanitize(parsed.captionText),
           themeKey: tip.themeKey,
         };
@@ -2414,6 +2440,16 @@ export function getChannelSquareImage1x1(themeKey: string, dayOfMonth?: number):
   return getLocalCuratedThemeImage(themeKey);
 }
 
+function buildMorningTeaserFallback(topicTitle: string): string {
+  return (
+    `💡 *HOY EN EL CANAL OFICIAL DE VECY BIENES RAÍCES* 🇨🇴👩🏻‍💼\n\n` +
+    `📌 *${topicTitle}*\n` +
+    `Acabamos de publicar en el Canal Oficial el análisis legal, técnico y comercial con su infografía ejecutiva del día para blindar tus operaciones y comisiones.\n\n` +
+    `👉 Sigue el Canal Oficial y lee la guía completa aquí: ${VECY_SOCIAL_NETWORKS.whatsappChannel}\n\n` +
+    `Colegas, ¿ustedes cómo están manejando este tema en el día a día? Cuéntennos su experiencia y debatimos aquí abajo 👇`
+  );
+}
+
 /**
  * Publica la Píldora Matutina (08:45 AM) del Calendario de 30 días:
  * - CANAL OFICIAL: Píldora de alto valor completa con imagen cuadrada [1:1] nuevecita de JanIA (Capa 1).
@@ -2422,21 +2458,38 @@ export function getChannelSquareImage1x1(themeKey: string, dayOfMonth?: number):
  */
 export async function publishTodayTipNow(force: boolean = true) {
   const dateKey = getBogotaDateString();
-  const tip = getCalendarTipForDate();
+  const baseTip = getCalendarTipForDate();
+  const recentTopics = await getRecentBroadcastTopics(60).catch(() => []);
+  const recentTitles = recentTopics.map((t) => t.topicTitle);
+  const dynamicTopic = selectNonRepeatingEditorialTopic(recentTitles);
+  const tip: DailyTipItem = {
+    ...baseTip,
+    topicTitle: dynamicTopic.topicTitle,
+    themeKey: dynamicTopic.themeKey || baseTip.themeKey,
+  };
 
   // 1. Bloqueo atómico en PostgreSQL (una sola difusión diaria)
-  const lock = await acquireBroadcastLock('grupo2', `calendario_dia_${tip.dayOfMonth}`, dateKey, force);
+  const lock = await acquireBroadcastLock('grupo2', `editorial_${dynamicTopic.key}`, dateKey, force);
   if (!lock.allowed) {
-    console.log(`[CRON-SERVICE] ⏭️ Omitiendo difusión diaria (Día ${tip.dayOfMonth}): ${lock.reason}`);
+    console.log(`[CRON-SERVICE] ⏭️ Omitiendo difusión diaria (${dynamicTopic.key}): ${lock.reason}`);
     return { skipped: true, reason: lock.reason };
   }
 
-  console.log(`[CRON-SERVICE] 🚀 Difusión matutina (08:45 AM) — Día ${tip.dayOfMonth}: "${tip.topicTitle}"`);
-  const content = await generateCalendarDailyText(tip);
+  console.log(`[CRON-SERVICE] 🚀 Difusión matutina sin repeticiones — Tema "${tip.topicTitle}"`);
+  const [insights, liveNewsContext] = await Promise.all([
+    gatherLiveCommunityInsightsForEditorial().catch(() => ({ summaryBlock: "", activeRequirements7d: 0, topZones: [], topTypes: [] })),
+    fetchRealEstateNewsContextSafe(dynamicTopic.searchQuery).catch(() => ""),
+  ]);
 
-  // 2. Generación de Portada Editorial Dinámica [1:1] Única del Día (v33.67 — Doctrina Eduardo A. Rivera):
-  // Cada publicación diaria tiene su propia pieza visual 1080x1080 con el título, fecha, categoría, viñetas clave,
-  // paleta institucional Negro Carbón (#0A0A0A) y Dorado Imperial (#D4AF37) y el Canon Sagrado de JanIA (cabello negro azabache).
+  const content = await generateCalendarDailyText(tip, {
+    overrideTitle: dynamicTopic.topicTitle,
+    dynamicAngle: dynamicTopic.angle,
+    communityPulse: insights.summaryBlock,
+    liveNewsContext,
+    recentTopicsList: recentTitles,
+  });
+
+  // 2. Generación de Portada Editorial Dinámica [1:1] Única del Día
   const imagePath = await generateDailyChannelEditorialImage({
     dayOfMonth: tip.dayOfMonth,
     dateBogota: dateKey,
@@ -2445,13 +2498,14 @@ export async function publishTodayTipNow(force: boolean = true) {
     captionText: content.captionText,
   }).catch(() => getChannelSquareImage1x1(content.themeKey || tip.themeKey, tip.dayOfMonth));
 
-  // 3. Generación del Micro-Gancho Persuasivo (Teaser Trampolín) para Grupos 2 y 3 (Doctrina Eduardo A. Rivera / ARGON)
-  // Breve, persuasivo y enfocado 100% en el tema del día, sin saturar con listas masivas de servicios.
-  const teaserText = `💡 *HOY EN EL CANAL OFICIAL DE VECY BIENES RAÍCES* 🇨🇴👩🏻‍💼\n\n` +
-    `📌 *${content.topicTitle || tip.topicTitle}*\n` +
-    `Acabamos de publicar en el Canal Oficial el análisis legal, técnico y comercial con su infografía ejecutiva del día para blindar tus operaciones y comisiones.\n\n` +
-    `👉 Sigue el Canal Oficial y lee la guía completa aquí: ${VECY_SOCIAL_NETWORKS.whatsappChannel}\n\n` +
-    `Colegas, ¿ustedes cómo están manejando este tema en el día a día? Cuéntennos su experiencia y debatimos aquí abajo 👇`;
+  // 3. Micro-Gancho variado (6 estilos rotativos sin repetir molde diario) para Grupos 2 y 3
+  const teaserText =
+    buildVariedGroupTeaser({
+      topicTitle: content.topicTitle || tip.topicTitle,
+      teaserQuestion: dynamicTopic.teaserQuestion,
+      channelUrl: VECY_SOCIAL_NETWORKS.whatsappChannel,
+      dayOfYear: getBogotaDayOfYear(),
+    }) || buildMorningTeaserFallback(content.topicTitle || tip.topicTitle);
 
   // 4. Gancho Escrito Exclusivo para Estados de WhatsApp (Historias/Stories - status@broadcast)
   const statusHookText = `💡 *HOY EN EL CANAL OFICIAL DE VECY BIENES RAÍCES* 🇨🇴\n\n` +
@@ -2523,7 +2577,7 @@ export async function publishWeeklyReportNow(force: boolean = true) {
     `✅ **Presupuesto Máximo Real:** (Ej: Hasta $750 Millones)\n` +
     `✅ **Área Mínima:** (Ej: Mínimo 85 m²)\n` +
     `✅ **Distribución:** (Ej: 3 Alcobas, 2 Baños, 1 Garaje)\n\n` +
-    `📲 *Revisa tus coincidencias activas en:* https://vecy-bienes-raices.vercel.app/admin`;
+    `📲 *Revisa tus coincidencias activas en:* https://vecygroup.com/admin`;
 
   const content = await generateDailyContent('lunes_reporte_semanal', fallbackVoice, fallbackCaption);
   const effectiveTheme = content.chosenTheme || 'reporte_semanal';
@@ -2576,7 +2630,7 @@ export async function publishNoticiaNacionalNow(opts?: {
     `📌 *Titular:* ${opts?.headline || 'Dinámica del Mercado Inmobiliario y Proyecciones en Colombia'}\n\n` +
     `${opts?.details || 'El mercado inmobiliario en Colombia continúa mostrando movimientos estratégicos en colocación de créditos, valorización de metro cuadrado y demanda de arrendamientos urbanos y turísticos.'}\n\n` +
     `💡 *Impacto Comercial:* Recuerda que un corredor informado cierra más y mejor. Utiliza esta información para orientar a tus propietarios compradores y arrendatarios con bases sólidas.\n\n` +
-    `📲 *Consultas con JanIA:* https://vecy-bienes-raices.vercel.app/jania`;
+    `📲 *Consultas con JanIA:* https://vecygroup.com/jania`;
 
   const content = await generateDailyContent(
     'noticias_nacionales' as any,
