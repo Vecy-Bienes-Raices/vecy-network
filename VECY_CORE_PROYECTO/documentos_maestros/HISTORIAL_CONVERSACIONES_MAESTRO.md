@@ -7,6 +7,28 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 📅 [2026-12-03] — JanIA v34.57: Paridad Total WhatsApp ↔ Chat Web, Blindaje Anti-Bypass Absoluto en Códigos MATCH (`#M...`) y Enlace de Respaldo ADRES (v34.57 - 34.57.0)
+
+#### 1. Solicitud de Eduardo A. Rivera y Diagnóstico
+- Tras la auditoría comparativa de capacidades entre WhatsApp DM y el Chat Web (`vecygroup.com/jania`), Eduardo autorizó avanzar en orden con el **Punto 1 (Paridad Total WhatsApp ↔ Web + Respaldo ADRES)** imponiendo una regla crítica: **que jamás revele datos de contactos externos**, entregando **solo los códigos del MATCH (`#M...`)** y explicando con claridad al usuario **para qué sirven** y **cómo gestionarlos paso a paso con Eduardo Rivera o Jani Alves al `+57 316 656 9719`** para obtener resultados.
+- Hallazgos técnicos detectados antes de `v34.57`:
+  1. `server/routers/janIA.ts` (`Interceptor Web 0`) llamaba `executeAdminMatchSearch(input.message, isAdmin)` y devolvía `matches: matchResult.matches` al frontend incluso cuando `isAdmin === false`.
+  2. `dmHandler.ts` (`consultar_matches_o_codigo`) elevaba a `isAdminCaller` por coincidencia libre de nombre (`/eduardo/i` o `/jani/i` en `_userName`).
+  3. Al Chat Web le faltaban las herramientas/skills de guardado directo en BD (`registrar_inmueble_o_requerimiento`), consulta pública segura de códigos MATCH (`consultar_matches_o_codigo`) y generación/descarga visual del Estudio Creativo (`generar_imagen_creativa_whatsapp`), así como la aplicación automática de `ensureColombiaTimeGreetingAndGender`.
+  4. Ante bloqueos/CAPTCHAs del portal estatal ADRES, faltaba entregar al usuario el enlace oficial directo (`https://www.adres.gov.co/consulte-su-eps`) sin evadir CAPTCHAs.
+
+#### 2. Acciones Ejecutadas en `v34.57` (100% aditivo sin tocar `server/_core/whatsapp-match.ts`)
+1. **Blindaje Anti-Contacto y Guía Pedagógica (`server/_core/jania/dmListingAndMatchService.ts`, `dmHandler.ts`, `promptRagService.ts`):**
+   - Implementada `sanitizeMatchPublicText` (protegiendo precios en COP, saltos de línea y líneas oficiales `+57 316 656 9719` / `+57 319 291 9978`).
+   - Reforzado `formatUserMatchCodesMessage` para explicar claramente **¿Para qué sirven los códigos `#M...`?** y **¿Cómo gestionarlos paso a paso?** contactando a **Eduardo Rivera o Jani Alves al `+57 316 656 9719`** para ubicarlos en la **Bandeja de Coincidencias**, confirmar vigencia, agendar por Vecy Agenda Pro y conectar las partes.
+   - Corregido `dmHandler.ts` restringiendo `isAdminCaller` únicamente a IDs/teléfonos/LIDs verificados de administrador y generando `reporteOficial` sanitizado al registrar inmuebles/demandas con matches.
+2. **Paridad Total Chat Web ↔ WhatsApp DM (`webChatService.ts`, `webToolsService.ts`, `server/routers/janIA.ts`, `client/src/pages/JanIAConsole.tsx`):**
+   - Exportada `persistWebGeneratedImage` (`/uploads/jania-media/`), ampliado `buildWebChatLlmContext` con `gender` y `timeGreeting`, y agregadas en Web las skills/tools de Estudio Creativo HD 1080×1080 (`$0 COP`), consulta segura de códigos `#M...` y guardado directo a PostgreSQL.
+   - Cerrado `Interceptor Web 0` para `!isAdmin` (usa `lookupUserMatchesAndFormatReply` y retorna `matches: []`), aplicado `ensureColombiaTimeGreetingAndGender` + `sanitizeMatchPublicText` en `janIA.chat`, y renderizada tarjeta Negro/Oro con descarga directa de imagen en `JanIAConsole.tsx`.
+3. **Respaldo Oficial ADRES (`server/_core/identityVerificationService.ts`):**
+   - Anexado `https://www.adres.gov.co/consulte-su-eps` cuando `adresStatus` reporta intermitencia/bloqueo estatal.
+4. **Pruebas y Gobernanza:** `webWhatsappParityAndMatchCodesV34_57.test.ts` (6 tests `$0 COP`), **Suite 243** en `regression.test.ts`, semilla `seed-paridad-web-whatsapp-codigos-match-antibypass-v34-57`, bump `v34.57` (`34.57.0`).
+
 ### 📅 [2026-12-02] — JanIA v34.56: Moderación Real de Grupos (1, 2 y 3), Guía de Videos Publicitarios de Inmuebles, Borrado Admin LID y Menciones `@` Azul / `@todos` (v34.56 - 34.56.0)
 
 #### 1. Solicitud de Eduardo A. Rivera y Diagnóstico sobre Video de Finca en Subachoque (Grupo 1)

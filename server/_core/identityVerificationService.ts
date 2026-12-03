@@ -2140,6 +2140,12 @@ export function formatCompactIdentityVerificationReport(params: {
   let epsLine = '';
   if (adresStatus) {
     epsLine = adresStatus;
+    if (
+      /intermitencia|diferida|error|no disponible|bloqueo|timeout|captcha|inaccesible/i.test(adresStatus) &&
+      !epsLine.includes('adres.gov.co')
+    ) {
+      epsLine += ' — Consulta directa oficial (10 seg): 👉 https://www.adres.gov.co/consulte-su-eps';
+    }
   } else if (adresEps) {
     const cleanEps = formatCleanEpsName(adresEps);
     const cleanReg = normalizeAdresRegimen(adresRegimen);

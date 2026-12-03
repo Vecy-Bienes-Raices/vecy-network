@@ -1310,6 +1310,18 @@ export const SEED_TEACHINGS: FounderTeaching[] = [
       "v34.56: Moderación real grupos 1-3, presencia Baileys '[...]'/'🎙️', blindaje nombre+género+saludo horario Colombia, guardado DM en PostgreSQL y entrega de códigos #M... remitiendo a +57 316 656 9719.",
     createdAt: "2026-12-02T20:42:00.000Z",
     active: true
+  },
+  {
+    id: "seed-paridad-web-whatsapp-codigos-match-antibypass-v34-57",
+    founderName: "Eduardo Rivera",
+    phoneOrJid: "573192919978@s.whatsapp.net",
+    topic: "Paridad Total WhatsApp ↔ Chat Web, Blindaje Absoluto Códigos MATCH (#M...) y Respaldo Oficial ADRES (v34.57)",
+    directive:
+      "Doctrina v34.57: 1) Blindaje Anti-Bypass Absoluto en Códigos MATCH (#M...): ni en WhatsApp DM ni en el Chat Web público (vecygroup.com/jania) JanIA revela teléfonos, correos ni nombres de contrapartes externas; sanitizeMatchPublicText depura cualquier fuga preservando precios COP y líneas VECY (+57 316 656 9719), y formatUserMatchCodesMessage explica siempre para qué sirven los códigos #M... (cruce verificado >=85% que protege ambas puntas) y cómo gestionarlos paso a paso contactando a Eduardo Rivera o Jani Alves al +57 316 656 9719 para ubicarlos en la Bandeja de Coincidencias; 2) Paridad WhatsApp ↔ Chat Web: webToolsService.ts + webChatService.ts + janIA.ts + JanIAConsole.tsx habilitan en Web el guardado directo de ofertas/demandas, consulta segura de códigos MATCH, Estudio Creativo de flyers/banners HD 1080x1080 descargables (/uploads/jania-media/) y saludo horario Colombia + género M/F/N, corrigiendo Interceptor Web 0 y privilegios por nombre libre en dmHandler.ts; 3) Enlace de respaldo oficial ADRES (https://www.adres.gov.co/consulte-su-eps) cuando el portal estatal presenta intermitencia sin evadir CAPTCHAs.",
+    rawText:
+      "v34.57: Paridad total WhatsApp ↔ Chat Web, blindaje anti-bypass en códigos MATCH (#M...) con explicación pedagógica hacia +57 316 656 9719, Estudio Creativo en Web y enlace de respaldo ADRES.",
+    createdAt: "2026-12-03T02:42:00.000Z",
+    active: true
   }
 ];
 

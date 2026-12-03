@@ -19,6 +19,89 @@ export interface PublicMatchCodeCard {
   priceLabel?: string;
 }
 
+const OFFICIAL_SAFE_PHONE_TAILS = new Set(["3166569719", "3192919978"]);
+
+/**
+ * Sanitiza cualquier texto de oferta/demanda o reporte de MATCH para uso público o DM,
+ * eliminando teléfonos/WhatsApps externos, enlaces wa.me de terceros, correos electrónicos
+ * y nombres de brókers externos, preservando únicamente las líneas oficiales de VECY.
+ */
+export function sanitizeMatchPublicText(text?: string | null): string {
+  if (!text || typeof text !== "string") return "";
+
+  // Proteger temporalmente las líneas y enlaces oficiales de VECY antes de ejecutar stripExternalBrokerContactsFromText
+  const placeholders: Array<{ token: string; original: string }> = [];
+  let working = text;
+
+  const protectPattern = (regex: RegExp) => {
+    working = working.replace(regex, (match) => {
+      const token = `__VECY_OFFICIAL_${placeholders.length}__`;
+      placeholders.push({ token, original: match });
+      return token;
+    });
+  };
+
+  protectPattern(/https?:\/\/(?:api\.whatsapp\.com\/send\?phone=|wa\.me\/)\+?57(?:3166569719|3192919978)[^\s)]*/gi);
+  protectPattern(/https?:\/\/(?:www\.)?vecygroup\.com[^\s)]*/gi);
+  protectPattern(/(?:\+?\s*57[\s.-]*)?(?:316[\s.-]*656[\s.-]*9719|319[\s.-]*291[\s.-]*9978)\b/g);
+  protectPattern(/[a-zA-Z0-9._%+-]+@(?:vecygroup\.com|vecy\.network)\b/gi);
+
+  let cleaned = stripExternalBrokerContactsFromText(working) || working;
+
+  // Eliminar correos electrónicos externos residuales antes de restaurar tokens
+  cleaned = cleaned.replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]*(?:\.[a-zA-Z]{2,})?/g, "");
+
+  // Restaurar expresiones oficiales protegidas
+  for (const { token, original } of placeholders) {
+    cleaned = cleaned.replace(token, original);
+  }
+
+  // Eliminar enlaces wa.me/<otro>
+  cleaned = cleaned.replace(/https?:\/\/(?:api\.whatsapp\.com\/send\?phone=|wa\.me\/)\+?(\d{7,15})[^\s)]*/gi, (full, digits) => {
+    const tail = String(digits || "").slice(-10);
+    return OFFICIAL_SAFE_PHONE_TAILS.has(tail) ? full : "";
+  });
+
+  // Eliminar correos electrónicos externos (preservando solo vecygroup.com / vecy.network)
+  cleaned = cleaned.replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, (email) => {
+    return /@(?:vecygroup\.com|vecy\.network)$/i.test(email) ? email : "";
+  });
+
+  // Eliminar secuencias telefónicas (7 a 13 dígitos con o sin +57, espacios o guiones) distintas a las líneas oficiales
+  cleaned = cleaned.replace(
+    /(?:\+?\s*57[\s.-]*)?(?:\(?0?\d{1,3}\)?[\s.-]*)?\b\d(?:[\s.-]*\d){6,11}\b/g,
+    (seq, offset, fullStr) => {
+      const digits = seq.replace(/\D/g, "");
+      const tail = digits.length >= 10 ? digits.slice(-10) : digits;
+      if (OFFICIAL_SAFE_PHONE_TAILS.has(tail)) return seq;
+      if (digits.length < 7) return seq;
+
+      // Proteger cifras monetarias en COP/USD y metrajes (ej. $450.000.000 COP, $2.500.000 COP/mes)
+      const prevSlice = fullStr.slice(Math.max(0, offset - 6), offset);
+      const nextSlice = fullStr.slice(offset + seq.length, offset + seq.length + 14);
+      const trimmedSeq = seq.trim();
+      if (
+        /\$\s*$/.test(prevSlice) ||
+        /^\s*(?:COP|USD|millon|m2|m²|mts)/i.test(nextSlice) ||
+        /^\d{1,3}(?:\.\d{3}){2,}$/.test(trimmedSeq) ||
+        /^\d{1,3}(?:,\d{3}){2,}$/.test(trimmedSeq)
+      ) {
+        return seq;
+      }
+
+      return "";
+    },
+  );
+
+  return cleaned
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/[ \t]+([,.;:])/g, "$1")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .replace(/^[\s,.;:\-—]+|[\s,.;:\-—]+$/g, "")
+    .trim();
+}
+
 /**
  * Detecta si en el DM el usuario está preguntando si hay coincidencias o códigos MATCH.
  */
@@ -133,24 +216,30 @@ export function formatUserMatchCodesMessage(params: {
       `🎯 *¡Tenemos coincidencias en la red (MATCH ≥ 85%)!* Encontré ${params.matches.length} opción(es) compatible(s):`,
     );
     for (const item of params.matches.slice(0, 5)) {
-      const zonePart = item.zone ? ` en *${item.zone}*` : "";
-      const pricePart = item.priceLabel ? ` — ${item.priceLabel}` : "";
-      lines.push(`• Código *${item.matchCode}* (*${Math.round(item.score)}%*): ${item.summary}${zonePart}${pricePart}`);
+      const safeSummary = sanitizeMatchPublicText(item.summary) || "Opción inmobiliaria compatible";
+      const safeZone = item.zone ? sanitizeMatchPublicText(item.zone) : "";
+      const safePrice = item.priceLabel ? sanitizeMatchPublicText(item.priceLabel) : "";
+      const zonePart = safeZone ? ` en *${safeZone}*` : "";
+      const pricePart = safePrice ? ` — ${safePrice}` : "";
+      lines.push(`• Código *${item.matchCode}* (*${Math.round(item.score)}%*): ${safeSummary}${zonePart}${pricePart}`);
     }
     const codeList = params.matches
       .slice(0, 5)
       .map((m) => `*${m.matchCode}*`)
       .join(", ");
     lines.push(
-      `📲 Por tu seguridad y la de nuestros aliados, los datos de contacto se gestionan por mesa central. Comunícate ahora con *Jani Alves o Eduardo Rivera* al *+57 316 656 9719* (👉 https://wa.me/573166569719), dales estos códigos del MATCH (${codeList}) e indícales que *JanIA* te los entregó para ubicarlos de inmediato en nuestra *Bandeja de Coincidencias* y realizar la conexión de las partes. 🤝`,
+      `🔐 *¿Para qué sirven estos códigos del MATCH?* Cada código (*${codeList.replace(/\*/g, "")}*) identifica de forma única y confidencial un cruce verificado (≥ 85% de afinidad) entre tu oferta o requerimiento y una contraparte vigente en nuestra red, protegiendo la seguridad y privacidad de ambas puntas (por eso nunca comparto teléfonos, correos ni nombres de terceros).`,
+    );
+    lines.push(
+      `📋 *¿Cómo gestionarlos paso a paso para obtener resultados?*\n1️⃣ Escribe o llama a *Jani Alves o Eduardo Rivera* al *+57 316 656 9719* (👉 https://wa.me/573166569719).\n2️⃣ Entrégales estos códigos del MATCH (${codeList}) indicando que *JanIA* te los entregó.\n3️⃣ Nuestro equipo los ubicará al instante en la *Bandeja de Coincidencias*, confirmará disponibilidad vigente con ambas puntas, agendará la visita oficial por *Vecy Agenda Pro* y realizará la conexión segura para cerrar el negocio. 🤝`,
     );
   } else if (params.savedRecordCode) {
     lines.push(
-      `🔍 Revisé de inmediato nuestra red activa (últimos 15 días y actualizaciones) y aún no hay un cruce ≥ 85%, pero en cuanto entre una contraparte compatible recibirás el código del *MATCH* para conectarte con *Jani o Eduardo* al *+57 316 656 9719*. 🤝`,
+      `🔍 Revisé de inmediato nuestra red activa (últimos 15 días y actualizaciones) y aún no hay un cruce ≥ 85%. En cuanto entre una contraparte compatible recibirás el código oficial del *MATCH* (` + "`#M...`" + `) para gestionarlo con *Eduardo Rivera o Jani Alves* al *+57 316 656 9719* y conectar las partes. 🤝`,
     );
   } else {
     lines.push(
-      `🔍 Revisé tu cuenta en nuestra base de datos y por ahora no encontré coincidencias activas con afinidad ≥ 85%. Si deseas, envíame aquí mismo la ficha completa de tu inmueble o requerimiento (tipo, negocio, zona, área y precio/presupuesto) para guardarlo de inmediato y buscar cruces al instante. 🏠✨`,
+      `🔍 Revisé tu cuenta en nuestra base de datos y por ahora no encontré coincidencias activas con afinidad ≥ 85%. Si deseas, envíame aquí mismo la ficha completa de tu inmueble o requerimiento (tipo, negocio, zona, área y precio/presupuesto) para guardarlo de inmediato y entregar los códigos del *MATCH* (` + "`#M...`" + `) que te permitirán conectar las puntas con *Eduardo o Jani* al *+57 316 656 9719*. 🏠✨`,
     );
   }
 
@@ -176,37 +265,57 @@ export async function lookupUserMatchesAndFormatReply(params: {
   matches: PublicMatchCodeCard[];
   reply: string;
 }> {
-  const digits = String(params.userId || "").split("@")[0].replace(/\D/g, "");
-  const phoneTail = digits.length >= 7 ? digits.slice(-10) : digits;
+  const rawUserId = String(params.userId || "").trim();
+  const isWebSessionId = /^(?:web-|guest-)/i.test(rawUserId);
+  const digits = isWebSessionId ? "" : rawUserId.split("@")[0].replace(/\D/g, "");
+  const phoneTail = digits.length >= 7 ? digits.slice(-10) : "";
   const collected: PublicMatchCodeCard[] = [];
   const seenCodes = new Set<string>();
 
   try {
     const db = await getDb();
-    if (db && phoneTail) {
-      const userProps = await db
-        .select()
-        .from(properties)
-        .where(
-          or(
-            eq(properties.idUsuarioWhatsapp, params.userId),
-            sql`${properties.idUsuarioWhatsapp} LIKE ${"%" + phoneTail + "%"}`,
-          ),
-        )
-        .orderBy(desc(properties.id))
-        .limit(5);
+    if (db && (phoneTail || rawUserId)) {
+      const userProps = phoneTail
+        ? await db
+            .select()
+            .from(properties)
+            .where(
+              or(
+                eq(properties.idUsuarioWhatsapp, rawUserId),
+                sql`${properties.idUsuarioWhatsapp} LIKE ${"%" + phoneTail + "%"}`,
+              ),
+            )
+            .orderBy(desc(properties.id))
+            .limit(5)
+        : isWebSessionId
+          ? await db
+              .select()
+              .from(properties)
+              .where(eq(properties.idUsuarioWhatsapp, rawUserId))
+              .orderBy(desc(properties.id))
+              .limit(5)
+          : [];
 
-      const userReqs = await db
-        .select()
-        .from(requirements)
-        .where(
-          or(
-            eq(requirements.idUsuarioWhatsapp, params.userId),
-            sql`${requirements.idUsuarioWhatsapp} LIKE ${"%" + phoneTail + "%"}`,
-          ),
-        )
-        .orderBy(desc(requirements.id))
-        .limit(5);
+      const userReqs = phoneTail
+        ? await db
+            .select()
+            .from(requirements)
+            .where(
+              or(
+                eq(requirements.idUsuarioWhatsapp, rawUserId),
+                sql`${requirements.idUsuarioWhatsapp} LIKE ${"%" + phoneTail + "%"}`,
+              ),
+            )
+            .orderBy(desc(requirements.id))
+            .limit(5)
+        : isWebSessionId
+          ? await db
+              .select()
+              .from(requirements)
+              .where(eq(requirements.idUsuarioWhatsapp, rawUserId))
+              .orderBy(desc(requirements.id))
+              .limit(5)
+          : [];
 
       const propIds = userProps.map((p) => p.id);
       const reqIds = userReqs.map((r) => r.id);
@@ -252,15 +361,19 @@ export async function lookupUserMatchesAndFormatReply(params: {
           if (propIds.includes(row.propertyId)) {
             const [req] = await db.select().from(requirements).where(eq(requirements.id, row.requirementId)).limit(1);
             if (req) {
-              summary = `Demanda de ${req.tipoInmuebleDeseado || "inmueble"} (${req.tipoNegocioDeseado || "negocio"})`;
-              zone = req.zonaDeseada || req.ciudadDeseada || undefined;
+              summary =
+                sanitizeMatchPublicText(`Demanda de ${req.tipoInmuebleDeseado || "inmueble"} (${req.tipoNegocioDeseado || "negocio"})`) ||
+                "Demanda inmobiliaria compatible";
+              zone = sanitizeMatchPublicText(req.zonaDeseada || req.ciudadDeseada || "") || undefined;
               priceLabel = formatCopLabel(req.presupuestoMax);
             }
           } else {
             const [prop] = await db.select().from(properties).where(eq(properties.id, row.propertyId)).limit(1);
             if (prop) {
-              summary = stripExternalBrokerContactsFromText(prop.name) || `${prop.propertyType || "Inmueble"} en ${prop.transactionType || "negocio"}`;
-              zone = prop.addressNeighborhood || prop.zone || prop.city || undefined;
+              summary =
+                sanitizeMatchPublicText(prop.name) ||
+                `${prop.propertyType || "Inmueble"} en ${prop.transactionType || "negocio"}`;
+              zone = sanitizeMatchPublicText(prop.addressNeighborhood || prop.zone || prop.city || "") || undefined;
               priceLabel = formatCopLabel(prop.rentPrice || prop.price);
             }
           }
@@ -277,7 +390,7 @@ export async function lookupUserMatchesAndFormatReply(params: {
     }
 
     // Fallback si preguntó por una búsqueda específica en el texto (ej. "¿hay match para apartamento en Cedritos de $450M?")
-    if (collected.length === 0 && params.userText.trim().length >= 20) {
+    if (collected.length === 0 && params.userText.trim().length >= 12) {
       const { executeAdminMatchSearch } = await import("../adminMatchAssistantService");
       const searchRes = await executeAdminMatchSearch(params.userText, false, params.userId);
       for (const m of searchRes.matches || []) {
@@ -288,8 +401,8 @@ export async function lookupUserMatchesAndFormatReply(params: {
         collected.push({
           matchCode: code,
           score: Number(m.score || 85),
-          summary: stripExternalBrokerContactsFromText(m.title) || `${m.propertyType} en ${m.transactionType}`,
-          zone: m.neighborhood || m.city || undefined,
+          summary: sanitizeMatchPublicText(m.title) || `${m.propertyType} en ${m.transactionType}`,
+          zone: sanitizeMatchPublicText(m.neighborhood || m.city || "") || undefined,
           priceLabel: m.priceOrBudgetFormatted && m.priceOrBudgetFormatted !== "N/E" ? m.priceOrBudgetFormatted : undefined,
         });
       }
@@ -382,9 +495,12 @@ export async function saveDmListingAndCheckMatches(params: {
       matchCode,
       score,
       summary:
-        stripExternalBrokerContactsFromText((m as any).name || (m as any).title) ||
+        sanitizeMatchPublicText((m as any).name || (m as any).title) ||
         `${(m as any).propertyType || (m as any).tipoInmuebleDeseado || "Inmueble"} compatible`,
-      zone: (m as any).zone || (m as any).addressNeighborhood || (m as any).zonaDeseada || (m as any).addressCity || undefined,
+      zone:
+        sanitizeMatchPublicText(
+          (m as any).zone || (m as any).addressNeighborhood || (m as any).zonaDeseada || (m as any).addressCity || "",
+        ) || undefined,
       priceLabel: formatCopLabel((m as any).rentPrice || (m as any).rent_price || (m as any).price || (m as any).presupuestoMax),
     });
   }

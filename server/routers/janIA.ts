@@ -339,11 +339,28 @@ export const janIARouter = router({
         let stickerUrl: string | undefined;
         let pdfUrl: string | undefined;
         let pdfFileName: string | undefined;
+        let generatedImageUrl: string | undefined;
+        let generatedImageFileName: string | undefined;
 
-        // 🎯 INTERCEPTOR WEB 0: ASISTENTE DE BÚSQUEDA DE MATCHES (EXCLUSIVO ADMINISTRADORES) (v32.93)
+        // Contexto persistente de nombre, género, rol y directivas de onboarding
+        const webContext = await buildWebChatLlmContext({
+          message: input.message,
+          userId: mockUserId,
+          registeredName: mockUserName || null,
+          hasPreviousMessages: recentHistory.length > 0,
+        });
+
+        // 🎯 INTERCEPTOR WEB 0: BÚSQUEDA DE MATCHES (ADMIN COMPLETO VS PÚBLICO BLINDADO #M...) (v34.57)
         const { isMatchSearchQuery, executeAdminMatchSearch } = await import("../_core/adminMatchAssistantService");
-        if (isMatchSearchQuery(input.message, isAdmin)) {
-          const matchResult = await executeAdminMatchSearch(input.message, isAdmin);
+        const {
+          isUserMatchCheckRequest,
+          lookupUserMatchesAndFormatReply,
+          sanitizeMatchPublicText,
+        } = await import("../_core/jania/dmListingAndMatchService");
+        const { ensureColombiaTimeGreetingAndGender } = await import("../_core/jania/parsers");
+
+        if (isAdmin && isMatchSearchQuery(input.message, true)) {
+          const matchResult = await executeAdminMatchSearch(input.message, true);
           if (matchResult.formattedReport) {
             await db.insert(messages).values([
               { conversationId, role: "user", content: input.message, messageType: "text" },
@@ -358,25 +375,51 @@ export const janIARouter = router({
               voiceResponse: matchResult.formattedReport,
               matches: matchResult.matches,
               totalFound: matchResult.totalFound,
-              queryType: matchResult.queryType
+              queryType: matchResult.queryType,
+              isMatchResult: true,
+              isAdmin: true,
             };
           }
+        } else if (!isAdmin && (isUserMatchCheckRequest(input.message) || isMatchSearchQuery(input.message, false))) {
+          const publicMatchRes = await lookupUserMatchesAndFormatReply({
+            userId: mockUserId,
+            userText: input.message,
+            displayName: webContext.resolvedDisplayName || mockUserName,
+          });
+          const safePublicReply = ensureColombiaTimeGreetingAndGender(
+            sanitizeMatchPublicText(publicMatchRes.reply) || publicMatchRes.reply,
+            {
+              timeSalutation: webContext.timeGreeting,
+              displayName: webContext.resolvedDisplayName,
+              isOngoingChat: recentHistory.length > 0,
+              gender: webContext.gender,
+            },
+          );
+          await db.insert(messages).values([
+            { conversationId, role: "user", content: input.message, messageType: "text" },
+            { conversationId, role: "janIA", content: safePublicReply, messageType: "text" },
+          ]);
+          await db.update(conversations).set({ lastMessage: safePublicReply, updatedAt: new Date() }).where(eq(conversations.id, conversationId));
+          return {
+            content: safePublicReply,
+            response: safePublicReply,
+            conversationId,
+            wantsVoice: false,
+            voiceResponse: safePublicReply,
+            matches: [],
+            totalFound: publicMatchRes.totalFound,
+            isMatchResult: true,
+            isAdmin: false,
+          };
         }
 
-        // Contexto persistente de nombre, género, rol y directivas de onboarding
-        const webContext = await buildWebChatLlmContext({
-          message: input.message,
-          userId: mockUserId,
-          registeredName: mockUserName || null,
-          hasPreviousMessages: recentHistory.length > 0,
-        });
-
-        // 🛡️ Skills Determinísticas Completas (CTL, POT, FinTax, Minutas, PH, IDU, Predial, Identidad/RUES, Notarial, ACM, Marketing)
+        // 🛡️ Skills Determinísticas Completas (CTL, POT, FinTax, Minutas, PH, IDU, Predial, Identidad/RUES, Notarial, ACM, Marketing, Estudio Creativo, Códigos MATCH y Guardado Directo)
         const lastWebAssistantTurn = recentHistory.find(m => m.role !== "user")?.content || "";
         const skillRes = await evaluateWebDeterministicSkills({
           message: input.message,
           userId: mockUserId,
           userName: webContext.resolvedDisplayName || mockUserName,
+          isAdmin,
           hasActiveHistory: recentHistory.length > 0,
           lastAssistantText: lastWebAssistantTurn,
           formatRawListingGuide: buildWebGroup1ListingRedirectGuide,
@@ -388,6 +431,8 @@ export const janIARouter = router({
           stickerUrl = skillRes.stickerUrl;
           pdfUrl = skillRes.pdfUrl;
           pdfFileName = skillRes.pdfFileName;
+          generatedImageUrl = skillRes.imageUrl;
+          generatedImageFileName = skillRes.imageFileName;
         } else {
           // Razonamiento IA Pura con memoria de 20 turnos, grounding en vivo, RAG compacto y stickers 3D
           const { invokeLLM, classifyLlmReasoningComplexity } = await import("../_core/llm");
@@ -442,6 +487,7 @@ export const janIARouter = router({
               userMessage: input.message,
               userId: mockUserId,
               userName: webContext.resolvedDisplayName || mockUserName,
+              isAdmin,
               highReasoning: complexity.highReasoning,
               allowPaidFailover: complexity.allowPaidFailover,
               enableSearch: webContext.needsLiveSearch && process.env.NODE_ENV !== "test",
@@ -456,14 +502,29 @@ export const janIARouter = router({
               pdfUrl = loopRes.pdfUrl;
               pdfFileName = loopRes.pdfFileName;
             }
+            if (loopRes.imageUrl) {
+              generatedImageUrl = loopRes.imageUrl;
+              generatedImageFileName = loopRes.imageFileName;
+            }
           } catch (llmErr: any) {
             console.warn("[JanIA-Chat] Fallback en LLM por congestión:", llmErr?.message);
-            janIAResponse = `¡Hola${webContext.resolvedDisplayName ? `, ${webContext.resolvedDisplayName}` : ""}! Con gusto te asesoro. He recibido tu consulta: "${input.message.slice(0, 120)}". En este instante nuestros servicios de inteligencia inmobiliaria están activos y cruzando oportunidades. ¿Deseas que realicemos un cálculo específico, estudio de mercado o revisión de documentos?`;
+            janIAResponse = `¡${webContext.timeGreeting}${webContext.resolvedDisplayName ? `, ${webContext.resolvedDisplayName}` : ""}! Con gusto te asesoro. He recibido tu consulta: "${input.message.slice(0, 120)}". En este instante nuestros servicios de inteligencia inmobiliaria están activos y cruzando oportunidades. ¿Deseas que realicemos un cálculo específico, estudio de mercado o revisión de documentos?`;
           }
 
           if (!janIAResponse || janIAResponse.trim() === "") {
-            janIAResponse = `¡${timeGreeting}${webContext.resolvedDisplayName ? `, ${webContext.resolvedDisplayName}` : ""}! ¡Bienvenido(a) a VECY BIENES RAÍCES! ${webContext.resolvedDisplayName ? "¿En qué consulta jurídica, de avalúo, financiera, de marketing o MATCH inmobiliario puedo asesorarte hoy?" : "¿Con quién tengo el gusto de conversar hoy y en qué tema inmobiliario te puedo ayudar?"}`;
+            janIAResponse = `¡${timeGreeting}${webContext.resolvedDisplayName ? `, ${webContext.resolvedDisplayName}` : ""}! ¡${webContext.gender === "F" ? "Bienvenida" : webContext.gender === "M" ? "Bienvenido" : "Te damos la bienvenida"} a VECY BIENES RAÍCES! ${webContext.resolvedDisplayName ? "¿En qué consulta jurídica, de avalúo, financiera, de marketing o MATCH inmobiliario puedo asesorarte hoy?" : "¿Con quién tengo el gusto de conversar hoy y en qué tema inmobiliario te puedo ayudar?"}`;
           }
+        }
+
+        // Blindaje unificado de saludo horario Colombia + concordancia M/F/N + anti-bypass en Web
+        janIAResponse = ensureColombiaTimeGreetingAndGender(janIAResponse, {
+          timeSalutation: webContext.timeGreeting,
+          displayName: webContext.resolvedDisplayName,
+          isOngoingChat: recentHistory.length > 0,
+          gender: webContext.gender,
+        });
+        if (!isAdmin && (isUserMatchCheckRequest(input.message) || isMatchSearchQuery(input.message, false))) {
+          janIAResponse = sanitizeMatchPublicText(janIAResponse) || janIAResponse;
         }
 
         // Save user message
@@ -474,15 +535,27 @@ export const janIARouter = router({
           messageType: 'text',
         });
 
-        // Save JanIA response (clean text + sticker/pdf metadata)
+        // Save JanIA response (clean text + sticker/pdf/image metadata)
+        const responseMetadata: Record<string, any> = {};
+        if (stickerUrl) {
+          responseMetadata.stickerUrl = stickerUrl;
+          responseMetadata.stickerKey = stickerKey;
+        }
+        if (pdfUrl) {
+          responseMetadata.pdfUrl = pdfUrl;
+          responseMetadata.pdfFileName = pdfFileName;
+        }
+        if (generatedImageUrl) {
+          responseMetadata.imageUrl = generatedImageUrl;
+          responseMetadata.imageFileName = generatedImageFileName;
+        }
+
         await db.insert(messages).values({
           conversationId: conversationId,
           role: 'janIA',
           content: janIAResponse,
           messageType: 'text',
-          ...(stickerUrl || pdfUrl
-            ? { metadata: { ...(stickerUrl ? { stickerUrl, stickerKey } : {}), ...(pdfUrl ? { pdfUrl, pdfFileName } : {}) } }
-            : {}),
+          ...(Object.keys(responseMetadata).length > 0 ? { metadata: responseMetadata } : {}),
         });
 
         // Update conversation
@@ -504,6 +577,8 @@ export const janIARouter = router({
           stickerUrl,
           pdfUrl,
           pdfFileName,
+          imageUrl: generatedImageUrl,
+          imageFileName: generatedImageFileName,
         };
 
       } catch (error) {

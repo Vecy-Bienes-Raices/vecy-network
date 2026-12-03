@@ -17408,9 +17408,58 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-moderacion-grupos-borrado-videos-menciones-azul-v34-56",
       );
       expect(seed56?.active).toBe(true);
-      expect(VECY_VERSION).toBe("v34.56");
+      expect(VECY_VERSION).toMatch(/^v34\.(5[6-9]|[6-9]\d)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toBe("34.56.0");
+      expect(pkg.version).toMatch(/^34\.(5[6-9]|[6-9]\d)\.0$/);
+    });
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  describe("Suite 243 — Paridad Total WhatsApp ↔ Chat Web, Blindaje MATCH (#M...) y Respaldo ADRES (v34.57)", () => {
+    it("1. Verifica sanitización anti-bypass, explicación pedagógica de códigos #M..., herramientas web y respaldo ADRES", async () => {
+      const fs = await import("fs");
+      const { sanitizeMatchPublicText, formatUserMatchCodesMessage } = await import(
+        "../_core/jania/dmListingAndMatchService"
+      );
+      const { JANIA_WEB_TOOL_NAMES } = await import("../_core/jania/webToolsService");
+
+      const cleaned = sanitizeMatchPublicText("Apto Cedritos 3112223344 valor $480.000.000 COP");
+      expect(cleaned).not.toContain("3112223344");
+      expect(cleaned).toContain("$480.000.000 COP");
+
+      const msg = formatUserMatchCodesMessage({
+        displayName: "Laura",
+        matches: [{ matchCode: "#M777", score: 91, summary: "Apto Cedritos 3112223344" }],
+      });
+      expect(msg).toContain("#M777");
+      expect(msg).not.toContain("3112223344");
+      expect(msg).toContain("Jani Alves o Eduardo Rivera");
+      expect(msg).toContain("316 656 9719");
+
+      expect(JANIA_WEB_TOOL_NAMES.has("registrar_inmueble_o_requerimiento")).toBe(true);
+      expect(JANIA_WEB_TOOL_NAMES.has("consultar_matches_o_codigo")).toBe(true);
+      expect(JANIA_WEB_TOOL_NAMES.has("generar_imagen_creativa_whatsapp")).toBe(true);
+
+      const janIaRouterSrc = fs.readFileSync("server/routers/janIA.ts", "utf-8");
+      expect(janIaRouterSrc).toContain("lookupUserMatchesAndFormatReply");
+      expect(janIaRouterSrc).toContain("matches: []");
+
+      const identitySrc = fs.readFileSync("server/_core/identityVerificationService.ts", "utf-8");
+      expect(identitySrc).toContain("https://www.adres.gov.co/consulte-su-eps");
+    });
+
+    it("2. Verifica semilla v34.57 y versión oficial v34.57 (34.57.0)", async () => {
+      const fs = await import("fs");
+      const { SEED_TEACHINGS } = await import("../_core/jania/founderKnowledgeService");
+      const { VECY_VERSION } = await import("../../shared/const");
+
+      const seed57 = SEED_TEACHINGS.find(
+        (t) => t.id === "seed-paridad-web-whatsapp-codigos-match-antibypass-v34-57",
+      );
+      expect(seed57?.active).toBe(true);
+      expect(VECY_VERSION).toBe("v34.57");
+      const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
+      expect(pkg.version).toBe("34.57.0");
     });
   });
 });

@@ -51,6 +51,8 @@ interface Message {
   stickerUrl?: string;
   pdfUrl?: string;
   pdfFileName?: string;
+  imageUrl?: string;
+  imageFileName?: string;
   timestamp: Date;
 }
 
@@ -403,6 +405,8 @@ export default function JanIAConsole() {
         stickerUrl: m.metadata?.stickerUrl,
         pdfUrl: m.metadata?.pdfUrl,
         pdfFileName: m.metadata?.pdfFileName,
+        imageUrl: m.metadata?.imageUrl,
+        imageFileName: m.metadata?.imageFileName,
         timestamp: new Date(m.createdAt),
       }));
       setMessages(mapped);
@@ -459,6 +463,8 @@ export default function JanIAConsole() {
         stickerUrl: (response as any)?.stickerUrl,
         pdfUrl: (response as any)?.pdfUrl,
         pdfFileName: (response as any)?.pdfFileName,
+        imageUrl: (response as any)?.imageUrl,
+        imageFileName: (response as any)?.imageFileName,
         timestamp: new Date(),
       };
 
@@ -1112,6 +1118,33 @@ export default function JanIAConsole() {
                                 <Download className="w-3.5 h-3.5" />
                                 <span>Descargar PDF</span>
                               </button>
+                            </div>
+                          )}
+
+                          {/* 🎨 TARJETA DE PIEZA GRÁFICA INMOBILIARIA GENERADA (Estudio Creativo JanIA) */}
+                          {message.role === 'janIA' && message.imageUrl && (
+                            <div className="mt-4 rounded-2xl bg-black/70 border border-amber-500/35 overflow-hidden shadow-lg">
+                              <img
+                                src={message.imageUrl}
+                                alt={message.imageFileName || 'Diseño inmobiliario generado por JanIA'}
+                                className="w-full max-h-[360px] object-contain bg-black"
+                                loading="lazy"
+                              />
+                              <div className="p-3 border-t border-amber-500/20 flex items-center justify-between gap-3 bg-zinc-950/90">
+                                <span className="text-xs font-semibold text-amber-200 truncate">
+                                  {message.imageFileName || 'Diseño Inmobiliario JanIA.png'}
+                                </span>
+                                <a
+                                  href={message.imageUrl}
+                                  download={message.imageFileName || 'jania_diseno.png'}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#bf953f] to-[#aa771c] text-black text-xs font-bold hover:brightness-110 transition-all flex items-center gap-1.5 shrink-0 shadow-sm"
+                                >
+                                  <Download className="w-3.5 h-3.5" />
+                                  <span>Descargar Imagen</span>
+                                </a>
+                              </div>
                             </div>
                           )}
 

@@ -14,7 +14,9 @@ import {
   shouldDirectBypassToolResponse,
   type JaniaDmToolType,
 } from "./handlers/dmHandler";
-import { persistWebGeneratedPdf } from "./handlers/webChatService";
+import { persistWebGeneratedImage, persistWebGeneratedPdf } from "./handlers/webChatService";
+import { popLatestDmCreativeImage } from "./creativeStudioImageService";
+import { sanitizeMatchPublicText } from "./dmListingAndMatchService";
 import {
   formatAsyncTaskStatusReply,
   getAsyncTaskStatus,
@@ -35,6 +37,9 @@ export const JANIA_WEB_TOOL_NAMES = new Set<string>([
   "auditar_o_redactar_marketing_inmobiliario",
   "navegar_o_buscar_web",
   "consultar_estado_tramite_asincrono",
+  "registrar_inmueble_o_requerimiento",
+  "consultar_matches_o_codigo",
+  "generar_imagen_creativa_whatsapp",
 ]);
 
 const ASYNC_STATUS_TOOL_DECLARATION = {
@@ -68,6 +73,7 @@ export interface WebAgentLoopParams {
   userMessage: string;
   userId: string;
   userName?: string;
+  isAdmin?: boolean;
   highReasoning: boolean;
   allowPaidFailover: boolean;
   enableSearch: boolean;
@@ -79,12 +85,17 @@ export interface WebAgentLoopResult {
   replyText: string;
   pdfUrl?: string;
   pdfFileName?: string;
+  imageUrl?: string;
+  imageFileName?: string;
   toolsUsed: string[];
 }
 
 export async function runWebAgentToolLoop(params: WebAgentLoopParams): Promise<WebAgentLoopResult> {
   const callLlm = params.invokeLlmFn ?? invokeLLM;
   const runTool = params.executeToolFn ?? executeJaniaDmTool;
+  const effectiveUserId = params.isAdmin && !String(params.userId || "").startsWith("web-admin-")
+    ? `web-admin-${params.userId}`
+    : params.userId;
 
   // Regla Gemini: googleSearch (enableSearch) no puede combinarse con functionDeclarations.
   const webTools = params.enableSearch ? undefined : getJaniaWebTools();
@@ -93,6 +104,8 @@ export async function runWebAgentToolLoop(params: WebAgentLoopParams): Promise<W
 
   let pdfUrl: string | undefined;
   let pdfFileName: string | undefined;
+  let imageUrl: string | undefined;
+  let imageFileName: string | undefined;
   let lastToolResult: { toolType: string; resultJson: Record<string, any> } | null = null;
 
   let firstRes: any;
@@ -142,7 +155,7 @@ export async function runWebAgentToolLoop(params: WebAgentLoopParams): Promise<W
     if (!fnCall || !fnCall.name) {
       const content = String(currentRes?.choices?.[0]?.message?.content || "").trim();
       if (content) {
-        return { replyText: content, pdfUrl, pdfFileName, toolsUsed };
+        return { replyText: content, pdfUrl, pdfFileName, imageUrl, imageFileName, toolsUsed };
       }
       break;
     }
@@ -179,7 +192,7 @@ export async function runWebAgentToolLoop(params: WebAgentLoopParams): Promise<W
       toolExec = await runTool(
         fnCall.name,
         fnArgs,
-        params.userId,
+        effectiveUserId,
         params.userName || "Visitante Web",
         params.userMessage,
         false,
@@ -195,7 +208,7 @@ export async function runWebAgentToolLoop(params: WebAgentLoopParams): Promise<W
 
     lastToolResult = toolExec;
 
-    const latestPdf = popLatestDmPdf(params.userId);
+    const latestPdf = popLatestDmPdf(effectiveUserId) || popLatestDmPdf(params.userId);
     if (latestPdf?.pdfBuffer) {
       pdfFileName = latestPdf.pdfFileName;
       pdfUrl = persistWebGeneratedPdf(latestPdf.pdfBuffer, latestPdf.pdfFileName);
@@ -203,10 +216,26 @@ export async function runWebAgentToolLoop(params: WebAgentLoopParams): Promise<W
       pdfUrl = toolExec.resultJson.pdfUrl;
     }
 
+    const latestCreative = popLatestDmCreativeImage(effectiveUserId) || popLatestDmCreativeImage(params.userId);
+    if (latestCreative?.buffer) {
+      imageFileName = latestCreative.fileName;
+      imageUrl = persistWebGeneratedImage(latestCreative.buffer, latestCreative.fileName);
+    }
+
+    // Doble capa anti-bypass en web para match / registro cuando no es admin
+    if (!params.isAdmin && (toolExec.toolType === "match" || toolExec.toolType === "registro_inmueble")) {
+      if (typeof toolExec.resultJson?.reporteOficial === "string") {
+        toolExec.resultJson.reporteOficial =
+          sanitizeMatchPublicText(toolExec.resultJson.reporteOficial) || toolExec.resultJson.reporteOficial;
+      }
+    }
+
     if (
       typeof toolExec.resultJson?.reporteOficial === "string" &&
       toolExec.resultJson.reporteOficial.trim().length > 0 &&
       (fnCall.name === "consultar_estado_tramite_asincrono" ||
+        toolExec.toolType === "match" ||
+        toolExec.toolType === "registro_inmueble" ||
         shouldDirectBypassToolResponse(
           toolExec.toolType as JaniaDmToolType,
           toolExec.resultJson,
@@ -214,11 +243,28 @@ export async function runWebAgentToolLoop(params: WebAgentLoopParams): Promise<W
         ))
     ) {
       const baseReport = toolExec.resultJson.reporteOficial.trim();
-      const withPdf =
-        pdfUrl && !baseReport.includes(pdfUrl)
-          ? `${baseReport}\n\n📥 *Descargar documento PDF:* https://vecygroup.com${pdfUrl.startsWith("/") ? "" : "/"}${pdfUrl}`
+      const safeBaseReport =
+        !params.isAdmin && (toolExec.toolType === "match" || toolExec.toolType === "registro_inmueble")
+          ? sanitizeMatchPublicText(baseReport) || baseReport
           : baseReport;
-      return { replyText: withPdf, pdfUrl, pdfFileName, toolsUsed };
+      const withPdf =
+        pdfUrl && !safeBaseReport.includes(pdfUrl)
+          ? `${safeBaseReport}\n\n📥 *Descargar documento PDF:* https://vecygroup.com${pdfUrl.startsWith("/") ? "" : "/"}${pdfUrl}`
+          : safeBaseReport;
+      return { replyText: withPdf, pdfUrl, pdfFileName, imageUrl, imageFileName, toolsUsed };
+    }
+
+    if (imageUrl && !String(toolExec.resultJson?.reporteOficial || "").trim()) {
+      return {
+        replyText:
+          `🎨 *¡Listo${params.userName ? `, ${params.userName}` : ""}!* Diseñé tu pieza gráfica inmobiliaria HD (*1080×1080*) en nuestro Estudio Creativo VECY.\n\n` +
+          `✨ Ya puedes previsualizarla y descargarla justo debajo de este mensaje.`,
+        pdfUrl,
+        pdfFileName,
+        imageUrl,
+        imageFileName,
+        toolsUsed,
+      };
     }
 
     workingMessages.push(
@@ -257,7 +303,7 @@ export async function runWebAgentToolLoop(params: WebAgentLoopParams): Promise<W
           pdfUrl && !finalContent.includes(pdfUrl)
             ? `${finalContent}\n\n📥 *Descargar documento PDF:* https://vecygroup.com${pdfUrl.startsWith("/") ? "" : "/"}${pdfUrl}`
             : finalContent;
-        return { replyText: withPdf, pdfUrl, pdfFileName, toolsUsed };
+        return { replyText: withPdf, pdfUrl, pdfFileName, imageUrl, imageFileName, toolsUsed };
       }
     }
   }
@@ -267,9 +313,11 @@ export async function runWebAgentToolLoop(params: WebAgentLoopParams): Promise<W
       replyText: String(lastToolResult.resultJson.reporteOficial),
       pdfUrl,
       pdfFileName,
+      imageUrl,
+      imageFileName,
       toolsUsed,
     };
   }
 
-  return { replyText: "", pdfUrl, pdfFileName, toolsUsed };
+  return { replyText: "", pdfUrl, pdfFileName, imageUrl, imageFileName, toolsUsed };
 }

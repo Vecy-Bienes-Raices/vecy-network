@@ -65,9 +65,11 @@ import {
   getColombiaDateTimeContext
 } from "../parsers";
 import {
+  formatUserMatchCodesMessage,
   isDirectDmPropertyOfferOrCompleteDemand,
   isUserMatchCheckRequest,
   lookupUserMatchesAndFormatReply,
+  sanitizeMatchPublicText,
   saveDmListingAndCheckMatches
 } from "../dmListingAndMatchService";
 import { resolveNameAndGender, getCanonicalCompositeName, extractIntroducedName, isGenericOrNumericName } from "../../nameAndGenderResolver";
@@ -747,9 +749,16 @@ export async function executeJaniaDmTool(
     case "consultar_matches_o_codigo": {
       const query = String(args.consulta || args.codigo || args.query || rawUserText || "").trim();
       const { executeAdminMatchSearch } = await import("../../adminMatchAssistantService");
-      const isEduardo = /eduardo/i.test(_userName || "") || userId.includes("3192919978") || userId.includes("225954035179724") || userId.includes("167108705018103");
-      const isJani = /jani/i.test(_userName || "") || userId.includes("3188096811") || userId.includes("182781141344345") || userId.includes("218820279050385");
-      const isAdminCaller = isEduardo || isJani || userId.includes("3166569719");
+      const uid = String(userId || "");
+      const isAdminCaller =
+        uid.startsWith("web-admin-") ||
+        uid.includes("3192919978") ||
+        uid.includes("225954035179724") ||
+        uid.includes("167108705018103") ||
+        uid.includes("3188096811") ||
+        uid.includes("182781141344345") ||
+        uid.includes("218820279050385") ||
+        uid.includes("3166569719");
 
       if (!isAdminCaller) {
         const publicMatchRes = await lookupUserMatchesAndFormatReply({
@@ -762,10 +771,10 @@ export async function executeJaniaDmTool(
           resultJson: {
             solicitud: "consulta_matches",
             consulta: query,
-            reporteOficial: publicMatchRes.reply,
+            reporteOficial: sanitizeMatchPublicText(publicMatchRes.reply) || publicMatchRes.reply,
             matchesEncontrados: publicMatchRes.matches,
             totalFound: publicMatchRes.totalFound,
-            contactoMesaCoincidencias: "+57 316 656 9719 (Jani Alves / Eduardo Rivera)",
+            contactoMesaCoincidencias: "+57 316 656 9719 (Eduardo Rivera / Jani Alves)",
           }
         };
       }
@@ -852,12 +861,10 @@ export async function executeJaniaDmTool(
           if (Array.isArray(rawMatches) && rawMatches.length > 0) {
             matchesSummary = rawMatches.slice(0, 3).map((m: any) => ({
               matchCode: `#M${m.matchId || m.id}`,
-              propertyCode: m.propertyId ? `PROP-${m.propertyId}` : undefined,
-              propertyId: m.propertyId,
               score: Math.round(Number(m.score || 0)),
-              tipoInmueble: m.propertyType || m.tipoInmuebleDeseado || "Inmueble",
-              zona: m.zone || m.addressNeighborhood || m.zonaDeseada || "Colombia",
-              ciudad: m.addressCity || m.ciudadDeseada || "Colombia",
+              tipoInmueble: sanitizeMatchPublicText(m.propertyType || m.tipoInmuebleDeseado || "Inmueble") || "Inmueble",
+              zona: sanitizeMatchPublicText(m.zone || m.addressNeighborhood || m.zonaDeseada || "Colombia") || "Colombia",
+              ciudad: sanitizeMatchPublicText(m.addressCity || m.ciudadDeseada || "Colombia") || "Colombia",
               precioOCanon: m.rentPrice || m.rent_price
                 ? `$${Number(m.rentPrice || m.rent_price).toLocaleString('es-CO')} COP/mes`
                 : m.price
@@ -878,6 +885,24 @@ export async function executeJaniaDmTool(
       const signatureRequiredBeforeCodes = false;
 
       const matchesForLlm = matchesSummary;
+      const savedOfficialCode = res.savedId ? `${res.savedType === 'requirement' ? 'REQ-' : 'PROP-'}${res.savedId}` : undefined;
+      const savedKindForReport: "offer" | "demand" =
+        res.savedType === "requirement" || res.classification === "REQUERIMIENTO" ? "demand" : "offer";
+      const reporteOficialRegistro =
+        res.inserted && res.savedId && matchesSummary.length > 0
+          ? formatUserMatchCodesMessage({
+              matches: matchesSummary.map((m) => ({
+                matchCode: m.matchCode,
+                score: m.score,
+                summary: `${m.tipoInmueble}${m.area ? ` (${m.area})` : ""}`,
+                zone: m.zona,
+                priceLabel: m.precioOCanon,
+              })),
+              displayName: _userName,
+              savedRecordCode: savedOfficialCode,
+              savedKind: savedKindForReport,
+            })
+          : undefined;
 
       return {
         toolType: "registro_inmueble",
@@ -895,6 +920,7 @@ export async function executeJaniaDmTool(
           signatureRequiredBeforeCodes,
           signatureUrl,
           matchesEncontrados: matchesForLlm,
+          ...(reporteOficialRegistro ? { reporteOficial: reporteOficialRegistro } : {}),
           detalle: res.inserted && res.savedId
             ? `Registro guardado exitosamente en la base de datos de VECY BIENES RAÍCES con código oficial ${res.savedType === 'requirement' ? 'REQ-' : 'PROP-'}${res.savedId} (ID #${res.savedId}). ` +
               (args.esPropietarioDirecto
@@ -903,7 +929,7 @@ export async function executeJaniaDmTool(
                   ? "AGENTE QUE RECHAZA EL MODELO 40/20/40: Confírmale que queda registrado en el sistema con su radicado oficial, pero adviértele que la gratuidad de MATCHES aplica únicamente bajo el esquema 40/20/40 y que será contactado por la dirección comercial para adquirir un plan de pago mensual o anual. "
                   : "")) +
               (matchesSummary.length > 0
-                ? `Se encontraron ${matchesSummary.length} cruces de alta afinidad (Match). ENTREGA DIRECTAMENTE los códigos de MATCH (#M...) y características generales (JAMÁS reveles teléfonos ni nombres de contrapartes) e indica al usuario comunicarse con Jani Alves o Eduardo Rivera al +57 316 656 9719 pasando esos códigos del MATCH para ubicarlos en nuestra Bandeja de Coincidencias y conectar a las partes.`
+                ? `Se encontraron ${matchesSummary.length} cruces de alta afinidad (Match). ENTREGA ÚNICAMENTE los códigos de MATCH (#M...) y características sanitizadas (JAMÁS reveles teléfonos, correos ni nombres de contrapartes externas) y explica con claridad para qué sirven esos códigos y cómo gestionarlos paso a paso contactando a Eduardo Rivera o Jani Alves al +57 316 656 9719 para ubicarlos en nuestra Bandeja de Coincidencias y conectar a las partes.`
                 : "No se encontraron coincidencias inmediatas con el umbral 85%-100%, pero el registro quedó 100% activo en el radar 24/7 de VECY Network.")
             : "No se pudo insertar el registro (datos incompletos o faltantes)."
         }

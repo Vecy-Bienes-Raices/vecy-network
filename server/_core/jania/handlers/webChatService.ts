@@ -71,6 +71,12 @@ import {
   buildNonRealEstateBoundaryReply,
   checkNonRealEstatePrivateAbuse,
 } from "../heuristics";
+import {
+  isDirectDmPropertyOfferOrCompleteDemand,
+  isUserMatchCheckRequest,
+  lookupUserMatchesAndFormatReply,
+  saveDmListingAndCheckMatches,
+} from "../dmListingAndMatchService";
 
 export interface WebSkillEvaluationResult {
   handled: boolean;
@@ -78,9 +84,35 @@ export interface WebSkillEvaluationResult {
   pdfBuffer?: Buffer;
   pdfFileName?: string;
   pdfUrl?: string;
+  imageUrl?: string;
+  imageFileName?: string;
   stickerKey?: string;
   stickerUrl?: string;
   wantsVoice?: boolean;
+}
+
+/**
+ * Persiste en disco (public/uploads/jania-media) cualquier imagen creativa generada
+ * en la consulta web para previsualizarla y descargarla desde el navegador.
+ */
+export function persistWebGeneratedImage(imgBuffer?: Buffer | null, imgFileName?: string): string | undefined {
+  if (!imgBuffer || imgBuffer.length === 0) return undefined;
+  const safeBase = (imgFileName || "Diseno_VECY.png").replace(/[^a-zA-Z0-9._-]/g, "_");
+  if (process.env.NODE_ENV === "test") {
+    return `/uploads/jania-media/${safeBase}`;
+  }
+  try {
+    const mediaDir = path.resolve(process.cwd(), "public/uploads/jania-media");
+    if (!fs.existsSync(mediaDir)) {
+      fs.mkdirSync(mediaDir, { recursive: true });
+    }
+    const finalName = `${Date.now()}_${safeBase}`;
+    fs.writeFileSync(path.join(mediaDir, finalName), imgBuffer);
+    return `/uploads/jania-media/${finalName}`;
+  } catch (err: any) {
+    console.warn("[WebChatService] No se pudo guardar imagen creativa en disco:", err?.message);
+    return undefined;
+  }
 }
 
 /**
@@ -176,11 +208,12 @@ export async function evaluateWebDeterministicSkills(params: {
   message: string;
   userId: string;
   userName?: string;
+  isAdmin?: boolean;
   hasActiveHistory: boolean;
   lastAssistantText?: string;
   formatRawListingGuide?: (args: { userName?: string; isRequirement: boolean }) => string;
 }): Promise<WebSkillEvaluationResult> {
-  const { message, userId, userName, hasActiveHistory, lastAssistantText, formatRawListingGuide } = params;
+  const { message, userId, userName, isAdmin, hasActiveHistory, lastAssistantText, formatRawListingGuide } = params;
   const clean = (message || "").trim();
   if (!clean) return { handled: false };
 
@@ -602,6 +635,72 @@ export async function evaluateWebDeterministicSkills(params: {
     };
   }
 
+  // 13.7 Estudio Creativo Web (flyer / banner / imagen promocional HD 1080x1080 a $0 COP)
+  if (process.env.NODE_ENV !== "test") {
+    const { isExplicitCreativeImageRequest, generateCustomUserCreativeImage } = await import("../creativeStudioImageService");
+    if (isExplicitCreativeImageRequest(clean)) {
+      try {
+        const creativeRes = await generateCustomUserCreativeImage({
+          userPrompt: clean,
+          title: clean.slice(0, 80),
+        });
+        if (creativeRes?.buffer) {
+          const imageUrl = persistWebGeneratedImage(creativeRes.buffer, creativeRes.fileName);
+          if (imageUrl) {
+            return {
+              handled: true,
+              replyText:
+                `🎨 *¡Listo${userName ? `, ${userName}` : ""}!* Diseñé tu pieza gráfica inmobiliaria HD (*1080×1080*) en nuestro Estudio Creativo VECY.\n\n` +
+                `✨ Ya puedes previsualizarla y descargarla justo debajo de este mensaje para publicarla en WhatsApp, Instagram o Facebook.`,
+              imageUrl,
+              imageFileName: creativeRes.fileName,
+              stickerKey: "gracias_brillo",
+              stickerUrl: "/assets/stickers/jania_gracias_brillo.webp",
+            };
+          }
+        }
+      } catch (imgErr: any) {
+        console.warn("[WebChatService] Error generando pieza creativa en Web:", imgErr?.message);
+      }
+    }
+  }
+
+  // 13.8 Consulta segura de códigos MATCH (#M...) para usuarios no-admin (0% contactos externos)
+  if (!isAdmin && isUserMatchCheckRequest(clean)) {
+    const matchLookup = await lookupUserMatchesAndFormatReply({
+      userId,
+      userText: clean,
+      displayName: userName,
+    });
+    return {
+      handled: true,
+      replyText: matchLookup.reply,
+      stickerKey: matchLookup.totalFound > 0 ? "gracias_alegre" : "ok",
+      stickerUrl: matchLookup.totalFound > 0 ? "/assets/stickers/jania_gracias_alegre.webp" : "/assets/stickers/jania_ok.webp",
+    };
+  }
+
+  // 13.9 Guardado directo de Oferta o Demanda completa en Chat Web hacia PostgreSQL + Match >= 85%
+  if (process.env.NODE_ENV !== "test") {
+    const dmSaveCheck = isDirectDmPropertyOfferOrCompleteDemand(clean, false);
+    if (dmSaveCheck.shouldSave) {
+      const saveRes = await saveDmListingAndCheckMatches({
+        text: clean,
+        userId,
+        userName,
+        displayName: userName,
+      }).catch(() => ({ saved: false, matches: [] as any[], reply: undefined }));
+      if (saveRes.saved && saveRes.reply) {
+        return {
+          handled: true,
+          replyText: saveRes.reply,
+          stickerKey: saveRes.matches.length > 0 ? "gracias_brillo" : "ok",
+          stickerUrl: saveRes.matches.length > 0 ? "/assets/stickers/jania_gracias_brillo.webp" : "/assets/stickers/jania_ok.webp",
+        };
+      }
+    }
+  }
+
   // 14. Ficha cruda de publicación comercial en Web -> Orientación amable con plantilla completa para el Match
   const rawListingCheck = detectRawWebListingPost(clean);
   if (rawListingCheck.isRawListing) {
@@ -639,6 +738,8 @@ export async function buildWebChatLlmContext(params: {
 }): Promise<{
   resolvedDisplayName: string;
   isFemale: boolean;
+  gender: "F" | "M" | "N";
+  timeGreeting: string;
   userContextInstruction: string;
   onboardingDirectivesBlock: string;
   needsLiveSearch: boolean;
@@ -683,6 +784,8 @@ export async function buildWebChatLlmContext(params: {
   return {
     resolvedDisplayName,
     isFemale: nameInfo.isFemale,
+    gender: nameInfo.gender,
+    timeGreeting,
     userContextInstruction,
     onboardingDirectivesBlock,
     needsLiveSearch,
