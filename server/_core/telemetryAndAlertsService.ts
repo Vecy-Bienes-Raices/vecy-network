@@ -14,6 +14,7 @@ import { VECY_VERSION } from "../../shared/const";
 import { getLlmUsageStats, isTestEnvironment, type LlmUsageStats } from "./geminiKeyManager";
 import { getTtsUsageStats, type TtsUsageStats } from "./whatsapp-utils";
 import { getUserRoleDistributionStats, type RoleDistributionStats } from "./jania/sessionManager";
+import { getAdresProviderUsageStats, type AdresUsageStats } from "./adresProviderAdapter";
 import { sdk } from "./sdk";
 
 export type CostAlertChannel = "gemini_paid" | "tts_paid";
@@ -51,6 +52,7 @@ export interface OperationalTelemetrySnapshot {
     capExhausted: boolean;
   };
   roles: RoleDistributionStats;
+  adres: AdresUsageStats;
   alerts: {
     enabled: boolean;
     recipientPhone: string;
@@ -145,6 +147,7 @@ export async function getOperationalTelemetrySnapshot(): Promise<OperationalTele
       capExhausted: tts.globalDailyCap > 0 && tts.paidTtsCalls >= tts.globalDailyCap,
     },
     roles,
+    adres: getAdresProviderUsageStats(),
     alerts: {
       enabled: isCostAlertsEnabled(),
       recipientPhone: getCostAlertRecipientPhone(),

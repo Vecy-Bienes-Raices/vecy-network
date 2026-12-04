@@ -1322,6 +1322,54 @@ export const SEED_TEACHINGS: FounderTeaching[] = [
       "v34.57: Paridad total WhatsApp ↔ Chat Web, blindaje anti-bypass en códigos MATCH (#M...) con explicación pedagógica hacia +57 316 656 9719, Estudio Creativo en Web y enlace de respaldo ADRES.",
     createdAt: "2026-12-03T02:42:00.000Z",
     active: true
+  },
+  {
+    id: "seed-adres-eps-api-autorizada-cache-persistente-v34-58",
+    founderName: "Eduardo Rivera",
+    phoneOrJid: "573192919978@s.whatsapp.net",
+    topic: "ADRES / EPS sin Fricción: Adaptador Multi-Proveedor Autorizado (Verifik / TusDatos / Truora) + Caché Persistente 7 Días (v34.58)",
+    directive:
+      "Doctrina v34.58: 1) server/_core/adresProviderAdapter.ts implementa Capa 0 oficial autorizada para BDUA/ADRES sin CAPTCHA (Verifik /v2/co/adres con VERIFIK_API_TOKEN y soporte REST genérico vía ADRES_EXTERNAL_API_URL + ADRES_EXTERNAL_API_KEY) con tope diario ADRES_API_DAILY_CAP; 2) Caché persistente de 7 días en PostgreSQL (pendingSessions, clave adres_cache:<TIPO>:<DOC>) para sobrevivir reinicios de PM2 y minimizar consultas pagas; 3) Observabilidad en /admin (telemetryAndAlertsService.ts + AdminTelemetry.tsx) sin filtrar jamás secretos/tokens; 4) Cuando no haya proveedor pago configurado, opera a $0 COP con el respaldo limpio https://www.adres.gov.co/consulte-su-eps sin evadir CAPTCHAs.",
+    rawText:
+      "v34.58: Adaptador oficial multi-proveedor ADRES/EPS (Verifik/TusDatos/Truora) en Capa 0, caché persistente 7d en PostgreSQL, control diario de cupo y panel ADRES en /admin.",
+    createdAt: "2026-12-03T17:43:00.000Z",
+    active: true
+  },
+  {
+    id: "seed-flyers-fotos-reales-marca-blanca-estudio-creativo-v34-59",
+    founderName: "Eduardo Rivera",
+    phoneOrJid: "573192919978@s.whatsapp.net",
+    topic: "Estudio Creativo JanIA con 1 a 4 Fotos Reales del Inmueble y Modo Marca Blanca en WhatsApp + Web (v34.59)",
+    directive:
+      "Doctrina v34.59: 1) creativeStudioImageService.ts incorpora bandeja temporal por usuario (MAX_USER_REAL_PHOTOS = 4, TTL 30 min) mediante addUserRealPropertyPhoto / getUserRealPropertyPhotos / clearUserRealPropertyPhotos y el compositor renderRealPhotoPropertyFlyerWithPillow en Python/Pillow ($0 COP, 1080x1080) que maqueta 1, 2, 3 o 4 fotos reales con chips de especificaciones (extractPropertyFlyerSpecs); 2) Soporta Modo Negro/Oro VECY y Modo Marca Blanca Cero Rastro (detectWhiteLabelFlyerIntent: nombre y contacto propios sin referencias ni teléfonos VECY); 3) Conectado en WhatsApp DM (dmHandler.ts) y Chat Web (webChatService.ts, janIA.ts con resolveSafeUploadedWebPhotoPath anti path-traversal, y JanIAConsole.tsx con subida múltiple de hasta 4 imágenes).",
+    rawText:
+      "v34.59: Flyers HD 1080x1080 ($0 COP) con 1 a 4 fotos reales del inmueble y modo Marca Blanca en WhatsApp DM y Chat Web.",
+    createdAt: "2026-12-03T17:52:00.000Z",
+    active: true
+  },
+  {
+    id: "seed-seguimiento-automatico-tramites-trm-web-v34-60",
+    founderName: "Eduardo Rivera",
+    phoneOrJid: "573192919978@s.whatsapp.net",
+    topic: "Seguimiento Automático en Vivo de Trámites Asíncronos TRM-... en el Chat Web (v34.60)",
+    directive:
+      "Doctrina v34.60: 1) shared/asyncTramiteTracker.ts modela de forma isomórfica el rastreo automático de radicados TRM-XXXXXX (extractTramiteJobCode, computeAsyncTaskTrackerState, shouldContinueAsyncPolling cada 4s con tope de 5 min); 2) webChatService.ts + server/routers/janIA.ts propagan y persisten asyncJobId y asyncTaskType en mensajes del Chat Web para Predial, IDU, Cédula y RUES diferidos; 3) AsyncTramiteTrackerCard.tsx en JanIAConsole.tsx consulta trpc.janIA.getAsyncTaskStatus automáticamente hasta mostrar la respuesta oficial y el botón de descarga PDF sin recargar ni volver a escribir.",
+    rawText:
+      "v34.60: Tarjeta interactiva en vivo con barra de progreso, polling automático 4s a getAsyncTaskStatus y descarga PDF automática en Chat Web para trámites TRM-....",
+    createdAt: "2026-12-03T18:10:00.000Z",
+    active: true
+  },
+  {
+    id: "seed-biblioteca-tutoriales-interactivos-paso-a-paso-v34-61",
+    founderName: "Eduardo Rivera",
+    phoneOrJid: "573192919978@s.whatsapp.net",
+    topic: "Biblioteca de Tutoriales Interactivos Paso a Paso a $0 COP en WhatsApp, Grupo 2 y Chat Web (v34.61)",
+    directive:
+      "Doctrina v34.61: shared/interactiveTutorialsCatalog.ts provee 6 guías paso a paso verificadas a $0 COP (Firma Electrónica AND, Descargar CTL SNR, Consultar CHIP IDECA, Predial e IDU Bogotá, Fichas Marca Blanca/Brochure A4/Flyers 1-4 Fotos Reales y Cómo Publicar para MATCH 85%-100% + códigos #M...) con guardas anti-secuestro de trámites reales, conectadas en WhatsApp DM (dmHandler.ts), Grupo 2 (consultingHandler.ts) y Chat Web (webChatService.ts + menú rápido Tutoriales en JanIAConsole.tsx).",
+    rawText:
+      "v34.61: Biblioteca de 6 tutoriales interactivos paso a paso a $0 COP con menú rápido en Chat Web y respuestas directas en WhatsApp DM y Grupo 2.",
+    createdAt: "2026-12-03T22:08:00.000Z",
+    active: true
   }
 ];
 

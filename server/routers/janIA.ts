@@ -276,6 +276,7 @@ export const janIARouter = router({
         message: z.string(),
         propertyId: z.number().optional(),
         leadId: z.number().optional(),
+        photoUrls: z.array(z.string()).max(4).optional(),
       })
     )
     .mutation(async ({ input, ctx }) => {
@@ -322,7 +323,18 @@ export const janIARouter = router({
           evaluateWebDeterministicSkills,
           buildWebChatLlmContext,
           resolveWebStickerFromReply,
+          resolveSafeUploadedWebPhotoPath,
         } = await import("../_core/jania/handlers/webChatService");
+
+        if (Array.isArray(input.photoUrls) && input.photoUrls.length > 0) {
+          const { addUserRealPropertyPhoto } = await import("../_core/jania/creativeStudioImageService");
+          for (const rawPhotoUrl of input.photoUrls.slice(0, 4)) {
+            const safePath = resolveSafeUploadedWebPhotoPath(rawPhotoUrl);
+            if (safePath) {
+              addUserRealPropertyPhoto(mockUserId, safePath);
+            }
+          }
+        }
 
         // Fetch recent 20 messages for full conversational thread continuity
         const recentHistory = await db
@@ -341,6 +353,8 @@ export const janIARouter = router({
         let pdfFileName: string | undefined;
         let generatedImageUrl: string | undefined;
         let generatedImageFileName: string | undefined;
+        let asyncJobId: string | undefined;
+        let asyncTaskType: string | undefined;
 
         // Contexto persistente de nombre, género, rol y directivas de onboarding
         const webContext = await buildWebChatLlmContext({
@@ -433,6 +447,8 @@ export const janIARouter = router({
           pdfFileName = skillRes.pdfFileName;
           generatedImageUrl = skillRes.imageUrl;
           generatedImageFileName = skillRes.imageFileName;
+          asyncJobId = skillRes.asyncJobId;
+          asyncTaskType = skillRes.asyncTaskType;
         } else {
           // Razonamiento IA Pura con memoria de 20 turnos, grounding en vivo, RAG compacto y stickers 3D
           const { invokeLLM, classifyLlmReasoningComplexity } = await import("../_core/llm");
@@ -527,6 +543,12 @@ export const janIARouter = router({
           janIAResponse = sanitizeMatchPublicText(janIAResponse) || janIAResponse;
         }
 
+        // Detectar radicado TRM-... en respuesta si no vino directo del skill
+        if (!asyncJobId && janIAResponse) {
+          const { extractTramiteJobCode } = await import("../../shared/asyncTramiteTracker");
+          asyncJobId = extractTramiteJobCode(janIAResponse) || undefined;
+        }
+
         // Save user message
         await db.insert(messages).values({
           conversationId: conversationId,
@@ -535,7 +557,7 @@ export const janIARouter = router({
           messageType: 'text',
         });
 
-        // Save JanIA response (clean text + sticker/pdf/image metadata)
+        // Save JanIA response (clean text + sticker/pdf/image/asyncJob metadata)
         const responseMetadata: Record<string, any> = {};
         if (stickerUrl) {
           responseMetadata.stickerUrl = stickerUrl;
@@ -548,6 +570,10 @@ export const janIARouter = router({
         if (generatedImageUrl) {
           responseMetadata.imageUrl = generatedImageUrl;
           responseMetadata.imageFileName = generatedImageFileName;
+        }
+        if (asyncJobId) {
+          responseMetadata.asyncJobId = asyncJobId;
+          if (asyncTaskType) responseMetadata.asyncTaskType = asyncTaskType;
         }
 
         await db.insert(messages).values({
@@ -579,6 +605,8 @@ export const janIARouter = router({
           pdfFileName,
           imageUrl: generatedImageUrl,
           imageFileName: generatedImageFileName,
+          asyncJobId,
+          asyncTaskType,
         };
 
       } catch (error) {
@@ -732,6 +760,17 @@ export const janIARouter = router({
         const mockUserId = ctx.user ? `web-user-${ctx.user.id}` : `web-session-${input.sessionId}`;
         const mockUserName = ctx.user ? (ctx.user.name ?? undefined) : "Usuario Web";
 
+        let creativeTrayHint = "";
+        if (imageBuffer) {
+          try {
+            const { addUserRealPropertyPhoto } = await import("../_core/jania/creativeStudioImageService");
+            const tray = addUserRealPropertyPhoto(mockUserId, imageBuffer);
+            if (tray.count > 0) {
+              creativeTrayHint = `\n\n📸 *Bandeja Creativa (${tray.count}/4 fotos listas):* Puedes subir hasta 4 fotos del inmueble y escribirme *"Hazme un flyer con estas fotos..."* (estilo Negro/Oro VECY o Marca Blanca).`;
+            }
+          } catch {}
+        }
+
         const messageText = audioTranscriptionText
           ? `[Nota de voz / Audio transcrito]: ${audioTranscriptionText}`
           : `[Archivo: ${input.fileType}]`;
@@ -749,9 +788,10 @@ export const janIARouter = router({
           pdfMimeType
         );
 
-        const analysis = result.response && result.response.trim() !== ""
+        const baseAnalysis = result.response && result.response.trim() !== ""
           ? (result.dmResponse ? result.dmResponse + "\n\n" : "") + result.response
           : (result.dmResponse || result.response);
+        const analysis = baseAnalysis ? `${baseAnalysis}${creativeTrayHint}` : creativeTrayHint.trim();
 
         // Save conversation history in DB if it exists
         const conversation = await db

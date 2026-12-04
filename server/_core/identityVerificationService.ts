@@ -18,7 +18,16 @@ import {
   RuesActividadEconomica,
   RuesEstablecimientoInfo
 } from './ruesService';
-export { identityCache };
+import {
+  ADRES_OFFICIAL_SELF_CHECK_URL,
+  getPersistentAdresCache,
+  setPersistentAdresCache,
+  isExternalAdresProviderConfigured,
+  queryAdresViaAuthorizedProvider,
+  recordAdresCacheHit,
+  recordAdresFallbackLinkDelivery,
+} from './adresProviderAdapter';
+export { identityCache, ADRES_OFFICIAL_SELF_CHECK_URL };
 export const queryPoliciaNacional = (...args: any[]) => (agendaRouter.queryPoliciaNacional as any)(...args);
 export type { RepresentanteLegalInfo, RuesActividadEconomica, RuesEstablecimientoInfo };
 
@@ -631,6 +640,7 @@ export async function queryAdres(tipoDoc: string, numDoc: string): Promise<Adres
       identityCache.delete(cacheKey);
       identityCache.delete(`ADRES:${mappedTipo.toLowerCase()}:${cleanNum}`);
     } else if (cached.eps) {
+      recordAdresCacheHit();
       return {
         success: true,
         officialName: cached.fullName,
@@ -644,6 +654,39 @@ export async function queryAdres(tipoDoc: string, numDoc: string): Promise<Adres
     }
   }
 
+  // Caché persistente de 7 días en PostgreSQL (sobrevive reinicios PM2 y evita re-consultar API paga)
+  const persistedAdres = await getPersistentAdresCache(mappedTipo, cleanNum);
+  if (persistedAdres && persistedAdres.eps) {
+    const cleanEps = formatCleanEpsName(persistedAdres.eps);
+    const cleanReg = normalizeAdresRegimen(persistedAdres.regimen) || persistedAdres.regimen;
+    identityCache.set(cacheKey, {
+      fullName: persistedAdres.fullName || '',
+      eps: cleanEps,
+      estado: persistedAdres.estado,
+      regimen: cleanReg,
+      timestamp: Date.now(),
+    });
+    identityCache.set(`ADRES:${mappedTipo.toLowerCase()}:${cleanNum}`, {
+      fullName: persistedAdres.fullName || '',
+      eps: cleanEps,
+      estado: persistedAdres.estado,
+      regimen: cleanReg,
+      timestamp: Date.now(),
+    });
+    return {
+      success: true,
+      officialName: persistedAdres.fullName,
+      eps: cleanEps,
+      estado: persistedAdres.estado,
+      regimen: cleanReg,
+      departamento: persistedAdres.department,
+      municipio: persistedAdres.municipality,
+      documentType: mappedTipo,
+      documentNumber: cleanNum,
+      source: 'ADRES - Base de Datos Única de Afiliados (BDUA - Caché Persistente 7d)'
+    };
+  }
+
   // En entorno de pruebas automatizadas sin internet en vivo (NODE_ENV === 'test'), evitar colgar vitest
   if (process.env.NODE_ENV === "test" && !process.env.FORCE_LIVE_ADRES_TEST) {
     return {
@@ -651,6 +694,58 @@ export async function queryAdres(tipoDoc: string, numDoc: string): Promise<Adres
       source: 'ADRES - Base de Datos Única de Afiliados (BDUA)',
       error: 'Sin novedad de aseguramiento registrada en BDUA (Entorno de prueba automatizada)'
     };
+  }
+
+  // Capa 0: API Oficial Autorizada sin fricción ni CAPTCHA (Verifik / API Externa configurada)
+  if (isExternalAdresProviderConfigured()) {
+    const providerRes = await queryAdresViaAuthorizedProvider(mappedTipo, cleanNum).catch(() => null);
+    if (providerRes?.success && providerRes.eps) {
+      const cleanEps = formatCleanEpsName(providerRes.eps);
+      const cleanReg = normalizeAdresRegimen(providerRes.regimen) || providerRes.regimen;
+      identityCache.set(cacheKey, {
+        fullName: providerRes.officialName || '',
+        eps: cleanEps,
+        estado: providerRes.estado,
+        regimen: cleanReg,
+        timestamp: Date.now(),
+      });
+      identityCache.set(`ADRES:${mappedTipo.toLowerCase()}:${cleanNum}`, {
+        fullName: providerRes.officialName || '',
+        eps: cleanEps,
+        estado: providerRes.estado,
+        regimen: cleanReg,
+        timestamp: Date.now(),
+      });
+      void setPersistentAdresCache(mappedTipo, cleanNum, {
+        fullName: providerRes.officialName,
+        eps: cleanEps,
+        estado: providerRes.estado,
+        regimen: cleanReg,
+        department: providerRes.department,
+        municipality: providerRes.municipality,
+        source: providerRes.source,
+      });
+      return {
+        success: true,
+        officialName: providerRes.officialName ? formatTitleCase(providerRes.officialName) : undefined,
+        documentType: mappedTipo,
+        documentNumber: cleanNum,
+        departamento: providerRes.department ? formatTitleCase(providerRes.department) : undefined,
+        municipio: providerRes.municipality ? formatTitleCase(providerRes.municipality) : undefined,
+        estado: providerRes.estado,
+        eps: cleanEps,
+        regimen: cleanReg,
+        source: providerRes.source,
+      };
+    }
+    if (providerRes?.isExplicitlyNotFound) {
+      return {
+        success: false,
+        isExplicitlyNotFound: true,
+        source: providerRes.source,
+        error: providerRes.error,
+      };
+    }
   }
 
   const ADRES_USER_AGENTS = [
@@ -808,6 +903,15 @@ export async function queryAdres(tipoDoc: string, numDoc: string): Promise<Adres
                 regimen: parsed.regimen,
                 timestamp: Date.now()
               });
+              if (parsed.eps) {
+                void setPersistentAdresCache(mappedTipo, cleanNum, {
+                  fullName: parsed.officialName,
+                  eps: parsed.eps,
+                  estado: parsed.estado,
+                  regimen: parsed.regimen,
+                  source: parsed.source,
+                });
+              }
             }
             return parsed;
           }
@@ -852,6 +956,15 @@ export async function queryAdres(tipoDoc: string, numDoc: string): Promise<Adres
           regimen: puppeteerResult.regimen,
           timestamp: Date.now()
         });
+        if (puppeteerResult.eps) {
+          void setPersistentAdresCache(mappedTipo, cleanNum, {
+            fullName: puppeteerResult.officialName,
+            eps: puppeteerResult.eps,
+            estado: puppeteerResult.estado,
+            regimen: puppeteerResult.regimen,
+            source: puppeteerResult.source,
+          });
+        }
       }
       return puppeteerResult;
     }
@@ -881,6 +994,15 @@ export async function queryAdres(tipoDoc: string, numDoc: string): Promise<Adres
           regimen: classicResult.regimen,
           timestamp: Date.now()
         });
+        if (classicResult.eps) {
+          void setPersistentAdresCache(mappedTipo, cleanNum, {
+            fullName: classicResult.officialName,
+            eps: classicResult.eps,
+            estado: classicResult.estado,
+            regimen: classicResult.regimen,
+            source: classicResult.source,
+          });
+        }
       }
       return classicResult;
     }
@@ -2144,7 +2266,8 @@ export function formatCompactIdentityVerificationReport(params: {
       /intermitencia|diferida|error|no disponible|bloqueo|timeout|captcha|inaccesible/i.test(adresStatus) &&
       !epsLine.includes('adres.gov.co')
     ) {
-      epsLine += ' — Consulta directa oficial (10 seg): 👉 https://www.adres.gov.co/consulte-su-eps';
+      recordAdresFallbackLinkDelivery();
+      epsLine += ` — Consulta directa oficial (10 seg): 👉 ${ADRES_OFFICIAL_SELF_CHECK_URL}`;
     }
   } else if (adresEps) {
     const cleanEps = formatCleanEpsName(adresEps);

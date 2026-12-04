@@ -1,4 +1,5 @@
 import fs from "fs";
+import os from "os";
 import path from "path";
 import { execFileSync } from "child_process";
 
@@ -99,6 +100,11 @@ export interface UserCreativeImageInput {
   contactPhone?: string;
   userName?: string;
   includeJaniaAvatar?: boolean;
+  userPhotoPaths?: string[];
+  userPhotoBuffers?: Buffer[];
+  brandMode?: "vecy" | "whitelabel";
+  brandName?: string;
+  accentColorHex?: string;
 }
 
 export interface GeneratedCreativeImageResult {
@@ -108,6 +114,8 @@ export interface GeneratedCreativeImageResult {
   fileName: string;
   caption: string;
   assetType: CreativeAssetType;
+  usedRealPhotoCount?: number;
+  brandMode?: "vecy" | "whitelabel";
 }
 
 // Cola en memoria por teléfono para despacho de imágenes creativas en WhatsApp DM / Grupos
@@ -137,6 +145,217 @@ export function popLatestDmCreativeImage(phone: string): GeneratedCreativeImageR
     }
   }
   return undefined;
+}
+
+// ─── BANDEJA TEMPORAL DE FOTOS REALES POR USUARIO (MAX 4 FOTOS, TTL 30 MIN, v34.59) ──────────
+export const MAX_USER_REAL_PHOTOS = 4;
+const USER_PHOTO_TRAY_TTL_MS = 30 * 60 * 1000;
+const USER_PHOTO_TRAY_MAX_USERS = 200;
+const USER_REAL_PHOTOS_TMP_DIR = path.join(os.tmpdir(), "vecy-flyer-user-photos");
+
+interface StoredUserPhotoEntry {
+  filePath: string;
+  addedAt: number;
+  label?: string;
+}
+
+const userRealPhotosTray = new Map<string, StoredUserPhotoEntry[]>();
+
+function normalizeUserPhotoTrayKey(userId: string): string {
+  const raw = String(userId || "").trim();
+  if (!raw) return "";
+  if (/^(?:web-|guest-)/i.test(raw)) return raw;
+  const digits = raw.split("@")[0].replace(/\D/g, "");
+  if (digits.length >= 7) return digits.slice(-10);
+  return raw;
+}
+
+function pruneAndGetTrayKey(userId: string): { key: string; entries: StoredUserPhotoEntry[] } {
+  const key = normalizeUserPhotoTrayKey(userId);
+  if (!key) return { key: "", entries: [] };
+  const now = Date.now();
+  const existing = userRealPhotosTray.get(key) || [];
+  const valid = existing.filter((item) => {
+    if (now - item.addedAt >= USER_PHOTO_TRAY_TTL_MS) return false;
+    return Boolean(item.filePath && fs.existsSync(item.filePath));
+  });
+  if (valid.length === 0) {
+    userRealPhotosTray.delete(key);
+  } else if (valid.length !== existing.length) {
+    userRealPhotosTray.set(key, valid);
+  }
+  return { key, entries: valid };
+}
+
+/**
+ * Registra una foto real del inmueble enviada por WhatsApp o Web en la bandeja del usuario (máx 4).
+ */
+export function addUserRealPropertyPhoto(
+  userId: string,
+  photoInput: Buffer | string,
+  label?: string,
+): { count: number; maxPhotos: number; filePaths: string[] } {
+  const { key, entries } = pruneAndGetTrayKey(userId);
+  if (!key) return { count: 0, maxPhotos: MAX_USER_REAL_PHOTOS, filePaths: [] };
+
+  let targetPath: string | null = null;
+  try {
+    if (!fs.existsSync(USER_REAL_PHOTOS_TMP_DIR)) {
+      fs.mkdirSync(USER_REAL_PHOTOS_TMP_DIR, { recursive: true });
+    }
+
+    if (Buffer.isBuffer(photoInput)) {
+      if (photoInput.length === 0) {
+        return { count: entries.length, maxPhotos: MAX_USER_REAL_PHOTOS, filePaths: entries.map((e) => e.filePath) };
+      }
+      const safeKey = key.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 36);
+      targetPath = path.join(USER_REAL_PHOTOS_TMP_DIR, `${safeKey}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.jpg`);
+      fs.writeFileSync(targetPath, photoInput);
+    } else if (typeof photoInput === "string" && photoInput.trim()) {
+      const trimmed = photoInput.trim();
+      if (trimmed.startsWith("data:image/")) {
+        const commaIdx = trimmed.indexOf(",");
+        const b64 = commaIdx !== -1 ? trimmed.slice(commaIdx + 1) : "";
+        const buf = Buffer.from(b64, "base64");
+        if (buf.length > 0) {
+          const safeKey = key.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 36);
+          targetPath = path.join(USER_REAL_PHOTOS_TMP_DIR, `${safeKey}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.jpg`);
+          fs.writeFileSync(targetPath, buf);
+        }
+      } else if (fs.existsSync(trimmed) && fs.statSync(trimmed).isFile()) {
+        targetPath = trimmed;
+      } else if (/^[A-Za-z0-9+/=]{100,}$/.test(trimmed)) {
+        const buf = Buffer.from(trimmed, "base64");
+        if (buf.length > 0) {
+          const safeKey = key.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 36);
+          targetPath = path.join(USER_REAL_PHOTOS_TMP_DIR, `${safeKey}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.jpg`);
+          fs.writeFileSync(targetPath, buf);
+        }
+      }
+    }
+  } catch (err: any) {
+    console.warn("[CREATIVE-STUDIO] Error guardando foto real en bandeja:", err?.message);
+  }
+
+  if (!targetPath) {
+    return { count: entries.length, maxPhotos: MAX_USER_REAL_PHOTOS, filePaths: entries.map((e) => e.filePath) };
+  }
+
+  const next = [...entries.filter((e) => e.filePath !== targetPath), { filePath: targetPath, addedAt: Date.now(), label }];
+  while (next.length > MAX_USER_REAL_PHOTOS) {
+    const evicted = next.shift();
+    if (evicted?.filePath?.startsWith(USER_REAL_PHOTOS_TMP_DIR)) {
+      try { fs.unlinkSync(evicted.filePath); } catch {}
+    }
+  }
+
+  if (userRealPhotosTray.size >= USER_PHOTO_TRAY_MAX_USERS && !userRealPhotosTray.has(key)) {
+    const oldestKey = userRealPhotosTray.keys().next().value;
+    if (oldestKey) userRealPhotosTray.delete(oldestKey);
+  }
+  userRealPhotosTray.set(key, next);
+
+  return {
+    count: next.length,
+    maxPhotos: MAX_USER_REAL_PHOTOS,
+    filePaths: next.map((e) => e.filePath),
+  };
+}
+
+export function getUserRealPropertyPhotos(userId: string): string[] {
+  return pruneAndGetTrayKey(userId).entries.slice(0, MAX_USER_REAL_PHOTOS).map((e) => e.filePath);
+}
+
+export function clearUserRealPropertyPhotos(userId: string): void {
+  const key = normalizeUserPhotoTrayKey(userId);
+  if (!key) return;
+  const entries = userRealPhotosTray.get(key) || [];
+  for (const e of entries) {
+    if (e.filePath.startsWith(USER_REAL_PHOTOS_TMP_DIR)) {
+      try { fs.unlinkSync(e.filePath); } catch {}
+    }
+  }
+  userRealPhotosTray.delete(key);
+}
+
+/**
+ * Detecta si el usuario solicitó el flyer en Modo Marca Blanca Cero Rastro o con su marca propia.
+ */
+export function detectWhiteLabelFlyerIntent(text: string): {
+  brandMode: "vecy" | "whitelabel";
+  brandName?: string;
+  contactPhone?: string;
+} {
+  const raw = String(text || "").trim();
+  if (!raw) return { brandMode: "vecy" };
+
+  const wantsWhiteLabel = /\b(?:marca\s+blanca|sin\s+marca|sin\s+logo|sin\s+vecy|modo\s+neutro|con\s+mi\s+marca|mi\s+inmobiliaria|mi\s+propia\s+marca|personalizado\s+sin\s+vecy)\b/i.test(
+    raw,
+  );
+
+  let brandName: string | undefined;
+  const brandMatch = raw.match(
+    /\b(?:para|marca|inmobiliaria|empresa|firma)\s+(?:blanca\s+(?:de|para)\s+)?([A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑ0-9&.\-\s]{2,34}?)(?=\s+(?:contacto|tel[eé]fono|cel(?:ular)?|whatsapp|wa|3\d{2}|con|apartamento|apto|casa|finca|lote|bodega|local|oficina|\$|,|\.|$))/i,
+  );
+  if (brandMatch && brandMatch[1]) {
+    const candidate = brandMatch[1].trim();
+    if (candidate && !/^(?:blanca|inmueble|apartamento|casa|finca|lote|bodega|local|oficina|vecy)$/i.test(candidate)) {
+      brandName = candidate.slice(0, 32);
+    }
+  }
+
+  let contactPhone: string | undefined;
+  const phoneMatch = raw.match(/(?:\+?\s*57[\s.-]*)?(3\d{2}[\s.-]*\d{3}[\s.-]*\d{4})\b/);
+  if (phoneMatch && phoneMatch[1]) {
+    const digits = phoneMatch[1].replace(/\D/g, "");
+    if (digits.length === 10 && digits !== "3166569719" && digits !== "3192919978") {
+      contactPhone = `+57 ${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6)}`;
+    }
+  }
+
+  return {
+    brandMode: wantsWhiteLabel ? "whitelabel" : "vecy",
+    brandName,
+    contactPhone,
+  };
+}
+
+/**
+ * Extrae chips cortos de especificaciones inmobiliarias (área, alcobas, baños, garajes, estrato).
+ */
+export function extractPropertyFlyerSpecs(text: string): string[] {
+  const raw = String(text || "");
+  if (!raw.trim()) return [];
+  const chips: string[] = [];
+
+  const areaMatch = raw.match(/\b(\d+(?:[.,]\d+)?)\s*(m2|m²|mts2?|metros\s*cuadrados|hect[aá]reas?|ha|fanegadas?)\b/i);
+  if (areaMatch) {
+    const unitRaw = areaMatch[2].toLowerCase();
+    const unit = unitRaw.startsWith("m") ? "m²" : unitRaw.startsWith("h") ? "ha" : "fanegadas";
+    chips.push(`${areaMatch[1]} ${unit}`);
+  }
+
+  const habMatch = raw.match(/\b(\d+)\s*(?:alcobas?|habitaciones?|habs?)\b/i);
+  if (habMatch) {
+    chips.push(`${habMatch[1]} Alcobas`);
+  }
+
+  const banoMatch = raw.match(/\b(\d+)\s*(?:ba[ñn]os?)\b/i);
+  if (banoMatch) {
+    chips.push(`${banoMatch[1]} Baños`);
+  }
+
+  const garMatch = raw.match(/\b(\d+)\s*(?:garajes?|parqueaderos?)\b/i);
+  if (garMatch) {
+    chips.push(`${garMatch[1]} Garajes`);
+  }
+
+  const estMatch = raw.match(/\bestrato\s*(\d)\b/i);
+  if (estMatch) {
+    chips.push(`Estrato ${estMatch[1]}`);
+  }
+
+  return chips.slice(0, 5);
 }
 
 function stripEmojisAndMarkdown(str: string): string {
@@ -448,6 +667,183 @@ final_img.save(data["outputImagePath"], "JPEG", quality=92)
 }
 
 /**
+ * Compositor Multi-Foto HD 1080x1080 ($0 COP en Python/Pillow) para 1 a 4 fotos reales del inmueble.
+ * Soporta Modo Negro/Oro VECY y Modo Marca Blanca Cero Rastro.
+ */
+function renderRealPhotoPropertyFlyerWithPillow(params: {
+  photoPaths: string[];
+  outputImagePath: string;
+  brandMode: "vecy" | "whitelabel";
+  brandName?: string;
+  topSubheader: string;
+  badgeLabel: string;
+  headlineLines: string[];
+  specChips: string[];
+  bullets: string[];
+  priceHighlight?: string;
+  footerLeft: string;
+  footerSub: string;
+  footerPill?: string;
+  accentColorHex?: string;
+}): boolean {
+  const pyScript = `
+import sys, json
+from PIL import Image, ImageDraw, ImageFont, ImageOps
+
+data = json.loads(sys.argv[1])
+photos = [p for p in data.get("photoPaths", []) if p][:4]
+brand_mode = data.get("brandMode", "vecy")
+brand_name = (data.get("brandName") or "").strip()
+
+def parse_hex(hx, default=(212, 175, 55)):
+    try:
+        hx = (hx or "").strip().lstrip("#")
+        if len(hx) == 6:
+            return tuple(int(hx[i:i+2], 16) for i in (0, 2, 4))
+    except Exception:
+        pass
+    return default
+
+gold = parse_hex(data.get("accentColorHex"), (212, 175, 55))
+gold_light = (min(255, gold[0] + 40), min(255, gold[1] + 50), min(255, gold[2] + 95))
+
+canvas = Image.new("RGBA", (1080, 1080), (10, 10, 10, 255))
+
+def load_font(size, bold=False):
+    candidates = [
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+    ]
+    for p in candidates:
+        try:
+            return ImageFont.truetype(p, size)
+        except Exception:
+            pass
+    return ImageFont.load_default()
+
+f_brand = load_font(20, True)
+f_sub = load_font(13, True)
+f_badge = load_font(14, True)
+f_title = load_font(29, True)
+f_chip = load_font(15, True)
+f_bullet = load_font(18, False)
+f_price = load_font(21, True)
+f_footer = load_font(16, True)
+f_footer_sub = load_font(13, False)
+
+def paste_cover(img_path, box):
+    x1, y1, x2, y2 = box
+    bw, bh = max(1, x2 - x1), max(1, y2 - y1)
+    im = Image.open(img_path).convert("RGB")
+    fitted = ImageOps.fit(im, (bw, bh), method=Image.Resampling.LANCZOS, centering=(0.5, 0.5)).convert("RGBA")
+    mask = Image.new("L", (bw, bh), 0)
+    mdraw = ImageDraw.Draw(mask)
+    mdraw.rounded_rectangle([0, 0, bw, bh], radius=16, fill=255)
+    canvas.paste(fitted, (x1, y1), mask)
+    bdraw = ImageDraw.Draw(canvas)
+    bdraw.rounded_rectangle([x1, y1, x2, y2], radius=16, outline=(gold[0], gold[1], gold[2], 220), width=2)
+
+# Grid geometry inside (38, 108, 1042, 624) => 1004 x 516
+n = len(photos)
+if n == 1:
+    paste_cover(photos[0], (38, 108, 1042, 624))
+elif n == 2:
+    paste_cover(photos[0], (38, 108, 534, 624))
+    paste_cover(photos[1], (546, 108, 1042, 624))
+elif n == 3:
+    paste_cover(photos[0], (38, 108, 654, 624))
+    paste_cover(photos[1], (666, 108, 1042, 360))
+    paste_cover(photos[2], (666, 372, 1042, 624))
+elif n >= 4:
+    paste_cover(photos[0], (38, 108, 534, 360))
+    paste_cover(photos[1], (546, 108, 1042, 360))
+    paste_cover(photos[2], (38, 372, 534, 624))
+    paste_cover(photos[3], (546, 372, 1042, 624))
+
+draw = ImageDraw.Draw(canvas)
+
+# Header bar (y: 24..92)
+draw.rounded_rectangle([38, 24, 1042, 92], radius=16, fill=(16, 16, 16, 245), outline=(gold[0], gold[1], gold[2], 255), width=2)
+if brand_mode == "vecy":
+    monogram = "V"
+    header_title = "VECY BIENES RAÍCES"
+else:
+    words = [w for w in brand_name.split() if w]
+    if len(words) >= 2:
+        monogram = (words[0][0] + words[1][0]).upper()
+    elif len(words) == 1:
+        monogram = words[0][:2].upper()
+    else:
+        monogram = "✦"
+    header_title = brand_name.upper()[:28] if brand_name else "PROPIEDAD DESTACADA"
+
+draw.ellipse([54, 40, 90, 76], fill=(gold[0], gold[1], gold[2], 255))
+mx = 67 if len(monogram) == 1 else 60
+draw.text((mx, 46), monogram, font=f_brand, fill=(10, 10, 10, 255))
+draw.text((104, 36), header_title, font=f_brand, fill=(255, 255, 255, 255))
+draw.text((104, 63), (data.get("topSubheader") or "")[:54], font=f_sub, fill=(gold[0], gold[1], gold[2], 255))
+
+# Top-right badge
+draw.rounded_rectangle([648, 38, 1026, 78], radius=18, fill=(gold[0], gold[1], gold[2], 38), outline=(gold[0], gold[1], gold[2], 235), width=2)
+draw.text((666, 49), (data.get("badgeLabel") or "")[:32], font=f_badge, fill=(gold_light[0], gold_light[1], gold_light[2], 255))
+
+# Bottom property details card (y: 642..1048)
+draw.rounded_rectangle([38, 642, 1042, 1048], radius=24, fill=(15, 15, 15, 248), outline=(gold[0], gold[1], gold[2], 255), width=3)
+draw.line([(64, 670), (340, 670)], fill=(gold[0], gold[1], gold[2], 255), width=4)
+
+if data.get("priceHighlight"):
+    draw.rounded_rectangle([640, 616, 1024, 668], radius=16, fill=(gold[0], gold[1], gold[2], 255))
+    draw.text((660, 630), data["priceHighlight"][:26].upper(), font=f_price, fill=(10, 10, 10, 255))
+
+ty = 686
+for line in data.get("headlineLines", [])[:2]:
+    draw.text((64, ty), line.upper()[:44], font=f_title, fill=(255, 255, 255, 255))
+    ty += 37
+
+chips = [c for c in data.get("specChips", []) if c][:4]
+cy = max(ty + 10, 768)
+if chips:
+    cx = 64
+    for ch in chips:
+        chip_txt = ch[:20]
+        tw = max(92, len(chip_txt) * 10 + 28)
+        if cx + tw > 1018:
+            break
+        draw.rounded_rectangle([cx, cy, cx + tw, cy + 34], radius=12, fill=(gold[0], gold[1], gold[2], 34), outline=(gold[0], gold[1], gold[2], 190), width=1)
+        draw.text((cx + 14, cy + 8), chip_txt, font=f_chip, fill=(gold_light[0], gold_light[1], gold_light[2], 255))
+        cx += tw + 12
+    by = cy + 48
+else:
+    by = cy + 4
+
+for b in data.get("bullets", [])[:2]:
+    draw.ellipse([66, by + 6, 77, by + 17], fill=(gold[0], gold[1], gold[2], 255))
+    draw.text((88, by), b[:74], font=f_bullet, fill=(232, 232, 236, 255))
+    by += 32
+
+draw.line([(64, 964), (1016, 964)], fill=(gold[0], gold[1], gold[2], 110), width=1)
+draw.text((64, 978), (data.get("footerLeft") or "")[:58], font=f_footer, fill=(gold_light[0], gold_light[1], gold_light[2], 255))
+draw.text((64, 1004), (data.get("footerSub") or "")[:74], font=f_footer_sub, fill=(180, 180, 190, 255))
+if data.get("footerPill"):
+    draw.rounded_rectangle([752, 976, 1020, 1022], radius=20, fill=(gold[0], gold[1], gold[2], 255))
+    draw.text((772, 991), data["footerPill"][:24], font=f_badge, fill=(10, 10, 10, 255))
+
+canvas.convert("RGB").save(data["outputImagePath"], "JPEG", quality=92)
+`;
+
+  try {
+    execFileSync("python3", ["-c", pyScript, JSON.stringify(params)], {
+      stdio: "ignore",
+      timeout: 12000,
+    });
+    return fs.existsSync(params.outputImagePath);
+  } catch (err: any) {
+    console.warn("[CREATIVE-STUDIO] Real photo flyer Pillow warning:", err?.message);
+    return false;
+  }
+}
+
+/**
  * 🎨 MOTOR A: Genera una Portada Editorial e Infográfica 1:1 (1080x1080) ÚNICA para cada publicación diaria del Canal.
  * Combina el Canon Sagrado de JanIA (cabello negro azabache) con la paleta institucional (#0A0A0A y #D4AF37),
  * el titular exacto del día, la fecha de edición y los puntos clave del tema.
@@ -513,6 +909,33 @@ export async function generateCustomUserCreativeImage(
   const assetType: CreativeAssetType = requestedType || detectCreativeAssetType(rawPrompt);
   const cleanPrompt = stripEmojisAndMarkdown(rawPrompt);
 
+  const wlDetected = detectWhiteLabelFlyerIntent(rawPrompt);
+  const brandMode: "vecy" | "whitelabel" = input.brandMode || wlDetected.brandMode || "vecy";
+  const brandName = input.brandName?.trim() || wlDetected.brandName;
+  const resolvedPhone = input.contactPhone?.trim() || wlDetected.contactPhone;
+
+  // Recolectar hasta 4 fotos reales (rutas existentes o buffers enviados en el turno)
+  const tempBufferFiles: string[] = [];
+  const realPhotos: string[] = [];
+  for (const p of input.userPhotoPaths || []) {
+    if (p && fs.existsSync(p) && !realPhotos.includes(p)) {
+      realPhotos.push(p);
+    }
+    if (realPhotos.length >= MAX_USER_REAL_PHOTOS) break;
+  }
+  for (const buf of input.userPhotoBuffers || []) {
+    if (realPhotos.length >= MAX_USER_REAL_PHOTOS) break;
+    if (Buffer.isBuffer(buf) && buf.length > 0) {
+      if (!fs.existsSync(USER_REAL_PHOTOS_TMP_DIR)) {
+        fs.mkdirSync(USER_REAL_PHOTOS_TMP_DIR, { recursive: true });
+      }
+      const tmpPath = path.join(USER_REAL_PHOTOS_TMP_DIR, `inline_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.jpg`);
+      fs.writeFileSync(tmpPath, buf);
+      tempBufferFiles.push(tmpPath);
+      realPhotos.push(tmpPath);
+    }
+  }
+
   const officePath = path.resolve(
     process.cwd(),
     "client/public/assets/channel_1x1/vecy_oficina_institucional.jpg"
@@ -526,16 +949,16 @@ export async function generateCustomUserCreativeImage(
       : resolveSacredCanonBaseImagePath(cleanPrompt);
 
   const badgeMap: Record<CreativeAssetType, string> = {
-    flyer_inmueble: "FLYER INMOBILIARIO DE ÉLITE",
+    flyer_inmueble: brandMode === "whitelabel" ? "PORTAFOLIO INMOBILIARIO" : "FLYER INMOBILIARIO DE ÉLITE",
     banner_comercial: "BANNER COMERCIAL INMOBILIARIO",
     banner_promocional: "BANNER COMERCIAL INMOBILIARIO",
     post_redes: "POST OFICIAL PARA REDES SOCIALES",
     infografia: "INFOGRAFÍA INMOBILIARIA EJECUTIVA",
     infografia_inmobiliaria: "INFOGRAFÍA INMOBILIARIA EJECUTIVA",
-    arte_libre: "DISEÑO EXCLUSIVO • ESTUDIO CREATIVO JANIA"
+    arte_libre: brandMode === "whitelabel" ? "FICHA PROMOCIONAL EXCLUSIVA" : "DISEÑO EXCLUSIVO • ESTUDIO CREATIVO JANIA"
   };
 
-  const badgeText = badgeMap[assetType] || "ESTUDIO CREATIVO IA • VECY BIENES RAÍCES";
+  const badgeText = badgeMap[assetType] || (brandMode === "whitelabel" ? "FICHA INMOBILIARIA" : "ESTUDIO CREATIVO IA • VECY BIENES RAÍCES");
   const headlineText =
     input.headline?.trim() ||
     input.title?.trim() ||
@@ -545,7 +968,9 @@ export async function generateCustomUserCreativeImage(
     input.subtitle?.trim() ||
     input.ubicacion?.trim() ||
     input.locationOrZone?.trim() ||
-    "Diseño profesional generado por JanIA — VECY BIENES RAÍCES";
+    (brandMode === "whitelabel"
+      ? (brandName ? `PRESENTADO POR ${brandName.toUpperCase()}` : "FICHA COMERCIAL INMOBILIARIA")
+      : "Diseño profesional generado por JanIA — VECY BIENES RAÍCES");
   const priceHighlight =
     input.priceOrHighlight?.trim() ||
     input.priceOrValue?.trim() ||
@@ -559,10 +984,15 @@ export async function generateCustomUserCreativeImage(
       ? customBullets.slice(0, 4)
       : extractBulletsFromUserPrompt(cleanPrompt);
 
+  const specChips = extractPropertyFlyerSpecs(`${headlineText} ${cleanPrompt} ${bullets.join(" ")}`);
+
   const contactFooter =
-    input.contactInfo?.trim() ||
-    input.contactPhone?.trim() ||
-    "Informes y Citas • VECY BIENES RAÍCES • +57 316 656 9719";
+    brandMode === "whitelabel"
+      ? (input.contactInfo?.trim() ||
+          (resolvedPhone ? `Informes y Visitas: ${resolvedPhone}` : "Solicita información y agenda tu visita privada"))
+      : (input.contactInfo?.trim() ||
+          resolvedPhone ||
+          "Informes y Citas • VECY BIENES RAÍCES • +57 316 656 9719");
 
   const headlineLines = wrapLines(headlineText, 30, 2);
 
@@ -573,31 +1003,85 @@ export async function generateCustomUserCreativeImage(
   const fileName = `jania_creativo_${assetType}_${Date.now()}.jpg`;
   const filePath = path.join(outDir, fileName);
 
-  const ok = renderEditorialImageWithPillow({
-    inputImagePath: basePath,
-    outputImagePath: filePath,
-    topSubheader: subheadlineText.toUpperCase(),
-    badgeLabel: badgeText,
-    headlineLines,
-    bullets: bullets.map(b => stripEmojisAndMarkdown(b)),
-    priceHighlight,
-    footerLeft: stripEmojisAndMarkdown(contactFooter),
-    footerSub: "ESTUDIO CREATIVO IA DE JANIA • VECY BIENES RAÍCES",
-    footerPill: "WA +57 319 291 9978"
-  });
+  let ok = false;
+  if (realPhotos.length > 0) {
+    ok = renderRealPhotoPropertyFlyerWithPillow({
+      photoPaths: realPhotos,
+      outputImagePath: filePath,
+      brandMode,
+      brandName,
+      topSubheader: subheadlineText.toUpperCase(),
+      badgeLabel: badgeText,
+      headlineLines,
+      specChips,
+      bullets: bullets.map((b) => stripEmojisAndMarkdown(b)),
+      priceHighlight,
+      footerLeft: stripEmojisAndMarkdown(contactFooter),
+      footerSub:
+        brandMode === "whitelabel"
+          ? (brandName ? `${brandName.toUpperCase()} • FICHA MARCA BLANCA` : "PRESENTACIÓN CONFIDENCIAL CERO RASTRO")
+          : "ESTUDIO CREATIVO IA DE JANIA • VECY BIENES RAÍCES",
+      footerPill:
+        brandMode === "whitelabel"
+          ? (resolvedPhone ? `TEL ${resolvedPhone}` : undefined)
+          : (resolvedPhone ? `WA ${resolvedPhone}` : "WA +57 316 656 9719"),
+      accentColorHex: input.accentColorHex,
+    });
+  } else {
+    ok = renderEditorialImageWithPillow({
+      inputImagePath: basePath,
+      outputImagePath: filePath,
+      topSubheader: subheadlineText.toUpperCase(),
+      badgeLabel: badgeText,
+      headlineLines,
+      bullets: bullets.map(b => stripEmojisAndMarkdown(b)),
+      priceHighlight,
+      footerLeft: stripEmojisAndMarkdown(contactFooter),
+      footerSub:
+        brandMode === "whitelabel"
+          ? (brandName ? `${brandName.toUpperCase()} • MARCA BLANCA` : "PRESENTACIÓN MARCA BLANCA")
+          : "ESTUDIO CREATIVO IA DE JANIA • VECY BIENES RAÍCES",
+      footerPill:
+        brandMode === "whitelabel"
+          ? (resolvedPhone ? `TEL ${resolvedPhone}` : "MARCA BLANCA")
+          : "WA +57 319 291 9978"
+    });
+  }
+
+  for (const tmp of tempBufferFiles) {
+    try { fs.unlinkSync(tmp); } catch {}
+  }
 
   if (!ok || !fs.existsSync(filePath)) {
-    fs.copyFileSync(basePath, filePath);
+    fs.copyFileSync(realPhotos[0] || basePath, filePath);
   }
 
   const finalBuffer = fs.readFileSync(filePath);
 
+  const realPhotoNote =
+    realPhotos.length > 0
+      ? `📸 *Fotos reales integradas:* ${realPhotos.length} foto(s) del inmueble\n`
+      : "";
+  const brandLabelNote =
+    brandMode === "whitelabel"
+      ? `🏷️ *Estilo:* Marca Blanca Cero Rastro${brandName ? ` (${brandName})` : ""}\n`
+      : "";
+
   const caption =
-    `🎨 *ESTUDIO CREATIVO IA DE JANIA — PIEZA LISTA*\n\n` +
-    `📌 *Formato:* ${badgeText}\n` +
-    `✨ *Titular:* ${headlineText}\n` +
-    (priceHighlight ? `💎 *Destacado:* ${priceHighlight}\n` : "") +
-    `\nAquí tienes tu diseño en alta definición (1080x1080 px) con acabados ejecutivos listo para publicar o compartir con tus clientes. Si deseas ajustar algún texto, precio o teléfono de contacto, dímelo y lo actualizo al instante. 👩🏻‍💼✨`;
+    brandMode === "whitelabel"
+      ? `🎨 *FLYER INMOBILIARIO MARCA BLANCA LISTO*\n\n` +
+        `📌 *Formato:* ${badgeText}\n` +
+        realPhotoNote +
+        brandLabelNote +
+        `✨ *Titular:* ${headlineText}\n` +
+        (priceHighlight ? `💎 *Destacado:* ${priceHighlight}\n` : "") +
+        `\nAquí tienes tu pieza gráfica 1080×1080 px lista para compartir con tus clientes sin marcas ni teléfonos externos. Si deseas ajustar algún texto o dato de contacto, dímelo y lo actualizo al instante. ✨`
+      : `🎨 *ESTUDIO CREATIVO IA DE JANIA — PIEZA LISTA*\n\n` +
+        `📌 *Formato:* ${badgeText}\n` +
+        realPhotoNote +
+        `✨ *Titular:* ${headlineText}\n` +
+        (priceHighlight ? `💎 *Destacado:* ${priceHighlight}\n` : "") +
+        `\nAquí tienes tu diseño en alta definición (1080x1080 px) con acabados ejecutivos listo para publicar o compartir con tus clientes. Si deseas ajustar algún texto, precio o teléfono de contacto, dímelo y lo actualizo al instante. 👩🏻‍💼✨`;
 
   return {
     buffer: finalBuffer,
@@ -605,7 +1089,9 @@ export async function generateCustomUserCreativeImage(
     filePath,
     fileName,
     caption,
-    assetType
+    assetType,
+    usedRealPhotoCount: realPhotos.length,
+    brandMode,
   };
 }
 

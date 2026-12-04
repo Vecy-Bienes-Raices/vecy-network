@@ -330,6 +330,32 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
+### 🔖 v34.61 — Diciembre 2026
+- **Biblioteca de Tutoriales Interactivos Paso a Paso a `$0 COP` (`v34.61.0`):**
+  - `shared/interactiveTutorialsCatalog.ts`: catálogo de 6 guías paso a paso verificadas (Firma Electrónica AND, CTL SNR, CHIP IDECA, Predial/IDU Bogotá, Marca Blanca/Brochure A4/Flyers 1–4 Fotos Reales y Publicar + Códigos MATCH `#M...`), índice interactivo y detector `detectInteractiveTutorialRequest` con guardas anti-secuestro.
+  - `server/_core/jania/handlers/webChatService.ts` + `dmHandler.ts` + `consultingHandler.ts` + `client/src/pages/JanIAConsole.tsx`: integración a `$0 COP` en WhatsApp DM, Grupo 2 y Chat Web, con menú rápido **"Tutoriales"** en la barra de herramientas de `JanIAConsole.tsx`.
+  - Gobernanza y Pruebas: `interactiveTutorialsLibraryV34_61.test.ts` (5 pruebas `$0 COP`), semilla `seed-biblioteca-tutoriales-interactivos-paso-a-paso-v34-61`, **Suite 247** en `regression.test.ts` y bump `v34.61` (`34.61.0`), 100% aditivo sin modificar `server/_core/whatsapp-match.ts`.
+
+### 🔖 v34.60 — Diciembre 2026
+- **Seguimiento Automático en Vivo de Trámites `TRM-...` en el Chat Web (`v34.60.0`):**
+  - `shared/asyncTramiteTracker.ts`: helpers puros compartidos `extractTramiteJobCode`, `getTramiteServiceLabel`, `shouldContinueAsyncPolling` (4s, tope 5 min) y `computeAsyncTaskTrackerState`.
+  - `server/_core/jania/handlers/webChatService.ts` + `server/routers/janIA.ts`: propagación y persistencia en `messages.metadata` de `asyncJobId` y `asyncTaskType` en consultas diferidas (`predial`, `idu`, `cedula`, `empresa`).
+  - `client/src/components/jania/AsyncTramiteTrackerCard.tsx` + `client/src/pages/JanIAConsole.tsx`: tarjeta Negro/Oro interactiva con barra de progreso, sondeo automático a `janIA.getAsyncTaskStatus` y descarga directa de PDF oficial al completarse.
+  - Gobernanza y Pruebas: `webAsyncTramiteTrackerV34_60.test.ts` (5 pruebas `$0 COP`), semilla `seed-seguimiento-automatico-tramites-trm-web-v34-60`, **Suite 246** en `regression.test.ts` y bump `v34.60` (`34.60.0`), 100% aditivo sin modificar `server/_core/whatsapp-match.ts`.
+
+### 🔖 v34.59 — Diciembre 2026
+- **Estudio Creativo con 1 a 4 Fotos Reales del Inmueble y Modo Marca Blanca (`$0 COP`) en WhatsApp DM + Chat Web (`v34.59.0`):**
+  - `server/_core/jania/creativeStudioImageService.ts`: bandeja temporal de fotos por usuario (`MAX_USER_REAL_PHOTOS = 4`, TTL 30 min), `detectWhiteLabelFlyerIntent`, `extractPropertyFlyerSpecs` y compositor HD 1080×1080 `renderRealPhotoPropertyFlyerWithPillow` para collage adaptativo de 1, 2, 3 o 4 fotos reales en estilo Negro/Oro VECY o Marca Blanca Cero Rastro.
+  - `server/_core/jania/handlers/dmHandler.ts` + `webChatService.ts` + `server/routers/janIA.ts` + `client/src/pages/JanIAConsole.tsx`: captura automática de fotos en DM/Web, subida múltiple en `JanIAConsole.tsx`, parámetro `photoUrls` validado mediante `resolveSafeUploadedWebPhotoPath` (anti path-traversal) y descarga directa en UI.
+  - Gobernanza y Pruebas: `realPhotoFlyerStudioV34_59.test.ts` (5 pruebas `$0 COP`), semilla `seed-flyers-fotos-reales-marca-blanca-estudio-creativo-v34-59`, **Suite 245** en `regression.test.ts` y bump `v34.59` (`34.59.0`), 100% aditivo sin modificar `server/_core/whatsapp-match.ts`.
+
+### 🔖 v34.58 — Diciembre 2026
+- **ADRES / EPS sin Fricción — Adaptador Oficial Multi-Proveedor + Caché Persistente 7 Días + Telemetría `/admin` (`v34.58.0`):**
+  - `server/_core/adresProviderAdapter.ts`: adaptador oficial multi-proveedor (`Verifik /v2/co/adres` vía `VERIFIK_API_TOKEN` y API REST genérica configurable estilo TusDatos/Truora vía `ADRES_EXTERNAL_API_URL` + `ADRES_EXTERNAL_API_KEY`), control diario `ADRES_API_DAILY_CAP`, métricas diarias sin fugas de secretos y caché persistente de 7 días en PostgreSQL (`pendingSessions`, clave `adres_cache:<TIPO>:<DOC>`).
+  - `server/_core/identityVerificationService.ts`: integración de caché persistente 7d + Capa 0 autorizada en `queryAdres` y persistencia automática tras consultas exitosas, manteniendo respaldo directo `https://www.adres.gov.co/consulte-su-eps` (`ADRES_OFFICIAL_SELF_CHECK_URL`) cuando no hay proveedor pago configurado.
+  - `server/_core/telemetryAndAlertsService.ts` + `client/src/components/admin/AdminTelemetry.tsx`: observabilidad **"Estado ADRES / EPS (BDUA)"** en `/admin`.
+  - Gobernanza y Pruebas: `adresAuthorizedProviderAndCacheV34_58.test.ts` (6 pruebas `$0 COP`), semilla `seed-adres-eps-api-autorizada-cache-persistente-v34-58`, **Suite 244** en `regression.test.ts` y bump `v34.58` (`34.58.0`), 100% aditivo sin modificar `server/_core/whatsapp-match.ts`.
+
 ### 🔖 v34.57 — Diciembre 2026
 - **Paridad Total WhatsApp ↔ Chat Web (`vecygroup.com/jania`), Blindaje Anti-Bypass Absoluto en Códigos MATCH (`#M...`) + Guía Pedagógica y Respaldo Oficial ADRES (`v34.57.0`):**
   - `server/_core/jania/dmListingAndMatchService.ts` + `dmHandler.ts` + `promptRagService.ts`: implementada `sanitizeMatchPublicText` (remueve teléfonos externos, `wa.me/<otro>` y correos externos preservando precios COP, saltos de línea y líneas oficiales `+57 316 656 9719` / `+57 319 291 9978`), reforzada guía pedagógica de `formatUserMatchCodesMessage` (para qué sirven los códigos `#M...` y cómo gestionarlos paso a paso con **Eduardo Rivera o Jani Alves al `+57 316 656 9719`** en la **Bandeja de Coincidencias**), soporte de sesiones web en `lookupUserMatchesAndFormatReply`, y eliminada elevación insegura de admin por nombre libre en `consultar_matches_o_codigo`.

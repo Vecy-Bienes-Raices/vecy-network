@@ -17457,9 +17457,170 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-paridad-web-whatsapp-codigos-match-antibypass-v34-57",
       );
       expect(seed57?.active).toBe(true);
-      expect(VECY_VERSION).toBe("v34.57");
+      expect(VECY_VERSION).toMatch(/^v34\.(5[7-9]|[6-9]\d)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toBe("34.57.0");
+      expect(pkg.version).toMatch(/^34\.(5[7-9]|[6-9]\d)\.0$/);
+    });
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  describe("Suite 244 — ADRES / EPS sin Fricción: Adaptador Oficial Multi-Proveedor + Caché Persistente 7d (v34.58)", () => {
+    it("1. Verifica adaptador ADRES autorizado, caché persistente 7d, telemetría admin y ausencia de fugas", async () => {
+      const {
+        ADRES_OFFICIAL_SELF_CHECK_URL,
+        getActiveAdresProviderConfig,
+        parseVerifikAdresResponse,
+        parseGenericExternalAdresResponse,
+      } = await import("../_core/adresProviderAdapter");
+      const { getOperationalTelemetrySnapshot } = await import("../_core/telemetryAndAlertsService");
+
+      const cfg = getActiveAdresProviderConfig();
+      expect(cfg.dailyCap).toBeGreaterThanOrEqual(0);
+
+      const verifikParsed = parseVerifikAdresResponse(
+        { data: { fullName: "ANDREA PEREZ", affiliations: [{ entity: "SURA EPS", status: "ACTIVO", regime: "CONTRIBUTIVO" }] } },
+        "CC",
+        "10102020",
+      );
+      expect(verifikParsed.success).toBe(true);
+      expect(verifikParsed.eps).toBe("SURA EPS");
+
+      const genericParsed = parseGenericExternalAdresResponse(
+        { data: { adres: { entidad: "COMPENSAR EPS", estado: "ACTIVO", regimen: "CONTRIBUTIVO" } } },
+        "CC",
+        "10102020",
+      );
+      expect(genericParsed.success).toBe(true);
+      expect(genericParsed.eps).toBe("COMPENSAR EPS");
+
+      const telemetry = await getOperationalTelemetrySnapshot();
+      expect(telemetry.adres.officialSelfCheckUrl).toBe(ADRES_OFFICIAL_SELF_CHECK_URL);
+    });
+
+    it("2. Verifica semilla v34.58 y versión oficial v34.58 (34.58.0)", async () => {
+      const fs = await import("fs");
+      const { SEED_TEACHINGS } = await import("../_core/jania/founderKnowledgeService");
+      const { VECY_VERSION } = await import("../../shared/const");
+
+      const seed58 = SEED_TEACHINGS.find(
+        (t) => t.id === "seed-adres-eps-api-autorizada-cache-persistente-v34-58",
+      );
+      expect(seed58?.active).toBe(true);
+      expect(VECY_VERSION).toMatch(/^v34\.(5[8-9]|[6-9]\d)$/);
+      const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
+      expect(pkg.version).toMatch(/^34\.(5[8-9]|[6-9]\d)\.0$/);
+    });
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  describe("Suite 245 — Estudio Creativo con 1-4 Fotos Reales y Modo Marca Blanca en WhatsApp + Web (v34.59)", () => {
+    it("1. Verifica detección Marca Blanca, extracción de especificaciones y blindaje anti path-traversal", async () => {
+      const {
+        detectWhiteLabelFlyerIntent,
+        extractPropertyFlyerSpecs,
+        MAX_USER_REAL_PHOTOS,
+      } = await import("../_core/jania/creativeStudioImageService");
+      const { resolveSafeUploadedWebPhotoPath } = await import("../_core/jania/handlers/webChatService");
+
+      expect(MAX_USER_REAL_PHOTOS).toBe(4);
+      const wl = detectWhiteLabelFlyerIntent("Crea flyer marca blanca para Inmobiliaria Aurora contacto 3113334455");
+      expect(wl.brandMode).toBe("whitelabel");
+      expect(wl.brandName).toBe("Inmobiliaria Aurora");
+      expect(wl.contactPhone).toBe("+57 311 333 4455");
+
+      expect(extractPropertyFlyerSpecs("Casa 240 m2 4 alcobas 3 baños 2 garajes estrato 5")).toEqual([
+        "240 m²",
+        "4 Alcobas",
+        "3 Baños",
+        "2 Garajes",
+        "Estrato 5",
+      ]);
+
+      expect(resolveSafeUploadedWebPhotoPath("/uploads/../server/index.ts")).toBeNull();
+    });
+
+    it("2. Verifica semilla v34.59 y versión oficial v34.59 (34.59.0)", async () => {
+      const fs = await import("fs");
+      const { SEED_TEACHINGS } = await import("../_core/jania/founderKnowledgeService");
+      const { VECY_VERSION } = await import("../../shared/const");
+
+      const seed59 = SEED_TEACHINGS.find(
+        (t) => t.id === "seed-flyers-fotos-reales-marca-blanca-estudio-creativo-v34-59",
+      );
+      expect(seed59?.active).toBe(true);
+      expect(VECY_VERSION).toMatch(/^v34\.(59|[6-9]\d)$/);
+      const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
+      expect(pkg.version).toMatch(/^34\.(59|[6-9]\d)\.0$/);
+    });
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  describe("Suite 246 — Seguimiento Automático en Vivo de Trámites TRM-... en Chat Web (v34.60)", () => {
+    it("1. Verifica cálculo de estado, polling cada 4s y extracción de radicado TRM-XXXXXX", async () => {
+      const {
+        computeAsyncTaskTrackerState,
+        extractTramiteJobCode,
+        shouldContinueAsyncPolling,
+      } = await import("../../shared/asyncTramiteTracker");
+
+      expect(extractTramiteJobCode("Radicado TRM-XY89ZW en proceso")).toBe("TRM-XY89ZW");
+      expect(shouldContinueAsyncPolling("running", 8000)).toBe(4000);
+      expect(shouldContinueAsyncPolling("completed", 8000)).toBe(false);
+
+      const done = computeAsyncTaskTrackerState({
+        job: { status: "completed", taskType: "predial", pdfUrl: "/uploads/jania-docs/predial.pdf" },
+      });
+      expect(done.phase).toBe("completed");
+      expect(done.progressPct).toBe(100);
+      expect(done.canDownloadPdf).toBe(true);
+    });
+
+    it("2. Verifica semilla v34.60 y versión oficial v34.60 (34.60.0)", async () => {
+      const fs = await import("fs");
+      const { SEED_TEACHINGS } = await import("../_core/jania/founderKnowledgeService");
+      const { VECY_VERSION } = await import("../../shared/const");
+
+      const seed60 = SEED_TEACHINGS.find(
+        (t) => t.id === "seed-seguimiento-automatico-tramites-trm-web-v34-60",
+      );
+      expect(seed60?.active).toBe(true);
+      expect(VECY_VERSION).toMatch(/^v34\.(6[0-9]|[7-9]\d)$/);
+      const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
+      expect(pkg.version).toMatch(/^34\.(6[0-9]|[7-9]\d)\.0$/);
+    });
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  describe("Suite 247 — Biblioteca de Tutoriales Interactivos Paso a Paso a $0 COP (v34.61)", () => {
+    it("1. Verifica catálogo de 6 tutoriales, detección precisa y guardas anti-secuestro", async () => {
+      const {
+        INTERACTIVE_TUTORIALS_CATALOG,
+        detectInteractiveTutorialRequest,
+        formatInteractiveTutorialReply,
+      } = await import("../../shared/interactiveTutorialsCatalog");
+
+      expect(INTERACTIVE_TUTORIALS_CATALOG.length).toBe(6);
+      expect(detectInteractiveTutorialRequest("Tutorial paso a paso de cómo descargar el CTL en SNR")).toBe("ctl_snr");
+      expect(detectInteractiveTutorialRequest("Cómo consultar el CHIP en IDECA Bogotá")).toBe("chip_ideca");
+      expect(detectInteractiveTutorialRequest("Consultar predial CHIP AAA0123ABCD cédula 1020304050")).toBeNull();
+
+      const reply = formatInteractiveTutorialReply("firma_electronica", "Andrés");
+      expect(reply).toContain("autenticaciondigital.and.gov.co");
+      expect(reply).toContain("Andrés");
+    });
+
+    it("2. Verifica semilla v34.61 y versión oficial v34.61 (34.61.0)", async () => {
+      const fs = await import("fs");
+      const { SEED_TEACHINGS } = await import("../_core/jania/founderKnowledgeService");
+      const { VECY_VERSION } = await import("../../shared/const");
+
+      const seed61 = SEED_TEACHINGS.find(
+        (t) => t.id === "seed-biblioteca-tutoriales-interactivos-paso-a-paso-v34-61",
+      );
+      expect(seed61?.active).toBe(true);
+      expect(VECY_VERSION).toBe("v34.61");
+      const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
+      expect(pkg.version).toBe("34.61.0");
     });
   });
 });

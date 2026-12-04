@@ -7,6 +7,60 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 📅 [2026-12-03] — JanIA v34.61: Biblioteca de Tutoriales Interactivos Paso a Paso a $0 COP + Despliegue v34.58 → v34.61 (v34.61 - 34.61.0)
+
+#### 1. Solicitud de Eduardo A. Rivera (Punto 5 + Autorización de Despliegue)
+- Eduardo autorizó completar el **Punto 5 ("Si, mejor de una al punto 5 y ahora subes todo...")**: implementar la biblioteca oficial de tutoriales paso a paso para los trámites y herramientas más consultados por agentes y clientes, y desplegar todo el paquete (`v34.58` → `v34.61`) en producción.
+
+#### 2. Acciones Ejecutadas en `v34.61` (100% aditivo sin tocar `server/_core/whatsapp-match.ts`)
+1. **Biblioteca Compartida (`shared/interactiveTutorialsCatalog.ts`):**
+   - 6 guías paso a paso verificadas a `$0 COP`: Firma Electrónica AND, Descargar CTL SNR, Consultar CHIP IDECA, Predial e IDU Bogotá, Fichas Marca Blanca / Brochure A4 / Flyers con 1–4 Fotos Reales, y Publicar + Códigos MATCH `#M...`, más índice general y detector con guardas anti-secuestro de trámites reales.
+2. **Integración Multicanal (`webChatService.ts`, `dmHandler.ts`, `consultingHandler.ts`, `JanIAConsole.tsx`):**
+   - Respuesta determinista en WhatsApp DM, Grupo 2 y Chat Web, más botón desplegable **"Tutoriales"** en `JanIAConsole.tsx` para lanzar cualquier guía en 1 clic.
+3. **Pruebas y Gobernanza:** `interactiveTutorialsLibraryV34_61.test.ts` (5 tests `$0 COP`), **Suite 247** en `regression.test.ts`, semilla `seed-biblioteca-tutoriales-interactivos-paso-a-paso-v34-61`, bump `v34.61` (`34.61.0`).
+
+### 📅 [2026-12-03] — JanIA v34.60: Seguimiento Automático en Vivo de Trámites `TRM-...` en el Chat Web (v34.60 - 34.60.0)
+
+#### 1. Solicitud de Eduardo A. Rivera (Punto 4 de la Hoja de Ruta)
+- Eduardo autorizó avanzar al **Punto 4 ("Al 4 por favor")**: mostrar una tarjeta interactiva en vivo con barra de progreso y botón de descarga PDF automática en el Chat Web (`vecygroup.com/jania`) para trámites pesados (`Predial`, `IDU`, `Cédula`, `RUES`) que continúan en segundo plano bajo radicado `TRM-...`.
+
+#### 2. Acciones Ejecutadas en `v34.60` (100% aditivo sin tocar `server/_core/whatsapp-match.ts`)
+1. **Lógica Isomórfica y Propagación (`shared/asyncTramiteTracker.ts`, `webChatService.ts`, `server/routers/janIA.ts`):**
+   - Creadas `extractTramiteJobCode`, `getTramiteServiceLabel`, `shouldContinueAsyncPolling` (cada 4s con tope de 5 min) y `computeAsyncTaskTrackerState`.
+   - Propagados y persistidos `asyncJobId` y `asyncTaskType` en las respuestas diferidas de Predial, IDU, Cédula y RUES dentro de `messages.metadata`.
+2. **Tarjeta Interactiva en Tiempo Real (`client/src/components/jania/AsyncTramiteTrackerCard.tsx`, `JanIAConsole.tsx`):**
+   - Polling automático a `trpc.janIA.getAsyncTaskStatus`, indicador visual de progreso, resultado completo en chat y botón **"Descargar PDF Oficial"** apenas el portal estatal responde.
+3. **Pruebas y Gobernanza:** `webAsyncTramiteTrackerV34_60.test.ts` (5 tests `$0 COP`), **Suite 246** en `regression.test.ts`, semilla `seed-seguimiento-automatico-tramites-trm-web-v34-60`, bump `v34.60` (`34.60.0`).
+
+### 📅 [2026-12-03] — JanIA v34.59: Estudio Creativo con 1 a 4 Fotos Reales del Inmueble y Modo Marca Blanca en WhatsApp + Chat Web (v34.59 - 34.59.0)
+
+#### 1. Solicitud de Eduardo A. Rivera (Punto 3 de la Hoja de Ruta)
+- Eduardo autorizó avanzar con el **Punto 3 ("Primero al punto 3 por favor")**: permitir que los usuarios y agentes envíen de **1 a 4 fotos reales de su inmueble** por WhatsApp o por el Chat Web y JanIA arme automáticamente un flyer profesional **HD 1080×1080 (`$0 COP`)** en estilo **Negro/Oro VECY** o **Marca Blanca Cero Rastro** (con la marca y teléfono del agente).
+
+#### 2. Acciones Ejecutadas en `v34.59` (100% aditivo sin tocar `server/_core/whatsapp-match.ts`)
+1. **Motor Multi-Foto y Marca Blanca (`server/_core/jania/creativeStudioImageService.ts`):**
+   - Añadida bandeja temporal por usuario (`addUserRealPropertyPhoto`, `getUserRealPropertyPhotos`, `clearUserRealPropertyPhotos`, máx. 4 fotos, TTL 30 min).
+   - Añadidos `detectWhiteLabelFlyerIntent`, `extractPropertyFlyerSpecs` y el compositor Python/Pillow `renderRealPhotoPropertyFlyerWithPillow` con retículas adaptativas para 1, 2, 3 o 4 fotos reales.
+2. **WhatsApp DM + Chat Web (`dmHandler.ts`, `webChatService.ts`, `server/routers/janIA.ts`, `JanIAConsole.tsx`):**
+   - `dmHandler.ts`: captura fotos recibidas en DM dentro de la bandeja del usuario y habilita parámetros `marcaBlanca` / `nombreMarca` en `generar_imagen_creativa_whatsapp`.
+   - `webChatService.ts` + `janIA.ts` + `JanIAConsole.tsx`: subida múltiple de hasta 4 fotos en Web, blindaje anti path-traversal (`resolveSafeUploadedWebPhotoPath`), integración en `janIA.chat` (`photoUrls`) y `janIA.analyzeFile`, y previsualización/descarga inmediata.
+3. **Pruebas y Gobernanza:** `realPhotoFlyerStudioV34_59.test.ts` (5 tests `$0 COP`), **Suite 245** en `regression.test.ts`, semilla `seed-flyers-fotos-reales-marca-blanca-estudio-creativo-v34-59`, bump `v34.59` (`34.59.0`).
+
+### 📅 [2026-12-03] — JanIA v34.58: ADRES / EPS sin Fricción — Adaptador Oficial Multi-Proveedor + Caché Persistente 7 Días + Telemetría Admin (v34.58 - 34.58.0)
+
+#### 1. Solicitud de Eduardo A. Rivera (Punto 2 de la Hoja de Ruta)
+- Eduardo autorizó avanzar con el **Punto 2 ("Adelante con el 2")**: resolver de raíz los bloqueos estatales de **ADRES / EPS** mediante integración con API autorizada (sin depender del portal con reCAPTCHA/CAPTCHA), ahorro por caché persistente y control de presupuesto.
+
+#### 2. Acciones Ejecutadas en `v34.58` (100% aditivo sin tocar `server/_core/whatsapp-match.ts`)
+1. **Adaptador Oficial Multi-Proveedor + Caché Persistente 7 Días (`server/_core/adresProviderAdapter.ts`):**
+   - Soporte nativo para **Verifik** (`GET https://api.verifik.co/v2/co/adres` con `VERIFIK_API_TOKEN`) y pasarela REST configurable para **TusDatos / Truora** (`ADRES_EXTERNAL_API_URL`, `ADRES_EXTERNAL_API_KEY`, `ADRES_EXTERNAL_API_AUTH_HEADER` / `ADRES_EXTERNAL_API_AUTH_PREFIX`), con normalizadores `parseVerifikAdresResponse` y `parseGenericExternalAdresResponse`.
+   - Control diario de consumo (`ADRES_API_DAILY_CAP`, default `100`), garantía `$0 COP` en `NODE_ENV=test` y caché persistente de **7 días** en PostgreSQL (`pendingSessions`, clave `adres_cache:<TIPO>:<DOC>`).
+2. **Integración Capa 0 en `server/_core/identityVerificationService.ts`:**
+   - `queryAdres` consulta RAM → caché persistente 7 días en PostgreSQL → Capa 0 API autorizada → capas existentes + persistencia en PostgreSQL. Ante intermitencia sin API paga activa, entrega el respaldo limpio `https://www.adres.gov.co/consulte-su-eps` (`ADRES_OFFICIAL_SELF_CHECK_URL`).
+3. **Observabilidad en `/admin` (`server/_core/telemetryAndAlertsService.ts`, `client/src/components/admin/AdminTelemetry.tsx`):**
+   - Tarjeta **"Estado ADRES / EPS (BDUA)"** mostrando proveedor activo, consumo diario, aciertos de caché (RAM + 7d PG), enlaces entregados y guía de variables `.env`, sin filtrar nunca tokens ni API keys.
+4. **Pruebas y Gobernanza:** `adresAuthorizedProviderAndCacheV34_58.test.ts` (6 tests `$0 COP`), **Suite 244** en `regression.test.ts`, semilla `seed-adres-eps-api-autorizada-cache-persistente-v34-58`, bump `v34.58` (`34.58.0`).
+
 ### 📅 [2026-12-03] — JanIA v34.57: Paridad Total WhatsApp ↔ Chat Web, Blindaje Anti-Bypass Absoluto en Códigos MATCH (`#M...`) y Enlace de Respaldo ADRES (v34.57 - 34.57.0)
 
 #### 1. Solicitud de Eduardo A. Rivera y Diagnóstico

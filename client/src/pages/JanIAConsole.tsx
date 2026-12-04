@@ -32,7 +32,8 @@ import {
   Calculator,
   Play,
   Pause,
-  Download
+  Download,
+  BookOpen
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { trpc } from '@/lib/trpc';
@@ -41,6 +42,9 @@ import { useLocation } from 'wouter';
 import Navbar from '@/components/Navbar';
 import { useAuth } from '@/_core/hooks/useAuth';
 import { TaxCalculatorModal } from '../components/tax/TaxCalculatorModal';
+import { AsyncTramiteTrackerCard } from '@/components/jania/AsyncTramiteTrackerCard';
+import { extractTramiteJobCode } from '@shared/asyncTramiteTracker';
+import { INTERACTIVE_TUTORIALS_CATALOG } from '@shared/interactiveTutorialsCatalog';
 
 interface Message {
   id: string;
@@ -53,6 +57,8 @@ interface Message {
   pdfFileName?: string;
   imageUrl?: string;
   imageFileName?: string;
+  asyncJobId?: string;
+  asyncTaskType?: string;
   timestamp: Date;
 }
 
@@ -355,6 +361,7 @@ export default function JanIAConsole() {
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [isTutorialsOpen, setIsTutorialsOpen] = useState(false);
 
   // Queries & Mutations
   const chatMutation = trpc.janIA.chat.useMutation();
@@ -407,6 +414,10 @@ export default function JanIAConsole() {
         pdfFileName: m.metadata?.pdfFileName,
         imageUrl: m.metadata?.imageUrl,
         imageFileName: m.metadata?.imageFileName,
+        asyncJobId:
+          m.metadata?.asyncJobId ||
+          (m.role === 'janIA' ? extractTramiteJobCode(m.content) || undefined : undefined),
+        asyncTaskType: m.metadata?.asyncTaskType,
         timestamp: new Date(m.createdAt),
       }));
       setMessages(mapped);
@@ -429,6 +440,44 @@ export default function JanIAConsole() {
       }
     } catch (error) {
       console.error('Error deleting conversation:', error);
+    }
+  };
+
+  const handleSendQuickPrompt = async (promptText: string) => {
+    const clean = promptText.trim();
+    if (!clean || isLoading) return;
+    setIsTutorialsOpen(false);
+    setMessages((prev: Message[]) => [
+      ...prev,
+      { id: `msg-${Date.now()}`, role: 'user', content: clean, messageType: 'text', timestamp: new Date() },
+    ]);
+    setIsLoading(true);
+    try {
+      const response = await chatMutation.mutateAsync({ sessionId, message: clean });
+      const textContent = response?.content || (response as any)?.response || '';
+      const janIAMsgId = `msg-${Date.now()}`;
+      setMessages((prev: Message[]) => [
+        ...prev,
+        {
+          id: janIAMsgId,
+          role: 'janIA',
+          content: textContent,
+          messageType: 'text',
+          stickerUrl: (response as any)?.stickerUrl,
+          pdfUrl: (response as any)?.pdfUrl,
+          pdfFileName: (response as any)?.pdfFileName,
+          imageUrl: (response as any)?.imageUrl,
+          imageFileName: (response as any)?.imageFileName,
+          asyncJobId: (response as any)?.asyncJobId || extractTramiteJobCode(textContent) || undefined,
+          asyncTaskType: (response as any)?.asyncTaskType,
+          timestamp: new Date(),
+        },
+      ]);
+      setTypingMessageId(janIAMsgId);
+    } catch (err) {
+      console.error('Error sending tutorial prompt:', err);
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -465,6 +514,8 @@ export default function JanIAConsole() {
         pdfFileName: (response as any)?.pdfFileName,
         imageUrl: (response as any)?.imageUrl,
         imageFileName: (response as any)?.imageFileName,
+        asyncJobId: (response as any)?.asyncJobId || extractTramiteJobCode(textContent) || undefined,
+        asyncTaskType: (response as any)?.asyncTaskType,
         timestamp: new Date(),
       };
 
@@ -505,14 +556,75 @@ export default function JanIAConsole() {
   };
 
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
+    const selectedFiles = event.target.files ? Array.from(event.target.files) : [];
+    const file = selectedFiles[0];
     if (!file) return;
 
     // Si es un archivo de audio (nota de voz reenviada, .ogg, .mp3, .m4a, etc.)
-    if (file.type.startsWith('audio/') || file.name.toLowerCase().match(/\.(ogg|mp3|wav|m4a|aac|webm)$/i)) {
+    if (selectedFiles.length === 1 && (file.type.startsWith('audio/') || file.name.toLowerCase().match(/\.(ogg|mp3|wav|m4a|aac|webm)$/i))) {
       if (fileInputRef.current) fileInputRef.current.value = '';
       await handleVoiceNoteUpload(file);
       return;
+    }
+
+    // Subida múltiple de fotos del inmueble (hasta 4 imágenes) para armar flyer con fotos reales
+    if (selectedFiles.length > 1) {
+      const photoFiles = selectedFiles.filter((f) => f.type.startsWith('image/')).slice(0, 4);
+      if (photoFiles.length > 0) {
+        setIsLoading(true);
+        try {
+          const uploadedUrls: string[] = [];
+          for (const imgFile of photoFiles) {
+            const fd = new FormData();
+            fd.append('file', imgFile);
+            fd.append('sessionId', sessionId);
+            const upRes = await fetch('/api/janIA/upload', { method: 'POST', body: fd });
+            const upJson = await upRes.json();
+            if (upJson?.fileUrl) uploadedUrls.push(upJson.fileUrl);
+          }
+
+          if (uploadedUrls.length > 0) {
+            setMessages((prev) => [
+              ...prev,
+              {
+                id: `msg-${Date.now()}-u`,
+                role: 'user',
+                content: `📸 [${uploadedUrls.length} foto(s) del inmueble cargadas para flyer]`,
+                messageType: 'image',
+                attachments: uploadedUrls,
+                timestamp: new Date(),
+              },
+            ]);
+            const chatRes = await chatMutation.mutateAsync({
+              sessionId,
+              message: `Subí ${uploadedUrls.length} fotos reales del inmueble. Confírmame si ya quedaron listas para diseñar mi flyer.`,
+              photoUrls: uploadedUrls,
+            });
+            setMessages((prev) => [
+              ...prev,
+              {
+                id: `msg-${Date.now()}-a`,
+                role: 'janIA',
+                content:
+                  (chatRes as any)?.content ||
+                  (chatRes as any)?.response ||
+                  `📸 Recibí tus ${uploadedUrls.length} fotos reales. Ahora dime qué titular, precio o zona quieres (o si lo prefieres en Marca Blanca) y diseño tu flyer 1080×1080 al instante.`,
+                messageType: 'text',
+                stickerUrl: (chatRes as any)?.stickerUrl,
+                imageUrl: (chatRes as any)?.imageUrl,
+                imageFileName: (chatRes as any)?.imageFileName,
+                timestamp: new Date(),
+              },
+            ]);
+          }
+        } catch (err) {
+          console.error('Error uploading multiple photos:', err);
+        } finally {
+          setIsLoading(false);
+          if (fileInputRef.current) fileInputRef.current.value = '';
+        }
+        return;
+      }
     }
 
     setIsLoading(true);
@@ -725,6 +837,8 @@ export default function JanIAConsole() {
                 type="file" 
                 ref={fileInputRef} 
                 className="hidden" 
+                multiple
+                accept="image/*,application/pdf,audio/*"
                 onChange={handleFileUpload}
               />
               <Button 
@@ -737,6 +851,47 @@ export default function JanIAConsole() {
                 <Calculator className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Calculadora DIAN</span>
               </Button>
+              <div className="relative">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-amber-200 bg-white/5 border border-amber-500/25 hover:bg-amber-500/15 rounded-xl px-2.5 py-1 text-xs font-bold flex items-center gap-1.5 ml-1"
+                  onClick={() => setIsTutorialsOpen((v) => !v)}
+                  title="Biblioteca de Tutoriales Paso a Paso ($0 COP)"
+                >
+                  <BookOpen className="w-3.5 h-3.5 text-amber-300" />
+                  <span className="hidden sm:inline">Tutoriales</span>
+                </Button>
+                {isTutorialsOpen && (
+                  <div className="absolute bottom-11 left-0 z-50 w-72 sm:w-80 rounded-2xl bg-zinc-950/95 border border-amber-500/35 shadow-2xl p-2.5 space-y-1 backdrop-blur-xl">
+                    <div className="flex items-center justify-between px-2 py-1 border-b border-white/10 mb-1">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                        Guías Paso a Paso
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setIsTutorialsOpen(false)}
+                        className="text-[10px] text-zinc-400 hover:text-white"
+                      >
+                        Cerrar
+                      </button>
+                    </div>
+                    {INTERACTIVE_TUTORIALS_CATALOG.map((tut) => (
+                      <button
+                        key={tut.id}
+                        type="button"
+                        onClick={() => handleSendQuickPrompt(tut.promptTrigger)}
+                        className="w-full text-left px-2.5 py-2 rounded-xl hover:bg-amber-500/15 transition-colors group"
+                      >
+                        <p className="text-xs font-semibold text-white group-hover:text-amber-200">
+                          {tut.shortLabel}
+                        </p>
+                        <p className="text-[10px] text-zinc-400 line-clamp-1">{tut.summary}</p>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
             
             {/* Right Tools */}
@@ -1083,6 +1238,14 @@ export default function JanIAConsole() {
                               renderMessageContent(message.content)
                             )}
                           </div>
+
+                          {/* ⏳ TARJETA DE SEGUIMIENTO AUTOMÁTICO DE TRÁMITES ASÍNCRONOS TRM-... */}
+                          {message.role === 'janIA' && message.asyncJobId && (
+                            <AsyncTramiteTrackerCard
+                              jobId={message.asyncJobId}
+                              taskType={message.asyncTaskType}
+                            />
+                          )}
 
                           {/* 📄 TARJETA DE DOCUMENTO OFICIAL DESCARGABLE (Factura Predial / Certificados / PDF) */}
                           {message.role === 'janIA' && (message.pdfUrl || /(?:factura\s*predial|certificado\s*de\s*pago|descargar\s*pdf|\.pdf\b|chip\s*aaa)/i.test(message.content)) && (

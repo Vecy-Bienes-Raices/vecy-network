@@ -69,6 +69,7 @@ export default function AdminTelemetry() {
   }
 
   const { llm, tts, roles, alerts } = data;
+  const adres = (data as any).adres;
 
   return (
     <div className="space-y-6 pt-6">
@@ -252,6 +253,65 @@ export default function AdminTelemetry() {
           </div>
         </div>
       </div>
+
+      {/* ADRES / EPS (BDUA) Provider & Cache Status */}
+      {adres && (
+        <div className="bg-card/80 border border-amber-500/25 rounded-2xl p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 rounded-xl bg-amber-500/15 text-amber-300">
+                <ShieldCheck className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-foreground">Estado ADRES / EPS (BDUA)</h3>
+                <p className="text-[11px] text-muted-foreground">
+                  Capa 0 API autorizada + Caché persistente 7 días en PostgreSQL
+                </p>
+              </div>
+            </div>
+            <span
+              className={`text-[11px] font-mono px-2.5 py-0.5 rounded-full border ${
+                adres.configured
+                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                  : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+              }`}
+            >
+              {adres.configured ? 'API AUTORIZADA ACTIVA' : 'MODO RESPALDO $0 COP'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+            <div className="bg-black/30 rounded-xl p-3 border border-white/5">
+              <p className="text-muted-foreground text-[11px]">Proveedor Activo</p>
+              <p className="text-sm font-bold text-zinc-100 mt-0.5 truncate" title={adres.endpointLabel}>
+                {adres.endpointLabel}
+              </p>
+            </div>
+            <div className="bg-black/30 rounded-xl p-3 border border-white/5">
+              <p className="text-muted-foreground text-[11px]">Consultas API Hoy</p>
+              <p className="text-lg font-black text-amber-300 mt-0.5">
+                {adres.apiCallsToday} <span className="text-xs font-normal text-zinc-500">/ {adres.dailyCap}</span>
+              </p>
+            </div>
+            <div className="bg-black/30 rounded-xl p-3 border border-white/5">
+              <p className="text-muted-foreground text-[11px]">Aciertos Caché (RAM + 7d PG)</p>
+              <p className="text-lg font-black text-emerald-400 mt-0.5">
+                {(adres.cacheHitsToday || 0) + (adres.persistentCacheHitsToday || 0)}
+              </p>
+            </div>
+            <div className="bg-black/30 rounded-xl p-3 border border-white/5">
+              <p className="text-muted-foreground text-[11px]">Enlaces Directos Entregados</p>
+              <p className="text-lg font-black text-sky-400 mt-0.5">{adres.fallbackLinkDeliveriesToday}</p>
+            </div>
+          </div>
+
+          {!adres.configured && (
+            <p className="text-[11px] text-amber-200/80 bg-amber-500/10 border border-amber-500/20 rounded-xl px-3 py-2">
+              Para activar consulta EPS 100% sin fricción ni CAPTCHA, configura <code className="font-mono text-amber-200">VERIFIK_API_TOKEN</code> (o <code className="font-mono text-amber-200">ADRES_EXTERNAL_API_URL</code> + <code className="font-mono text-amber-200">ADRES_EXTERNAL_API_KEY</code>) en el <code className="font-mono text-amber-200">.env</code> del VPS.
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Early Alerts Status */}
       <div className="bg-card/70 border border-white/10 rounded-2xl p-5">

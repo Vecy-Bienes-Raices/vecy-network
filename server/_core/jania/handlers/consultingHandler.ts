@@ -244,6 +244,23 @@ export async function processConsultingMessage(
       };
     }
 
+    // 📚 BIBLIOTECA DE TUTORIALES PASO A PASO ($0 COP — v34.61)
+    const { detectInteractiveTutorialRequest, formatInteractiveTutorialReply } = await import(
+      "../../../../shared/interactiveTutorialsCatalog"
+    );
+    const groupTutorialId = !hasCtlTextMarkers(messageToProcess)
+      ? detectInteractiveTutorialRequest(messageToProcess)
+      : null;
+    if (groupTutorialId) {
+      return {
+        classification: "CONSULTA_GENERAL",
+        response: formatInteractiveTutorialReply(groupTutorialId, targetName || undefined),
+        reactionEmoji: "📘",
+        wantsVoice: false,
+        voiceResponse: "",
+      };
+    }
+
     // 🌟 INTERCEPTOR 0: SATISFACCIÓN DEL USUARIO Y RESEÑAS GOOGLE POR LIBRE ALBEDRÍO (v34.11/v34.12)
     const isReviewLinkReq = isExplicitReviewLinkRequest(messageToProcess);
     const isCreativeImgReq = isExplicitCreativeImageRequest(messageToProcess);

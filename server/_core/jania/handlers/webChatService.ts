@@ -77,6 +77,10 @@ import {
   lookupUserMatchesAndFormatReply,
   saveDmListingAndCheckMatches,
 } from "../dmListingAndMatchService";
+import {
+  detectInteractiveTutorialRequest,
+  formatInteractiveTutorialReply,
+} from "../../../../shared/interactiveTutorialsCatalog";
 
 export interface WebSkillEvaluationResult {
   handled: boolean;
@@ -86,9 +90,31 @@ export interface WebSkillEvaluationResult {
   pdfUrl?: string;
   imageUrl?: string;
   imageFileName?: string;
+  asyncJobId?: string;
+  asyncTaskType?: "predial" | "idu" | "cedula" | "empresa";
   stickerKey?: string;
   stickerUrl?: string;
   wantsVoice?: boolean;
+}
+
+/**
+ * Resuelve de forma segura una ruta local subida al servidor (/uploads/...) evitando path-traversal.
+ */
+export function resolveSafeUploadedWebPhotoPath(fileUrl: string): string | null {
+  const raw = String(fileUrl || "").trim();
+  if (!raw || !raw.startsWith("/uploads/")) return null;
+  const rel = raw.replace(/^\/+uploads\/+/, "");
+  if (!rel || rel.includes("\0")) return null;
+  const uploadsRoot = path.resolve(process.cwd(), "public/uploads");
+  const resolved = path.resolve(uploadsRoot, rel);
+  if (!resolved.startsWith(uploadsRoot + path.sep)) return null;
+  if (!fs.existsSync(resolved)) return null;
+  try {
+    if (!fs.statSync(resolved).isFile()) return null;
+  } catch {
+    return null;
+  }
+  return resolved;
 }
 
 /**
@@ -229,6 +255,8 @@ export async function evaluateWebDeterministicSkills(params: {
         replyText: formatAsyncTaskStatusReply(job, requestedJobCode || undefined),
         pdfUrl: job?.pdfUrl,
         pdfFileName: job?.pdfFileName,
+        asyncJobId: job?.jobId || requestedJobCode || undefined,
+        asyncTaskType: job?.taskType,
         stickerKey: "ok",
         stickerUrl: "/assets/stickers/jania_ok.webp",
       };
@@ -255,6 +283,17 @@ export async function evaluateWebDeterministicSkills(params: {
   }
   if (helpType === "cedula") {
     return { handled: true, replyText: CEDULA_HELP_TEXT, stickerKey: "ok", stickerUrl: "/assets/stickers/jania_ok.webp" };
+  }
+
+  // 1.5 Biblioteca de Tutoriales Interactivos Paso a Paso ($0 COP)
+  const tutorialId = !hasCtlTextMarkers(clean) ? detectInteractiveTutorialRequest(clean) : null;
+  if (tutorialId) {
+    return {
+      handled: true,
+      replyText: formatInteractiveTutorialReply(tutorialId, userName),
+      stickerKey: "ok",
+      stickerUrl: "/assets/stickers/jania_ok.webp",
+    };
   }
 
   // 2. Satisfacción / Reseña Google
@@ -445,6 +484,8 @@ export async function evaluateWebDeterministicSkills(params: {
         return {
           handled: true,
           replyText: iduRace.ackMessage,
+          asyncJobId: iduRace.jobId,
+          asyncTaskType: "idu",
           stickerKey: "ok",
           stickerUrl: "/assets/stickers/jania_ok.webp",
         };
@@ -485,6 +526,8 @@ export async function evaluateWebDeterministicSkills(params: {
       return {
         handled: true,
         replyText: predialRace.ackMessage,
+        asyncJobId: predialRace.jobId,
+        asyncTaskType: "predial",
         stickerKey: "ok",
         stickerUrl: "/assets/stickers/jania_ok.webp",
       };
@@ -531,6 +574,8 @@ export async function evaluateWebDeterministicSkills(params: {
         return {
           handled: true,
           replyText: idRace.ackMessage,
+          asyncJobId: idRace.jobId,
+          asyncTaskType: isExplicitCompanyRuesQuery(clean) ? "empresa" : "cedula",
           stickerKey: "ok",
           stickerUrl: "/assets/stickers/jania_ok.webp",
         };
@@ -635,22 +680,41 @@ export async function evaluateWebDeterministicSkills(params: {
     };
   }
 
-  // 13.7 Estudio Creativo Web (flyer / banner / imagen promocional HD 1080x1080 a $0 COP)
+  // 13.7 Estudio Creativo Web (flyer / banner / imagen promocional HD 1080x1080 a $0 COP con 1-4 fotos reales y Marca Blanca)
   if (process.env.NODE_ENV !== "test") {
-    const { isExplicitCreativeImageRequest, generateCustomUserCreativeImage } = await import("../creativeStudioImageService");
+    const {
+      isExplicitCreativeImageRequest,
+      generateCustomUserCreativeImage,
+      getUserRealPropertyPhotos,
+      detectWhiteLabelFlyerIntent,
+    } = await import("../creativeStudioImageService");
     if (isExplicitCreativeImageRequest(clean)) {
       try {
+        const userPhotos = getUserRealPropertyPhotos(userId);
+        const wlIntent = detectWhiteLabelFlyerIntent(clean);
         const creativeRes = await generateCustomUserCreativeImage({
           userPrompt: clean,
           title: clean.slice(0, 80),
+          userPhotoPaths: userPhotos,
+          brandMode: wlIntent.brandMode,
+          brandName: wlIntent.brandName,
+          contactPhone: wlIntent.contactPhone,
         });
         if (creativeRes?.buffer) {
           const imageUrl = persistWebGeneratedImage(creativeRes.buffer, creativeRes.fileName);
           if (imageUrl) {
+            const realNote =
+              creativeRes.usedRealPhotoCount && creativeRes.usedRealPhotoCount > 0
+                ? `\n📸 Integré *${creativeRes.usedRealPhotoCount} foto(s) real(es)* de tu inmueble.`
+                : "";
+            const styleNote =
+              creativeRes.brandMode === "whitelabel"
+                ? `\n🏷️ *Estilo:* Marca Blanca Cero Rastro${wlIntent.brandName ? ` (${wlIntent.brandName})` : ""}.`
+                : "";
             return {
               handled: true,
               replyText:
-                `🎨 *¡Listo${userName ? `, ${userName}` : ""}!* Diseñé tu pieza gráfica inmobiliaria HD (*1080×1080*) en nuestro Estudio Creativo VECY.\n\n` +
+                `🎨 *¡Listo${userName ? `, ${userName}` : ""}!* Diseñé tu pieza gráfica inmobiliaria HD (*1080×1080*) en nuestro Estudio Creativo.${realNote}${styleNote}\n\n` +
                 `✨ Ya puedes previsualizarla y descargarla justo debajo de este mensaje para publicarla en WhatsApp, Instagram o Facebook.`,
               imageUrl,
               imageFileName: creativeRes.fileName,

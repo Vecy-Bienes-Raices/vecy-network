@@ -427,7 +427,7 @@ export const JANIA_DM_TOOLS = [
       },
       {
         name: "generar_imagen_creativa_whatsapp",
-        description: "Crea y envía en imagen HD (1080x1080 JPG) cualquier pieza gráfica inmobiliaria solicitada por el usuario con su propio prompt: flyers para inmuebles en venta o arriendo, banners promocionales, posts para redes sociales (Instagram/Facebook/WhatsApp), infografías inmobiliarias o diseños personalizados con la paleta ejecutiva de VECY BIENES RAÍCES.",
+        description: "Crea y envía en imagen HD (1080x1080 JPG) cualquier pieza gráfica inmobiliaria solicitada por el usuario con su propio prompt: flyers para inmuebles en venta o arriendo (integrando automáticamente de 1 a 4 fotos reales si el usuario las envió), banners promocionales, posts para redes sociales (Instagram/Facebook/WhatsApp), infografías inmobiliarias o diseños en Negro/Oro VECY o Marca Blanca.",
         parameters: {
           type: "OBJECT",
           properties: {
@@ -446,7 +446,9 @@ export const JANIA_DM_TOOLS = [
               description: "Lista de 3 a 4 especificaciones o puntos clave para el diseño (ej. ['145 m² construidos', '3 Alcobas + Estudio', '2 Garajes independientes'])"
             },
             telefonoContacto: { type: "STRING", description: "Teléfono de contacto a mostrar en el flyer (por defecto +57 316 656 9719)" },
-            incluirAvatarJania: { type: "BOOLEAN", description: "true si el usuario desea que aparezca JanIA en la pieza gráfica" }
+            incluirAvatarJania: { type: "BOOLEAN", description: "true si el usuario desea que aparezca JanIA en la pieza gráfica" },
+            marcaBlanca: { type: "BOOLEAN", description: "true si el usuario pidió el diseño en marca blanca o sin logo/referencias de VECY" },
+            nombreMarca: { type: "STRING", description: "Nombre de la inmobiliaria o marca del agente cuando solicita marca blanca" }
           },
           required: ["promptUsuario"]
         }
@@ -1789,12 +1791,20 @@ export async function executeJaniaDmTool(
       };
     }
     case "generar_imagen_creativa_whatsapp": {
-      const { generateCustomUserCreativeImage, queueCreativeImageForDm, detectCreativeAssetType } = await import("../creativeStudioImageService");
+      const {
+        generateCustomUserCreativeImage,
+        queueCreativeImageForDm,
+        detectCreativeAssetType,
+        getUserRealPropertyPhotos,
+        detectWhiteLabelFlyerIntent,
+      } = await import("../creativeStudioImageService");
       const rawPrompt = String(args.promptUsuario || args.tituloPrincipal || rawUserText || "Flyer inmobiliario ejecutivo VECY").trim();
       const rawType = String(args.tipoPieza || "").trim() as any;
       const assetType = rawType || detectCreativeAssetType(rawPrompt);
       const specsList = args.especificacionesClave || args.puntosClave;
       const specs = Array.isArray(specsList) ? specsList.map(String) : undefined;
+      const recentUserPhotos = getUserRealPropertyPhotos(userId);
+      const wlIntent = detectWhiteLabelFlyerIntent(`${rawPrompt} ${rawUserText || ""}`);
       const imgRes = await generateCustomUserCreativeImage({
         userPrompt: rawPrompt,
         assetType,
@@ -1803,8 +1813,11 @@ export async function executeJaniaDmTool(
         priceOrValue: args.precioOValor ? String(args.precioOValor) : undefined,
         locationOrZone: (args.ubicacionOZona || args.ubicacionZona) ? String(args.ubicacionOZona || args.ubicacionZona) : undefined,
         specs,
-        contactPhone: args.telefonoContacto ? String(args.telefonoContacto) : undefined,
-        includeJaniaAvatar: args.incluirAvatarJania !== undefined ? Boolean(args.incluirAvatarJania) : true
+        contactPhone: args.telefonoContacto ? String(args.telefonoContacto) : wlIntent.contactPhone,
+        includeJaniaAvatar: args.incluirAvatarJania !== undefined ? Boolean(args.incluirAvatarJania) : true,
+        userPhotoPaths: recentUserPhotos,
+        brandMode: args.marcaBlanca === true ? "whitelabel" : wlIntent.brandMode,
+        brandName: args.nombreMarca ? String(args.nombreMarca) : wlIntent.brandName,
       });
       queueCreativeImageForDm(userId, imgRes);
       return {
@@ -1813,6 +1826,8 @@ export async function executeJaniaDmTool(
           solicitud: "generar_imagen_creativa_whatsapp",
           archivoImagen: imgRes.fileName,
           tipoPieza: imgRes.assetType,
+          fotosRealesIntegradas: imgRes.usedRealPhotoCount || 0,
+          estiloMarca: imgRes.brandMode || "vecy",
           resolucion: "1080x1080 HD (Formato 1:1 Oficial)",
           exitoso: true,
           reporteOficial: imgRes.caption
@@ -4224,6 +4239,33 @@ Aplica de inmediato tu superpoder proactivo para enamorarlo y fidelizarlo:
     }
   }
 
+  // 📚 BIBLIOTECA DE TUTORIALES PASO A PASO ($0 COP — v34.61)
+  if (!hasImage && !hasPdf) {
+    try {
+      const { detectInteractiveTutorialRequest, formatInteractiveTutorialReply } = await import(
+        "../../../../shared/interactiveTutorialsCatalog"
+      );
+      const dmTutorialId = detectInteractiveTutorialRequest(clean);
+      if (dmTutorialId) {
+        const tutorialReply = ensureColombiaTimeGreetingAndGender(
+          formatInteractiveTutorialReply(dmTutorialId, displayName),
+          {
+            timeSalutation,
+            displayName,
+            isOngoingChat,
+            gender: nameInfo.gender,
+          },
+        );
+        appendDmHistory(userId, "user", clean);
+        appendDmHistory(userId, "assistant", tutorialReply);
+        markUserGreetedToday(userId);
+        return tutorialReply;
+      }
+    } catch (tutErr: any) {
+      console.warn("[dmHandler] Error sirviendo tutorial paso a paso:", tutErr?.message);
+    }
+  }
+
   // 📋 FICHA ULTRA-COMPLETA DE REQUERIMIENTOS POR DM ("UNA SOLA PREGUNTA A LA VEZ" — v34.26):
   try {
     const { handleIncrementalRequirementDraftTurn } = await import("../requirementDraftService");
@@ -4538,7 +4580,35 @@ Aplica de inmediato tu superpoder proactivo para enamorarlo y fidelizarlo:
       userPromptContent += preloadedWebContent;
     }
     if (mediaOptions?.imageBuffer) {
-      userPromptContent += `\n[SISTEMA: IMAGEN ADJUNTA DETECTADA CON VISIÓN MULTIMODAL. Lee atentamente todo el contenido visual y textual (OCR completo): logos, nombres de empresas o personas, NIT, cédulas (C.C. / C.E. / PPT / Pasaporte), datos societarios, recibos, facturas, comprobantes o capturas de pantalla. Si detectas una cédula o documento de identidad personal y el contexto es verificar identidad, antecedentes o EPS/régimen, invoca de inmediato la herramienta 'consultar_identidad_y_antecedentes' pasando el tipoDocumento y numeroDocumento exactos leídos en la imagen. Si detectas una empresa o una solicitud de investigar una empresa a partir de la imagen o del texto, invoca de inmediato la herramienta 'consultar_empresa_o_nit'. Si la imagen corresponde a una captura de pantalla de una reseña o calificación en Google (Google Maps / Reseña / Estrellas / VECY Bienes Raíces), valida la reseña cordialmente, agradécele con mucho cariño y calidez humana e incluye la etiqueta interna [RESEÑA_GOOGLE_VALIDADA].]`;
+      const {
+        addUserRealPropertyPhoto,
+        isExplicitCreativeImageRequest,
+        getUserRealPropertyPhotos,
+        detectWhiteLabelFlyerIntent,
+        generateCustomUserCreativeImage,
+        queueCreativeImageForDm,
+      } = await import("../creativeStudioImageService");
+      const photoTray = addUserRealPropertyPhoto(userId, mediaOptions.imageBuffer);
+      if (isExplicitCreativeImageRequest(clean) && process.env.NODE_ENV !== "test") {
+        try {
+          const wl = detectWhiteLabelFlyerIntent(clean);
+          const autoFlyer = await generateCustomUserCreativeImage({
+            userPrompt: clean,
+            userPhotoPaths: getUserRealPropertyPhotos(userId),
+            brandMode: wl.brandMode,
+            brandName: wl.brandName,
+            contactPhone: wl.contactPhone,
+          });
+          queueCreativeImageForDm(userId, autoFlyer);
+          appendDmHistory(userId, "user", clean);
+          appendDmHistory(userId, "assistant", autoFlyer.caption);
+          markUserGreetedToday(userId);
+          return autoFlyer.caption;
+        } catch (flyerErr: any) {
+          console.warn("[dmHandler] Error creando flyer directo con foto real:", flyerErr?.message);
+        }
+      }
+      userPromptContent += `\n[SISTEMA: IMAGEN ADJUNTA DETECTADA CON VISIÓN MULTIMODAL (Bandeja Creativa: ${photoTray.count}/4 fotos listas para flyer). Lee atentamente todo el contenido visual y textual (OCR completo): logos, nombres de empresas o personas, NIT, cédulas (C.C. / C.E. / PPT / Pasaporte), datos societarios, recibos, facturas, comprobantes o capturas de pantalla. Si detectas una cédula o documento de identidad personal y el contexto es verificar identidad, antecedentes o EPS/régimen, invoca de inmediato la herramienta 'consultar_identidad_y_antecedentes' pasando el tipoDocumento y numeroDocumento exactos leídos en la imagen. Si detectas una empresa o una solicitud de investigar una empresa a partir de la imagen o del texto, invoca de inmediato la herramienta 'consultar_empresa_o_nit'. Si la imagen corresponde a fotos de un inmueble y el usuario pide diseñar un flyer/banner/post, invoca 'generar_imagen_creativa_whatsapp'. Si la imagen corresponde a una captura de pantalla de una reseña o calificación en Google (Google Maps / Reseña / Estrellas / VECY Bienes Raíces), valida la reseña cordialmente, agradécele con mucho cariño y calidez humana e incluye la etiqueta interna [RESEÑA_GOOGLE_VALIDADA].]`;
     }
     if (mediaOptions?.pdfBuffer) {
       userPromptContent += `\n[SISTEMA: DOCUMENTO PDF DETECTADO. Analiza el documento con visión multimodal (si contiene cédula o documento de identidad para verificación, invoca 'consultar_identidad_y_antecedentes' con el número leído) y procesa la consulta de forma integral.]`;
@@ -4962,9 +5032,18 @@ DIRECTIVAS OBLIGATORIAS:
         queueCreativeImageForDm(userId, existingCreative);
       } else {
         try {
+          const {
+            getUserRealPropertyPhotos,
+            detectWhiteLabelFlyerIntent,
+          } = await import("../creativeStudioImageService");
+          const wl = detectWhiteLabelFlyerIntent(clean);
           const autoImg = await generateCustomUserCreativeImage({
             userPrompt: clean,
-            includeJaniaAvatar: true
+            includeJaniaAvatar: true,
+            userPhotoPaths: getUserRealPropertyPhotos(userId),
+            brandMode: wl.brandMode,
+            brandName: wl.brandName,
+            contactPhone: wl.contactPhone,
           });
           queueCreativeImageForDm(userId, autoImg);
         } catch (imgErr: any) {
