@@ -7,6 +7,21 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 📅 [2026-12-05] — JanIA v34.67: Silencio Absoluto ante Publicaciones y Comunicados de Admins/Fundadores en Grupos salvo Invocación Directa (v34.67 - 34.67.0)
+
+#### 1. Solicitud de Eduardo A. Rivera
+- Eduardo mostró dos capturas (16:26 en Grupo 3 y 16:28 en Grupo 2) donde publicó el comunicado oficial de difusión con imagen y `@all`, y JanIA reaccionó/moderó su propio mensaje eliminándolo en Grupo 3; recordó la regla estricta de que cuando los administradores/fundadores publican en los grupos, JanIA debe quedarse quieta y en silencio salvo que la citen o le pidan actuar.
+
+#### 2. Diagnóstico Técnico
+1. En `whatsapp-match.ts`, `shouldRespond` quedaba en `true` en Grupos 2 y 3 incluso para mensajes de `isFounderSender`, y `contextInfo` solo se leía de `extendedTextMessage` (no de `imageMessage`), además de que `@all` incluía a JanIA en `mentionedJid`.
+2. En `consultingHandler.ts` y `circuloHandler.ts`, `checkStrictOffTopic` no eximía a `isEduardoOrJani(userId)`, por lo que el ejemplo *"venta de cursos, publicidad de terceros"* dentro del comunicado de Eduardo activó `VIOLACION_DE_NORMAS`.
+
+#### 3. Acciones Ejecutadas en `v34.67` (100% a `$0 COP`)
+1. **`server/_core/jania/groupModerationService.ts`:** Implementadas `isAdminBroadcastOrThirdPersonJanIAMessage`, `hasExplicitAdminInvocationForJanIA` y `shouldRespondToGroupAdminMessage`.
+2. **`server/_core/whatsapp-match.ts`:** Extracción completa de `contextInfo` (incluyendo imagen/video/documento) y doble guarda de silencio absoluto para `isFounderSender` en `messages.upsert` y `handleDirectGroupQuestion` salvo cita o petición directa de acción.
+3. **`consultingHandler.ts` y `circuloHandler.ts`:** Exención explícita `if (!isEduardoOrJani(userId))` en moderación.
+4. **Pruebas y Gobernanza:** `adminGroupSilenceShieldV34_67.test.ts` (4 pruebas `$0 COP`), **Suite 253** en `regression.test.ts`, semilla `seed-silencio-absoluto-admins-fundadores-grupos-v34-67`, bump `v34.67` (`34.67.0`).
+
 ### 📅 [2026-12-05] — JanIA v34.66: Comprensión Semántica de Sinónimos y Modismos en Visión, Heurística, Moderación e Ingesta (v34.66 - 34.66.0)
 
 #### 1. Solicitud de Eduardo A. Rivera

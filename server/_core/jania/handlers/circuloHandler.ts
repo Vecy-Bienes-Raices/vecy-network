@@ -78,20 +78,23 @@ export async function processCirculoMessage(
     const userGreetingName = cleanFirstName ? ` ${cleanFirstName}` : "";
 
     // Intercepción estricta de mensajes OFF-TOPIC prohibidos (Política, Religión, Cursos, Links ajenos, Memes, Spam, Autopromoción)
-    const strictOffTopic = checkStrictOffTopic(text);
-    const selfPromo = !strictOffTopic.isOffTopic ? detectServiceSelfPromotion(text) : { isSelfPromotion: false };
-    if (strictOffTopic.isOffTopic || selfPromo.isSelfPromotion) {
-      const modReason = strictOffTopic.reason || selfPromo.reason || "contenido no autorizado";
-      console.log(`[JanIA-Circulo-OffTopic] Mensaje prohibido en Proyecto VECY BIENES RAÍCES para ${userId}: "${text.substring(0, 50)}...". (${modReason})`);
-      const { mentionText } = buildBlueMentionTag(userId, realName);
-      const targetUserGreeting = mentionText.startsWith("@") ? mentionText : (cleanFirstName || "colega");
-      const warningText = `🚫 *MENSAJE ELIMINADO — MODERACIÓN VECY* 🚫\n\nHola ${targetUserGreeting} 👋🏻. El contenido relacionado con *${modReason}* está estrictamente prohibido en nuestra comunidad de *VECY BIENES RAÍCES*.\n\nEste grupo es exclusivo para conocer el proyecto VECY, herramientas de \`https://vecygroup.com\`, planes y alianzas inmobiliarias donde *JanIA* te guía. Como administradora eliminaré este mensaje de inmediato para mantener el canal limpio. 🤝`;
-      return {
-        classification: "VIOLACION_DE_NORMAS",
-        response: warningText,
-        dmResponse: warningText,
-        reactionEmoji: "🚫"
-      };
+    // Exime siempre a fundadores/admins oficiales (Eduardo, Jani y +57 316 656 9719).
+    if (!isEduardoOrJani(userId)) {
+      const strictOffTopic = checkStrictOffTopic(text);
+      const selfPromo = !strictOffTopic.isOffTopic ? detectServiceSelfPromotion(text) : { isSelfPromotion: false };
+      if (strictOffTopic.isOffTopic || selfPromo.isSelfPromotion) {
+        const modReason = strictOffTopic.reason || selfPromo.reason || "contenido no autorizado";
+        console.log(`[JanIA-Circulo-OffTopic] Mensaje prohibido en Proyecto VECY BIENES RAÍCES para ${userId}: "${text.substring(0, 50)}...". (${modReason})`);
+        const { mentionText } = buildBlueMentionTag(userId, realName);
+        const targetUserGreeting = mentionText.startsWith("@") ? mentionText : (cleanFirstName || "colega");
+        const warningText = `🚫 *MENSAJE ELIMINADO — MODERACIÓN VECY* 🚫\n\nHola ${targetUserGreeting} 👋🏻. El contenido relacionado con *${modReason}* está estrictamente prohibido en nuestra comunidad de *VECY BIENES RAÍCES*.\n\nEste grupo es exclusivo para conocer el proyecto VECY, herramientas de \`https://vecygroup.com\`, planes y alianzas inmobiliarias donde *JanIA* te guía. Como administradora eliminaré este mensaje de inmediato para mantener el canal limpio. 🤝`;
+        return {
+          classification: "VIOLACION_DE_NORMAS",
+          response: warningText,
+          dmResponse: warningText,
+          reactionEmoji: "🚫"
+        };
+      }
     }
 
     const alreadyGreeted = await checkAlreadyGreeted(userId);

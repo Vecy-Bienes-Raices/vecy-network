@@ -52,6 +52,7 @@ import {
   evaluateGroupModerationPolicy,
   isBotGroupAdmin,
   isSenderGroupAdmin,
+  shouldRespondToGroupAdminMessage,
 } from './jania/groupModerationService';
 import { hasStrongRealEstateListingSignals } from './jania/heuristics';
 import {
@@ -2519,8 +2520,26 @@ export class JaniaMatchBot {
             // Detección de continuación de hilo o respuesta afirmativa en grupos conversacionales (Grupo 2 y 3)
             const isAffirmativeFollowUp = /^(?:s[ií]|claro|dale|de\s*una|por\s*favor|adelante|me\s*gustar[ií]a|cu[eé]ntame|s[ií]\s*👍|si\s*👍|s[ií]\s*por\s*favor|claro\s*que\s*s[ií]|de\s*acuerdo)(?:[\s!.,]|$)/i.test(textClean);
 
-            const contextInfo = (msg.message as any)?.extendedTextMessage?.contextInfo
+            const contextInfo = (rawMsg as any)?.extendedTextMessage?.contextInfo
+              || (rawMsg as any)?.imageMessage?.contextInfo
+              || (rawMsg as any)?.videoMessage?.contextInfo
+              || (rawMsg as any)?.documentMessage?.contextInfo
+              || (msg.message as any)?.extendedTextMessage?.contextInfo
+              || (msg.message as any)?.imageMessage?.contextInfo
+              || (msg.message as any)?.videoMessage?.contextInfo
+              || (msg.message as any)?.documentMessage?.contextInfo
+              || (rawMsg as any)?.contextInfo
               || (msg.message as any)?.contextInfo;
+            const mentionedJidList: string[] = Array.isArray(contextInfo?.mentionedJid) ? contextInfo.mentionedJid : [];
+            const isBotInMentionedJids = mentionedJidList.some((jid: string) => {
+              const clean = cleanJid(jid);
+              const rawNum = clean.split('@')[0].split(':')[0];
+              return (botJid && clean === botJid) ||
+                (botPhone && rawNum === botPhone) ||
+                rawNum === '573192919978' ||
+                rawNum === '3192919978' ||
+                jid.includes('167108705018103');
+            });
             const quotedParticipant = contextInfo?.participant ? cleanJid(contextInfo.participant) : '';
             const isQuotingBot = !!contextInfo?.quotedMessage && (
               (botJid && quotedParticipant === botJid) ||
@@ -2653,21 +2672,33 @@ export class JaniaMatchBot {
             const { checkStrictOffTopic } = await import('./jania/heuristics');
             const isStrictOffTopicInGroup = isOfficialGroup && checkStrictOffTopic(body).isOffTopic;
 
+            const adminExplicitlyInvokedBot = isFounderSender
+              ? shouldRespondToGroupAdminMessage({
+                  text: body,
+                  isQuotingBot,
+                  isBotInMentionedJids,
+                  mentionedJidCount: mentionedJidList.length,
+                })
+              : false;
+
             // En Soporte Legal (Buzón) y Círculo Cero, los mensajes son consultas e interacciones vivas, NO publicaciones estáticas.
             // En Grupo 1, el contenido estricto off-topic o mensajes largos no inmobiliarios sin mención pasan a moderación de Grupo 1.
             // En grupos externos no oficiales, CAPTURAMOS publicaciones comerciales e inmuebles (descartando cortesías cortas y reacciones).
+            const isAdminPromoBroadcast = isFounderSender && !adminExplicitlyInvokedBot && /^@(?:all|todos)\b/i.test(body.trim());
             const isListingGroup = isMainGroup || (!isBuzonGroup && !isCirculoGroup);
-            const isListing = !hasDirectMention && !isStrictOffTopicInGroup && isListingGroup && !isReactionMessage && !isShortCourtesy && (isPossibleListing || !isOfficialGroup || (hasRawMedia && !rawMsg?.videoMessage));
+            const isListing = !hasDirectMention && !isStrictOffTopicInGroup && isListingGroup && !isReactionMessage && !isShortCourtesy && !isAdminPromoBroadcast && (isPossibleListing || !isOfficialGroup || (hasRawMedia && !rawMsg?.videoMessage));
 
-            // En Soporte Legal (Buzón) y Círculo Cero, responder a consultas legítimas, moderar off-topic o continuar conversación.
-            // En Grupo 1, moderar mensajes ajenos a ofertas/demandas (off-topic o charla ajena). En grupos externos, responder solo ante mención directa.
+            // Regla doctrinal v34.67: Si publica un admin/fundador en cualquier grupo, JanIA guarda silencio absoluto
+            // salvo que la citen, la mencionen individualmente o le pidan explícitamente que actúe.
             const hasMeaningfulQuery = ((textClean.length >= 4 || isConversationalContinuation) && !isShortCourtesy && !isReactionMessage) || hasRawMedia;
             const isMainGroupNonListingOffTopic = isMainGroup && !isListing && !isReactionMessage && !isVideoMessage && (isStrictOffTopicInGroup || (!isShortCourtesy && body.trim().length >= 12));
-            const shouldRespond = (isBuzonGroup || isCirculoGroup)
-              ? hasMeaningfulQuery
-              : isMainGroup
-                ? (hasDirectMention || isMainGroupNonListingOffTopic)
-                : hasDirectMention;
+            const shouldRespond = isFounderSender
+              ? adminExplicitlyInvokedBot
+              : (isBuzonGroup || isCirculoGroup)
+                ? hasMeaningfulQuery
+                : isMainGroup
+                  ? (hasDirectMention || isMainGroupNonListingOffTopic)
+                  : hasDirectMention;
 
             if (isListing) {
               if (isMainGroup && !isVideoMessage) {
@@ -3804,6 +3835,47 @@ export class JaniaMatchBot {
         isEduardoOrJani(resolvedSenderId) ||
         isEduardoOrJani(participantJidForMention) ||
         isSenderGroupAdmin(directGroupMeta?.participants, senderId, resolvedSenderId, participantJidForMention);
+      if (isFounderSender) {
+        const rawUnwrappedAdmin = unwrapMessage(msg.message);
+        const adminCtx = (rawUnwrappedAdmin as any)?.extendedTextMessage?.contextInfo
+          || (rawUnwrappedAdmin as any)?.imageMessage?.contextInfo
+          || (rawUnwrappedAdmin as any)?.videoMessage?.contextInfo
+          || (rawUnwrappedAdmin as any)?.documentMessage?.contextInfo
+          || (msg.message as any)?.extendedTextMessage?.contextInfo
+          || (msg.message as any)?.imageMessage?.contextInfo;
+        const adminMentionedJids: string[] = Array.isArray(adminCtx?.mentionedJid) ? adminCtx.mentionedJid : [];
+        const botJidNow = this.sock?.user?.id ? cleanJid(this.sock.user.id) : '';
+        const botPhoneNow = botJidNow ? botJidNow.split('@')[0] : '573192919978';
+        const adminQuotedPart = adminCtx?.participant ? cleanJid(adminCtx.participant) : '';
+        const adminQuotedBot = Boolean(
+          adminCtx?.quotedMessage &&
+          ((botJidNow && adminQuotedPart === botJidNow) ||
+            adminQuotedPart.startsWith(botPhoneNow) ||
+            adminQuotedPart.startsWith('573192919978') ||
+            adminQuotedPart.includes('167108705018103'))
+        );
+        const adminMentionedBotIndividually = adminMentionedJids.some((jid: string) => {
+          const clean = cleanJid(jid);
+          const rawNum = clean.split('@')[0].split(':')[0];
+          return (botJidNow && clean === botJidNow) ||
+            (botPhoneNow && rawNum === botPhoneNow) ||
+            rawNum === '573192919978' ||
+            rawNum === '3192919978' ||
+            jid.includes('167108705018103');
+        });
+        if (
+          !shouldRespondToGroupAdminMessage({
+            text: bodyText,
+            isQuotingBot: adminQuotedBot,
+            isBotInMentionedJids: adminMentionedBotIndividually,
+            mentionedJidCount: adminMentionedJids.length,
+          })
+        ) {
+          console.log(`[JANIA-ADMIN-SILENCE] 🤫 Mensaje de admin/fundador en grupo ${chatId} sin invocación directa. Silencio absoluto preservado.`);
+          await this.sock.sendPresenceUpdate('paused', chatId).catch(() => {});
+          return;
+        }
+      }
       const isMainGroupChat = chatId === this.targetGroupId;
       if (isMainGroupChat) {
         if (hasDirectMention) {

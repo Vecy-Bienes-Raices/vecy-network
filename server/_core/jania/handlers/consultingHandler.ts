@@ -151,23 +151,26 @@ export async function processConsultingMessage(
     const realName = await resolveRealName(userId, userName);
 
     // Intercepción estricta de mensajes OFF-TOPIC prohibidos (Política, Religión, Cursos, Links ajenos, Memes, Spam, Autopromoción)
-    const strictOffTopic = checkStrictOffTopic(text);
-    const selfPromo = !strictOffTopic.isOffTopic ? detectServiceSelfPromotion(text) : { isSelfPromotion: false };
-    if (strictOffTopic.isOffTopic || selfPromo.isSelfPromotion) {
-      const modReason = strictOffTopic.reason || selfPromo.reason || "contenido no autorizado";
-      console.log(`[JanIA-Consulting-OffTopic] Mensaje prohibido en Soporte Legal para ${userId}: "${text.substring(0, 50)}...". (${modReason})`);
-      const { mentionText } = buildBlueMentionTag(userId, realName);
-      const cleanFirstName = extractFirstName(realName);
-      const targetUserGreeting = mentionText.startsWith("@")
-        ? mentionText
-        : (cleanFirstName && !["hola", "buenas", "buenos", "asesor"].includes(cleanFirstName.toLowerCase()) ? cleanFirstName : "colega");
-      const warningText = `🚫 *MENSAJE ELIMINADO — MODERACIÓN VECY* 🚫\n\nHola ${targetUserGreeting} 👋🏻. El contenido relacionado con *${modReason}* está estrictamente prohibido en los grupos oficiales de *VECY BIENES RAÍCES*.\n\nEste grupo es exclusivamente para consultas jurídicas, tributarias, avalúos y tips inmobiliarios donde *JanIA* te atiende en línea. Como administradora eliminaré este mensaje de inmediato para mantener el canal limpio. 🤝`;
-      return {
-        classification: "VIOLACION_DE_NORMAS",
-        response: warningText,
-        dmResponse: warningText,
-        reactionEmoji: "🚫"
-      };
+    // Exime siempre a fundadores/admins oficiales (Eduardo, Jani y +57 316 656 9719).
+    if (!isEduardoOrJani(userId)) {
+      const strictOffTopic = checkStrictOffTopic(text);
+      const selfPromo = !strictOffTopic.isOffTopic ? detectServiceSelfPromotion(text) : { isSelfPromotion: false };
+      if (strictOffTopic.isOffTopic || selfPromo.isSelfPromotion) {
+        const modReason = strictOffTopic.reason || selfPromo.reason || "contenido no autorizado";
+        console.log(`[JanIA-Consulting-OffTopic] Mensaje prohibido en Soporte Legal para ${userId}: "${text.substring(0, 50)}...". (${modReason})`);
+        const { mentionText } = buildBlueMentionTag(userId, realName);
+        const cleanFirstName = extractFirstName(realName);
+        const targetUserGreeting = mentionText.startsWith("@")
+          ? mentionText
+          : (cleanFirstName && !["hola", "buenas", "buenos", "asesor"].includes(cleanFirstName.toLowerCase()) ? cleanFirstName : "colega");
+        const warningText = `🚫 *MENSAJE ELIMINADO — MODERACIÓN VECY* 🚫\n\nHola ${targetUserGreeting} 👋🏻. El contenido relacionado con *${modReason}* está estrictamente prohibido en los grupos oficiales de *VECY BIENES RAÍCES*.\n\nEste grupo es exclusivamente para consultas jurídicas, tributarias, avalúos y tips inmobiliarios donde *JanIA* te atiende en línea. Como administradora eliminaré este mensaje de inmediato para mantener el canal limpio. 🤝`;
+        return {
+          classification: "VIOLACION_DE_NORMAS",
+          response: warningText,
+          dmResponse: warningText,
+          reactionEmoji: "🚫"
+        };
+      }
     }
 
     const cleanText = text.toLowerCase().trim();

@@ -991,3 +991,93 @@ export function evaluateGroupMediaModerationDecision(params: {
     reactionEmoji: "",
   };
 }
+
+const DIRECT_VOCATIVE_JANIA_RE = /^(?:¡?\s*(?:hola|buen(?:os|as)\s+(?:d[ií]as|tardes|noches))\s*,?\s*)?@?(?:jania|573192919978|3192919978|167108705018103)\b[\s,!.:?-]/i;
+
+/**
+ * Detecta comunicados institucionales, difusiones con @all/@todos o textos promocionales
+ * enviados por administradores/fundadores que hablan de JanIA en tercera persona.
+ */
+export function isAdminBroadcastOrThirdPersonJanIAMessage(
+  text: string,
+  mentionedJidCount = 0,
+): boolean {
+  const clean = String(text || "").normalize("NFKC").trim();
+  if (!clean) return false;
+
+  if (DIRECT_VOCATIVE_JANIA_RE.test(clean)) {
+    return false;
+  }
+
+  const startsWithGroupAll = /^@(?:all|todos)\b/i.test(clean);
+  if (startsWithGroupAll || mentionedJidCount >= 5) {
+    return true;
+  }
+
+  return /\b(?:hola\s+colega|te\s+comparto\s+una\s+invitaci[oó]n|[uú]nete\s+(?:aqu[ií]|hoy\s+a)|conoce\s+a\s+jania|atenci[oó]n\s+24\/7\s+por\s+jania|administrada?\s+24\/7\s+por|administradora\s+con\s+ia|cada\s+vez\s+que\s+la\s+etiquetas\s+con\s+@?jania|etiquet(?:a|ar|es)\s+a\s+@?jania|soy\s+jania|jania\s+agente\s+ia\s+de\s+vecy)\b/i.test(
+    clean,
+  );
+}
+
+/**
+ * Determina si un administrador/fundador invocó explícitamente a JanIA para que actúe
+ * (citándola, mencionándola individualmente o dándole una instrucción/consulta directa).
+ */
+export function hasExplicitAdminInvocationForJanIA(params: {
+  text: string;
+  isQuotingBot?: boolean;
+  isBotInMentionedJids?: boolean;
+  mentionedJidCount?: number;
+}): boolean {
+  if (params.isQuotingBot === true) return true;
+
+  const clean = String(params.text || "").normalize("NFKC").trim();
+  const count = Number(params.mentionedJidCount || 0);
+
+  if (
+    params.isBotInMentionedJids === true &&
+    count > 0 &&
+    count < 5 &&
+    !isAdminBroadcastOrThirdPersonJanIAMessage(clean, count)
+  ) {
+    return true;
+  }
+
+  if (!clean) return false;
+
+  if (DIRECT_VOCATIVE_JANIA_RE.test(clean)) {
+    return true;
+  }
+
+  // Limpiar referencias explicativas en tercera persona antes de evaluar orden directa
+  const withoutThirdPersonRefs = clean
+    .replace(/\b(?:etiquetas?\s+con|etiquetar\s+a|etiqueta\s+a|por|de|con|sobre)\s+@?(?:✨\s*)?jania\b/gi, " ")
+    .replace(/\b@?jania\s+(?:te\s+(?:notifica|etiqueta|responde|entrega|da|ayuda|explica|busca|atiende)|cruza|clasifica|les\s+(?:explica|ayuda|da)|opera|administra|es\s+(?:nuestra|la))\b/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  return /\b@?(?:jania|573192919978|3192919978|167108705018103)\b[\s,:;-]+(?:por\s+favor\s+)?(?:responde\w*|contesta\w*|ay[uú]d\w*|expl[ií]c\w*|aclar\w*|calcul\w*|busc\w*|revis\w*|analiz\w*|audit\w*|dime|dinos|cu[eé]nta\w*|salud\w*|atiend\w*|act[uú]a|intervi\w*|puedes|podr[ií]as|qu[eé]\s+opinas|haz\w*|genera\w*|redacta\w*|verifica\w*|comparte\w*|env[ií]a\w*|mira|por\s+favor)/i.test(
+    withoutThirdPersonRefs,
+  );
+}
+
+/**
+ * Regla doctrinal de silencio para administradores/fundadores en grupos:
+ * JanIA guarda silencio absoluto cuando Eduardo, Jani o cualquier administrador publica
+ * en un grupo, a menos que la citen, la mencionen individualmente o le pidan actuar.
+ */
+export function shouldRespondToGroupAdminMessage(params: {
+  text: string;
+  isQuotingBot?: boolean;
+  isBotInMentionedJids?: boolean;
+  mentionedJidCount?: number;
+}): boolean {
+  if (params.isQuotingBot === true) return true;
+
+  const clean = String(params.text || "").normalize("NFKC").trim();
+  if (isAdminBroadcastOrThirdPersonJanIAMessage(clean, params.mentionedJidCount || 0)) {
+    return false;
+  }
+
+  return hasExplicitAdminInvocationForJanIA(params);
+}

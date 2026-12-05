@@ -1430,6 +1430,18 @@ export const SEED_TEACHINGS: FounderTeaching[] = [
       "v34.66: Comprensión semántica amplia sin dependencia de palabras exactas en visión multimodal, heurística, moderación e ingesta.",
     createdAt: "2026-12-05T15:30:00.000Z",
     active: true
+  },
+  {
+    id: "seed-silencio-absoluto-admins-fundadores-grupos-v34-67",
+    founderName: "Eduardo Rivera",
+    phoneOrJid: "573192919978@s.whatsapp.net",
+    topic: "Silencio Absoluto ante Publicaciones y Comunicados de Admins/Fundadores en Grupos salvo Invocación Directa (v34.67)",
+    directive:
+      "Doctrina v34.67: 1) Cuando Eduardo, Jani o cualquier administrador publique o envíe un comunicado/difusión en cualquier grupo oficial o externo (incluyendo comunicados con @all/@todos que hablen de JanIA en tercera persona), JanIA DEBE guardar silencio absoluto y jamás responder ni moderar, salvo que la citen directamente (isQuotingBot), la mencionen individualmente o le pidan explícitamente que actúe (shouldRespondToGroupAdminMessage); 2) whatsapp-match.ts extrae contextInfo también de imageMessage/videoMessage/documentMessage y aplica el escudo en messages.upsert y handleDirectGroupQuestion; 3) consultingHandler.ts y circuloHandler.ts eximen explícitamente a isEduardoOrJani(userId) de checkStrictOffTopic/detectServiceSelfPromotion para que jamás clasifiquen comunicados oficiales como VIOLACION_DE_NORMAS.",
+    rawText:
+      "v34.67: Silencio absoluto ante publicaciones/comunicados de admins y fundadores en grupos salvo cita o petición expresa de acción.",
+    createdAt: "2026-12-05T16:35:00.000Z",
+    active: true
   }
 ];
 

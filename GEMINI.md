@@ -1,4 +1,11 @@
-### 🚀 ESTADO ACTIVO DEL SISTEMA (v34.66.0 — 2026-12-05)
+### 🚀 ESTADO ACTIVO DEL SISTEMA (v34.67.0 — 2026-12-05)
+- **JanIA Server & Web Portal:** `v34.67` (`34.67.0`) — **Silencio Absoluto ante Publicaciones y Comunicados de Administradores y Fundadores en Grupos (Solo Actúa ante Cita o Invocación Directa a `$0 COP`)**.
+- **Blindaje Anti-Interferencia y Anti-Auto-Moderación de Admins (`server/_core/jania/groupModerationService.ts`, `whatsapp-match.ts`, `consultingHandler.ts`, `circuloHandler.ts`):**
+  - `shouldRespondToGroupAdminMessage` + `isAdminBroadcastOrThirdPersonJanIAMessage` + `hasExplicitAdminInvocationForJanIA` garantizan que cuando Eduardo, Jani (`+57 316 656 9719`) o cualquier admin del grupo publique en Grupos 1, 2, 3 o externos (incluyendo comunicados `@all`/`@todos` con imagen que hablen de JanIA en tercera persona), JanIA guarde **silencio absoluto**, actuando únicamente si la citan (`isQuotingBot`), la mencionan individualmente o le piden explícitamente actuar.
+  - `whatsapp-match.ts` extrae `contextInfo` también de `imageMessage`/`videoMessage`/`documentMessage` y protege tanto `messages.upsert` como `handleDirectGroupQuestion`; además `consultingHandler.ts` y `circuloHandler.ts` eximen a `isEduardoOrJani(userId)` de `checkStrictOffTopic` para no moderar jamás comunicados oficiales.
+- **Gobernanza y Regresión:** `adminGroupSilenceShieldV34_67.test.ts` (4 tests a `$0 COP`), semilla `seed-silencio-absoluto-admins-fundadores-grupos-v34-67`, **Suite 253** en `regression.test.ts`, bump `v34.67` (`34.67.0`).
+
+### 📦 HISTÓRICO RECIENTE (v34.66.0 — 2026-12-05)
 - **JanIA Server & Web Portal:** `v34.66` (`34.66.0`) — **Comprensión Semántica de Sinónimos y Modismos Colombianos en Visión, Heurística, Moderación e Ingesta (`$0 COP` sin dependencia de palabras exactas)**.
 - **Eliminación de Rigidez Léxica (`server/_core/jania/vision.ts`, `heuristics.ts`, `groupModerationService.ts`, `handlers/propertiesHandler.ts`):**
   - `isValidFlyerVisionExtraction` acepta ahora capturas o publicaciones clasificadas por Gemini como `INMUEBLE` o `REQUERIMIENTO` aunque `isFlyerOrBanner` sea `false` o falten precio/teléfono, y `extractFlyerVision` promueve directamente `parsed.isFlyerOrBanner = true` y razona por intención semántica y sinónimos naturales (no por palabras exactas).

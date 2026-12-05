@@ -17903,6 +17903,53 @@ A: BANCO DE BOGOTA
       expect(pkg.version).toMatch(/^34\.(6[6-9]|[7-9]\d)\.0$/);
     });
   });
+
+  // =========================================================================
+  // Suite 253 (v34.67): Silencio Absoluto ante Publicaciones/Comunicados de
+  // Admins y Fundadores en Grupos (Solo Actúa ante Invocación Directa) ($0 COP)
+  // =========================================================================
+  describe("Suite 253 (v34.67): Silencio Absoluto ante Publicaciones de Admins en Grupos ($0 COP)", () => {
+    it("1. Guarda silencio ante comunicados con @all de admins hablando de JanIA en 3ra persona y sí actúa ante invocación directa", async () => {
+      const { shouldRespondToGroupAdminMessage } = await import("../_core/jania/groupModerationService");
+
+      expect(
+        shouldRespondToGroupAdminMessage({
+          text: "@all Hola colega, en otros grupos permiten venta de cursos. Atención 24/7 por JanIA cada vez que la etiquetas con @JanIA.",
+          isQuotingBot: false,
+          isBotInMentionedJids: true,
+          mentionedJidCount: 40,
+        }),
+      ).toBe(false);
+
+      expect(
+        shouldRespondToGroupAdminMessage({
+          text: "@JanIA por favor explícale a la colega el esquema 40/20/40",
+          isQuotingBot: false,
+        }),
+      ).toBe(true);
+
+      expect(
+        shouldRespondToGroupAdminMessage({
+          text: "Confírmanos eso por favor",
+          isQuotingBot: true,
+        }),
+      ).toBe(true);
+    });
+
+    it("2. Verifica semilla v34.67 y versión oficial v34.67 (34.67.0)", async () => {
+      const fs = await import("fs");
+      const { SEED_TEACHINGS } = await import("../_core/jania/founderKnowledgeService");
+      const { VECY_VERSION } = await import("../../shared/const");
+
+      const seed67 = SEED_TEACHINGS.find(
+        (t) => t.id === "seed-silencio-absoluto-admins-fundadores-grupos-v34-67",
+      );
+      expect(seed67?.active).toBe(true);
+      expect(VECY_VERSION).toMatch(/^v34\.(6[7-9]|[7-9]\d)$/);
+      const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
+      expect(pkg.version).toMatch(/^34\.(6[7-9]|[7-9]\d)\.0$/);
+    });
+  });
 });
 
 

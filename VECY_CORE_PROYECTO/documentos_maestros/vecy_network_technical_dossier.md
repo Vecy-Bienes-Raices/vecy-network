@@ -330,6 +330,12 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
+### 🔖 v34.67 — Diciembre 2026
+- **Silencio Absoluto ante Publicaciones y Comunicados de Admins/Fundadores en Grupos salvo Invocación Directa (`v34.67.0`):**
+  - `server/_core/jania/groupModerationService.ts`: `isAdminBroadcastOrThirdPersonJanIAMessage`, `hasExplicitAdminInvocationForJanIA` y `shouldRespondToGroupAdminMessage` silencian comunicados `@all`/`@todos` y publicaciones de admins que mencionan a JanIA en tercera persona, respondiendo solo ante cita (`isQuotingBot`), mención individual o instrucción directa.
+  - `server/_core/whatsapp-match.ts` + `consultingHandler.ts` + `circuloHandler.ts`: lectura completa de `contextInfo` en mensajes con imagen/documento/video, doble guarda en `messages.upsert` y `handleDirectGroupQuestion` para `isFounderSender`, y exención `if (!isEduardoOrJani(userId))` en moderación de Grupos 2 y 3.
+  - Gobernanza y Pruebas: `adminGroupSilenceShieldV34_67.test.ts` (4 pruebas `$0 COP`), semilla `seed-silencio-absoluto-admins-fundadores-grupos-v34-67`, **Suite 253** en `regression.test.ts` y bump `v34.67` (`34.67.0`).
+
 ### 🔖 v34.66 — Diciembre 2026
 - **Comprensión Semántica de Sinónimos y Modismos en Visión, Heurística, Moderación e Ingesta (`v34.66.0`):**
   - `server/_core/jania/vision.ts`: `isValidFlyerVisionExtraction` acepta capturas o fichas clasificadas por Gemini como `INMUEBLE` / `REQUERIMIENTO` aunque `isFlyerOrBanner` sea `false` o falten precio/teléfono, promoviendo `isFlyerOrBanner = true` y guiando al extractor por intención semántica y sinónimos colombianos.
