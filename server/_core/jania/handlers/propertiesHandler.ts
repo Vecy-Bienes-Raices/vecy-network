@@ -2034,6 +2034,33 @@ export async function processWhatsAppMessage(
       messageToProcess = "[Fotografía ambiental sin texto publicitario]";
     }
 
+    // 🛡️ CORTE INMEDIATO $0 COP PARA FOTOS AMBIENTALES EN GRUPOS (v34.62):
+    // Si una foto de grupo ya fue descartada como no-flyer por extractFlyerVision y el texto que la acompaña
+    // está vacío o es un comentario corto sin datos inmobiliarios, evita enviar base.md (140 KB) al LLM pago.
+    const trimmedAfterVision = (messageToProcess || "").trim();
+    const isEnvironmentalGroupPhotoOnly =
+      isGroup &&
+      !isWebUser &&
+      Boolean(imageBuffer) &&
+      !pdfBuffer &&
+      !isGenuineFlyerData &&
+      (
+        trimmedAfterVision === "" ||
+        trimmedAfterVision === "[Fotografía ambiental sin texto publicitario]" ||
+        (trimmedAfterVision.length < 45 && !hasRealEstateTextKeyword(trimmedAfterVision.toLowerCase()))
+      );
+
+    if (isEnvironmentalGroupPhotoOnly) {
+      console.log(`[JanIA] ⚡ Foto ambiental de grupo sin flyer ni ficha técnica descartada a $0 COP (${userId}).`);
+      return {
+        classification: "CONSULTA_GENERAL",
+        response: "",
+        inserted: false,
+        isFlyerOrBanner: false,
+        mentions: []
+      };
+    }
+
     // 2. Preparación de Contexto LLM Multimodal
     let contextText = `Mensaje de ${userName || userId}: ${messageToProcess}`;
     if (isFromAudio) {
@@ -2167,9 +2194,17 @@ Por lo tanto, DEBES hacer lo siguiente:
     const history = (isGroup || groupJid) ? [] : await getRecentChatHistory(userId, 20);
     // Obtener estadísticas en tiempo real para que JanIA pueda responder con datos exactos
     const liveStats = await getLiveStats();
-    const systemContent = liveStats
-      ? `${buildSystemPrompt(groupJid)}\n\n${liveStats}`
-      : buildSystemPrompt(groupJid);
+    const useCompactGroupExtractionPrompt = Boolean(isGroup && !isWebUser && !isLegalQuery && !isValuationQuery);
+    const compactGroupExtractionSystemPrompt =
+      `Eres el motor de extracción técnica inmobiliaria de VECY BIENES RAÍCES en Colombia.\n` +
+      `Analiza el mensaje y devuelve ÚNICAMENTE un JSON válido compatible con el esquema solicitado.\n` +
+      `- Clasifica como "INMUEBLE" (oferta de venta, arriendo, permuta o aporte), "REQUERIMIENTO" (búsqueda/demanda de cliente) o "CONSULTA_GENERAL" (saludos, comentarios sueltos o mensajes sin datos inmobiliarios).\n` +
+      `- En Grupo 1 de ofertas y demandas el silencio en texto es obligatorio ("response": ""), asignando "reactionEmoji" según corresponda (👍 oferta venta, 👌 oferta arriendo, 🔀 permuta, 📝 demanda venta, ✏️ demanda arriendo).\n` +
+      `- Extrae en "extractedData" con precisión: title, propertyType, transactionType, price, rentPrice, adminFee, presupuestoMax, presupuestoMin, area, bedrooms, bathrooms, garages, stratum, department, city, zone, contactPhone, contactName.\n` +
+      `- Si es fotografía ambiental sin texto comercial ni especificaciones inmobiliarias, clasifica como "CONSULTA_GENERAL" y "isFlyerOrBanner": false.`;
+    const systemContent = useCompactGroupExtractionPrompt
+      ? compactGroupExtractionSystemPrompt
+      : (liveStats ? `${buildSystemPrompt(groupJid)}\n\n${liveStats}` : buildSystemPrompt(groupJid));
 
     const llmMessages = [
       { role: "system", content: systemContent }
@@ -2311,7 +2346,9 @@ Por lo tanto, DEBES hacer lo siguiente:
         imageBuffer,
         pdfBuffer,
         pdfMimeType,
-        enableSearch: enableSearch
+        enableSearch: enableSearch,
+        allowPaidFailover: (isGroup && !isWebUser) ? false : undefined,
+        userId
       });
 
       const llmRes = response as any;

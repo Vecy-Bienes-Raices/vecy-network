@@ -2252,7 +2252,8 @@ export async function synthesizeToolResponseWithGemini(
     const res = await invokeLLM({
       messages: synthPrompt,
       highReasoning: synthComplexity.highReasoning,
-      allowPaidFailover: synthComplexity.allowPaidFailover
+      allowPaidFailover: synthComplexity.allowPaidFailover,
+      userId
     });
     let text = res.choices[0]?.message?.content || "";
     if (text) {
@@ -4739,6 +4740,11 @@ DIRECTIVAS OBLIGATORIAS:
       hasPdf: Boolean(mediaOptions?.pdfBuffer),
       hasTools: true
     });
+    const recentUserTurnsCount = Array.isArray(history)
+      ? history.filter((t: any) => t?.role === "user").length
+      : 0;
+    // Límite anti-maratón por usuario: tras 12+ turnos del mismo usuario en la sesión, permanecer 100% en pool gratuito
+    const effectiveDmAllowPaid = recentUserTurnsCount >= 12 ? false : dmLlmComplexity.allowPaidFailover;
 
     let llmRes: any;
     try {
@@ -4746,7 +4752,8 @@ DIRECTIVAS OBLIGATORIAS:
         messages,
         tools: JANIA_DM_TOOLS,
         highReasoning: dmLlmComplexity.highReasoning,
-        allowPaidFailover: dmLlmComplexity.allowPaidFailover,
+        allowPaidFailover: effectiveDmAllowPaid,
+        userId,
         imageBuffer: mediaOptions?.imageBuffer,
         pdfBuffer: mediaOptions?.pdfBuffer,
         pdfMimeType: mediaOptions?.pdfMimeType
@@ -4756,7 +4763,8 @@ DIRECTIVAS OBLIGATORIAS:
       llmRes = await invokeLLM({
         messages,
         highReasoning: dmLlmComplexity.highReasoning,
-        allowPaidFailover: dmLlmComplexity.allowPaidFailover,
+        allowPaidFailover: effectiveDmAllowPaid,
+        userId,
         imageBuffer: mediaOptions?.imageBuffer,
         pdfBuffer: mediaOptions?.pdfBuffer,
         pdfMimeType: mediaOptions?.pdfMimeType
@@ -4776,14 +4784,16 @@ DIRECTIVAS OBLIGATORIAS:
             messages: workingMessages,
             tools: JANIA_DM_TOOLS,
             highReasoning: true,
-            allowPaidFailover: dmLlmComplexity.allowPaidFailover
+            allowPaidFailover: effectiveDmAllowPaid,
+            userId
           });
         } catch (chainErr: any) {
           console.warn(`[dmHandler] ⚠️ Error en paso multi-herramienta #${toolStep + 1} (${chainErr?.message}). Reintentando respuesta final sin tools...`);
           currentRes = await invokeLLM({
             messages: workingMessages,
             highReasoning: dmLlmComplexity.highReasoning,
-            allowPaidFailover: dmLlmComplexity.allowPaidFailover
+            allowPaidFailover: effectiveDmAllowPaid,
+            userId
           });
         }
       }

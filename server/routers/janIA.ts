@@ -495,6 +495,9 @@ export const janIARouter = router({
             enableSearch: webContext.needsLiveSearch,
             hasTools: !webContext.needsLiveSearch,
           });
+          const webUserTurnsCount = formattedHistory.filter((m) => m.role === "user").length;
+          // Límite anti-maratón por usuario en Chat Web: tras 12+ turnos propios, operar 100% en pool gratuito
+          const effectiveWebAllowPaid = webUserTurnsCount >= 12 ? false : complexity.allowPaidFailover;
 
           try {
             const { runWebAgentToolLoop } = await import("../_core/jania/webToolsService");
@@ -505,7 +508,7 @@ export const janIARouter = router({
               userName: webContext.resolvedDisplayName || mockUserName,
               isAdmin,
               highReasoning: complexity.highReasoning,
-              allowPaidFailover: complexity.allowPaidFailover,
+              allowPaidFailover: effectiveWebAllowPaid,
               enableSearch: webContext.needsLiveSearch && process.env.NODE_ENV !== "test",
             });
 

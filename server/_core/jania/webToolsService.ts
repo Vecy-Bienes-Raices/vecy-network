@@ -115,6 +115,7 @@ export async function runWebAgentToolLoop(params: WebAgentLoopParams): Promise<W
       ...(webTools ? { tools: webTools } : {}),
       highReasoning: params.highReasoning,
       allowPaidFailover: params.allowPaidFailover,
+      userId: effectiveUserId,
       enableSearch: params.enableSearch,
     });
   } catch (toolErr: any) {
@@ -126,6 +127,7 @@ export async function runWebAgentToolLoop(params: WebAgentLoopParams): Promise<W
       messages: workingMessages,
       highReasoning: params.highReasoning,
       allowPaidFailover: params.allowPaidFailover,
+      userId: effectiveUserId,
       enableSearch: params.enableSearch,
     });
   }
@@ -139,6 +141,7 @@ export async function runWebAgentToolLoop(params: WebAgentLoopParams): Promise<W
           ...(webTools ? { tools: webTools } : {}),
           highReasoning: true,
           allowPaidFailover: params.allowPaidFailover,
+          userId: effectiveUserId,
           enableSearch: params.enableSearch,
         });
       } catch {
@@ -146,6 +149,7 @@ export async function runWebAgentToolLoop(params: WebAgentLoopParams): Promise<W
           messages: workingMessages,
           highReasoning: params.highReasoning,
           allowPaidFailover: params.allowPaidFailover,
+          userId: effectiveUserId,
           enableSearch: params.enableSearch,
         });
       }
@@ -296,6 +300,7 @@ export async function runWebAgentToolLoop(params: WebAgentLoopParams): Promise<W
         ],
         highReasoning: params.highReasoning,
         allowPaidFailover: params.allowPaidFailover,
+        userId: effectiveUserId,
       });
       const finalContent = String(finalSummaryRes?.choices?.[0]?.message?.content || "").trim();
       if (finalContent) {

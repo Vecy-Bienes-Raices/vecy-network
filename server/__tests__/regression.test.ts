@@ -17618,9 +17618,52 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-biblioteca-tutoriales-interactivos-paso-a-paso-v34-61",
       );
       expect(seed61?.active).toBe(true);
-      expect(VECY_VERSION).toBe("v34.61");
+      expect(VECY_VERSION).toMatch(/^v34\.(6[1-9]|[7-9]\d)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toBe("34.61.0");
+      expect(pkg.version).toMatch(/^34\.(6[1-9]|[7-9]\d)\.0$/);
+    });
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  describe("Suite 248 — Blindaje Financiero Estricto Gemini <= $8.000 COP/mes & Free-First (v34.62)", () => {
+    it("1. Verifica presupuesto COP persistente, modelos seguros pagos y blindaje $0 COP en visión/voz/grupos", async () => {
+      const fs = await import("fs");
+      const {
+        estimateGeminiCallCostCop,
+        getLlmUsageStats,
+        resetLlmUsageStatsForTests,
+      } = await import("../_core/geminiKeyManager");
+      const { PAID_SAFE_RESCUE_MODELS } = await import("../_core/llm");
+
+      resetLlmUsageStatsForTests();
+      const stats = getLlmUsageStats();
+      expect(stats.paidDailyCapCop).toBe(260);
+      expect(stats.paidMonthlyCapCop).toBe(8000);
+      expect(stats.paidUserDailyCap).toBe(2);
+      expect(estimateGeminiCallCostCop({ model: "gemini-3.5-flash-lite", promptTokens: 4000, outputTokens: 400 })).toBeLessThan(5);
+      expect(PAID_SAFE_RESCUE_MODELS[0]).toBe("gemini-3.5-flash-lite");
+      expect(PAID_SAFE_RESCUE_MODELS).not.toContain("gemini-4-carbon");
+
+      const visionSrc = fs.readFileSync("server/_core/jania/vision.ts", "utf-8");
+      const voiceSrc = fs.readFileSync("server/_core/voiceTranscription.ts", "utf-8");
+      const propsSrc = fs.readFileSync("server/_core/jania/handlers/propertiesHandler.ts", "utf-8");
+      expect(visionSrc).not.toContain("getPaidKey");
+      expect(voiceSrc).not.toContain("getPaidKey");
+      expect(propsSrc).toContain("isEnvironmentalGroupPhotoOnly");
+    });
+
+    it("2. Verifica semilla v34.62 y versión oficial v34.62 (34.62.0)", async () => {
+      const fs = await import("fs");
+      const { SEED_TEACHINGS } = await import("../_core/jania/founderKnowledgeService");
+      const { VECY_VERSION } = await import("../../shared/const");
+
+      const seed62 = SEED_TEACHINGS.find(
+        (t) => t.id === "seed-blindaje-presupuesto-8000-cop-free-first-v34-62",
+      );
+      expect(seed62?.active).toBe(true);
+      expect(VECY_VERSION).toBe("v34.62");
+      const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
+      expect(pkg.version).toBe("34.62.0");
     });
   });
 });

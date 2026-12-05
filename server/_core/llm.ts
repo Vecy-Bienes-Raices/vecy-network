@@ -53,6 +53,13 @@ export const MECHANICAL_MODELS = [
 // Modelos ordenados por prioridad de fallback ligero (priorizando modelos Flash-Lite gratuitos de baja latencia)
 const FALLBACK_MODELS = MECHANICAL_MODELS;
 
+// Modelos ultra-económicos permitidos en Nivel 2 (Rescate Pago): jamás invocar Pro, Carbon ni 3.8-flash con saldo prepago
+export const PAID_SAFE_RESCUE_MODELS = [
+  "gemini-3.5-flash-lite",
+  "gemini-flash-lite-latest",
+  "gemini-3.5-flash",
+];
+
 // Caché en memoria con TTL para evitar reintentos repetidos contra modelos retirados (404)
 export const UNAVAILABLE_MODEL_TTL_MS = 60 * 60 * 1000;
 const unavailableModelsCache = new Map<string, number>();
@@ -164,6 +171,7 @@ export async function invokeLLM({
   model,
   highReasoning = false,
   allowPaidFailover,
+  userId,
   imageBuffer,
   pdfBuffer,
   pdfMimeType,
@@ -177,6 +185,7 @@ export async function invokeLLM({
   model?: string,
   highReasoning?: boolean,
   allowPaidFailover?: boolean,
+  userId?: string,
   imageBuffer?: string, 
   pdfBuffer?: string, 
   pdfMimeType?: string, 
@@ -187,7 +196,7 @@ export async function invokeLLM({
   if (provider === "anthropic") {
     return await invokeClaude(messages, responseFormat) as any;
   }
-  return await invokeGemini(messages, responseFormat, model, imageBuffer, pdfBuffer, pdfMimeType, enableSearch, tools, highReasoning, temperature, allowPaidFailover);
+  return await invokeGemini(messages, responseFormat, model, imageBuffer, pdfBuffer, pdfMimeType, enableSearch, tools, highReasoning, temperature, allowPaidFailover, userId);
 }
 
 export const MAX_AGENT_TOOL_STEPS = 3;
@@ -286,7 +295,8 @@ async function invokeGemini(
   tools?: any[],
   highReasoning: boolean = false,
   temperature?: number,
-  allowPaidFailover?: boolean
+  allowPaidFailover?: boolean,
+  userId?: string
 ) {
   const effectiveAllowPaid =
     allowPaidFailover !== undefined
@@ -294,7 +304,7 @@ async function invokeGemini(
       : Boolean(highReasoning || imageBuffer || pdfBuffer);
   const baseModelList = highReasoning ? HIGH_REASONING_MODELS : FALLBACK_MODELS;
   const modelsToTry = buildModelExecutionOrder(baseModelList, customModel);
-  const allKeys = getGeminiKeys();
+  const freeKeys = getFreeKeys();
 
   const systemMessage = messages.find(m => m.role === "system");
   const userMessages = messages.filter(m => m.role !== "system");
@@ -332,26 +342,66 @@ async function invokeGemini(
   let lastError: any = null;
   const inTest = isTestEnvironment();
   const targetModels = inTest ? modelsToTry.slice(0, 1) : modelsToTry;
-  const totalAttempts = inTest ? 1 : Math.max(allKeys.length, 5);
+  const freeAttemptsPerModel = inTest ? 1 : Math.max(freeKeys.length, 1);
 
+  const parseGeminiSuccessResponse = (response: any) => {
+    if (response.data?.candidates && response.data.candidates[0]) {
+      const parts: any[] = response.data.candidates[0].content?.parts || [];
+      const fnCallPart = parts.find((p: any) => p && p.functionCall);
+      if (fnCallPart && fnCallPart.functionCall) {
+        const rawFn = fnCallPart.functionCall;
+        let normalizedArgs = rawFn.args ?? rawFn.arguments ?? {};
+        if (typeof normalizedArgs === "string") {
+          try {
+            normalizedArgs = JSON.parse(normalizedArgs);
+          } catch (_) {
+            normalizedArgs = {};
+          }
+        }
+        const normalizedFnCall = {
+          ...rawFn,
+          args: normalizedArgs,
+          arguments: normalizedArgs
+        };
+        return {
+          choices: [{
+            message: {
+              content: JSON.stringify({ functionCall: normalizedFnCall }),
+              functionCall: normalizedFnCall
+            }
+          }]
+        };
+      }
+      // 🛡️ BLINDAJE MULTI-PART (v33.97): Concatenar todas las partes de texto de Gemini para evitar cortes abruptos
+      const textParts = parts
+        .filter((p: any) => p && typeof p.text === "string" && !p.thought)
+        .map((p: any) => p.text);
+      const text = textParts.join("").trim();
+      if (text !== "") {
+        return { choices: [{ message: { content: text } }] };
+      }
+    }
+    return null;
+  };
+
+  // FASE 1 (100% Pool Gratuito — $0 COP): agotar TODOS los modelos y claves gratuitas antes de tocar Nivel 2 Pago
   for (const currentModel of targetModels) {
     let modelUnavailable = false;
     const keysTriedThisModel = new Set<string>();
     const modelPayload: any = { ...payload };
-    // Intentar a través de las claves del Pool (Nivel 1 Gratis -> Nivel 2 Pago de Emergencia)
-    for (let keyAttempt = 0; keyAttempt < totalAttempts; keyAttempt++) {
+    for (let keyAttempt = 0; keyAttempt < freeAttemptsPerModel; keyAttempt++) {
       if (modelUnavailable) break;
       const activeKeyInfo = geminiKeyManager.getActiveKey({
-        allowPaidFailover: effectiveAllowPaid,
-        model: currentModel
+        allowPaidFailover: false,
+        model: currentModel,
+        userId
       });
       const activeKey = activeKeyInfo.key;
       if (keysTriedThisModel.has(activeKey)) break;
       keysTriedThisModel.add(activeKey);
       const keyNum = activeKeyInfo.index;
-      const tierTag = activeKeyInfo.isPaid ? "Nivel 2 Pago 🚨" : `Nivel 1 Gratis #${keyNum}`;
+      const tierTag = `Nivel 1 Gratis #${keyNum}`;
 
-      // Blindaje de seguridad en pruebas: Si intenta usar la clave de pago en test, abortar localmente
       assertKeyAllowedForExecution(activeKey);
 
       const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${currentModel}:generateContent?key=${activeKey}`;
@@ -359,58 +409,22 @@ async function invokeGemini(
       for (let attempt = 1; attempt <= 1; attempt++) {
         try {
           if (!inTest) await paceRequest();
-          geminiKeyManager.recordLlmUsage(activeKeyInfo.isPaid);
           console.log(`[JanIA-LLM] Ejecutando IA con ${currentModel} (${tierTag}: ...${activeKey.slice(-6)})...`);
-          
-          // Timeout seguro de 25 segundos para razonamientos jurídicos complejos y function calling
-          const response = await axios.post(apiUrl, modelPayload, { timeout: inTest ? 600 : 25000 });
 
-          if (response.data.candidates && response.data.candidates[0]) {
-            const parts: any[] = response.data.candidates[0].content?.parts || [];
-            const fnCallPart = parts.find((p: any) => p && p.functionCall);
-            if (fnCallPart && fnCallPart.functionCall) {
-              const rawFn = fnCallPart.functionCall;
-              let normalizedArgs = rawFn.args ?? rawFn.arguments ?? {};
-              if (typeof normalizedArgs === "string") {
-                try {
-                  normalizedArgs = JSON.parse(normalizedArgs);
-                } catch (_) {
-                  normalizedArgs = {};
-                }
-              }
-              const normalizedFnCall = {
-                ...rawFn,
-                args: normalizedArgs,
-                arguments: normalizedArgs
-              };
-              return {
-                choices: [{
-                  message: {
-                    content: JSON.stringify({ functionCall: normalizedFnCall }),
-                    functionCall: normalizedFnCall
-                  }
-                }]
-              };
-            }
-            // 🛡️ BLINDAJE MULTI-PART (v33.97): Concatenar todas las partes de texto de Gemini para evitar cortes abruptos
-            const textParts = parts
-              .filter((p: any) => p && typeof p.text === "string" && !p.thought)
-              .map((p: any) => p.text);
-            const text = textParts.join("").trim();
-            if (text !== "") {
-              return { choices: [{ message: { content: text } }] };
-            }
+          const response = await axios.post(apiUrl, modelPayload, { timeout: inTest ? 600 : 25000 });
+          const parsedOk = parseGeminiSuccessResponse(response);
+          if (parsedOk) {
+            geminiKeyManager.recordLlmUsage(false, { model: currentModel, userId });
+            return parsedOk;
           }
 
           console.warn(`[JanIA-LLM] Respuesta vacía de ${currentModel}. Reintentando...`);
           await new Promise(r => setTimeout(r, 1000));
-
         } catch (error: any) {
           lastError = error;
           const status = error.response?.status;
           const errorMsg = error.response?.data?.error?.message || error.message;
 
-          // Si el modelo fue retirado o no está disponible (404 / "no longer available"), marcar en caché TTL y pasar al siguiente modelo
           if (status === 404 || /no longer available|not found for API version|is not found/i.test(String(errorMsg || ""))) {
             console.warn(`[JanIA-LLM] Modelo ${currentModel} no disponible (${errorMsg}). Conmutando inmediatamente al siguiente modelo.`);
             markModelUnavailable(currentModel);
@@ -418,47 +432,37 @@ async function invokeGemini(
             break;
           }
 
-          // Error 400 con herramientas (no por API key): NO destruir payload.tools; rotar al siguiente modelo manteniendo tools intactas
           if (status === 400 && modelPayload.tools && !/API key not valid|API_KEY_INVALID/i.test(String(errorMsg || ""))) {
             console.warn(`[JanIA-LLM] ⚠️ Error 400 con herramientas en ${currentModel} (${errorMsg}). Probando siguiente modelo manteniendo tools intactas...`);
             modelUnavailable = true;
             break;
           }
 
-          // Error 402: Créditos prepagados agotados en la clave de pago de Google Cloud Billing -> Pausar por 15 min para reintento automático posterior y continuar rotando claves gratuitas
-          // NOTA CRÍTICA: status !== 429 para no confundir "check your plan and billing details" de cuota 429 con 402 agotado
           if (status === 402 || (status !== 429 && /prepayment credits are depleted|credit balance is too low|insufficient funds/i.test(String(errorMsg || "")))) {
-            console.warn(`[JanIA-LLM] ⚠️ Clave de pago (${tierTag}) con créditos agotados (402). Pausando temporalmente y rotando en círculo entre claves gratuitas.`);
             geminiKeyManager.markKeyCooldown(activeKey, 900, "Depleted Billing Credits (402)");
-            break; // Saltar de inmediato al pool gratuito
+            break;
           }
 
-          // Error 403: Cuenta de facturación suspendida o impago en Google Cloud Billing -> Pausar temporalmente y seguir en pool gratuito
           if (status === 403 || /billing account|outstanding balance|permission denied|issues with your billing/i.test(String(errorMsg || ""))) {
-            console.warn(`[JanIA-LLM] ⚠️ Clave (${tierTag}) con error 403 / facturación pendiente (${errorMsg}). Pausando temporalmente y rotando en pool gratuito.`);
             geminiKeyManager.markKeyCooldown(activeKey, 900, `Billing/Forbidden (403): ${errorMsg}`);
             break;
           }
 
-          // 429: Rate Limit (15 RPM) o Cuota saturada en este modelo/clave
           if (status === 429) {
-            // Si es saturación por cuota diaria del modelo (ej: limit: 20 requests per day en gemini-3.8-flash), saltar de inmediato al siguiente modelo sin congelar la clave completa para otros modelos funcionales
             if (/per day limit|daily.*quota|limit:\s*20/i.test(String(errorMsg || ""))) {
               console.warn(`[JanIA-LLM] ⚠️ Modelo ${currentModel} agotó su cuota diaria en free tier (${errorMsg}). Conmutando al siguiente modelo sin penalizar las demás llamadas.`);
               modelUnavailable = true;
               break;
             }
             geminiKeyManager.markKeyCooldown(activeKey, 60, "Rate Limit / Saturación de Modelo (429)", currentModel);
-            break; // Saltar a la siguiente clave del Failover
+            break;
           }
 
-          // 503: Servidor saturado en Google -> Pausar únicamente (clave, modelo) por 45s sin bloquear otros modelos sanos
           if (status === 503) {
             geminiKeyManager.markKeyCooldown(activeKey, 45, "Google Server Saturation (503 UNAVAILABLE)", currentModel);
-            break; // Saltar a la siguiente clave del Failover
+            break;
           }
 
-          // Timeout de Axios (>25s) -> Pausar únicamente (clave, modelo) por 60s para no retrasar ni bloquear otros modelos
           if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
             geminiKeyManager.markKeyCooldown(activeKey, 60, "Timeout > 25s", currentModel);
             console.warn(`[JanIA-LLM] ⏱️ Timeout de 25s excedido en Clave (${tierTag}) para ${currentModel}. Conmutando a siguiente clave/modelo de inmediato.`);
@@ -472,7 +476,84 @@ async function invokeGemini(
           }
 
           console.error(`[JanIA-LLM] Error en ${currentModel} (Clave #${keyNum}):`, errorMsg);
-          break; // Error no recuperable con esta clave, saltar a la siguiente
+          break;
+        }
+      }
+    }
+  }
+
+  // FASE 2 (Respaldo de Emergencia Pago — SOLO si TODO el pool gratuito falló y el presupuesto COP/usuario está disponible)
+  if (!inTest && effectiveAllowPaid) {
+    const paidKey = getPaidKey();
+    if (paidKey && geminiKeyManager.isPaidBudgetAvailable(userId)) {
+      const paidPayload: any = { ...payload };
+      if (Array.isArray(paidPayload.tools)) {
+        // Blindaje anti-grounding pago: nunca cobrar $35 USD/1000 por googleSearch en clave de pago
+        const filteredTools = paidPayload.tools.filter((t: any) => !(t && typeof t === "object" && "googleSearch" in t));
+        if (filteredTools.length > 0) {
+          paidPayload.tools = filteredTools;
+        } else {
+          delete paidPayload.tools;
+        }
+      }
+
+      const paidModels = buildModelExecutionOrder(PAID_SAFE_RESCUE_MODELS);
+      for (const paidModel of paidModels) {
+        if (!geminiKeyManager.isPaidBudgetAvailable(userId)) break;
+        if (geminiKeyManager.isKeyInCooldown(paidKey, paidModel)) continue;
+        assertKeyAllowedForExecution(paidKey);
+
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${paidModel}:generateContent?key=${paidKey}`;
+        try {
+          await paceRequest();
+          console.warn(`[JanIA-LLM] 🚨 Rescate Nivel 2 Pago con ${paidModel} (...${paidKey.slice(-6)}) tras agotar pool gratuito...`);
+          const response = await axios.post(apiUrl, paidPayload, { timeout: 25000 });
+          const parsedOk = parseGeminiSuccessResponse(response);
+          if (parsedOk) {
+            const usage = response.data?.usageMetadata;
+            geminiKeyManager.recordLlmUsage(true, {
+              model: paidModel,
+              promptTokens: usage?.promptTokenCount,
+              outputTokens: usage?.candidatesTokenCount,
+              thoughtsTokens: usage?.thoughtsTokenCount,
+              groundedSearch: false,
+              userId
+            });
+            return parsedOk;
+          }
+        } catch (error: any) {
+          lastError = error;
+          const status = error.response?.status;
+          const errorMsg = error.response?.data?.error?.message || error.message;
+
+          if (status === 404 || /no longer available|not found for API version|is not found/i.test(String(errorMsg || ""))) {
+            markModelUnavailable(paidModel);
+            continue;
+          }
+          if (status === 400 && paidPayload.tools && !/API key not valid|API_KEY_INVALID/i.test(String(errorMsg || ""))) {
+            continue;
+          }
+          if (status === 402 || (status !== 429 && /prepayment credits are depleted|credit balance is too low|insufficient funds/i.test(String(errorMsg || "")))) {
+            geminiKeyManager.markKeyCooldown(paidKey, 900, "Depleted Billing Credits (402)");
+            break;
+          }
+          if (status === 403 || /billing account|outstanding balance|permission denied|issues with your billing/i.test(String(errorMsg || ""))) {
+            geminiKeyManager.markKeyCooldown(paidKey, 900, `Billing/Forbidden (403): ${errorMsg}`);
+            break;
+          }
+          if (status === 429) {
+            geminiKeyManager.markKeyCooldown(paidKey, 60, "Rate Limit Pago (429)", paidModel);
+            continue;
+          }
+          if (status === 503) {
+            geminiKeyManager.markKeyCooldown(paidKey, 45, "Google Server Saturation Pago (503)", paidModel);
+            continue;
+          }
+          if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
+            geminiKeyManager.markKeyCooldown(paidKey, 60, "Timeout Pago > 25s", paidModel);
+            continue;
+          }
+          console.error(`[JanIA-LLM] Error en rescate pago ${paidModel}:`, errorMsg);
         }
       }
     }

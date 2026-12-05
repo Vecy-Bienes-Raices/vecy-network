@@ -3,12 +3,44 @@
  * Lógica de análisis de flyers y visión artificial multimodal ultraligera con Gemini.
  * Versión v33.11 (33.11.0) — Robustez multimodal contra caídas y reintentos adaptativos.
  */
+import crypto from "crypto";
 import axios from "axios";
 import { FlyerVisionResult } from "./types";
 import { 
   geminiKeyManager, 
   assertKeyAllowedForExecution 
 } from "../geminiKeyManager";
+
+const FLYER_VISION_CACHE_TTL_MS = 5 * 60 * 1000;
+const MAX_FLYER_VISION_CACHE_ENTRIES = 200;
+const flyerVisionCache = new Map<string, { result: FlyerVisionResult; expiresAt: number }>();
+let visionRoundRobinOffset = 0;
+
+export function clearFlyerVisionCacheForTests(): void {
+  flyerVisionCache.clear();
+  visionRoundRobinOffset = 0;
+}
+
+function getFlyerVisionCache(hash: string): FlyerVisionResult | null {
+  const entry = flyerVisionCache.get(hash);
+  if (!entry) return null;
+  if (Date.now() >= entry.expiresAt) {
+    flyerVisionCache.delete(hash);
+    return null;
+  }
+  return { ...entry.result };
+}
+
+function setFlyerVisionCache(hash: string, result: FlyerVisionResult): void {
+  if (flyerVisionCache.size >= MAX_FLYER_VISION_CACHE_ENTRIES) {
+    const oldestKey = flyerVisionCache.keys().next().value;
+    if (oldestKey) flyerVisionCache.delete(oldestKey);
+  }
+  flyerVisionCache.set(hash, {
+    result: { ...result },
+    expiresAt: Date.now() + FLYER_VISION_CACHE_TTL_MS
+  });
+}
 
 export function detectImageMimeType(base64Data: string, explicitMimeType?: string): string {
   if (explicitMimeType && explicitMimeType.toLowerCase().startsWith("image/")) {
@@ -66,12 +98,19 @@ export async function extractFlyerVision(imageBufferBase64: string, explicitMime
     };
   }
 
+  const imageHash = crypto.createHash("sha256").update(cleanB64).digest("hex");
+  const cachedVision = getFlyerVisionCache(imageHash);
+  if (cachedVision) {
+    console.log(`[JanIA-Vision] ⚡ Caché SHA-256 hit (${imageHash.slice(0, 10)}) — 0ms, $0 COP.`);
+    return cachedVision;
+  }
+
+  // Blindaje $0 COP: el escáner visual de imágenes/flyers opera EXCLUSIVAMENTE con claves gratuitas
   const freeKeys = geminiKeyManager.getFreeKeys();
-  const paidKey = geminiKeyManager.getPaidKey();
-  const candidateKeys = paidKey ? [...freeKeys, paidKey] : freeKeys;
+  const candidateKeys = freeKeys;
 
   if (candidateKeys.length === 0) {
-    console.warn("[JanIA-Vision] ⚠️ No hay claves de Gemini configuradas para análisis visual.");
+    console.warn("[JanIA-Vision] ⚠️ No hay claves gratuitas de Gemini configuradas para análisis visual.");
     return {
       isFlyerOrBanner: false,
       classification: "CONSULTA_GENERAL",
@@ -80,14 +119,14 @@ export async function extractFlyerVision(imageBufferBase64: string, explicitMime
     };
   }
 
-  // Modelos modernos verificados en Vecy APP ordenados por velocidad, precisión en flyers y menor consumo de créditos (v34.31)
+  // Modelos modernos eco-eficientes: priorizar flash-lite gratuito antes de flash estándar
   const models = [
-    "gemini-3.5-flash",
     "gemini-3.5-flash-lite",
     "gemini-flash-lite-latest",
     "gemini-3.1-flash-lite",
-    "gemini-3.8-flash",
-    "gemini-flash-latest"
+    "gemini-3.5-flash",
+    "gemini-flash-latest",
+    "gemini-3.8-flash"
   ];
 
   const prompt = `Eres la IA experta en visión documental y extracción de flyers inmobiliarios de VECY Bienes Raíces en toda Colombia.
@@ -144,17 +183,21 @@ Devuelve EXCLUSIVAMENTE un JSON válido con esta estructura.`;
     }
   };
 
+  const startIdx = visionRoundRobinOffset % candidateKeys.length;
+  visionRoundRobinOffset = (visionRoundRobinOffset + 1) % candidateKeys.length;
+
   for (const model of models) {
-    for (let i = 0; i < candidateKeys.length; i++) {
-      const apiKey = candidateKeys[i];
+    for (let offset = 0; offset < candidateKeys.length; offset++) {
+      const keyIdx = (startIdx + offset) % candidateKeys.length;
+      const apiKey = candidateKeys[keyIdx];
       if (geminiKeyManager.isKeyInCooldown(apiKey, model)) continue;
       assertKeyAllowedForExecution(apiKey); // Blindaje inmutable: nunca ejecutar clave de pago en tests
       const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
 
       try {
-        console.log(`[JanIA-Vision] 👁️ Analizando flyer con ${model} (Key #${i + 1})...`);
+        console.log(`[JanIA-Vision] 👁️ Analizando flyer con ${model} (Key Gratis #${keyIdx + 1})...`);
         const response = await axios.post(apiUrl, payload, { timeout: 15000 });
-        geminiKeyManager.recordLlmUsage(geminiKeyManager.isPaidKey(apiKey));
+        geminiKeyManager.recordLlmUsage(false, { model });
         const textCandidate = response.data?.candidates?.[0]?.content?.parts?.[0]?.text;
         if (textCandidate && typeof textCandidate === "string") {
           let parsed: FlyerVisionResult;
@@ -170,16 +213,26 @@ Devuelve EXCLUSIVAMENTE un JSON válido con esta estructura.`;
           if (parsed && isGenuineFlyer) {
             // Asignar el emoji doctrinal (Matriz v23.0)
             parsed.reactionEmoji = buildFlyerReactionEmoji(parsed.classification, parsed.transactionType);
+            setFlyerVisionCache(imageHash, parsed);
             console.log(`[JanIA-Vision] ✅ Flyer clasificado exitosamente como ${parsed.classification} (${parsed.reactionEmoji}) con ${model}: "${parsed.title || ''}"`);
             return parsed;
           } else {
             console.log(`[JanIA-Vision] ℹ️ Imagen descartada como flyer: Es foto ambiental, meme o sin texto comercial sobreimpreso (${parsed?.classification || 'CONSULTA_GENERAL'}, isFlyer: ${parsed?.isFlyerOrBanner}, texto: ${parsed?.flyerVerbatimText?.length || 0} chars).`);
-            if (parsed) {
-              parsed.isFlyerOrBanner = false;
-              parsed.classification = "CONSULTA_GENERAL";
-              parsed.reactionEmoji = undefined;
-            }
-            return parsed;
+            const discarded: FlyerVisionResult = parsed
+              ? {
+                  ...parsed,
+                  isFlyerOrBanner: false,
+                  classification: "CONSULTA_GENERAL",
+                  reactionEmoji: undefined,
+                }
+              : {
+                  isFlyerOrBanner: false,
+                  classification: "CONSULTA_GENERAL",
+                  transactionType: "venta",
+                  flyerVerbatimText: "",
+                };
+            setFlyerVisionCache(imageHash, discarded);
+            return discarded;
           }
         }
       } catch (err: any) {
@@ -189,7 +242,7 @@ Devuelve EXCLUSIVAMENTE un JSON válido con esta estructura.`;
         } else if (status === 429 || status === 503) {
           geminiKeyManager.markKeyCooldown(apiKey, 60, `Vision HTTP ${status}`, model);
         }
-        console.warn(`[JanIA-Vision] ⚠️ Intento con ${model} (Key #${i + 1}) falló (${status || err.message}). Pasando a fallback.`);
+        console.warn(`[JanIA-Vision] ⚠️ Intento con ${model} (Key Gratis #${keyIdx + 1}) falló (${status || err.message}). Pasando a fallback.`);
         // Si la clave falló por cuota, timeout o red, continuar al siguiente intento sin romper el servidor
         continue;
       }

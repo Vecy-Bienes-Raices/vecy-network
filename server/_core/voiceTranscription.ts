@@ -113,16 +113,16 @@ async function transcodeWebmToWav(inputBuffer: Buffer): Promise<Buffer> {
  * @param options - Audio data and metadata
  * @returns Transcription result or error
  */
+let sttRoundRobinOffset = 0;
+
 /**
- * Transcribe audio to text using Google Gemini with multi-key rotation, model fallback cascade and 60s timeout
+ * Transcribe audio to text using Google Gemini ($0 COP: solo pool gratuito con rotación y cooldowns)
  */
 async function transcribeAudioWithGemini(audioBuffer: Buffer, mimeType: string): Promise<string> {
-  const freeKeys = geminiKeyManager.getFreeKeys();
-  const paidKey = geminiKeyManager.getPaidKey();
-  const uniqueKeys = paidKey ? [...freeKeys, paidKey] : freeKeys;
+  const uniqueKeys = geminiKeyManager.getFreeKeys();
 
   if (uniqueKeys.length === 0) {
-    throw new Error("No hay ninguna GEMINI_API_KEY configurada para la transcripción de voz.");
+    throw new Error("No hay ninguna GEMINI_FREE_KEY configurada para la transcripción de voz.");
   }
 
   const models = [
@@ -173,25 +173,35 @@ async function transcribeAudioWithGemini(audioBuffer: Buffer, mimeType: string):
   };
 
   let lastError: any = null;
+  const startIdx = sttRoundRobinOffset % uniqueKeys.length;
+  sttRoundRobinOffset = (sttRoundRobinOffset + 1) % uniqueKeys.length;
 
   for (const model of models) {
-    for (let i = 0; i < uniqueKeys.length; i++) {
-      const apiKey = uniqueKeys[i];
+    for (let offset = 0; offset < uniqueKeys.length; offset++) {
+      const keyIdx = (startIdx + offset) % uniqueKeys.length;
+      const apiKey = uniqueKeys[keyIdx];
+      if (geminiKeyManager.isKeyInCooldown(apiKey, model)) continue;
       assertKeyAllowedForExecution(apiKey); // Bloqueo inmutable contra clave de pago en tests
       const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
 
       try {
-        console.log(`[STT-Gemini] Transcribiendo audio (${(audioBuffer.length / 1024).toFixed(1)} KB) con ${model} (Key #${i + 1})...`);
+        console.log(`[STT-Gemini] Transcribiendo audio (${(audioBuffer.length / 1024).toFixed(1)} KB) con ${model} (Key Gratis #${keyIdx + 1})...`);
         const response = await axios.post(apiUrl, payload, { timeout: 60000 });
         const textCandidate = response.data?.candidates?.[0]?.content?.parts?.[0]?.text;
         if (textCandidate && typeof textCandidate === 'string') {
-          console.log(`[STT-Gemini] Transcripción exitosa con ${model} (Key #${i + 1}): "${textCandidate.trim().substring(0, 60)}..."`);
+          geminiKeyManager.recordLlmUsage(false, { model });
+          console.log(`[STT-Gemini] Transcripción exitosa con ${model} (Key Gratis #${keyIdx + 1}): "${textCandidate.trim().substring(0, 60)}..."`);
           return textCandidate.trim();
         }
       } catch (err: any) {
         lastError = err;
         const status = err.response?.status;
-        console.warn(`[STT-Gemini] Falló intento con ${model} y Key #${i + 1} (Status: ${status || err.message}). Probando siguiente...`);
+        if (status === 402 || status === 403) {
+          geminiKeyManager.markKeyCooldown(apiKey, 900, `STT HTTP ${status}`);
+        } else if (status === 429 || status === 503) {
+          geminiKeyManager.markKeyCooldown(apiKey, 60, `STT HTTP ${status}`, model);
+        }
+        console.warn(`[STT-Gemini] Falló intento con ${model} y Key Gratis #${keyIdx + 1} (Status: ${status || err.message}). Probando siguiente...`);
         if (status === 429 || status === 503) {
           // Espera breve y rota de clave/modelo
           await new Promise(r => setTimeout(r, 600));

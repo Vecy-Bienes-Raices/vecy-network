@@ -122,7 +122,9 @@ export default function AdminTelemetry() {
               </div>
               <div>
                 <h3 className="text-sm font-bold text-foreground">Google Gemini</h3>
-                <p className="text-[11px] text-muted-foreground">Nivel 1 Gratis vs Nivel 2 Pago</p>
+                <p className="text-[11px] text-muted-foreground">
+                  100% Gratis Primero · Tope ≤ ${(llm.paidMonthlyCapCop ?? 8000).toLocaleString('es-CO')} COP/mes
+                </p>
               </div>
             </div>
             <span
@@ -147,6 +149,24 @@ export default function AdminTelemetry() {
               <p className="text-muted-foreground text-[11px]">Nivel 2 Pago</p>
               <p className="text-lg font-black text-amber-300 mt-0.5">
                 {llm.tier2PaidCalls} <span className="text-xs font-normal text-zinc-500">/ {llm.paidDailyCap}</span>
+              </p>
+            </div>
+            <div className="bg-black/30 rounded-xl p-3 border border-white/5">
+              <p className="text-muted-foreground text-[11px]">Gasto Est. Hoy (COP)</p>
+              <p className="text-sm font-bold text-amber-300 mt-0.5">
+                ${Math.round(llm.dailyCostCop ?? 0).toLocaleString('es-CO')}{' '}
+                <span className="text-xs font-normal text-zinc-500">
+                  / ${(llm.paidDailyCapCop ?? 260).toLocaleString('es-CO')} COP
+                </span>
+              </p>
+            </div>
+            <div className="bg-black/30 rounded-xl p-3 border border-white/5">
+              <p className="text-muted-foreground text-[11px]">Gasto Est. Mes ({llm.monthKey || 'Actual'})</p>
+              <p className="text-sm font-bold text-emerald-300 mt-0.5">
+                ${Math.round(llm.monthlyCostCop ?? 0).toLocaleString('es-CO')}{' '}
+                <span className="text-xs font-normal text-zinc-500">
+                  / ${(llm.paidMonthlyCapCop ?? 8000).toLocaleString('es-CO')} COP
+                </span>
               </p>
             </div>
             <div className="bg-black/30 rounded-xl p-3 border border-white/5">

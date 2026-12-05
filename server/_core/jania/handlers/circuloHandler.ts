@@ -554,6 +554,7 @@ export async function processCirculoMessage(
       responseFormat: { type: "json_object" },
       highReasoning: circuloComplexity.highReasoning,
       allowPaidFailover: circuloComplexity.allowPaidFailover,
+      userId,
       imageBuffer,
       pdfBuffer,
       pdfMimeType,

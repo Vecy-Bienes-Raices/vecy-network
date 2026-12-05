@@ -627,13 +627,13 @@ export function getTtsPaidMaxChars(): number {
 export function getTtsUserDailyCap(): number {
   const raw = Number(process.env.TTS_USER_DAILY_CAP);
   if (Number.isFinite(raw) && raw >= 0) return Math.floor(raw);
-  return 6;
+  return 3;
 }
 
 export function getTtsGlobalDailyCap(): number {
   const raw = Number(process.env.TTS_GLOBAL_DAILY_CAP);
   if (Number.isFinite(raw) && raw >= 0) return Math.floor(raw);
-  return 120;
+  return 25;
 }
 
 export function getTtsAlertThreshold(cap: number = getTtsGlobalDailyCap()): number {

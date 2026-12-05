@@ -886,6 +886,7 @@ Se ha adjuntado un documento PDF. Analízalo con tus capacidades nativas:
       responseFormat: { type: "json_object" },
       highReasoning: groupLlmComplexity.highReasoning,
       allowPaidFailover: groupLlmComplexity.allowPaidFailover,
+      userId,
       imageBuffer,
       pdfBuffer,
       pdfMimeType,

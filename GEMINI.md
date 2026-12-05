@@ -1,4 +1,18 @@
-### 🚀 ESTADO ACTIVO DEL SISTEMA (v34.61.0 — 2026-12-03)
+### 🚀 ESTADO ACTIVO DEL SISTEMA (v34.62.0 — 2026-12-05)
+- **JanIA Server & Web Portal:** `v34.62` (`34.62.0`) — **Blindaje Financiero Estricto de Gemini (≤ `$8.000 COP/mes` = `$260 COP/día`), Cascada 2-Fases 100% Gratis Primero, Visión/Voz/Grupos a `$0 COP` y Presupuesto Persistente en PostgreSQL** *(100% aditivo sin modificar `server/_core/whatsapp-match.ts`)*.
+- **Control Financiero Real en COP Persistido en PostgreSQL (`server/_core/geminiKeyManager.ts`, `server/_core/index.ts`):**
+  - Techos estrictos por código: **`$8.000 COP/mes`** (`DEFAULT_PAID_MONTHLY_CAP_COP = 8000`), **`$260 COP/día`** (`DEFAULT_PAID_DAILY_CAP_COP = 260`) y cuota anti-maratón de **máximo 2 rescates pagos/usuario/día** (`DEFAULT_PAID_USER_DAILY_CAP = 2`), calculados por modelo y tokens reales (`estimateGeminiCallCostCop`).
+  - Persistencia e hidratación automática en PostgreSQL (`pendingSessions`, claves `gemini_budget_day:*` y `gemini_budget_month:*`) al arrancar y al registrar consumo, sobreviviendo reinicios de PM2 y despliegues.
+- **Cascada 2-Fases "100% Gratis Primero" + Cero Fugas (`llm.ts`, `vision.ts`, `voiceTranscription.ts`, `propertiesHandler.ts`, `dmHandler.ts`, `janIA.ts`, `whatsapp-utils.ts`):**
+  - `llm.ts` agota **todos los modelos en todas las claves gratuitas** antes de escalar a Nivel 2; en rescate pago solo permite `PAID_SAFE_RESCUE_MODELS` (`gemini-3.5-flash-lite` → `gemini-flash-lite-latest` → `gemini-3.5-flash`, prohibiendo `Pro`/`Carbon`/`3.8-flash`) y bloquea `googleSearch` pago.
+  - `vision.ts` (con caché SHA-256 anti-duplicado de 5 min y `flash-lite` primero) y `voiceTranscription.ts` operan **exclusivamente** en el pool gratuito (`$0 COP`).
+  - `propertiesHandler.ts` corta a `$0 COP` las fotos ambientales de grupos descartadas como no-flyer, usa un prompt compacto de extracción en grupos en vez de `base.md` (140 KB) y fuerza `allowPaidFailover: false` en ingesta pasiva.
+  - `dmHandler.ts` y `janIA.ts` propagan `userId` y bloquean failover pago tras `12` turnos del mismo usuario; `whatsapp-utils.ts` reduce TTS Laomedeia a `3/usuario` y `25/día` (con degradación a voz gratuita Salomé).
+- **Observabilidad COP en `/admin` (`telemetryAndAlertsService.ts`, `AdminTelemetry.tsx`):**
+  - Panel administrativo y alertas tempranas WhatsApp muestran el gasto diario y mensual estimado en COP respecto al tope de `$8.000 COP/mes`.
+- **Gobernanza y Regresión:** `geminiStrictBudgetAndFreeFirstV34_62.test.ts` (5 tests a `$0 COP`), semilla `seed-blindaje-presupuesto-8000-cop-free-first-v34-62`, **Suite 248** en `regression.test.ts`, bump `v34.62` (`34.62.0`).
+
+### 📦 HISTÓRICO RECIENTE (v34.61.0 — 2026-12-03)
 - **JanIA Server & Web Portal:** `v34.61` (`34.61.0`) — **Biblioteca de Tutoriales Interactivos Paso a Paso a `$0 COP` (6 Guías Oficiales Verificadas) en WhatsApp DM, Grupo 2 y Chat Web (`vecygroup.com/jania`)** *(100% aditivo sin modificar `server/_core/whatsapp-match.ts`)*.
 - **Catálogo Isomórfico y Detector Seguro (`shared/interactiveTutorialsCatalog.ts`):**
   - 6 guías oficiales: **Firma Electrónica AND** (`autenticaciondigital.and.gov.co`), **Descargar CTL SNR** (`certificados.supernotariado.gov.co`), **Consultar CHIP IDECA** (`mapas.bogota.gov.co`), **Predial e IDU Bogotá** (`oficinavirtual.shd.gov.co` / `idu.gov.co`), **Fichas Marca Blanca / Brochure A4 / Flyers con 1–4 Fotos Reales**, y **Cómo Publicar para MATCH 85%–100% + Códigos `#M...`**.

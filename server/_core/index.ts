@@ -1763,6 +1763,11 @@ Dirección obligatoria:
     void import("./jania/antiBypassMaintenance")
       .then(({ ensureAntiBypassCatalogSanitizedOnce }) => ensureAntiBypassCatalogSanitizedOnce())
       .catch(() => {});
+
+    // Hidratar presupuesto diario/mensual de Gemini desde PostgreSQL para sobrevivir reinicios de PM2/deploys
+    void import("./geminiKeyManager")
+      .then(({ hydrateLlmBudgetFromDb }) => hydrateLlmBudgetFromDb())
+      .catch(() => {});
   });
 }
 

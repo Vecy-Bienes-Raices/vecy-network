@@ -1370,6 +1370,18 @@ export const SEED_TEACHINGS: FounderTeaching[] = [
       "v34.61: Biblioteca de 6 tutoriales interactivos paso a paso a $0 COP con menú rápido en Chat Web y respuestas directas en WhatsApp DM y Grupo 2.",
     createdAt: "2026-12-03T22:08:00.000Z",
     active: true
+  },
+  {
+    id: "seed-blindaje-presupuesto-8000-cop-free-first-v34-62",
+    founderName: "Eduardo Rivera",
+    phoneOrJid: "573192919978@s.whatsapp.net",
+    topic: "Blindaje Financiero Estricto Gemini <= $8.000 COP/mes, Free-First 2-Fases, Visión/Voz/Grupos a $0 COP y Presupuesto Persistente en PostgreSQL (v34.62)",
+    directive:
+      "Doctrina v34.62: 1) geminiKeyManager.ts mide costos reales en COP/USD con techo estricto de $8.000 COP/mes ($260 COP/día) y máximo 2 rescates pagos/usuario/día persistidos en PostgreSQL (pendingSessions) para sobrevivir reinicios de PM2 y despliegues; 2) llm.ts ejecuta cascada 2-fases 100% gratis primero (agota todos los modelos y claves gratuitas antes de tocar Nivel 2), restringe el rescate pago a PAID_SAFE_RESCUE_MODELS (flash-lite/flash sin Pro/Carbon/3.8) y bloquea googleSearch pago; 3) vision.ts (con caché SHA-256 anti-duplicado), voiceTranscription.ts y propertiesHandler.ts (corte inmediato de fotos ambientales + prompt compacto de extracción en grupos) operan a $0 COP; 4) dmHandler.ts y janIA.ts aplican cuota anti-maratón (>12 turnos del usuario -> 100% pool gratuito) y whatsapp-utils.ts ajusta TTS Laomedeia a 3/usuario y 25/día con degradación automática a Salomé gratuita.",
+    rawText:
+      "v34.62: Blindaje financiero estricto <= $8.000 COP/mes persistido en PostgreSQL, cascada 2-fases gratis primero, visión/voz/fotos de grupos a $0 COP, cuota anti-maratón por usuario y panel COP en /admin.",
+    createdAt: "2026-12-05T11:45:00.000Z",
+    active: true
   }
 ];
 

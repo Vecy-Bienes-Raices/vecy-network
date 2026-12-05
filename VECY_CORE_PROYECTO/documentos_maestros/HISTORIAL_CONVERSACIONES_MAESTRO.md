@@ -7,6 +7,30 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 📅 [2026-12-05] — JanIA v34.62: Auditoría de Fugas Gemini y Blindaje Financiero Estricto ≤ $8.000 COP/mes + Free-First Total (v34.62 - 34.62.0)
+
+#### 1. Solicitud de Eduardo A. Rivera
+- Eduardo reportó mediante capturas de Google Cloud Billing (`$5.610 COP` del 1 al 5 de diciembre, 82% concentrado en `Gemini 3.5 Flash`) y Google AI Studio (`COP 5.875,90` sin límite de inversión mensual configurado) que la API de pago seguía teniendo picos abruptos, solicitando limitar el gasto mensual a un máximo estricto de **$8.000 COP (~$2,50 USD)** o dejarlo en **$0 COP** si no se afectaba la magia de JanIA, protegiendo además contra usuarios con conversaciones largas o temas irrelevantes.
+
+#### 2. Diagnóstico Técnico de las 5 Fugas Detectadas
+1. `vision.ts` (`extractFlyerVision`) incluía `paidKey` directo en el mismo bucle del primer modelo (`gemini-3.5-flash`) sin consultar `isPaidBudgetAvailable()`, `GEMINI_FREE_ONLY_MODE` ni `GEMINI_PAID_DAILY_CAP`.
+2. Cada foto ambiental en grupos generaba efecto ×3: 1.ª llamada visual en `whatsapp-match.ts`, 2.ª llamada visual repetida en `propertiesHandler.ts`, y 3.ª llamada masiva enviando `base.md` (140 KB ≈ 40.000 tokens) con `imageBuffer` sin `allowPaidFailover: false`.
+3. `llm.ts` escalaba a `paidKey` apenas las 4 claves gratuitas daban 429 en el primer modelo (`gemini-3.8-flash`), sin probar antes los demás modelos `flash-lite` en las 4 claves gratuitas.
+4. `voiceTranscription.ts` metía `paidKey` directo sin presupuesto ni cooldowns.
+5. El contador `tier2PaidCalls` vivía solo en RAM (reiniciándose en cada deploy de PM2, como los 5 deploys del 3 de diciembre) y medía cantidad de llamadas, no costo real en COP/tokens.
+
+#### 3. Acciones Ejecutadas en `v34.62` (100% aditivo sin tocar `server/_core/whatsapp-match.ts`)
+1. **Presupuesto Real en COP Persistido en PostgreSQL (`geminiKeyManager.ts`, `index.ts`):**
+   - Techos por defecto: **`$8.000 COP/mes`**, **`$260 COP/día`** y **máximo 2 rescates pagos/usuario/día**, estimando el costo por modelo y `usageMetadata` (`estimateGeminiCallCostCop`), persistido en `pendingSessions` (`gemini_budget_day:*` / `gemini_budget_month:*`) e hidratado al arranque.
+2. **Cascada 2-Fases "100% Gratis Primero" (`llm.ts`):**
+   - Fase 1 agota TODOS los modelos en las 4 claves gratuitas; Fase 2 (solo si es estrictamente permitido y hay presupuesto COP/usuario) usa únicamente `PAID_SAFE_RESCUE_MODELS` (`flash-lite`/`flash`) y bloquea `googleSearch` pago.
+3. **Cero Fugas en Visión, Voz, Grupos y Maratones (`vision.ts`, `voiceTranscription.ts`, `propertiesHandler.ts`, `dmHandler.ts`, `janIA.ts`, `webToolsService.ts`, `consultingHandler.ts`, `circuloHandler.ts`, `whatsapp-utils.ts`):**
+   - `vision.ts` (con caché SHA-256 anti-duplicado de 5 min) y `voiceTranscription.ts` eliminan por completo `getPaidKey()`.
+   - `propertiesHandler.ts` corta a `$0 COP` fotos ambientales de grupos sin flyer, usa prompt compacto de extracción en grupos y bloquea failover pago.
+   - Cuota anti-maratón tras 12 turnos del usuario en DM/Web y TTS Laomedeia ajustado a `3/usuario` y `25/día` (degradando a Salomé gratis).
+4. **Telemetría COP en `/admin` y Pruebas (`telemetryAndAlertsService.ts`, `AdminTelemetry.tsx`, `geminiStrictBudgetAndFreeFirstV34_62.test.ts`):**
+   - `/admin` y alertas WhatsApp reportan gasto diario y mensual COP; `Suite 248`, semilla `seed-blindaje-presupuesto-8000-cop-free-first-v34-62` y bump `v34.62` (`34.62.0`).
+
 ### 📅 [2026-12-03] — JanIA v34.61: Biblioteca de Tutoriales Interactivos Paso a Paso a $0 COP + Despliegue v34.58 → v34.61 (v34.61 - 34.61.0)
 
 #### 1. Solicitud de Eduardo A. Rivera (Punto 5 + Autorización de Despliegue)

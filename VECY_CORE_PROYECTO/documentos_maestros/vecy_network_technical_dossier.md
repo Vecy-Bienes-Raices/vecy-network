@@ -330,6 +330,14 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
+### 🔖 v34.62 — Diciembre 2026
+- **Blindaje Financiero Estricto de Gemini ≤ `$8.000 COP/mes` (`$260 COP/día`), Cascada 2-Fases Free-First Total y Cero Fugas (`v34.62.0`):**
+  - `server/_core/geminiKeyManager.ts` + `server/_core/index.ts`: cálculo de costo real por modelo/tokens (`estimateGeminiCallCostCop`), techos estrictos de `$8.000 COP/mes`, `$260 COP/día` y `2` rescates pagos/usuario/día persistidos e hidratados desde PostgreSQL (`pendingSessions`) para sobrevivir reinicios de PM2 y despliegues.
+  - `server/_core/llm.ts`: cascada en 2 fases que agota todos los modelos sobre el pool gratuito antes de evaluar Nivel 2; en rescate pago solo permite `PAID_SAFE_RESCUE_MODELS` (`gemini-3.5-flash-lite`, `gemini-flash-lite-latest`, `gemini-3.5-flash`) y elimina `googleSearch` pago.
+  - `server/_core/jania/vision.ts` + `server/_core/voiceTranscription.ts` + `server/_core/jania/handlers/propertiesHandler.ts`: escáner de flyers (con caché SHA-256 de 5 min) y transcripción STT operan a `$0 COP` sin `getPaidKey()`; corte inmediato `$0 COP` de fotos ambientales en grupos y prompt compacto de extracción con `allowPaidFailover: false`.
+  - `server/_core/jania/handlers/dmHandler.ts` + `server/routers/janIA.ts` + `webToolsService.ts` + `consultingHandler.ts` + `circuloHandler.ts` + `whatsapp-utils.ts` + `telemetryAndAlertsService.ts` + `AdminTelemetry.tsx`: propagación de `userId`, bloqueo de failover pago tras `12` turnos del usuario, TTS Laomedeia ajustado (`3/usuario`, `25/día`) con fallback a Salomé gratis y visualización de gasto COP en `/admin`.
+  - Gobernanza y Pruebas: `geminiStrictBudgetAndFreeFirstV34_62.test.ts` (5 pruebas `$0 COP`), semilla `seed-blindaje-presupuesto-8000-cop-free-first-v34-62`, **Suite 248** en `regression.test.ts` y bump `v34.62` (`34.62.0`), 100% aditivo sin modificar `server/_core/whatsapp-match.ts`.
+
 ### 🔖 v34.61 — Diciembre 2026
 - **Biblioteca de Tutoriales Interactivos Paso a Paso a `$0 COP` (`v34.61.0`):**
   - `shared/interactiveTutorialsCatalog.ts`: catálogo de 6 guías paso a paso verificadas (Firma Electrónica AND, CTL SNR, CHIP IDECA, Predial/IDU Bogotá, Marca Blanca/Brochure A4/Flyers 1–4 Fotos Reales y Publicar + Códigos MATCH `#M...`), índice interactivo y detector `detectInteractiveTutorialRequest` con guardas anti-secuestro.

@@ -123,11 +123,24 @@ export async function getOperationalTelemetrySnapshot(): Promise<OperationalTele
   const dateKey = llm.dateKey || tts.dateKey || getBogotaDateKey();
   ensureAlertDateWindow(dateKey);
 
-  const llmUtil = computeUtilizationPct(llm.tier2PaidCalls, llm.paidDailyCap);
+  const llmCallUtil = computeUtilizationPct(llm.tier2PaidCalls, llm.paidDailyCap);
+  const llmDailyCopUtil = llm.paidDailyCapCop > 0 ? computeUtilizationPct(llm.dailyCostCop, llm.paidDailyCapCop) : 0;
+  const llmMonthlyCopUtil = llm.paidMonthlyCapCop > 0 ? computeUtilizationPct(llm.monthlyCostCop, llm.paidMonthlyCapCop) : 0;
+  const llmUtil = Math.max(llmCallUtil, llmDailyCopUtil, llmMonthlyCopUtil);
   const ttsUtil = computeUtilizationPct(tts.paidTtsCalls, tts.globalDailyCap);
   const dispatchedToday = Array.from(dispatchedAlertsByKey.values()).filter(
     (a) => a.dateKey === dateKey
   );
+
+  const llmAlertReached =
+    (llm.paidAlertThreshold > 0 && llm.tier2PaidCalls >= llm.paidAlertThreshold) ||
+    (llm.paidDailyCapCop > 0 && llm.dailyCostCop >= llm.paidDailyCapCop * 0.7) ||
+    (llm.paidMonthlyCapCop > 0 && llm.monthlyCostCop >= llm.paidMonthlyCapCop * 0.7);
+  const llmCapExhausted =
+    llm.freeOnlyMode ||
+    (llm.paidDailyCap > 0 && llm.tier2PaidCalls >= llm.paidDailyCap) ||
+    (llm.paidDailyCapCop > 0 && llm.dailyCostCop >= llm.paidDailyCapCop) ||
+    (llm.paidMonthlyCapCop > 0 && llm.monthlyCostCop >= llm.paidMonthlyCapCop);
 
   return {
     version: VECY_VERSION,
@@ -137,8 +150,8 @@ export async function getOperationalTelemetrySnapshot(): Promise<OperationalTele
     llm: {
       ...llm,
       utilizationPct: llmUtil,
-      alertThresholdReached: llm.paidAlertThreshold > 0 && llm.tier2PaidCalls >= llm.paidAlertThreshold,
-      capExhausted: llm.paidDailyCap > 0 && llm.tier2PaidCalls >= llm.paidDailyCap,
+      alertThresholdReached: llmAlertReached,
+      capExhausted: llmCapExhausted,
     },
     tts: {
       ...tts,
@@ -165,6 +178,7 @@ function formatCostAlertMessage(params: {
   cap: number;
   threshold: number;
   utilizationPct: number;
+  extraBudgetLine?: string;
 }): string {
   const isGemini = params.channel === "gemini_paid";
   const serviceName = isGemini
@@ -182,6 +196,7 @@ function formatCostAlertMessage(params: {
     `${header}\n\n` +
     `📅 *Fecha Bogotá:* ${params.dateKey}\n` +
     `📊 *Consumo actual:* ${params.used} / ${params.cap} llamadas (${params.utilizationPct}%)\n` +
+    (params.extraBudgetLine ? `${params.extraBudgetLine}\n` : "") +
     `🎯 *Umbral configurado:* ${params.threshold} llamadas\n` +
     `🛡️ *Protección activa:* ${fallbackNote}`
   );
@@ -224,16 +239,32 @@ export async function evaluateAndDispatchCostAlerts(
     cap: number;
     threshold: number;
     utilizationPct: number;
+    extraBudgetLine?: string;
   }> = [];
 
-  if (llm.paidDailyCap > 0 && llm.paidAlertThreshold > 0 && llm.tier2PaidCalls >= llm.paidAlertThreshold) {
+  const geminiCallUtil = computeUtilizationPct(llm.tier2PaidCalls, llm.paidDailyCap);
+  const geminiDailyCopUtil = llm.paidDailyCapCop > 0 ? computeUtilizationPct(llm.dailyCostCop, llm.paidDailyCapCop) : 0;
+  const geminiMonthlyCopUtil = llm.paidMonthlyCapCop > 0 ? computeUtilizationPct(llm.monthlyCostCop, llm.paidMonthlyCapCop) : 0;
+  const geminiUtil = Math.max(geminiCallUtil, geminiDailyCopUtil, geminiMonthlyCopUtil);
+  const geminiAlertTriggered =
+    (llm.paidDailyCap > 0 && llm.paidAlertThreshold > 0 && llm.tier2PaidCalls >= llm.paidAlertThreshold) ||
+    (llm.paidDailyCapCop > 0 && llm.dailyCostCop >= llm.paidDailyCapCop * 0.7) ||
+    (llm.paidMonthlyCapCop > 0 && llm.monthlyCostCop >= llm.paidMonthlyCapCop * 0.7);
+  const geminiCapReached =
+    (llm.paidDailyCap > 0 && llm.tier2PaidCalls >= llm.paidDailyCap) ||
+    (llm.paidDailyCapCop > 0 && llm.dailyCostCop >= llm.paidDailyCapCop) ||
+    (llm.paidMonthlyCapCop > 0 && llm.monthlyCostCop >= llm.paidMonthlyCapCop);
+
+  if (geminiAlertTriggered) {
     candidates.push({
       channel: "gemini_paid",
-      level: llm.tier2PaidCalls >= llm.paidDailyCap ? "cap_reached" : "threshold",
+      level: geminiCapReached ? "cap_reached" : "threshold",
       used: llm.tier2PaidCalls,
       cap: llm.paidDailyCap,
       threshold: llm.paidAlertThreshold,
-      utilizationPct: computeUtilizationPct(llm.tier2PaidCalls, llm.paidDailyCap),
+      utilizationPct: geminiUtil,
+      extraBudgetLine:
+        `💵 *Gasto estimado COP:* Hoy $${llm.dailyCostCop.toFixed(0)} / $${llm.paidDailyCapCop} COP | Mes $${llm.monthlyCostCop.toFixed(0)} / $${llm.paidMonthlyCapCop} COP`,
     });
   }
 
@@ -266,6 +297,7 @@ export async function evaluateAndDispatchCostAlerts(
       cap: item.cap,
       threshold: item.threshold,
       utilizationPct: item.utilizationPct,
+      extraBudgetLine: item.extraBudgetLine,
     });
 
     let sentViaWhatsApp = false;
