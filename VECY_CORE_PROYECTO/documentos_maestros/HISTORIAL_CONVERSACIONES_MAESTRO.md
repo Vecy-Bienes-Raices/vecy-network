@@ -7,6 +7,22 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 📅 [2026-12-05] — JanIA v34.65: Moderación Visual Real en Grupos 1, 2 y 3 para Imágenes, Capturas y Flyers sin Texto a $0 COP (v34.65 - 34.65.0)
+
+#### 1. Solicitud de Eduardo A. Rivera
+- Eduardo envió captura de WhatsApp Web (15:02) donde una usuaria (`Luisa Fernanda Guzmán Inmo`) reenvió a las 14:58 en el **Grupo 2** (`VECY TIPS💡/NOTICIAS📰/CONSULTAS INMOBILIARIAS⁉️🏠`) una **imagen sin texto** que era captura de pantalla de una oferta (`"Rento Hermosa casa salitre greco 4 pisos..."`) sin que JanIA la advirtiera ni la eliminara.
+
+#### 2. Diagnóstico Técnico de Causa Raíz
+1. **`messages.upsert` descargaba la imagen pero no la pasaba a `handleDirectGroupQuestion`:** `handleDirectGroupQuestion` intentaba descargar el media por segunda vez; si fallaba en el reenvío, `processConsultingMessage("", ...)` recibía `imageBuffer = undefined` y descartaba el mensaje por vacío.
+2. **Falta de moderación visual previa:** En Grupos 2 y 3, `evaluateGroupModerationPolicy` solo leía texto (`""`) y no evaluaba la imagen con `extractFlyerVisionSafely` (`$0 COP` pool gratuito + caché SHA-256) antes de CTL/LLM; además, `vision.ts` no contemplaba explícitamente `"RENTO"` / capturas de WhatsApp ni devolvía texto de tarjetas/cursos en `flyerVerbatimText`.
+3. Adicionalmente, `v34.64` acababa de llegar a GitHub a las `14:38` y el servidor estaba aún sincronizando/aplicando el despliegue previo.
+
+#### 3. Acciones Ejecutadas en `v34.65` (100% a `$0 COP`)
+1. **`server/_core/jania/vision.ts`:** Prompt actualizado para reconocer capturas de WhatsApp y términos `"RENTO"`, `"SE RENTA"`, `"ALQUILO"`, `"SE ALQUILA"` como `INMUEBLE`, y devolver en `flyerVerbatimText` texto impreso breve de tarjetas navideñas, cursos, marketing o spam para moderación grupal.
+2. **`server/_core/jania/groupModerationService.ts`:** Añadidas `hasNonConsultativeListingText`, `detectListingClassificationFromText` y `evaluateGroupMediaModerationDecision` (redirige y borra capturas/flyers de oferta o demanda en Grupos 2 y 3 incluso ante reenvío sin OCR legible; elimina tarjetas festivas/cursos en imagen sin caption en Grupos 1, 2 y 3; protege consultas legítimas y administradores).
+3. **`server/_core/whatsapp-match.ts`:** Reutiliza `prefetchedMedia` en `handleDirectGroupQuestion` y ejecuta la pre-moderación visual en Grupos 1, 2 y 3 antes de CTL/LLM.
+4. **Pruebas y Gobernanza:** `groupVisualModerationV34_65.test.ts` (5 pruebas `$0 COP`), **Suite 251** en `regression.test.ts`, semilla `seed-moderacion-visual-imagenes-capturas-grupos-v34-65`, bump `v34.65` (`34.65.0`).
+
 ### 📅 [2026-12-05] — JanIA v34.64: Grupo 1 24/7 con Alertas MATCH #M..., Buscador @JanIA, Bienvenida por Lotes de 10, Tutorial Silenciar Notificaciones, Regla 40/20/40 vs 50/50 y Enlaces Oficiales Actualizados (v34.64 - 34.64.0)
 
 #### 1. Solicitud de Eduardo A. Rivera

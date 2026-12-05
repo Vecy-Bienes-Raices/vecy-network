@@ -330,6 +330,13 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
+### 🔖 v34.65 — Diciembre 2026
+- **Moderación Visual Real en Grupos 1, 2 y 3 para Imágenes, Capturas y Flyers sin Texto a `$0 COP` (`v34.65.0`):**
+  - `server/_core/jania/vision.ts`: ampliación del extractor gratuito (caché SHA-256) para capturas de anuncios de WhatsApp (`"RENTO"`, `"SE RENTA"`, `"ALQUILO"`) y extracción de texto breve de tarjetas navideñas/cursos/spam en `flyerVerbatimText`.
+  - `server/_core/jania/groupModerationService.ts`: `hasNonConsultativeListingText`, `detectListingClassificationFromText` y `evaluateGroupMediaModerationDecision` para interceptar ofertas/demandas en imagen sin texto en Grupos 2 y 3 (incluyendo respaldo en reenvíos sin OCR legible) y tarjetas festivas/cursos en Grupos 1, 2 y 3, protegiendo consultas reales y admins.
+  - `server/_core/whatsapp-match.ts`: propagación de `prefetchedMedia` (`imageBufferImmediate` / `pdfBufferImmediate`) a `handleDirectGroupQuestion` evitando doble descarga fallida, más pre-moderación visual previa a CTL/LLM.
+  - Gobernanza y Pruebas: `groupVisualModerationV34_65.test.ts` (5 pruebas `$0 COP`), semilla `seed-moderacion-visual-imagenes-capturas-grupos-v34-65`, **Suite 251** en `regression.test.ts` y bump `v34.65` (`34.65.0`).
+
 ### 🔖 v34.64 — Diciembre 2026
 - **Grupo 1 Operación 24/7 con Alertas MATCH (`#M...`), Buscador `@JanIA`, Bienvenida x10, Tutorial Silenciar Notificaciones, `40/20/40` vs `50/50` y Enlaces Actualizados (`v34.64.0`):**
   - Actualización global en `shared/const.ts`, `groupModerationService.ts` y 18 archivos con los nuevos enlaces oficiales de WhatsApp: Grupo 1 (`FZpr8Ha78pWI7egrmrFhc6`), Grupo 2 (`KpH8Ty80idk5C7PM87R1ae`) y Grupo 3 (`LtismPxGug1FxBvOHdjQCM`).

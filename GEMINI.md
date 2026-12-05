@@ -1,4 +1,12 @@
-### 🚀 ESTADO ACTIVO DEL SISTEMA (v34.64.0 — 2026-12-05)
+### 🚀 ESTADO ACTIVO DEL SISTEMA (v34.65.0 — 2026-12-05)
+- **JanIA Server & Web Portal:** `v34.65` (`34.65.0`) — **Moderación Visual Real en Grupos 1, 2 y 3 para Imágenes, Capturas y Flyers sin Texto (`$0 COP` Pool Gratuito + Caché SHA-256) + Reutilización de `imageBufferImmediate` en `whatsapp-match.ts`**.
+- **Corrección de Brecha Visual en Grupos (`server/_core/jania/vision.ts`, `groupModerationService.ts`, `whatsapp-match.ts`):**
+  - `handleDirectGroupQuestion` recibe ahora `prefetchedMedia` (`imageBufferImmediate` / `pdfBufferImmediate`) desde `messages.upsert`, evitando la doble descarga que fallaba en reenvíos y dejaba `imageBuffer` vacío.
+  - `extractFlyerVision` reconoce capturas de pantalla de WhatsApp y términos `"RENTO"` / `"SE RENTA"` / `"ALQUILO"` como `INMUEBLE`, y devuelve texto impreso breve de tarjetas festivas, cursos o spam en `flyerVerbatimText` para moderación.
+  - `evaluateGroupMediaModerationDecision` en Grupos 2 y 3 intercepta antes de CTL/LLM cualquier imagen o reenvío sin consulta con oferta/demanda (`DELETE_AND_REDIRECT_LISTING` al Grupo 1 `FZpr8Ha78pWI7egrmrFhc6` con mención azul + borrado admin) o spam/tarjetas festivas (`DELETE_AND_WARN`); y en Grupo 1 borra *ipso facto* tarjetas festivas o cursos en imagen sin texto. Protege siempre consultas reales con foto y mensajes de administradores.
+- **Gobernanza y Regresión:** `groupVisualModerationV34_65.test.ts` (5 tests a `$0 COP`), semilla `seed-moderacion-visual-imagenes-capturas-grupos-v34-65`, **Suite 251** en `regression.test.ts`, bump `v34.65` (`34.65.0`).
+
+### 📦 HISTÓRICO RECIENTE (v34.64.0 — 2026-12-05)
 - **JanIA Server & Web Portal:** `v34.64` (`34.64.0`) — **Grupo 1 24/7 con Alertas Consolidadas de MATCH (`#M...`), Buscador `@JanIA` a `$0 COP`, Bienvenida Automática por Lotes de 10 Nuevos Miembros, Tutorial para Silenciar Notificaciones, Regla `40/20/40` vs `50/50` Directos VECY y Nuevos Enlaces Oficiales de los 3 Grupos**.
 - **Nuevos Enlaces Oficiales Actualizados (`shared/const.ts`, `groupModerationService.ts` y 18 archivos adicionales):**
   - **Grupo 1 (Ofertas y Demandas):** `https://chat.whatsapp.com/FZpr8Ha78pWI7egrmrFhc6`

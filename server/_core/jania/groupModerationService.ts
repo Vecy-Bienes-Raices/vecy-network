@@ -804,3 +804,185 @@ export function buildGroup2Or3ListingRedirectMessage(
     `_Eliminaré tu mensaje de este canal de inmediato para mantener el orden. ¡Te esperamos allí!_ 🤝✨`
   );
 }
+
+const CONSULTATIVE_QUESTION_SIGNALS_RE =
+  /[¿?]|\b(?:consulta|pregunt|duda|ley\s+820|ley\s+675|impuesto|retenci[oó]n|escritura|notar[ií]a|ctl|certificado\s+de\s+tradici[oó]n|matr[ií]cula\s+inmobiliaria|predial|idu|aval[uú]o|valor\s+(?:del\s+)?m2|cu[aá]nto\s+vale|sondeo|acm|contrato|minuta|cl[aá]usula|promesa\s+de|demanda\s+judicial|embargo|sucesi[oó]n|audita|revisa|analiza|swap\s+test|c[oó]mo\s+(?:hago|calculo|redacto|verifico))\b/i;
+
+/**
+ * Determina si un texto u OCR extraído de una imagen corresponde a un anuncio comercial
+ * de oferta o demanda inmobiliaria (ej. "Rento Hermosa casa salitre greco 4 pisos...")
+ * y NO a una consulta jurídica, tributaria o de avalúo.
+ */
+export function hasNonConsultativeListingText(text: string): boolean {
+  if (!text || typeof text !== "string") return false;
+  const clean = text.trim();
+  if (!clean) return false;
+  if (CONSULTATIVE_QUESTION_SIGNALS_RE.test(clean)) return false;
+
+  const hasTxVerb =
+    /\b(?:rento|se\s+renta|arriendo|se\s+arrienda|alquilo|se\s+alquila|vendo|se\s+vende|en\s+venta|ofrezco|permuto|se\s+permuta|busco|se\s+busca|buscamos|requiero|requerimiento|compro|compramos)\b/i.test(
+      clean,
+    );
+  const hasPropertyDetails =
+    /\b(?:casa|apto|aptoestudios?|apartaestudio|apartamento|finca|lote|bodega|local|oficina|edificio|penthouse|ph|habitaci[oó]n|habitaciones|alcobas?|ba[ñn]os?|parqueaderos?|garajes?|pisos?|terraza|canon|millones|m2|mts)\b/i.test(
+      clean,
+    );
+
+  return hasTxVerb && hasPropertyDetails;
+}
+
+/**
+ * Clasifica si un texto/OCR de anuncio corresponde a REQUERIMIENTO (demanda) o INMUEBLE (oferta).
+ */
+export function detectListingClassificationFromText(text: string): "INMUEBLE" | "REQUERIMIENTO" | null {
+  if (!text || typeof text !== "string") return null;
+  const clean = text.trim();
+  if (!clean) return null;
+  if (
+    /\b(?:busco|se\s+busca|buscamos|requiero|requerimos|requerimiento|solicito|cliente\s+(?:busca|compra)|compro|compramos)\b/i.test(
+      clean,
+    )
+  ) {
+    return "REQUERIMIENTO";
+  }
+  if (
+    /\b(?:rento|se\s+renta|arriendo|se\s+arrienda|alquilo|se\s+alquila|vendo|se\s+vende|en\s+venta|ofrezco|permuto|se\s+permuta)\b/i.test(
+      clean,
+    )
+  ) {
+    return "INMUEBLE";
+  }
+  return null;
+}
+
+/**
+ * Moderación visual determinista para imágenes, capturas de WhatsApp o flyers sin texto en Grupos 1, 2 y 3.
+ * - En Grupo 2 y 3: detecta ofertas/demandas en imagen/captura (por visión o por reenvío sin consulta),
+ *   redirecciona al Grupo 1 con mención azul y elimina el mensaje; también elimina tarjetas festivas/spam en imagen.
+ * - En Grupo 1: elimina ipso facto imágenes sin texto que contengan tarjetas festivas, cursos, marketing o spam.
+ */
+export function evaluateGroupMediaModerationDecision(params: {
+  groupKey: OfficialGroupKey;
+  captionText?: string;
+  visionResult?: {
+    isFlyerOrBanner?: boolean;
+    classification?: string;
+    flyerVerbatimText?: string;
+    title?: string;
+  } | null;
+  isForwardedMedia?: boolean;
+  isFounder?: boolean;
+  participantJid: string;
+  fallbackName?: string;
+}): GroupModerationDecision {
+  if (params.isFounder) {
+    return {
+      action: "ALLOW",
+      shouldDelete: false,
+      reactionEmoji: "",
+    };
+  }
+
+  const captionClean = String(params.captionText || "").trim();
+  const ocrText = [params.visionResult?.title, params.visionResult?.flyerVerbatimText]
+    .filter((v) => typeof v === "string" && v.trim().length > 0)
+    .join(" ")
+    .trim();
+  const combinedText = [captionClean, ocrText].filter(Boolean).join("\n").trim();
+
+  if (params.groupKey === "grupo2" || params.groupKey === "grupo3") {
+    const captionIsConsultation = Boolean(captionClean && CONSULTATIVE_QUESTION_SIGNALS_RE.test(captionClean));
+    const visionClassification = params.visionResult?.classification;
+
+    if (!captionIsConsultation && (visionClassification === "INMUEBLE" || visionClassification === "REQUERIMIENTO")) {
+      return {
+        action: "DELETE_AND_REDIRECT_LISTING",
+        shouldDelete: true,
+        reactionEmoji: "🚫",
+        reason: "publicación de oferta o demanda inmobiliaria en grupo de consultas/proyecto",
+        warningMessage: buildGroup2Or3ListingRedirectMessage(
+          params.groupKey,
+          visionClassification,
+          params.participantJid,
+          params.fallbackName,
+        ),
+      };
+    }
+
+    if (!captionIsConsultation && hasNonConsultativeListingText(ocrText || combinedText)) {
+      const inferredClass = detectListingClassificationFromText(combinedText) || "INMUEBLE";
+      return {
+        action: "DELETE_AND_REDIRECT_LISTING",
+        shouldDelete: true,
+        reactionEmoji: "🚫",
+        reason: "publicación de oferta o demanda inmobiliaria en grupo de consultas/proyecto",
+        warningMessage: buildGroup2Or3ListingRedirectMessage(
+          params.groupKey,
+          inferredClass,
+          params.participantJid,
+          params.fallbackName,
+        ),
+      };
+    }
+
+    if (ocrText) {
+      const ocrMod = evaluateGroupModerationPolicy({
+        groupKey: params.groupKey,
+        text: ocrText,
+        hasVideo: false,
+        hasImageOrDoc: true,
+        isFounder: false,
+        participantJid: params.participantJid,
+        fallbackName: params.fallbackName,
+      });
+      if (ocrMod.shouldDelete) {
+        return ocrMod;
+      }
+    }
+
+    // Respaldo anti-ceguera: si alguien reenvía una imagen sin texto y sin OCR legible (p. ej. descarga o cuota visual fallida)
+    if (!captionClean && params.isForwardedMedia === true && !ocrText) {
+      return {
+        action: "DELETE_AND_REDIRECT_LISTING",
+        shouldDelete: true,
+        reactionEmoji: "🚫",
+        reason: "imagen reenviada sin consulta en grupo especializado de consultas/proyecto",
+        warningMessage: buildGroup2Or3ListingRedirectMessage(
+          params.groupKey,
+          "INMUEBLE",
+          params.participantJid,
+          params.fallbackName,
+        ),
+      };
+    }
+
+    return {
+      action: "ALLOW",
+      shouldDelete: false,
+      reactionEmoji: "",
+    };
+  }
+
+  // Grupo 1: si la imagen NO es oferta ni demanda, validar si el OCR revela tarjeta navideña, curso, marketing o spam
+  const visionClassG1 = params.visionResult?.classification;
+  if (visionClassG1 !== "INMUEBLE" && visionClassG1 !== "REQUERIMIENTO" && ocrText) {
+    const ocrModG1 = evaluateGroupModerationPolicy({
+      groupKey: "grupo1",
+      text: ocrText,
+      hasVideo: false,
+      hasImageOrDoc: true,
+      isFounder: false,
+      participantJid: params.participantJid,
+      fallbackName: params.fallbackName,
+    });
+    if (ocrModG1.shouldDelete) {
+      return ocrModG1;
+    }
+  }
+
+  return {
+    action: "ALLOW",
+    shouldDelete: false,
+    reactionEmoji: "",
+  };
+}

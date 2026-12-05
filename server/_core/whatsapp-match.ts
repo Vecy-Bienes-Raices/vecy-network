@@ -48,10 +48,12 @@ import {
   buildGroupDeleteKey,
   buildNormalizedChatStateNode,
   detectGroupAddressingMode,
+  evaluateGroupMediaModerationDecision,
   evaluateGroupModerationPolicy,
   isBotGroupAdmin,
   isSenderGroupAdmin,
 } from './jania/groupModerationService';
+import { hasStrongRealEstateListingSignals } from './jania/heuristics';
 import {
   detectTigoMovistarOperatorMessage,
   extractWhatsAppBusinessMessageText,
@@ -2612,6 +2614,40 @@ export class JaniaMatchBot {
                 await this.logToDb(chatId, 'janIA', `[GRUPO1-VIDEO-GUIDE] ${modDecision.warningMessage}`);
                 continue;
               }
+
+              if (
+                resolvedOfficialKey === 'grupo1' &&
+                !isVideoMessage &&
+                imageBufferImmediate &&
+                !hasStrongRealEstateListingSignals(body)
+              ) {
+                try {
+                  const { extractFlyerVisionSafely } = await import('./jania/vision');
+                  const g1Vision = await extractFlyerVisionSafely(imageBufferImmediate);
+                  const imgCtx = (rawMsg?.imageMessage as any)?.contextInfo;
+                  const g1Forwarded = Boolean(imgCtx?.isForwarded || (imgCtx?.forwardingScore || 0) > 0);
+                  const g1MediaMod = evaluateGroupMediaModerationDecision({
+                    groupKey: 'grupo1',
+                    captionText: body,
+                    visionResult: g1Vision,
+                    isForwardedMedia: g1Forwarded,
+                    isFounder: isFounderSender,
+                    participantJid: participantJidForMention,
+                    fallbackName: msg.pushName || undefined,
+                  });
+                  if (g1MediaMod.shouldDelete && g1MediaMod.warningMessage) {
+                    await this.safeReact(chatId, msg.key, '🚫', 'WARNING-REACT');
+                    await this.queuedSend(chatId, g1MediaMod.warningMessage, {
+                      mentions: [participantJidForMention],
+                      quoted: msg,
+                      allowGroupMessage: true,
+                    });
+                    await this.logToDb(chatId, 'janIA', `[GRUPO1-MEDIA-MODERATION] ${g1MediaMod.warningMessage}`);
+                    this.deleteGroupMessageAsAdmin(chatId, msg.key, participantJidForMention, 1200).catch(() => {});
+                    continue;
+                  }
+                } catch (_) { }
+              }
             }
 
             const { checkStrictOffTopic } = await import('./jania/heuristics');
@@ -2656,7 +2692,11 @@ export class JaniaMatchBot {
             }
 
             if (shouldRespond) {
-              await this.handleDirectGroupQuestion(msg, chatId, senderId, body);
+              await this.handleDirectGroupQuestion(msg, chatId, senderId, body, {
+                imageBuffer: imageBufferImmediate,
+                pdfBuffer: pdfBufferImmediate,
+                pdfMimeType: pdfMimeTypeImmediate,
+              });
             }
             continue;
           }
@@ -3671,7 +3711,13 @@ export class JaniaMatchBot {
   }
 
   // --- RESPUESTA DIRECTA A PREGUNTAS EN GRUPOS ---
-  private async handleDirectGroupQuestion(msg: proto.IWebMessageInfo, chatId: string, senderId: string, bodyText: string) {
+  private async handleDirectGroupQuestion(
+    msg: proto.IWebMessageInfo,
+    chatId: string,
+    senderId: string,
+    bodyText: string,
+    prefetchedMedia?: { imageBuffer?: string; pdfBuffer?: string; pdfMimeType?: string },
+  ) {
     try {
       const questionStartedAt = Date.now();
       const isOfficialGroup = chatId === this.targetGroupId || chatId === this.buzonGroupId || chatId === this.circuloGroupId;
@@ -3875,11 +3921,11 @@ export class JaniaMatchBot {
       if (isBuzonGroup || isCirculoGroup) {
         const msgTs = msg.messageTimestamp ? Number(msg.messageTimestamp) : undefined;
         const rawMsg = unwrapMessage(msg.message);
-        let imageBuffer: string | undefined;
-        let pdfBuffer: string | undefined;
-        let pdfMimeType: string | undefined;
+        let imageBuffer: string | undefined = prefetchedMedia?.imageBuffer;
+        let pdfBuffer: string | undefined = prefetchedMedia?.pdfBuffer;
+        let pdfMimeType: string | undefined = prefetchedMedia?.pdfMimeType;
 
-        if (rawMsg?.imageMessage) {
+        if (!imageBuffer && rawMsg?.imageMessage) {
           try {
             const mediaBuffer = await downloadMediaSafely(msg as any, 'image');
             if (mediaBuffer) {
@@ -3888,7 +3934,7 @@ export class JaniaMatchBot {
           } catch (e) {
             console.error('[JANIA-MEDIA] Error descargando imagen adjunta en grupo:', e);
           }
-        } else if (rawMsg?.documentMessage) {
+        } else if (!pdfBuffer && !imageBuffer && rawMsg?.documentMessage) {
           try {
             const mediaBuffer = await downloadMediaSafely(msg as any, 'document');
             if (mediaBuffer) {
@@ -3902,6 +3948,43 @@ export class JaniaMatchBot {
             }
           } catch (e) {
             console.error('[JANIA-MEDIA] Error descargando documento adjunto en grupo:', e);
+          }
+        }
+
+        // 🛡️ MODERACIÓN VISUAL PREVIA EN GRUPOS 2 Y 3 (v34.65 — $0 COP con caché SHA-256)
+        // Detecta capturas/flyers sin texto con ofertas o demandas (ej. "Rento Hermosa casa..."),
+        // tarjetas navideñas o spam visual reenviado a Grupos 2 y 3 antes de ejecutar CTL o LLM.
+        if (!isFounderSender && (imageBuffer || rawMsg?.imageMessage)) {
+          let groupVisionResult: any = null;
+          if (imageBuffer) {
+            try {
+              const { extractFlyerVisionSafely } = await import('./jania/vision');
+              groupVisionResult = await extractFlyerVisionSafely(imageBuffer);
+            } catch (_) { }
+          }
+          const imgCtxInfo = (rawMsg?.imageMessage as any)?.contextInfo || (rawMsg?.documentMessage as any)?.contextInfo;
+          const isForwardedMedia = Boolean(imgCtxInfo?.isForwarded || (imgCtxInfo?.forwardingScore || 0) > 0);
+          const mediaModDecision = evaluateGroupMediaModerationDecision({
+            groupKey: isBuzonGroup ? 'grupo2' : 'grupo3',
+            captionText: bodyText,
+            visionResult: groupVisionResult,
+            isForwardedMedia,
+            isFounder: isFounderSender,
+            participantJid: participantJidForMention,
+            fallbackName: realName || msg.pushName || undefined,
+          });
+          if (mediaModDecision.shouldDelete && mediaModDecision.warningMessage) {
+            await this.safeReact(chatId, msg.key, '🚫', 'WARNING-REACT');
+            await this.queuedSend(chatId, mediaModDecision.warningMessage, {
+              mentions: [participantJidForMention],
+              quoted: msg,
+              allowGroupMessage: true,
+              allowExternalGroupResponse: true,
+            });
+            await this.logToDb(chatId, 'janIA', `[GROUP-MEDIA-MODERATION:${mediaModDecision.action}] ${mediaModDecision.warningMessage}`);
+            await this.deleteGroupMessageAsAdmin(chatId, msg.key, participantJidForMention, 1200);
+            await this.sock.sendPresenceUpdate('paused', chatId);
+            return;
           }
         }
 

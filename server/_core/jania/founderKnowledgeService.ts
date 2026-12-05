@@ -1406,6 +1406,18 @@ export const SEED_TEACHINGS: FounderTeaching[] = [
       "v34.64: Grupo 1 24/7 con alertas MATCH consolidadas #M..., buscador @JanIA, bienvenida cada 10 ingresos, tutorial silenciar notificaciones, esquema 40/20/40 vs 50/50 en grupo, borrado de tarjetas festivas y nuevos enlaces de los 3 grupos.",
     createdAt: "2026-12-05T14:40:00.000Z",
     active: true
+  },
+  {
+    id: "seed-moderacion-visual-imagenes-capturas-grupos-v34-65",
+    founderName: "Eduardo Rivera",
+    phoneOrJid: "573192919978@s.whatsapp.net",
+    topic: "Moderación Visual Real en Grupos 1, 2 y 3 para Imágenes, Capturas y Flyers sin Texto + Reutilización de imageBufferImmediate (v34.65)",
+    directive:
+      "Doctrina v34.65: 1) whatsapp-match.ts pasa prefetchedMedia (imageBufferImmediate/pdfBufferImmediate) a handleDirectGroupQuestion evitando doble descarga fallida en reenvíos; 2) extractFlyerVisionSafely ($0 COP, caché SHA-256 en pool gratuito) clasifica capturas de WhatsApp y términos 'RENTO'/'SE RENTA'/'ALQUILO' como INMUEBLE y devuelve texto impreso breve de tarjetas/cursos en flyerVerbatimText; 3) evaluateGroupMediaModerationDecision en Grupos 2 y 3 detecta ofertas/demandas en imágenes sin caption (incluso reenvíos sin OCR legible) y tarjetas festivas/spam, redireccionando al Grupo 1 (https://chat.whatsapp.com/FZpr8Ha78pWI7egrmrFhc6) con mención azul y eliminando el mensaje antes de llegar a CTL/LLM; en Grupo 1 borra ipso facto tarjetas festivas o cursos en imagen sin texto; protege siempre consultas reales con foto y mensajes de administradores.",
+    rawText:
+      "v34.65: Moderación visual real a $0 COP para imágenes/capturas sin texto en Grupos 1, 2 y 3, reutilización de media descargada y detección de reenvíos fuera de lugar.",
+    createdAt: "2026-12-05T15:10:00.000Z",
+    active: true
   }
 ];
 

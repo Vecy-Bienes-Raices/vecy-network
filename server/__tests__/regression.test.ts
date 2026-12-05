@@ -17795,9 +17795,63 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-grupo1-match-vivo-buscador-bienvenida-enlaces-v34-64",
       );
       expect(seed64?.active).toBe(true);
-      expect(VECY_VERSION).toBe("v34.64");
+      expect(VECY_VERSION).toMatch(/^v34\.(6[4-9]|[7-9]\d)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toBe("34.64.0");
+      expect(pkg.version).toMatch(/^34\.(6[4-9]|[7-9]\d)\.0$/);
+    });
+  });
+
+  // =========================================================================
+  // Suite 251 (v34.65): Moderación Visual Real en Grupos 1, 2 y 3 (Imágenes /
+  // Capturas sin Texto + Reutilización de imageBufferImmediate) a $0 COP
+  // =========================================================================
+  describe("Suite 251 (v34.65): Moderación Visual Real en Grupos 1, 2 y 3 para Capturas/Imágenes sin Texto ($0 COP)", () => {
+    it("1. Redirige y borra capturas de oferta/demanda sin caption en Grupo 2/3 y protege consultas legítimas", async () => {
+      const { VECY_OFFICIAL_GROUPS } = await import("../../shared/const");
+      const {
+        evaluateGroupMediaModerationDecision,
+        hasNonConsultativeListingText,
+      } = await import("../_core/jania/groupModerationService");
+
+      const sample = "Rento Hermosa casa salitre greco 4 pisos 4 parqueaderos 1 piso 2 aptoestudios";
+      expect(hasNonConsultativeListingText(sample)).toBe(true);
+
+      const g2Decision = evaluateGroupMediaModerationDecision({
+        groupKey: "grupo2",
+        captionText: "",
+        visionResult: {
+          isFlyerOrBanner: true,
+          classification: "INMUEBLE",
+          flyerVerbatimText: sample,
+        },
+        isForwardedMedia: true,
+        participantJid: "573145556677@s.whatsapp.net",
+      });
+      expect(g2Decision.action).toBe("DELETE_AND_REDIRECT_LISTING");
+      expect(g2Decision.shouldDelete).toBe(true);
+      expect(g2Decision.warningMessage).toContain(VECY_OFFICIAL_GROUPS.grupo1.inviteLink);
+
+      const validConsult = evaluateGroupMediaModerationDecision({
+        groupKey: "grupo2",
+        captionText: "@JanIA analiza este certificado de tradición adjunto",
+        visionResult: { isFlyerOrBanner: false, classification: "CONSULTA_GENERAL", flyerVerbatimText: "" },
+        participantJid: "573145556677@s.whatsapp.net",
+      });
+      expect(validConsult.action).toBe("ALLOW");
+    });
+
+    it("2. Verifica semilla v34.65 y versión oficial v34.65 (34.65.0)", async () => {
+      const fs = await import("fs");
+      const { SEED_TEACHINGS } = await import("../_core/jania/founderKnowledgeService");
+      const { VECY_VERSION } = await import("../../shared/const");
+
+      const seed65 = SEED_TEACHINGS.find(
+        (t) => t.id === "seed-moderacion-visual-imagenes-capturas-grupos-v34-65",
+      );
+      expect(seed65?.active).toBe(true);
+      expect(VECY_VERSION).toMatch(/^v34\.(6[5-9]|[7-9]\d)$/);
+      const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
+      expect(pkg.version).toMatch(/^34\.(6[5-9]|[7-9]\d)\.0$/);
     });
   });
 });
