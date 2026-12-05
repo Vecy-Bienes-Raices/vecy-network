@@ -68,13 +68,17 @@ export function buildFlyerReactionEmoji(
 }
 
 export function isValidFlyerVisionExtraction(parsed?: Partial<FlyerVisionResult> | null): boolean {
-  if (!parsed || !parsed.isFlyerOrBanner) return false;
+  if (!parsed) return false;
   if (parsed.classification !== "INMUEBLE" && parsed.classification !== "REQUERIMIENTO") return false;
   const verbatimLen = (parsed.flyerVerbatimText || "").trim().length;
   if (verbatimLen >= 10) return true;
+  const titleLen = (parsed.title || "").trim().length;
+  if (titleLen >= 6 && Boolean(parsed.propertyType || parsed.city || parsed.zone || parsed.price || parsed.rentPrice || parsed.presupuestoMax)) {
+    return true;
+  }
   const hasSpecs = Boolean(
     parsed.propertyType &&
-      (parsed.price || parsed.rentPrice || parsed.presupuestoMax || parsed.area || parsed.contactPhone || parsed.city || parsed.zone)
+      (parsed.price || parsed.rentPrice || parsed.presupuestoMax || parsed.area || parsed.bedrooms || parsed.bathrooms || parsed.garages || parsed.contactPhone || parsed.city || parsed.zone)
   );
   return hasSpecs;
 }
@@ -129,17 +133,18 @@ export async function extractFlyerVision(imageBufferBase64: string, explicitMime
     "gemini-3.8-flash"
   ];
 
-  const prompt = `Eres la IA experta en visión documental y extracción de flyers inmobiliarios de VECY Bienes Raíces en toda Colombia.
-Analiza la imagen enviada a un chat o grupo de WhatsApp.
-Determina si es:
-1. "INMUEBLE" (Oferta de venta, arriendo, renta, alquiler, venta o arriendo, permuta, arriendo con opción de compra, temporal o aporte de una propiedad CON TEXTO PUBLICITARIO IMPRESO o en captura de pantalla de mensaje de WhatsApp/redes).
-2. "REQUERIMIENTO" (Demanda o búsqueda: un asesor o cliente busca/necesita/compra/permuta/arrienda un inmueble para cliente, constructora o marca en expansión CON TEXTO PUBLICITARIO IMPRESO o captura de pantalla).
-3. "CONSULTA_GENERAL" (Fotografía ambiental común sin texto publicitario sobreimpreso —fachadas, salas, comedores, cocinas, baños, piscinas, jardines, planos mudos—, comprobante bancario, tarjeta navideña/festiva, anuncio de curso/marketing/política, foto familiar, meme o documento jurídico).
+  const prompt = `Eres la IA experta en comprensión semántica inmobiliaria y extracción multimodal de VECY Bienes Raíces en toda Colombia.
+Analiza la imagen enviada a un chat o grupo de WhatsApp (puede ser un flyer diseñado, un afiche, una foto con texto sobreimpreso o una captura de pantalla de un mensaje de WhatsApp, correo o red social).
+RAZONA POR INTENCIÓN SEMÁNTICA Y SENTIDO NATURAL DEL LENGUAJE COLOMBIANO (NO dependas de palabras exactas ni exijas obligatoriamente precio, metraje o teléfono).
+
+Determina si la imagen corresponde a:
+1. "INMUEBLE" (OFERTA: el autor ofrece, promueve, comercializa o pone disponible una propiedad —aunque sea una captura de chat sin precio ni teléfono— usando cualquier verbo, sustantivo, sinónimo o modismo: vender, venta, vendo, en venta, oferto, ofrezco, disponible, oportunidad, remate, liquidación, arriendo, arrendo, renta, rento, en renta, alquiler, alquilo, canon, permuta, permuto, traspaso, cesión, o simplemente listando características de un inmueble ofertado como casa, apto, aptoestudio, ph, habitaciones, parqueaderos, etc.).
+2. "REQUERIMIENTO" (DEMANDA: el autor o un cliente busca o necesita conseguir un inmueble, usando cualquier sinónimo o expresión de necesidad: busco, buscando, solicitud, solicito, requerimiento, requiero, demanda, necesito, necesidad, urgente para cliente, mi cliente quiere/busca/necesita/compra/arrienda, estamos ubicando, me piden, nos piden, inversionista busca, marcas en expansión, etc.).
+3. "CONSULTA_GENERAL" (ÚNICAMENTE si es una fotografía ambiental limpia SIN texto comercial —ej. fachada, sala, cocina, piscina, paisaje, persona— o si es un documento jurídico/CTL/contrato, tarjeta navideña/festiva, meme, curso/webinar, política o spam).
 
 REGLAS CRÍTICAS DE CLASIFICACIÓN:
-- REGLA DE ORO DE AFICHES/FLYERS Y CAPTURAS DE PANTALLA: Si la imagen es una simple FOTO FOTOGRÁFICA AMBIENTAL limpia SIN texto legible (la foto de una casa, una sala, una persona), clasifícala como "CONSULTA_GENERAL" con isFlyerOrBanner: false y flyerVerbatimText: "". Si por el contrario es una imagen o captura de pantalla CON TEXTO IMPRESO ajeno a inmuebles (tarjeta de Feliz Navidad/Año Nuevo, curso/webinar, marketing, invitación a otro grupo/Zoom, política o religión), clasifícala como "CONSULTA_GENERAL", isFlyerOrBanner: false, pero transcribe ese texto breve en flyerVerbatimText para moderación.
-- Si el flyer o captura de WhatsApp contiene texto con términos como "BUSCO", "BUSCAMOS", "SE BUSCA", "SE REQUIERE", "COMPRO", "COMPRAMOS", "MARCAS EN EXPANSIÓN", "CONSTRUCTORES BUSCAN", "CLIENTE COMPRA", "PERMUTAMOS POR", "ARRIENDO PARA" o similares, clasifica OBLIGATORIAMENTE como "REQUERIMIENTO" (isFlyerOrBanner: true).
-- Si el flyer o captura de WhatsApp contiene texto con términos como "VENDO", "VENDEMOS", "SE VENDE", "EN VENTA", "OFREZCO", "ARRIENDO", "SE ARRIENDA", "RENTO", "SE RENTA", "ALQUILO", "SE ALQUILA", "SE PERMUTA", "PERMUTO", "DISPONIBLE", "OPEN HOUSE", "VENTA O PERMUTA" o describe un inmueble específico ofertado (casa, apto, habitaciones, parqueaderos, etc.), clasifica como "INMUEBLE" (isFlyerOrBanner: true).
+- COMPRENSIÓN DE SINÓNIMOS Y CAPTURAS: Una captura de pantalla de WhatsApp con texto comercial inmobiliario (como "Rento Hermosa casa...", "Oferto lote...", "Solicitud de bodega...", "Necesidad urgente de apto...") ES una publicación inmobiliaria válida: clasifícala como "INMUEBLE" o "REQUERIMIENTO" según su intención y marca isFlyerOrBanner: true aunque no tenga diseño gráfico, precio o teléfono.
+- FOTO AMBIENTAL VS TEXTO AJENO: Si es una foto limpia sin texto legible, pon classification: "CONSULTA_GENERAL", isFlyerOrBanner: false y flyerVerbatimText: "". Si contiene texto impreso ajeno a ofertas/demandas (ej. tarjeta de Feliz Navidad/Año Nuevo, publicidad de cursos/marketing, invitación a otro grupo o Zoom, política o religión), pon classification: "CONSULTA_GENERAL", isFlyerOrBanner: false y transcribe ese texto en flyerVerbatimText para moderación.
 
 Si es INMUEBLE o REQUERIMIENTO (exclusivamente si tiene texto sobreimpreso):
 - isFlyerOrBanner: boolean (true ÚNICAMENTE si tiene texto publicitario o comercial sobreimpreso con datos, false si es foto limpia ambiental).
@@ -211,6 +216,7 @@ Devuelve EXCLUSIVAMENTE un JSON válido con esta estructura.`;
           const isGenuineFlyer = isValidFlyerVisionExtraction(parsed);
 
           if (parsed && isGenuineFlyer) {
+            parsed.isFlyerOrBanner = true;
             // Asignar el emoji doctrinal (Matriz v23.0)
             parsed.reactionEmoji = buildFlyerReactionEmoji(parsed.classification, parsed.transactionType);
             setFlyerVisionCache(imageHash, parsed);

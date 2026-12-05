@@ -28,11 +28,11 @@ export function isOutsideWorkingHours(): boolean {
 export function hasStrongRealEstateListingSignals(text: string): boolean {
   if (!text || text.trim() === "") return false;
   const hasRealEstateType =
-    /\b(?:apartamento|apto|casa|finca|lote|bodega|local|oficina|consultorio|edificio|hotel|caba[ñn]a|loft|apartaestudio|penthouse|d[úu]plex|triplex|inmueble|propiedad|predio|terreno|villa)\b/i.test(
+    /\b(?:apartamentos?|aptos?|aptoestudios?|apartaestudios?|casas?|casa\s*(?:quinta|campestre|lote)|casalotes?|fincas?|finca\s*ra[ií]z|lotes?|bodegas?|parque\s*industrial|local(?:es)?|oficinas?|consultorios?|edificios?|hotel(?:es)?|hostal(?:es)?|caba[ñn]as?|lofts?|penthouses?|ph|d[úu]plex|triplex|inmuebles?|propiedad(?:es)?|predios?|terrenos?|villas?)\b/i.test(
       text
     );
   const hasRealEstateCommercial =
-    /\b(?:venta|se\s+vende|vendo|compra|compro|arriendo|se\s+arrienda|alquiler|permuta|solicitud|solicito|requerimiento|busco|presupuesto|canon|honorarios|comisi[oó]n|estrato|alcobas?|habitaciones?|ba[ñn]os?|garajes?|parqueaderos?|m2|mts2?|metros|millones|cr[eé]dito|escritura|declaraci[oó]n\s+de\s+construcci[oó]n|predial|aval[úu]o|ley\s*820)\b/i.test(
+    /\b(?:vent\w*|vend\w*|ofert\w*|ofrezc\w*|ofrec\w*|disponibles?|oportunidad(?:es)?|remate|liquidaci[oó]n|traspaso|cesi[oó]n|compr\w*|arriend\w*|arrend\w*|alquil\w*|rent[ao]\w*|permut\w*|solicitud(?:es)?|solicit\w*|requer\w*|requier\w*|demand\w*|busc\w*|necesit\w*|necesidad(?:es)?|ubicando|cliente\s+(?:quiere|busca|necesita|requiere|compra)|me\s+piden|nos\s+piden|presupuesto|canon|honorarios|comisi[oó]n|estrato|alcobas?|habitaci[oó]n(?:es)?|ba[ñn]os?|garajes?|parqueaderos?|pisos?|terrazas?|m2|mts2?|metros|millones|cr[eé]dito|escritura|declaraci[oó]n\s+de\s+construcci[oó]n|predial|aval[úu]o|ley\s*820)\b/i.test(
       text
     );
   return hasRealEstateType && hasRealEstateCommercial;

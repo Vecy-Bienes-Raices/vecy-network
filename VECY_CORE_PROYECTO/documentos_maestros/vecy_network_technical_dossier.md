@@ -330,6 +330,12 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
+### 🔖 v34.66 — Diciembre 2026
+- **Comprensión Semántica de Sinónimos y Modismos en Visión, Heurística, Moderación e Ingesta (`v34.66.0`):**
+  - `server/_core/jania/vision.ts`: `isValidFlyerVisionExtraction` acepta capturas o fichas clasificadas por Gemini como `INMUEBLE` / `REQUERIMIENTO` aunque `isFlyerOrBanner` sea `false` o falten precio/teléfono, promoviendo `isFlyerOrBanner = true` y guiando al extractor por intención semántica y sinónimos colombianos.
+  - `server/_core/jania/heuristics.ts` + `groupModerationService.ts` + `propertiesHandler.ts`: familias semánticas amplias para Oferta (`venta/oferto/ofrezco/disponible/oportunidad/remate/liquidación/renta/rento/arriendo/alquilo/permuta/traspaso`, + anuncios descriptivos multi-atributo) y Demanda (`busco/solicitud/requerimiento/demanda/necesidad/necesito/me piden/nos piden/ubicando/cliente quiere`), con salvaguarda intacta para consultas legales/tributarias.
+  - Gobernanza y Pruebas: `semanticSynonymsAndVisionV34_66.test.ts` (4 pruebas `$0 COP`), semilla `seed-comprension-semantica-sinonimos-vision-grupos-v34-66`, **Suite 252** en `regression.test.ts` y bump `v34.66` (`34.66.0`).
+
 ### 🔖 v34.65 — Diciembre 2026
 - **Moderación Visual Real en Grupos 1, 2 y 3 para Imágenes, Capturas y Flyers sin Texto a `$0 COP` (`v34.65.0`):**
   - `server/_core/jania/vision.ts`: ampliación del extractor gratuito (caché SHA-256) para capturas de anuncios de WhatsApp (`"RENTO"`, `"SE RENTA"`, `"ALQUILO"`) y extracción de texto breve de tarjetas navideñas/cursos/spam en `flyerVerbatimText`.

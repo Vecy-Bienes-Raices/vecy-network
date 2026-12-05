@@ -1418,6 +1418,18 @@ export const SEED_TEACHINGS: FounderTeaching[] = [
       "v34.65: Moderación visual real a $0 COP para imágenes/capturas sin texto en Grupos 1, 2 y 3, reutilización de media descargada y detección de reenvíos fuera de lugar.",
     createdAt: "2026-12-05T15:10:00.000Z",
     active: true
+  },
+  {
+    id: "seed-comprension-semantica-sinonimos-vision-grupos-v34-66",
+    founderName: "Eduardo Rivera",
+    phoneOrJid: "573192919978@s.whatsapp.net",
+    topic: "Comprensión Semántica de Sinónimos y Modismos en Visión, Heurística, Moderación e Ingesta (v34.66)",
+    directive:
+      "Doctrina v34.66: 1) En vision.ts, isValidFlyerVisionExtraction ya NO descarta capturas o anuncios clasificados por Gemini como INMUEBLE/REQUERIMIENTO solo porque isFlyerOrBanner sea false o falte precio/teléfono, y extractFlyerVision instruye explícitamente clasificar por intención semántica y modismos colombianos (venta/vendo/oferto/ofrezco/disponible/oportunidad/remate/liquidación/arriendo/renta/rento/alquilo/permuta/traspaso vs busco/solicitud/requerimiento/demanda/necesidad/necesito/cliente quiere/me piden/ubicando); 2) heuristics.ts, groupModerationService.ts y propertiesHandler.ts sustituyen listas cerradas por familias semánticas amplias de oferta y demanda (incluyendo anuncios puramente descriptivos sin verbo) manteniendo intacta la protección a consultas jurídicas/tributarias.",
+    rawText:
+      "v34.66: Comprensión semántica amplia sin dependencia de palabras exactas en visión multimodal, heurística, moderación e ingesta.",
+    createdAt: "2026-12-05T15:30:00.000Z",
+    active: true
   }
 ];
 

@@ -1,4 +1,11 @@
-### 🚀 ESTADO ACTIVO DEL SISTEMA (v34.65.0 — 2026-12-05)
+### 🚀 ESTADO ACTIVO DEL SISTEMA (v34.66.0 — 2026-12-05)
+- **JanIA Server & Web Portal:** `v34.66` (`34.66.0`) — **Comprensión Semántica de Sinónimos y Modismos Colombianos en Visión, Heurística, Moderación e Ingesta (`$0 COP` sin dependencia de palabras exactas)**.
+- **Eliminación de Rigidez Léxica (`server/_core/jania/vision.ts`, `heuristics.ts`, `groupModerationService.ts`, `handlers/propertiesHandler.ts`):**
+  - `isValidFlyerVisionExtraction` acepta ahora capturas o publicaciones clasificadas por Gemini como `INMUEBLE` o `REQUERIMIENTO` aunque `isFlyerOrBanner` sea `false` o falten precio/teléfono, y `extractFlyerVision` promueve directamente `parsed.isFlyerOrBanner = true` y razona por intención semántica y sinónimos naturales (no por palabras exactas).
+  - `heuristics.ts`, `groupModerationService.ts` y `propertiesHandler.ts` amplían sus familias semánticas a todos los sinónimos cotidianos de **Oferta** (`venta/vendo/oferto/ofrezco/disponible/oportunidad/remate/liquidación/renta/rento/arriendo/alquilo/permuto/traspaso/cesión` + fichas descriptivas multi-atributo) y **Demanda** (`busco/buscando/solicitud/requerimiento/demanda/necesito/necesidad/me piden/nos piden/ubicando/cliente quiere-busca-necesita/urgente/compro`), manteniendo protegidas las consultas jurídicas y tributarias.
+- **Gobernanza y Regresión:** `semanticSynonymsAndVisionV34_66.test.ts` (4 tests a `$0 COP`), semilla `seed-comprension-semantica-sinonimos-vision-grupos-v34-66`, **Suite 252** en `regression.test.ts`, bump `v34.66` (`34.66.0`).
+
+### 📦 HISTÓRICO RECIENTE (v34.65.0 — 2026-12-05)
 - **JanIA Server & Web Portal:** `v34.65` (`34.65.0`) — **Moderación Visual Real en Grupos 1, 2 y 3 para Imágenes, Capturas y Flyers sin Texto (`$0 COP` Pool Gratuito + Caché SHA-256) + Reutilización de `imageBufferImmediate` en `whatsapp-match.ts`**.
 - **Corrección de Brecha Visual en Grupos (`server/_core/jania/vision.ts`, `groupModerationService.ts`, `whatsapp-match.ts`):**
   - `handleDirectGroupQuestion` recibe ahora `prefetchedMedia` (`imageBufferImmediate` / `pdfBufferImmediate`) desde `messages.upsert`, evitando la doble descarga que fallaba en reenvíos y dejaba `imageBuffer` vacío.

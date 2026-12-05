@@ -7,6 +7,20 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 📅 [2026-12-05] — JanIA v34.66: Comprensión Semántica de Sinónimos y Modismos en Visión, Heurística, Moderación e Ingesta (v34.66 - 34.66.0)
+
+#### 1. Solicitud de Eduardo A. Rivera
+- Eduardo señaló acertadamente que el sistema seguía dependiendo demasiado de palabras exactas para asumir cuándo una publicación es venta, arriendo o requerimiento/demanda, en lugar de que JanIA comprenda sinónimos y expresiones naturales del corretaje colombiano (*solicitud, requerimiento, demanda, necesidad, me piden, ubicando, rento, alquilo, oferto, liquidación, remate, disponible*, etc.).
+
+#### 2. Diagnóstico Técnico
+1. `isValidFlyerVisionExtraction` en `vision.ts` rechazaba una clasificación válida de Gemini (`INMUEBLE` / `REQUERIMIENTO`) si `isFlyerOrBanner` venía en `false` (ej. capturas de chat sin diseño de flyer).
+2. Los filtros pre-LLM en `heuristics.ts`, `groupModerationService.ts` y `propertiesHandler.ts` usaban listas cerradas incompletas en vez de familias semánticas completas.
+
+#### 3. Acciones Ejecutadas en `v34.66` (100% a `$0 COP`)
+1. **`server/_core/jania/vision.ts`:** Liberado `isValidFlyerVisionExtraction` (no descarta clasificaciones reales de Gemini aunque `isFlyerOrBanner: false` o falte precio/teléfono) y reescrito el prompt multimodal para razonar por intención semántica y sinónimos colombianos.
+2. **`server/_core/jania/heuristics.ts` + `groupModerationService.ts` + `propertiesHandler.ts`:** Reemplazadas listas cortas por familias semánticas amplias de **Oferta** (`OFFER_INTENT_FAMILY_RE`) y **Demanda** (`DEMAND_INTENT_FAMILY_RE`), incluyendo anuncios puramente descriptivos multi-atributo sin verbo, protegiendo siempre consultas jurídicas/tributarias.
+3. **Pruebas y Gobernanza:** `semanticSynonymsAndVisionV34_66.test.ts` (4 pruebas `$0 COP`), **Suite 252** en `regression.test.ts`, semilla `seed-comprension-semantica-sinonimos-vision-grupos-v34-66`, bump `v34.66` (`34.66.0`).
+
 ### 📅 [2026-12-05] — JanIA v34.65: Moderación Visual Real en Grupos 1, 2 y 3 para Imágenes, Capturas y Flyers sin Texto a $0 COP (v34.65 - 34.65.0)
 
 #### 1. Solicitud de Eduardo A. Rivera

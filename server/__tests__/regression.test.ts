@@ -17854,6 +17854,55 @@ A: BANCO DE BOGOTA
       expect(pkg.version).toMatch(/^34\.(6[5-9]|[7-9]\d)\.0$/);
     });
   });
+
+  // =========================================================================
+  // Suite 252 (v34.66): Comprensión Semántica de Sinónimos y Modismos en
+  // Visión, Heurística, Moderación e Ingesta ($0 COP)
+  // =========================================================================
+  describe("Suite 252 (v34.66): Comprensión Semántica de Sinónimos en Visión, Moderación e Ingesta ($0 COP)", () => {
+    it("1. Reconoce sinónimos de oferta/demanda y acepta capturas en isValidFlyerVisionExtraction sin exigir isFlyerOrBanner", async () => {
+      const { isValidFlyerVisionExtraction } = await import("../_core/jania/vision");
+      const { hasStrongRealEstateListingSignals } = await import("../_core/jania/heuristics");
+      const {
+        detectListingClassificationFromText,
+        hasNonConsultativeListingText,
+      } = await import("../_core/jania/groupModerationService");
+
+      expect(
+        isValidFlyerVisionExtraction({
+          isFlyerOrBanner: false,
+          classification: "INMUEBLE",
+          transactionType: "arriendo",
+          propertyType: "casa",
+          flyerVerbatimText: "Rento Hermosa casa salitre greco 4 pisos",
+        }),
+      ).toBe(true);
+
+      const reqSyn = "Solicitud urgente de bodega en Fontibón 500 m2 con parqueadero";
+      expect(hasStrongRealEstateListingSignals(reqSyn)).toBe(true);
+      expect(hasNonConsultativeListingText(reqSyn)).toBe(true);
+      expect(detectListingClassificationFromText(reqSyn)).toBe("REQUERIMIENTO");
+
+      const offerSyn = "Oferto en liquidación apartamento 2 alcobas en Chapinero";
+      expect(hasStrongRealEstateListingSignals(offerSyn)).toBe(true);
+      expect(hasNonConsultativeListingText(offerSyn)).toBe(true);
+      expect(detectListingClassificationFromText(offerSyn)).toBe("INMUEBLE");
+    });
+
+    it("2. Verifica semilla v34.66 y versión oficial v34.66 (34.66.0)", async () => {
+      const fs = await import("fs");
+      const { SEED_TEACHINGS } = await import("../_core/jania/founderKnowledgeService");
+      const { VECY_VERSION } = await import("../../shared/const");
+
+      const seed66 = SEED_TEACHINGS.find(
+        (t) => t.id === "seed-comprension-semantica-sinonimos-vision-grupos-v34-66",
+      );
+      expect(seed66?.active).toBe(true);
+      expect(VECY_VERSION).toMatch(/^v34\.(6[6-9]|[7-9]\d)$/);
+      const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
+      expect(pkg.version).toMatch(/^34\.(6[6-9]|[7-9]\d)\.0$/);
+    });
+  });
 });
 
 

@@ -808,10 +808,22 @@ export function buildGroup2Or3ListingRedirectMessage(
 const CONSULTATIVE_QUESTION_SIGNALS_RE =
   /[¿?]|\b(?:consulta|pregunt|duda|ley\s+820|ley\s+675|impuesto|retenci[oó]n|escritura|notar[ií]a|ctl|certificado\s+de\s+tradici[oó]n|matr[ií]cula\s+inmobiliaria|predial|idu|aval[uú]o|valor\s+(?:del\s+)?m2|cu[aá]nto\s+vale|sondeo|acm|contrato|minuta|cl[aá]usula|promesa\s+de|demanda\s+judicial|embargo|sucesi[oó]n|audita|revisa|analiza|swap\s+test|c[oó]mo\s+(?:hago|calculo|redacto|verifico))\b/i;
 
+const DEMAND_INTENT_FAMILY_RE =
+  /\b(?:busc(?:o|a|amos|ando)|se\s+busca|requier(?:o|e|en|imos)|requerimientos?|solicitud(?:es)?|solicit(?:o|a|amos|an)|demanda(?:\s+(?:activa|urgente|de|para|inmobiliaria))?|necesit(?:o|a|amos|an)|necesidad(?:\s+(?:de|urgente|inmobiliaria))?|me\s+piden|nos\s+piden|cliente\s+(?:quiere|busca|necesita|requiere|compra|arrienda)|estamos\s+ubicando|ubicando\s+(?:casa|apto|apartamento|bodega|lote|local|oficina|finca|inmueble)|marcas?\s+en\s+expansi[oó]n|compro|compramos|quiero\s+(?:comprar|arrendar|rentar|alquilar))\b/i;
+
+const OFFER_INTENT_FAMILY_RE =
+  /\b(?:rent(?:o|a|amos|an|ar)|en\s+renta|se\s+renta|arriend(?:o|a|an)|arrendamos|se\s+arrienda|alquil(?:o|a|amos|an|ar|er)|se\s+alquila|vend(?:o|e|emos|en|er)|en\s+venta|se\s+vende|ofert(?:o|a|amos|an)|en\s+oferta|ofrezc(?:o|emos)|ofrec(?:e|en|emos)|disponible\s+(?:para|en)?\s*(?:venta|arriendo|renta|alquiler|permuta)?|oportunidad\s+de\s+(?:inversi[oó]n|negocio|compra)|en\s+remate|en\s+liquidaci[oó]n|permut(?:o|a|amos|an)|se\s+permuta|traspaso|cesi[oó]n)\b/i;
+
+const PROPERTY_TYPE_FAMILY_RE =
+  /\b(?:casa|casas|casa\s*(?:quinta|campestre)|casalote|apto|aptos|aptoestudios?|apartaestudios?|apartamento|apartamentos|finca|fincas|lote|lotes|bodega|bodegas|local|locales|oficina|oficinas|consultorio|consultorios|edificio|edificios|penthouse|ph|hotel|hostal|caba[ñn]a|terreno|predio|inmueble|propiedad)\b/i;
+
+const PROPERTY_DETAIL_FAMILY_RE =
+  /\b(?:habitaci[oó]n|habitaciones|alcobas?|ba[ñn]os?|parqueaderos?|garajes?|pisos?|terrazas?|balc[oó]n|balcones|cl[oó]set|cocina|sala|comedor|canon|millones|estrato|m2|mts2?|metros|fanegadas?|hect[aá]reas?)\b/i;
+
 /**
  * Determina si un texto u OCR extraído de una imagen corresponde a un anuncio comercial
- * de oferta o demanda inmobiliaria (ej. "Rento Hermosa casa salitre greco 4 pisos...")
- * y NO a una consulta jurídica, tributaria o de avalúo.
+ * de oferta o demanda inmobiliaria (ej. "Rento Hermosa casa salitre greco...", "Solicitud de bodega...",
+ * "Oferto apto...", "Necesidad urgente de lote...") y NO a una consulta jurídica, tributaria o de avalúo.
  */
 export function hasNonConsultativeListingText(text: string): boolean {
   if (!text || typeof text !== "string") return false;
@@ -819,37 +831,30 @@ export function hasNonConsultativeListingText(text: string): boolean {
   if (!clean) return false;
   if (CONSULTATIVE_QUESTION_SIGNALS_RE.test(clean)) return false;
 
-  const hasTxVerb =
-    /\b(?:rento|se\s+renta|arriendo|se\s+arrienda|alquilo|se\s+alquila|vendo|se\s+vende|en\s+venta|ofrezco|permuto|se\s+permuta|busco|se\s+busca|buscamos|requiero|requerimiento|compro|compramos)\b/i.test(
-      clean,
-    );
-  const hasPropertyDetails =
-    /\b(?:casa|apto|aptoestudios?|apartaestudio|apartamento|finca|lote|bodega|local|oficina|edificio|penthouse|ph|habitaci[oó]n|habitaciones|alcobas?|ba[ñn]os?|parqueaderos?|garajes?|pisos?|terraza|canon|millones|m2|mts)\b/i.test(
-      clean,
-    );
+  const hasTxIntent = OFFER_INTENT_FAMILY_RE.test(clean) || DEMAND_INTENT_FAMILY_RE.test(clean);
+  const hasType = PROPERTY_TYPE_FAMILY_RE.test(clean);
+  const detailMatches = clean.match(new RegExp(PROPERTY_DETAIL_FAMILY_RE.source, "gi")) || [];
+  const hasAnyDetail = detailMatches.length >= 1;
+  const hasRichDescriptiveListing = hasType && detailMatches.length >= 2;
 
-  return hasTxVerb && hasPropertyDetails;
+  return (hasTxIntent && (hasType || hasAnyDetail)) || hasRichDescriptiveListing;
 }
 
 /**
- * Clasifica si un texto/OCR de anuncio corresponde a REQUERIMIENTO (demanda) o INMUEBLE (oferta).
+ * Clasifica si un texto/OCR de anuncio corresponde a REQUERIMIENTO (demanda) o INMUEBLE (oferta)
+ * reconociendo todas las familias de sinónimos en español colombiano.
  */
 export function detectListingClassificationFromText(text: string): "INMUEBLE" | "REQUERIMIENTO" | null {
   if (!text || typeof text !== "string") return null;
   const clean = text.trim();
   if (!clean) return null;
-  if (
-    /\b(?:busco|se\s+busca|buscamos|requiero|requerimos|requerimiento|solicito|cliente\s+(?:busca|compra)|compro|compramos)\b/i.test(
-      clean,
-    )
-  ) {
+  if (DEMAND_INTENT_FAMILY_RE.test(clean)) {
     return "REQUERIMIENTO";
   }
-  if (
-    /\b(?:rento|se\s+renta|arriendo|se\s+arrienda|alquilo|se\s+alquila|vendo|se\s+vende|en\s+venta|ofrezco|permuto|se\s+permuta)\b/i.test(
-      clean,
-    )
-  ) {
+  if (OFFER_INTENT_FAMILY_RE.test(clean)) {
+    return "INMUEBLE";
+  }
+  if (PROPERTY_TYPE_FAMILY_RE.test(clean) && PROPERTY_DETAIL_FAMILY_RE.test(clean)) {
     return "INMUEBLE";
   }
   return null;

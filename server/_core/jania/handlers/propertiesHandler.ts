@@ -2822,8 +2822,8 @@ Por lo tanto, DEBES hacer lo siguiente:
       const isGroupRent = groupForTx.includes('arriend') || groupForTx.includes('alquil') || groupForTx.includes('renta');
 
       const hasPermutaSignals = /\b(?:permuto|permuta|permutas|permutamos|se permuta|recibo menor valor|recibo inmueble|recibo vehículo|recibo vehiculo|pelo a pelo|encime|parte de pago)\b/i.test(cleanCheckText);
-      const isExplicitVentaSignals = /\b(?:venta|vendo|vendemos|se vende|en venta|venta directa|valor venta|precio venta|para venta)\b/i.test(cleanCheckText);
-      const hasRentSignals = /\b(?:arriendo|arriendos|arrendar|arrendamos|se arrienda|arriendan|alquilo|alquilar|alquilamos|se alquila|alquiler|alquileres|rento|rentar|se renta|canon|canones|cánones|arrendatario|arrendador|inquilino)\b/i.test(cleanCheckText)
+      const isExplicitVentaSignals = /\b(?:venta|vendo|vendemos|se\s+vende|en\s+venta|venta\s+directa|valor\s+venta|precio\s+venta|para\s+venta|oferto|en\s+oferta|ofrezco|liquidaci[oó]n|remate|oportunidad\s+de\s+compra|traspaso|cesi[oó]n)\b/i.test(cleanCheckText);
+      const hasRentSignals = /\b(?:arriendo|arriendos|arrendar|arrendamos|se\s+arrienda|arriendan|alquilo|alquilar|alquilamos|se\s+alquila|alquiler|alquileres|rento|rentamos|rentan|rentar|en\s+renta|para\s+renta|se\s+renta|renta\s+mensual|canon|canones|c[aá]nones|arrendatario|arrendador|inquilino)\b/i.test(cleanCheckText)
         || (!isExplicitVentaSignals && /(?:amoblado|amoblada|sin amoblar)/i.test(cleanCheckText))
         || (!isExplicitVentaSignals && /(?:incluida|con|\+|más|mas)\s*(?:administraci[oó]n|admon)/i.test(cleanCheckText))
         || (!isExplicitVentaSignals && /(?:administraci[oó]n|admon)\s*(?:incluida|adicional)/i.test(cleanCheckText))
@@ -2858,8 +2858,8 @@ Por lo tanto, DEBES hacer lo siguiente:
       // Filtro de Seguridad Final de Calidad Comercial: Rechazar publicaciones huecas, frases sueltas o sin ficha técnica
       const isFlyerWithText = (result.isFlyerOrBanner === true || extracted.isFlyerOrBanner === true) && !!(result.flyerVerbatimText && result.flyerVerbatimText.trim().length >= 15);
       const hollowCheckProp = isHollowListing(cleanCheckText, propertyTitle, (urls && urls.length > 0 ? urls[0] : undefined));
-      const hasRealPropertyCore = /\b(?:casa|casas|apto|aptos|apartamento|apartamentos|bodega|bodegas|oficina|oficinas|lote|lotes|finca|fincas|local|locales|edificio|edificios|terreno|terrenos)\b/i.test(cleanCheckText) &&
-        /\b(?:renta|arriendo|alquiler|alquilo|canon|venta|vendo|se vende|se arrienda|se renta|se alquila)\b/i.test(cleanCheckText);
+      const hasRealPropertyCore = /\b(?:casa|casas|apto|aptos|aptoestudios?|apartaestudios?|apartamento|apartamentos|bodega|bodegas|oficina|oficinas|lote|lotes|finca|fincas|local|locales|edificio|edificios|terreno|terrenos|penthouse|ph|consultorio|caba[ñn]a|inmueble|propiedad)\b/i.test(cleanCheckText) &&
+        /\b(?:renta|rento|rentar|en\s+renta|arriendo|arrendo|alquiler|alquilo|canon|venta|vendo|se\s+vende|se\s+arrienda|se\s+renta|se\s+alquila|oferto|ofrezco|disponible|permuto|permuta|oportunidad|remate|liquidaci[oó]n|traspaso)\b/i.test(cleanCheckText);
       if (hollowCheckProp.isHollow && !isFlyerWithText && !hasRealPropertyCore && !pdfBuffer) {
         console.log(`[JANIA-FILTER] ⛔ Omitiendo guardado de propiedad en BD (${hollowCheckProp.reason}): "${cleanCheckText.substring(0, 60)}..."`);
         result.inserted = false;
@@ -2964,9 +2964,9 @@ Por lo tanto, DEBES hacer lo siguiente:
 
       const isInvestorPurchaseReq = /\b(?:inversionista|inversionistas|para inversi[oó]n|para inversion|rentando|est[eé] rentando|est[eé]n rentando|ojal[aá] rentando|ya rentando|generando renta|produciendo renta|con renta activa|con contrato de arrendamiento|para compra|compro|compra ya|busco para compra)\b/i.test(cleanCheckReqText);
       const hasPermutaReqSignals = /\b(?:permuto|permuta|permutas|permutamos|se permuta|recibo menor valor|recibo inmueble|recibo vehículo|recibo vehiculo|pelo a pelo|encime|parte de pago)\b/i.test(cleanCheckReqText);
-      const isExplicitVentaReqSignals = isInvestorPurchaseReq || /\b(?:compro|comprar|en compra|para compra|para adquisición|adquirir|para comprar|busco para compra)\b/i.test(cleanCheckReqText);
+      const isExplicitVentaReqSignals = isInvestorPurchaseReq || /\b(?:compro|compramos|comprar|en\s+compra|para\s+compra|para\s+adquisici[oó]n|adquirir|para\s+comprar|busco\s+para\s+compra|quiero\s+comprar)\b/i.test(cleanCheckReqText);
       const hasRentReqSignals = !isInvestorPurchaseReq && (
-        /\b(?:arriendo|arriendos|arrendar|arrendamos|se arrienda|arriendan|alquilo|alquilar|alquilamos|se alquila|alquiler|alquileres|rento|rentar|se renta|canon|canones|cánones|arrendatario|arrendador|inquilino)\b/i.test(cleanCheckReqText)
+        /\b(?:arriendo|arriendos|arrendar|arrendamos|se\s+arrienda|arriendan|alquilo|alquilar|alquilamos|se\s+alquila|alquiler|alquileres|rento|rentamos|rentan|rentar|en\s+renta|para\s+renta|se\s+renta|canon|canones|c[aá]nones|arrendatario|arrendador|inquilino)\b/i.test(cleanCheckReqText)
         || (!isExplicitVentaReqSignals && /(?:amoblado|amoblada|sin amoblar)/i.test(cleanCheckReqText))
         || (!isExplicitVentaReqSignals && /(?:incluida|con|\+|más|mas)\s*(?:administraci[oó]n|admon)/i.test(cleanCheckReqText))
         || (!isExplicitVentaReqSignals && /(?:administraci[oó]n|admon)\s*(?:incluida|adicional)/i.test(cleanCheckReqText))
@@ -2999,8 +2999,8 @@ Por lo tanto, DEBES hacer lo siguiente:
       // Filtro de Seguridad Final de Calidad Comercial: Rechazar requerimientos huecos, saludos o frases sueltas
       const isFlyerWithTextReq = (result.isFlyerOrBanner === true || extracted.isFlyerOrBanner === true) && !!(result.flyerVerbatimText && result.flyerVerbatimText.trim().length >= 15);
       const hollowCheckReq = isHollowListing(cleanCheckReqText, reqTitle, (urls && urls.length > 0 ? urls[0] : undefined));
-      const hasRealReqCore = /\b(?:casa|casas|apto|aptos|apartamento|apartamentos|bodega|bodegas|oficina|oficinas|lote|lotes|finca|fincas|local|locales|edificio|edificios|terreno|terrenos)\b/i.test(cleanCheckReqText) &&
-        /\b(?:busco|buscamos|se busca|se requiere|requiero|requerimiento|necesito|necesitamos|solicito|solicitamos|compro|comprar)\b/i.test(cleanCheckReqText);
+      const hasRealReqCore = /\b(?:casa|casas|apto|aptos|aptoestudios?|apartaestudios?|apartamento|apartamentos|bodega|bodegas|oficina|oficinas|lote|lotes|finca|fincas|local|locales|edificio|edificios|terreno|terrenos|penthouse|ph|consultorio|inmueble|propiedad)\b/i.test(cleanCheckReqText) &&
+        /\b(?:busco|buscamos|buscando|se\s+busca|se\s+requiere|requiere|requiero|requerimiento|necesito|necesitamos|necesidad|solicito|solicitamos|solicitud|demanda|compro|compramos|comprar|ubicando|me\s+piden|nos\s+piden|cliente\s+(?:quiere|busca|necesita|requiere)|urgente|quiero\s+(?:comprar|arrendar|rentar))\b/i.test(cleanCheckReqText);
       if (hollowCheckReq.isHollow && !isFlyerWithTextReq && !hasRealReqCore && !pdfBuffer) {
         console.log(`[JANIA-FILTER] ⛔ Omitiendo guardado de requerimiento en BD (${hollowCheckReq.reason}): "${cleanCheckReqText.substring(0, 60)}..."`);
         result.inserted = false;
