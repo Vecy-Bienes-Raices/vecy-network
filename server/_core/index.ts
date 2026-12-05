@@ -1768,6 +1768,16 @@ Dirección obligatoria:
     void import("./geminiKeyManager")
       .then(({ hydrateLlmBudgetFromDb }) => hydrateLlmBudgetFromDb())
       .catch(() => {});
+
+    // Hidratar hilos conocidos del operador Tigo/Movistar y ejecutar revisión retroactiva única (desde 2026-12-04)
+    void import("./jania/ispOperatorRelayService")
+      .then(async ({ hydrateIspRelayThreadsFromDb, runIspRelayRetroactiveBackfillOnce }) => {
+        await hydrateIspRelayThreadsFromDb();
+        if (shouldStartBot) {
+          await runIspRelayRetroactiveBackfillOnce();
+        }
+      })
+      .catch(() => {});
   });
 }
 

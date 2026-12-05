@@ -17661,9 +17661,64 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-blindaje-presupuesto-8000-cop-free-first-v34-62",
       );
       expect(seed62?.active).toBe(true);
-      expect(VECY_VERSION).toBe("v34.62");
+      expect(VECY_VERSION).toMatch(/^v34\.(6[2-9]|[7-9]\d)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toBe("34.62.0");
+      expect(pkg.version).toMatch(/^34\.(6[2-9]|[7-9]\d)\.0$/);
+    });
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  describe("Suite 249 — Retransmisión Temporal + Revisión Retroactiva $0 COP Operador Tigo / antes Movistar (v34.63)", () => {
+    it("1. Detecta Tigo/Movistar y técnicos de instalación, respeta silencio y protege anuncios inmobiliarios", async () => {
+      const {
+        detectTigoMovistarOperatorMessage,
+        resetIspRelayStateForTests,
+        ISP_RELAY_DEFAULT_TARGET_JID,
+      } = await import("../_core/jania/ispOperatorRelayService");
+      const { processPrivateDmConversationalMessage } = await import("../_core/jania/handlers/dmHandler");
+
+      resetIspRelayStateForTests();
+      const now = new Date("2026-12-10T10:00:00-05:00");
+      expect(
+        detectTigoMovistarOperatorMessage({
+          senderId: "573157770011@s.whatsapp.net",
+          rawPhone: "573157770011",
+          body: "Somos técnicos de instalación, vamos a verificar el servicio.",
+          now,
+        }).matched,
+      ).toBe(true);
+
+      expect(
+        detectTigoMovistarOperatorMessage({
+          senderId: "573105554433@s.whatsapp.net",
+          rawPhone: "573105554433",
+          body: "Arriendo apartamento 2 alcobas con fibra Tigo o Movistar disponible.",
+          now,
+        }).matched,
+      ).toBe(false);
+
+      const silentReply = await processPrivateDmConversationalMessage(
+        "Hola, mensaje de Tigo Colombia sobre orden de instalación.",
+        "573157770011@s.whatsapp.net",
+        "Tigo",
+      );
+      expect(silentReply).toBe("");
+      expect((global as any).__lastIspRelayToEduardo?.targetJid).toBe(ISP_RELAY_DEFAULT_TARGET_JID);
+      resetIspRelayStateForTests();
+    });
+
+    it("2. Verifica semilla v34.63 y versión oficial v34.63 (34.63.0)", async () => {
+      const fs = await import("fs");
+      const { SEED_TEACHINGS } = await import("../_core/jania/founderKnowledgeService");
+      const { VECY_VERSION } = await import("../../shared/const");
+
+      const seed63 = SEED_TEACHINGS.find(
+        (t) => t.id === "seed-retransmision-operador-internet-tigo-movistar-v34-63",
+      );
+      expect(seed63?.active).toBe(true);
+      expect(VECY_VERSION).toBe("v34.63");
+      const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
+      expect(pkg.version).toBe("34.63.0");
     });
   });
 });

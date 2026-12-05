@@ -7,6 +7,26 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 📅 [2026-12-05] — JanIA v34.63: Retransmisión Temporal y Revisión Retroactiva a $0 COP de Mensajes de Tigo (antes Movistar) y Técnicos de Instalación hacia +573166569719 (v34.63 - 34.63.0)
+
+#### 1. Solicitud de Eduardo A. Rivera
+- Eduardo solicitó que, al menos por un mes, cualquier mensaje del operador de servicio de internet (**Tigo, antes Movistar**) o de **técnicos de instalación / verificación del servicio** (incluso desde números desconocidos) que llegue al WhatsApp de JanIA (`+573192919978`) sea retransmitido o reportado en tiempo real al WhatsApp `+573166569719` a costo `$0 COP`, revisando además si entre ayer (`2026-12-04`) y hoy (`2026-12-05`) ya había llegado alguno para avisarle qué decía y cuándo lo enviaron.
+
+#### 2. Diagnóstico Técnico
+1. En el entorno local (`aws-1-us-west-2.pooler.supabase.com`) no figuran mensajes recientes de WhatsApp Live del VPS (la tabla `whatsapp_inbox_messages` y la BD activa en producción viven en el PostgreSQL nativo del VPS Contabo, cuyo acceso SSH directo no está disponible desde esta sesión sin clave SSH autorizada), por lo que la consulta retroactiva segura debe ejecutarse automáticamente dentro del propio arranque de producción en el VPS una vez desplegado.
+2. En `whatsapp-match.ts`, cualquier DM entrante activaba `sendPresenceSafe('composing')`, reacciones empáticas, visión IA o el flujo conversacional de `dmHandler.ts`, y faltaba un extractor unificado para plantillas modernas de WhatsApp Business API (`templateMessage`, `interactiveMessage`, `nativeFlowMessage`) frecuentes en operadores como Tigo/Movistar.
+
+#### 3. Acciones Ejecutadas en `v34.63` (100% aditivo)
+1. **Servicio Determinista `$0 COP` (`server/_core/jania/ispOperatorRelayService.ts`):**
+   - `extractWhatsAppBusinessMessageText` extrae títulos, cuerpos, pies y botones/URLs de `templateMessage`, `interactiveMessage`, `buttonsMessage` y `listMessage`.
+   - `detectTigoMovistarOperatorMessage` identifica a `$0 COP` líneas oficiales conocidas, perfiles comerciales (`Tigo`, `Movistar`, `Colombia Telecomunicaciones`, `Telefónica`, `UNE`), hilos ya recordados en `pendingSessions`, menciones explícitas de marca y técnicos de instalación/verificación del servicio (Sub-regla 7b), protegiendo anuncios y visitas inmobiliarias contra falsos positivos.
+   - `relayIspOperatorMessageToEduardo` guarda silencio total frente al remitente, deduplica en ventana de 30s y reenvía texto + PDF/imagen/audio hacia `573166569719@s.whatsapp.net` (vigencia por defecto hasta `2027-01-20T23:59:59-05:00`, configurable con `ISP_RELAY_ENABLED` / `ISP_RELAY_UNTIL_ISO`).
+   - `runIspRelayRetroactiveBackfillOnce` revisa de forma idempotente (una sola vez al arrancar en producción) `whatsapp_inbox_messages`, `messages` y `pendingSessions` desde `2026-12-04T00:00:00-05:00` y envía a `+573166569719` el reporte con fecha/hora Colombia y texto literal de cualquier mensaje previo hallado (o confirmación limpia si no hubo ninguno).
+2. **Integración Socket, DM y Arranque (`whatsapp-match.ts`, `dmHandler.ts`, `trustedContacts.ts`, `index.ts`):**
+   - Interceptación antes de `composing`, reacciones, Vision y Gemini LLM; guarda defensiva en `dmHandler.ts` retornando `""`; hidratación de hilos y arranque del backfill único en `index.ts`.
+   - Activación efectiva del escudo `isDebtCollectionOrSpamScam` en `dmHandler.ts` (ampliado en `trustedContacts.ts` para frases como *"quedó debiendo"*, reportes en centrales y estafas) y exclusión de cobranzas externas en `ispOperatorRelayService.ts`, protegiendo la entrega del `+57 316 656 9719` y el despacho de recados cuando cualquier conocido o contacto nombra a Eduardo.
+3. **Pruebas y Gobernanza:** `ispOperatorRelayV34_63.test.ts` (9 pruebas `$0 COP`), **Suite 249** en `regression.test.ts`, semilla `seed-retransmision-operador-internet-tigo-movistar-v34-63`, bump `v34.63` (`34.63.0`).
+
 ### 📅 [2026-12-05] — JanIA v34.62: Auditoría de Fugas Gemini y Blindaje Financiero Estricto ≤ $8.000 COP/mes + Free-First Total (v34.62 - 34.62.0)
 
 #### 1. Solicitud de Eduardo A. Rivera

@@ -52,6 +52,11 @@ import {
   isBotGroupAdmin,
   isSenderGroupAdmin,
 } from './jania/groupModerationService';
+import {
+  detectTigoMovistarOperatorMessage,
+  extractWhatsAppBusinessMessageText,
+  relayIspOperatorMessageToEduardo,
+} from './jania/ispOperatorRelayService';
 
 
 // Tiempo de arranque para omitir mensajes históricos (con 2 min de margen por desfase de reloj)
@@ -2661,6 +2666,9 @@ export class JaniaMatchBot {
             else if ((rawMsg as any)?.reactionMessage) body = `[Reacción: ${(rawMsg as any).reactionMessage?.text || 'emoji'}]`;
             else if ((rawMsg as any)?.locationMessage) body = '[Ubicación compartida]';
             else if ((rawMsg as any)?.contactMessage || (rawMsg as any)?.contactsArrayMessage) body = '[Tarjeta de contacto compartida]';
+            if (!body) {
+              body = extractWhatsAppBusinessMessageText(rawMsg);
+            }
 
             const cleanStart = body.trim().toLowerCase().replace(/[^a-z0-9\s]/g, "").replace(/\s+/g, " ");
 
@@ -2784,10 +2792,23 @@ export class JaniaMatchBot {
 
             buffer.messages.push(msg);
 
-            // ⚡ Simulación de presencia inmediata: Mostrar 'composing' (escribiendo... [...]) en todo chat privado
-            try {
-              await this.sendPresenceSafe('composing', targetDmId);
-            } catch (_) { }
+            // ⚡ Simulación de presencia inmediata: Mostrar 'composing' (escribiendo... [...]) en todo chat privado,
+            // EXCEPTO si proviene del operador de internet (Tigo / Movistar) para guardar silencio total
+            const earlyIspMatch = detectTigoMovistarOperatorMessage({
+              senderId,
+              rawPhone,
+              pushName: userName,
+              verifiedBizName: (msg as any)?.verifiedBizName,
+              body,
+              fileName: rawMsg?.documentMessage?.fileName,
+              isAdmin,
+              isSelfChat,
+            });
+            if (!earlyIspMatch.matched) {
+              try {
+                await this.sendPresenceSafe('composing', targetDmId);
+              } catch (_) { }
+            }
 
             if (buffer.timer) {
               clearTimeout(buffer.timer);
@@ -2831,9 +2852,16 @@ export class JaniaMatchBot {
     let imageBuffer: string | undefined;
     let pdfBuffer: string | undefined;
     let pdfMimeType: string | undefined;
+    let pdfFileName: string | undefined;
+    let audioBufferRaw: Buffer | undefined;
+    let audioMimeType: string | undefined;
+    let verifiedBizName: string | undefined;
     let isAudioPTT = false;
 
     for (const msg of messages) {
+      if (!verifiedBizName && (msg as any)?.verifiedBizName) {
+        verifiedBizName = String((msg as any).verifiedBizName);
+      }
       const rawMsg = unwrapMessage(msg.message);
       let body = '';
       if (rawMsg?.conversation) body = rawMsg.conversation;
@@ -2852,6 +2880,10 @@ export class JaniaMatchBot {
           const audioBuffer = await downloadMediaSafely(msg as any, 'audio');
           if (audioBuffer && audioBuffer.length > 0) {
             const mimeType = rawMsg.audioMessage.mimetype || 'audio/ogg; codecs=opus';
+            if (!audioBufferRaw) {
+              audioBufferRaw = audioBuffer;
+              audioMimeType = mimeType;
+            }
             const transcription = await transcribeAudioBuffer(audioBuffer, mimeType);
             if (transcription && transcription.trim() !== '') {
               body = transcription.trim();
@@ -2861,6 +2893,9 @@ export class JaniaMatchBot {
         } catch (audioErr: any) {
           console.error('[JANIA-MATCH] Error al transcribir nota de voz DM:', audioErr.message || audioErr);
         }
+      }
+      if (!body) {
+        body = extractWhatsAppBusinessMessageText(rawMsg);
       }
 
       if (body.trim()) {
@@ -2886,6 +2921,7 @@ export class JaniaMatchBot {
             } else {
               pdfBuffer = media.toString('base64');
               pdfMimeType = rawMsg.documentMessage.mimetype || 'application/pdf';
+              pdfFileName = rawMsg.documentMessage.fileName || rawMsg.documentMessage.title || undefined;
             }
             mainMsg = msg; // El mensaje con el adjunto se vuelve el mensaje de referencia
           }
@@ -2904,7 +2940,7 @@ export class JaniaMatchBot {
       }
     }
 
-    if (!combinedBody.trim() && !imageBuffer && !pdfBuffer) {
+    if (!combinedBody.trim() && !imageBuffer && !pdfBuffer && !audioBufferRaw) {
       return;
     }
 
@@ -2933,6 +2969,38 @@ export class JaniaMatchBot {
         }),
       )
       .catch(() => {});
+
+    // 📡 RETRANSMISIÓN TEMPORAL $0 COP — OPERADOR DE INTERNET (Tigo / antes Movistar / Técnicos) → +57 316 656 9719
+    const ispDetection = detectTigoMovistarOperatorMessage({
+      senderId,
+      rawPhone,
+      pushName: userName,
+      verifiedBizName,
+      body,
+      fileName: pdfFileName,
+      isAdmin,
+      isSelfChat,
+    });
+    if (ispDetection.matched) {
+      console.log(`[JANIA-ISP-RELAY] 📡 Interceptado DM del operador (${ispDetection.operatorLabel} | ${ispDetection.reason}). Retransmitiendo a +573166569719 en silencio total ($0 COP)...`);
+      await relayIspOperatorMessageToEduardo({
+        senderId,
+        rawPhone,
+        pushName: userName,
+        verifiedBizName,
+        body,
+        reason: ispDetection.reason,
+        operatorLabel: ispDetection.operatorLabel,
+        imageBuffer,
+        pdfBuffer,
+        pdfMimeType,
+        pdfFileName,
+        audioBuffer: audioBufferRaw,
+        audioMimeType,
+        sendDirect: this.sendDirectMessage.bind(this),
+      });
+      return;
+    }
 
     // 🌟 REACCIÓN EMPÁTICA CONTEXTUAL INMEDIATA EN DMs:
     // JanIA reacciona de inmediato con un emoji acorde al contenido exacto del mensaje (predial 🏛️, cédula 🛡️, asesoría ⚖️, saludo 👋, etc.)
@@ -5376,13 +5444,13 @@ Aquí tienes el contacto directo del aliado que ofrece la propiedad:
    * (para garantizar visibilidad inmediata sin "🕒 Esperando el mensaje" tanto en el móvil
    * del destinatario como en el WhatsApp Web de JanIA) y habilitando el flag allowDirectMessage.
    */
-  public async sendDirectMessage(targetPhoneOrJid: string, text: string, options: any = {}) {
+  public async sendDirectMessage(targetPhoneOrJid: string, content: any, options: any = {}) {
     if (
       targetPhoneOrJid.endsWith('@lid') ||
       targetPhoneOrJid.endsWith('@g.us') ||
       targetPhoneOrJid.endsWith('@newsletter')
     ) {
-      return this.queuedSend(targetPhoneOrJid, text, { allowDirectMessage: true, ...options });
+      return this.queuedSend(targetPhoneOrJid, content, { allowDirectMessage: true, ...options });
     }
 
     let clean = (targetPhoneOrJid || '').split('@')[0].split(':')[0].replace(/\D/g, '');
@@ -5407,14 +5475,14 @@ Aquí tienes el contacto directo del aliado que ofrece la propiedad:
 
     if (resolvedLid && !options.forcePn && !options.forcePnJid) {
       console.log(`[JANIA-MATCH] [DirectMsg] Enrutando mensaje para +${clean} vía hilo LID activo (${resolvedLid})...`);
-      const sentViaLid = await this.queuedSend(resolvedLid, text, { allowDirectMessage: true, ...options });
+      const sentViaLid = await this.queuedSend(resolvedLid, content, { allowDirectMessage: true, ...options });
       if (sentViaLid) {
         return sentViaLid;
       }
       console.warn(`[JANIA-MATCH] [DirectMsg] Fallback de ${resolvedLid} a ${pnJid}...`);
     }
 
-    return this.queuedSend(pnJid, text, { allowDirectMessage: true, ...options });
+    return this.queuedSend(pnJid, content, { allowDirectMessage: true, ...options });
   }
 
   /**

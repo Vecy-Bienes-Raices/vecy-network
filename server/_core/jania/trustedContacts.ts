@@ -447,11 +447,26 @@ export function isDebtCollectionOrSpamScam(text: string, senderName?: string): b
 
   // Preguntas u órdenes orientadas a ubicar o notificar a Eduardo con fines de cobro o despacho
   const hasTargetedCollection =
-    /(?:ubicar\s*a\s*eduardo.*(?:cobro|deuda|pago|obligaci[oó]n|notificaci[oó]n)|eduardo.*debe|notificar\s*a\s*eduardo\s*arturo\s*rivera|comunicar(?:me)?\s*con\s*el\s*titular\s*de\s*la\s*l[ií]nea\s*por\s*un\s*asunto\s*(?:legal|pendiente)|asunto\s*legal\s*con\s*eduardo)/i.test(
+    /(?:ubicar\s*a\s*eduardo.*(?:cobro|deuda|pago|obligaci[oó]n|notificaci[oó]n)|eduardo.*(?:debe|qued[oó]\s*debiendo|nos\s*debe)|notificar\s*a\s*eduardo\s*arturo\s*rivera|comunicar(?:me)?\s*con\s*el\s*titular\s*de\s*la\s*l[ií]nea\s*por\s*un\s*asunto\s*(?:legal|pendiente)|asunto\s*legal\s*con\s*eduardo)/i.test(
       combined
     );
 
-  return hasCollectionKeywords || hasCollectionAgencies || hasTargetedCollection;
+  // Frases coloquiales de cobro de dinero, amenaza de reporte o suplantación/estafa financiera
+  const hasInformalCollectionOrScam =
+    /(?:qued[oó]\s+debiendo|quedaste\s+debiendo|nos\s+qued[oó]\s+debiendo|me\s+debe\s+(?:una\s+plata|un\s+dinero|dinero|plata|\$)|le\s+debe\s+(?:una\s+plata|un\s+dinero|dinero|plata)|cobr[aá]ndole|vengo\s+a\s+cobrar|reporte\s+en\s+(?:centrales|datacredito|datacr[eé]dito)|datacr[eé]dito|cifin|ganaste\s+un\s+premio|gan[oó]\s+un\s+premio|transfiera\s+urgente|consigne\s+urgente|suplantaci[oó]n|secuestro\s+express)/i.test(
+      combined
+    );
+
+  // Guarda anti-falso-positivo para consultas inmobiliarias/jurídicas legítimas (ej. hipoteca, predial, promesa)
+  const isRealEstateLegalContext =
+    /\b(?:predial|hipoteca|promesa\s+de\s+compraventa|escritura|certificado\s+de\s+tradici[oó]n|ctl|apartamento|casa|lote|bodega|finca|aval[uú]o|arriendo|canon|inmueble)\b/i.test(
+      combined
+    );
+  if (isRealEstateLegalContext && !hasCollectionAgencies && !hasTargetedCollection) {
+    return false;
+  }
+
+  return hasCollectionKeywords || hasCollectionAgencies || hasTargetedCollection || hasInformalCollectionOrScam;
 }
 
 /**

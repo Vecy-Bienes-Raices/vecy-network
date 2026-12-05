@@ -330,6 +330,13 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
+### 🔖 v34.63 — Diciembre 2026
+- **Retransmisión Temporal y Revisión Retroactiva a `$0 COP` de Mensajes del Operador de Internet (Tigo / antes Movistar / Técnicos), Recados a Eduardo y Escudo Anti-Cobranzas/Estafas (`v34.63.0`):**
+  - `server/_core/jania/ispOperatorRelayService.ts`: detección determinista a `$0 COP` (`detectTigoMovistarOperatorMessage`) por número oficial, perfil comercial (`verifiedBizName`/`pushName`), hilo persistido en PostgreSQL (`pendingSessions`), marca explícita o señales de técnicos de instalación/verificación del servicio (Sub-regla 7b), con guarda anti-falso-positivo para anuncios/visitas inmobiliarias y cobranzas externas (`isDebtCollectionOrSpamScam`), más extracción completa de plantillas/botones WhatsApp Business (`extractWhatsAppBusinessMessageText`).
+  - Vigencia automática por defecto hasta `2027-01-20T23:59:59-05:00` (configurable vía `ISP_RELAY_ENABLED`, `ISP_RELAY_UNTIL_ISO`, `ISP_RELAY_TARGET_JID` e `ISP_RELAY_EXTRA_PHONES`), deduplicación de 30s y reenvío completo de texto + PDF/imagen/audio hacia `573166569719@s.whatsapp.net`.
+  - `server/_core/whatsapp-match.ts` + `server/_core/jania/handlers/dmHandler.ts` + `server/_core/jania/trustedContacts.ts` + `server/_core/index.ts`: interceptación en silencio total (sin `composing`, sin reacción empática, sin Vision/Gemini), hidratación de hilos al arranque, revisión retroactiva única (`runIspRelayRetroactiveBackfillOnce`) desde `2026-12-04`, captura universal de recados cuando cualquier usuario nombra a Eduardo (entregando `+57 316 656 9719`) y activación directa del escudo `isDebtCollectionOrSpamScam` a `$0 COP` bloqueando casas de cobranza, estafas o cobros informales ("quedó debiendo").
+  - Gobernanza y Pruebas: `ispOperatorRelayV34_63.test.ts` (9 pruebas `$0 COP`), semilla `seed-retransmision-operador-internet-tigo-movistar-v34-63`, **Suite 249** en `regression.test.ts` y bump `v34.63` (`34.63.0`).
+
 ### 🔖 v34.62 — Diciembre 2026
 - **Blindaje Financiero Estricto de Gemini ≤ `$8.000 COP/mes` (`$260 COP/día`), Cascada 2-Fases Free-First Total y Cero Fugas (`v34.62.0`):**
   - `server/_core/geminiKeyManager.ts` + `server/_core/index.ts`: cálculo de costo real por modelo/tokens (`estimateGeminiCallCostCop`), techos estrictos de `$8.000 COP/mes`, `$260 COP/día` y `2` rescates pagos/usuario/día persistidos e hidratados desde PostgreSQL (`pendingSessions`) para sobrevivir reinicios de PM2 y despliegues.

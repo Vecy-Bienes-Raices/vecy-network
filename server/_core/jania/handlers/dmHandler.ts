@@ -2731,6 +2731,31 @@ export async function processPrivateDmConversationalMessage(
 
   if (!clean) return "";
 
+  // 📡 Guarda defensiva $0 COP: Retransmisión temporal de mensajes Tigo / antes Movistar / técnicos hacia +573166569719
+  const { detectTigoMovistarOperatorMessage, relayIspOperatorMessageToEduardo } = await import("../ispOperatorRelayService");
+  const ispMatch = detectTigoMovistarOperatorMessage({
+    senderId: userId,
+    rawPhone: userId,
+    pushName: userName,
+    body: clean,
+    isAdmin: isEduardoOrJani(userId),
+  });
+  if (ispMatch.matched) {
+    await relayIspOperatorMessageToEduardo({
+      senderId: userId,
+      rawPhone: userId,
+      pushName: userName,
+      body: clean,
+      reason: ispMatch.reason,
+      operatorLabel: ispMatch.operatorLabel,
+      imageBuffer: mediaOptions?.imageBuffer,
+      pdfBuffer: mediaOptions?.pdfBuffer,
+      pdfMimeType: mediaOptions?.pdfMimeType,
+    });
+    console.log(`[dmHandler] 📡 Mensaje de operador (${ispMatch.operatorLabel}) retransmitido a +573166569719 en silencio total ($0 COP).`);
+    return "";
+  }
+
   // ⏱️ Consulta rápida de trámite Puppeteer en curso/completado por radicado TRM-... ($0 COP)
   const requestedJobCode = extractAsyncJobCodeFromText(clean);
   if (requestedJobCode || isAsyncJobStatusQuery(clean)) {
@@ -3010,6 +3035,18 @@ export async function processPrivateDmConversationalMessage(
   // 2. JAMÁS dar respuestas vacías prometiendo "yo le doy tu razón" sin entregarla.
   // 3. Si el usuario deja un recado o mensaje para Eduardo, JanIA lo despacha EN TIEMPO REAL al WhatsApp de Eduardo (573166569719@s.whatsapp.net).
   if (!isEduardo && !isJani && !isFamilyOrTrusted) {
+    // 🛡️ ESCUDO ANTI-COBRANZAS Y ESTAFAS ($0 COP — Doctrina Eduardo A. Rivera v34.63):
+    // Si detecta casa de cobranza, cobro coactivo, estafa o alguien diciendo que Eduardo quedó debiendo dinero,
+    // JAMÁS entrega el +57 316 656 9719 ni retransmite el recado: responde con el escudo defensivo y corta en $0 COP.
+    if (isDebtCollectionOrSpamScam(clean, userName || effectiveRawName)) {
+      const defenseReply = getDebtCollectionDefenseResponse(timeSalutation);
+      appendDmHistory(userId, "user", clean);
+      appendDmHistory(userId, "assistant", defenseReply);
+      markUserGreetedToday(userId);
+      console.log(`[dmHandler] 🛡️ Escudo anti-cobranza/estafa activado ($0 COP) para ${userId}.`);
+      return defenseReply;
+    }
+
     const isDebtOrCollection = /(?:cobro|prejur[ií]dico|embargo|serlefin|deuda|cobranza|mandamiento\s+de\s+pago|cartera)/i.test(cleanLower);
     const isLegalOrContractualDiscussion = /\b(?:leasing|banco|promesa|escritura|cl[aá]usula|notar[íi]a|arriendo\s+con\s+opci[oó]n|corretaje\s+virtual|predial|chip|snr)\b/i.test(cleanLower);
 
@@ -3055,7 +3092,7 @@ export async function processPrivateDmConversationalMessage(
         return reply;
       }
 
-      const isExplicitRecadoForEduardo = /\b(?:dile\s+a\s+(?:eddu|eduardo)|av[ií]sale\s+a\s+(?:eddu|eduardo)|d[eé]jale\s+(?:dicho|el\s+recado|la\s+raz[oó]n|un\s+mensaje)\s+a\s+(?:eddu|eduardo)|p[aá]sale\s+(?:el\s+recado|la\s+raz[oó]n|el\s+mensaje)\s+a\s+(?:eddu|eduardo)|dale\s+(?:el\s+recado|raz[oó]n|el\s+mensaje)\s+a\s+(?:eddu|eduardo)|comun[ií]cale\s+a\s+(?:eddu|eduardo)|que\s+me\s+llame\s+(?:eduardo|eddu)|que\s+(?:eduardo|eddu)\s+me\s+llame|necesito\s+ubicar\s+a\s+(?:eduardo|eddu)|dile\s+que\s+me\s+llame|av[ií]sale\s+que|d[eé]jale\s+el\s+recado|le\s+dejas\s+dicho|puedes\s+avisarle|dile\s+al\s+br[oó]ker)\b/i.test(cleanLower);
+      const isExplicitRecadoForEduardo = /\b(?:dile\s+a\s+(?:eddu|eduardo)|d[ií]gale\s+a\s+(?:eddu|eduardo)|cu[eé]ntele\s+a\s+(?:eddu|eduardo)|av[ií]sale\s+a\s+(?:eddu|eduardo)|d[eé]jale\s+(?:dicho|el\s+recado|la\s+raz[oó]n|un\s+mensaje)\s+a\s+(?:eddu|eduardo)|p[aá]sale\s+(?:el\s+recado|la\s+raz[oó]n|el\s+mensaje)\s+a\s+(?:eddu|eduardo)|dale\s+(?:el\s+recado|raz[oó]n|el\s+mensaje)\s+a\s+(?:eddu|eduardo)|comun[ií]cale\s+a\s+(?:eddu|eduardo)|mensaje\s+para\s+(?:eddu|eduardo)|recado\s+para\s+(?:eddu|eduardo)|raz[oó]n\s+para\s+(?:eddu|eduardo)|busco\s+a\s+(?:eddu|eduardo)|necesito\s+a\s+(?:eddu|eduardo)|hablar\s+con\s+(?:eddu|eduardo)|que\s+me\s+llame\s+(?:eduardo|eddu)|que\s+(?:eduardo|eddu)\s+me\s+llame|necesito\s+ubicar\s+a\s+(?:eduardo|eddu)|dile\s+que\s+me\s+llame|av[ií]sale\s+que|d[eé]jale\s+el\s+recado|le\s+dejas\s+dicho|puedes\s+avisarle|dile\s+al\s+br[oó]ker)\b/i.test(cleanLower);
 
       const isDirectGreetingToEduardo = !isLegalOrContractualDiscussion && (
         /\b(?:hola|buen[ao]s?\s+(?:d[ií]as?|tardes?|noches?)|c[oó]mo\s+est[aá]s?|c[oó]mo\s+vas?|qu[eé]\s+(?:hubo|m[aá]s)|quihubo|saludos?)\b[^\n.!?:]*\b(?:eduardo|eddu)\b/i.test(cleanLower) ||
@@ -3064,6 +3101,11 @@ export async function processPrivateDmConversationalMessage(
       );
 
       const isAskingForEduardoContact = /\b(?:n[uú]mero\s+de\s+(?:eduardo|eddu)|tel[eé]fono\s+de\s+(?:eduardo|eddu)|contacto\s+de\s+(?:eduardo|eddu)|c[oó]mo\s+ubico\s+a\s+(?:eduardo|eddu)|d[oó]nde\s+encuentro\s+a\s+(?:eduardo|eddu)|en\s+qu[eé]\s+n[uú]mero\s+est[aá]\s+(?:eduardo|eddu)|celular\s+de\s+(?:eduardo|eddu))\b/i.test(cleanLower);
+
+      const isAnyDirectMentionOfEduardo =
+        !isLegalOrContractualDiscussion &&
+        !/(?:apartamento|apto|casa|finca|lote|bodega|predial|chip\s+aaa|c[eé]dula|antecedentes|rues|aval[uú]o|minuta|arriendo|venta\s+de\s+|compro\s+|busco\s+(?:apto|casa|apartamento))/i.test(cleanLower) &&
+        /\b(?:eduardo(?:\s+(?:a\.?\s*)?rivera)?|eddu)\b/i.test(cleanLower);
 
       const isAwaitingRecado = Boolean(userPerpetualSession.keyFacts?.esperando_recado_eduardo);
       const isCancelOrDeclineRecado = isAwaitingRecado && /\b(?:no\s+gracias|no\b|tranquil[ao]|as[ií]\s+est[aá]\s+bien|despu[eé]s|yo\s+lo\s+llamo|yo\s+le\s+escribo)\b/i.test(cleanLower);
@@ -3106,9 +3148,13 @@ export async function processPrivateDmConversationalMessage(
         return reply;
       }
 
-      if (isDirectGreetingToEduardo || isAskingForEduardoContact) {
-        const words = clean.trim().split(/\s+/);
-        const hasSubstantiveMessage = words.length > 8 && !/^(?:hola|buenas|buenos\s+d[ií]as|buenas\s+tardes|buenas\s+noches),?\s*(?:eduardo|eddu)?[.!?]*$/i.test(clean);
+      if (isDirectGreetingToEduardo || isAskingForEduardoContact || isAnyDirectMentionOfEduardo) {
+        const strippedForSubstantiveCheck = clean
+          .replace(/\b(?:hola|buen[ao]s?\s+(?:d[ií]as?|tardes?|noches?)|eduardo|eddu|rivera|se[ñn]or|don)\b/gi, " ")
+          .replace(/[¡!¿?.,:;]+/g, " ")
+          .trim();
+        const usefulWords = strippedForSubstantiveCheck ? strippedForSubstantiveCheck.split(/\s+/).filter(Boolean) : [];
+        const hasSubstantiveMessage = usefulWords.length >= 3 && !/^(?:est[aá]\s+ah[ií]|se\s+encuentra|hablo\s+con|este\s+es)$/i.test(strippedForSubstantiveCheck);
 
         if (hasSubstantiveMessage) {
           await dispatchMessageRecadoToEduardo(userId, effectiveRawName || displayName, clean);

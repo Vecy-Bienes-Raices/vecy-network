@@ -1382,6 +1382,18 @@ export const SEED_TEACHINGS: FounderTeaching[] = [
       "v34.62: Blindaje financiero estricto <= $8.000 COP/mes persistido en PostgreSQL, cascada 2-fases gratis primero, visión/voz/fotos de grupos a $0 COP, cuota anti-maratón por usuario y panel COP en /admin.",
     createdAt: "2026-12-05T11:45:00.000Z",
     active: true
+  },
+  {
+    id: "seed-retransmision-operador-internet-tigo-movistar-v34-63",
+    founderName: "Eduardo Rivera",
+    phoneOrJid: "573192919978@s.whatsapp.net",
+    topic: "Retransmisión Temporal a $0 COP de Mensajes del Operador de Internet Tigo / antes Movistar, Recados a Eduardo y Escudo Anti-Cobranzas/Estafas hacia +573166569719 (v34.63)",
+    directive:
+      "Doctrina v34.63: 1) Durante el período temporal autorizado (hasta 2027-01-20T23:59:59-05:00, configurable por ISP_RELAY_ENABLED / ISP_RELAY_UNTIL_ISO), JanIA intercepta de forma 100% determinista a $0 COP cualquier DM recibido en +573192919978 proveniente de Tigo (antes Movistar / Colombia Telecomunicaciones / Telefónica / UNE) o de técnicos de instalación/verificación del servicio de internet (incluyendo plantillas de WhatsApp Business API, números desconocidos y adjuntos PDF/imagen/audio), guarda silencio absoluto frente al remitente y retransmite el mensaje completo al WhatsApp +573166569719, protegiendo anuncios/visitas inmobiliarias y ejecutando revisión retroactiva única desde el 4 de diciembre de 2026; 2) Cualquier persona que nombre a Eduardo o quiera dejarle un recado recibe el contacto directo +57 316 656 9719 y su recado es retransmitido en tiempo real a Eduardo; 3) Si isDebtCollectionOrSpamScam detecta casa de cobranza, estafa o cobro de dinero/deudas ('quedó debiendo'), JanIA activa inmediatamente el escudo defensivo a $0 COP sin entregar el contacto personal ni retransmitir el recado.",
+    rawText:
+      "v34.63: Retransmisión temporal y revisión retroactiva a $0 COP de mensajes Tigo/Movistar y técnicos de instalación, captura universal de recados a Eduardo hacia +573166569719 y escudo estricto anti-cobranza/estafas.",
+    createdAt: "2026-12-05T12:05:00.000Z",
+    active: true
   }
 ];
 
