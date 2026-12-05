@@ -179,7 +179,7 @@ describe("Moderación Real de Grupos, Videos Publicitarios y Menciones @ Azul/@t
 
     const g2Redirect = buildGroup2Or3ListingRedirectMessage("grupo2", "INMUEBLE", "573123456789@lid");
     expect(g2Redirect).toContain("@573123456789");
-    expect(g2Redirect).toContain("https://chat.whatsapp.com/GzMbjNs1P2tHI7D0V4h8wZ");
+    expect(g2Redirect).toContain("https://chat.whatsapp.com/FZpr8Ha78pWI7egrmrFhc6");
   });
 
   it("9. Cableado estático verificado en whatsapp-match.ts para moderación, delete admin LID y @todos", () => {

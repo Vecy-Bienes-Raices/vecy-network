@@ -56,10 +56,10 @@ function isOfficialVecyReferenceUrl(textLower: string): boolean {
     textLower.includes("vecygroup.com") ||
     textLower.includes("vecy-bienes-raices") ||
     textLower.includes("vecybienesraices") ||
-    textLower.includes("gzmbjns1p2thi7d0v4h8wz") ||
-    textLower.includes("j4u1h7nul1i1b1waiytun6") ||
-    textLower.includes("cszrkr6cr56haiehheauqyu") ||
-    textLower.includes("cszrkr6cr56haieehauqyu") ||
+    textLower.includes("fzpr8ha78pwi7egrmrfhc6") ||
+    textLower.includes("kph8ty80idk5c7pm87r1ae") ||
+    textLower.includes("ltismpxgug1fxbvohdjqcm") ||
+    textLower.includes("ltismpxgug1fxbvohdjqcm") ||
     textLower.includes("0029vb5iyuycmy0a94zqti1b")
   );
 }
@@ -436,6 +436,31 @@ export function detectServiceSelfPromotion(text: string): { isSelfPromotion: boo
   return { isSelfPromotion: false };
 }
 
+/**
+ * Detecta saludos festivos, tarjetas navideñas, de fin de año, cumpleaños o cadenas
+ * de reflexión ajenas al foco inmobiliario, protegiendo ofertas/demandas reales.
+ */
+export function detectFestiveGreetingOrChainCard(text: string): { isFestive: boolean; reason?: string } {
+  if (!text || typeof text !== "string") return { isFestive: false };
+  const clean = text.trim();
+  if (!clean) return { isFestive: false };
+  if (hasStrongRealEstateListingSignals(clean)) return { isFestive: false };
+
+  const hasFestiveGreeting =
+    /\b(?:feliz\s+(?:navidad|nochebuena|a[ñn]o\s+nuevo|pr[oó]spero\s+a[ñn]o|d[ií]a\s+(?:de\s+(?:la\s+madre|las\s+madres|la\s+mujer|el\s+hombre|padre|amor\s+y\s+amistad|velitas|reyes|brujas)|festivo)|cumplea[ñn]os|semana\s+santa|pascua)|pr[oó]spero\s+a[ñn]o\s+nuevo|novena\s+de\s+aguinaldos|tarjetas?\s+(?:navide[ñn]as?|de\s+festejo|de\s+navidad)|mensaje\s+navide[ñn]o|cadena\s+de\s+oraci[oó]n|reenv[ií]a\s+esta\s+(?:oraci[oó]n|cadena|bendici[oó]n)\s+a\s+\d+)\b/i.test(
+      clean,
+    );
+
+  if (hasFestiveGreeting) {
+    return {
+      isFestive: true,
+      reason: "saludos festivos, tarjetas navideñas, de fin de año o cadenas ajenas al grupo",
+    };
+  }
+
+  return { isFestive: false };
+}
+
 function getGroupIdentityExplanation(groupKey: OfficialGroupKey): {
   groupTitle: string;
   purpose: string;
@@ -445,9 +470,9 @@ function getGroupIdentityExplanation(groupKey: OfficialGroupKey): {
     return {
       groupTitle: VECY_OFFICIAL_GROUPS.grupo1.name,
       purpose:
-        "exclusivo para publicar únicamente *OFERTAS🏷️ y DEMANDAS📝 de venta, compra, arriendo, permuta o arriendo con opción de compra* de inmuebles reales en Colombia (prohibidas invitaciones a otros grupos, canales, Zoom/Meet, redes sociales o servicios ajenos).",
+        "exclusivo para publicar únicamente *OFERTAS🏷️ y DEMANDAS📝 de venta, compra, arriendo, permuta o arriendo con opción de compra* de inmuebles reales en Colombia (prohibidas invitaciones a otros grupos, canales, Zoom/Meet, redes sociales, tarjetas festivas o servicios ajenos).",
       howJaniaWorks:
-        "En este grupo *JanIA* opera automatizada leyendo cada oferta y demanda con IA para registrarla en `https://vecygroup.com`, reaccionar con el emoji de negocio y cruzarla en nuestra *Mesa de Coincidencias (Match 85%–100%)* avisándote en privado si hay cliente o inmueble compatible.",
+        "En este grupo *JanIA* opera automatizada 24/7 leyendo cada oferta y demanda con IA para registrarla en `https://vecygroup.com` (vigencia 15 días), reaccionar con el emoji de negocio, responder cuando la etiquetan con *@JanIA* y cruzarla en nuestra *Mesa de Coincidencias (Match 85%–100%)* etiquetando el código *#M...* en el grupo.",
     };
   }
   if (groupKey === "grupo2") {
@@ -696,6 +721,23 @@ export function evaluateGroupModerationPolicy(params: {
   const selfPromo = detectServiceSelfPromotion(textWithoutAtAll);
   if (selfPromo.isSelfPromotion) {
     const reason = selfPromo.reason || "autopromoción o publicidad de servicios no autorizada";
+    return {
+      action: "DELETE_AND_WARN",
+      shouldDelete: true,
+      reactionEmoji: "🚫",
+      reason,
+      warningMessage: buildDeletedOffTopicWarning({
+        groupKey: params.groupKey,
+        participantJid: params.participantJid,
+        reason,
+        fallbackName: params.fallbackName,
+      }),
+    };
+  }
+
+  const festive = detectFestiveGreetingOrChainCard(textWithoutAtAll);
+  if (festive.isFestive) {
+    const reason = festive.reason || "saludos festivos, tarjetas navideñas o cadenas ajenas al canal";
     return {
       action: "DELETE_AND_WARN",
       shouldDelete: true,

@@ -561,7 +561,7 @@ async function startServer() {
         `Hola @573132547441 (Maria Claudia) 👋🏻, espero te encuentres muy bien.\n\n` +
         `🚫 *Has publicado esta oferta en el grupo equivocado.* Este canal es exclusivo para consultas de **Soporte Legal, Tributario, Avalúos y Marketing Inmobiliario**.\n\n` +
         `Te invitamos cordialmente a **eliminarla de este grupo** y publicarla en nuestro canal oficial de corretaje:\n` +
-        `👉 **𝗩𝗘𝗖𝗬 𝗜𝗡𝗠𝗢🏠 𝗢𝗙𝗘𝗥𝗧𝗔𝗦🏷️ 𝗬 𝗗𝗘𝗠𝗔𝗡𝗗𝗔𝗦📝 𝗖𝗢𝗟𝗢𝗠𝗕𝗜𝗔🇨🇴**: https://chat.whatsapp.com/GzMbjNs1P2tHI7D0V4h8wZ\n\n` +
+        `👉 **𝗩𝗘𝗖𝗬 𝗜𝗡𝗠𝗢🏠 𝗢𝗙𝗘𝗥𝗧𝗔𝗦🏷️ 𝗬 𝗗𝗘𝗠𝗔𝗡𝗗𝗔𝗦📝 𝗖𝗢𝗟𝗢𝗠𝗕𝗜𝗔🇨🇴**: https://chat.whatsapp.com/FZpr8Ha78pWI7egrmrFhc6\n\n` +
         `¡Allí todos los corredores de la red podrán verla y cruzaremos tu inmueble con las demandas activas! 🏠✨`;
 
       await whatsappBot.sendToGroup(warningText, undefined, ['573132547441@s.whatsapp.net'], whatsappBot.buzonGroupId);

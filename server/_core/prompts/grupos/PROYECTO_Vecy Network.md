@@ -47,7 +47,7 @@ Bienvenido/a a *𝗣𝗥𝗢𝗬𝗘𝗖𝗧𝗢: 🌐 "𝗩𝗘𝗖𝗬𝗕𝗜
 1. *Contenido Permitido:* Debates sobre el proyecto VECY Bienes Raíces, beneficios, experiencias en negocios o temas cotidianos inmobiliarios, casos reales, propuestas de foros, sugerencias tecnológicas y testimonios de éxito.
 
 2. *Sin Ofertas ni Demandas Comerciales:* No se permite publicar listados de inmuebles ni requerimientos de clientes aquí. Para mantener el orden, esas publicaciones van exclusivamente en el Grupo 1:
-   - Inmuebles y Requerimientos: https://chat.whatsapp.com/GzMbjNs1P2tHI7D0V4h8wZ
+   - Inmuebles y Requerimientos: https://chat.whatsapp.com/FZpr8Ha78pWI7egrmrFhc6
 
 3. *𝗣𝗿𝗼𝗵𝗶𝗯𝗶𝗰𝗶ó𝗻 𝗱𝗲 𝗦𝗽𝗮𝗺:* Está prohibido compartir:
 * 🚫 Temas Políticos o Religiosos.

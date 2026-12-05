@@ -2176,11 +2176,11 @@ export function sanitizeResponseMarkdown(text: string): string {
   // Si JanIA generó un enlace como "https://chat.whatsapp.com/KxL8w3Z92m61v29Q4jKxL8" (código inexistente):
   // Detectar por contexto del párrafo y reemplazar por el enlace oficial de VECY correspondiente.
   const OFFICIAL_GROUP_CODES = new Set([
-    "GzMbjNs1P2tHI7D0V4h8wZ", // Grupo 1 (Ofertas y Demandas)
+    "FZpr8Ha78pWI7egrmrFhc6", // Grupo 1 (Ofertas y Demandas)
     "Jyn7o5JDfk59DBRytREeKR", // Grupo 2 (Mesa de Consultas, Jurídico y Tips — YouTube Oficial)
     "IFA4rxIY7WE4kgRW5EMs3b", // Grupo 3/4 (Mesa Red Colaborativa 40/20/40 — YouTube Oficial)
-    "J4u1h7NUL1i1B1wAIyTUN6", // Grupo 2 (Histórico / Compatibilidad)
-    "CSzrKR6Cr56HAieEhAuqyU"  // Grupo 3 (Histórico / Compatibilidad)
+    "KpH8Ty80idk5C7PM87R1ae", // Grupo 2 (Histórico / Compatibilidad)
+    "LtismPxGug1FxBvOHdjQCM"  // Grupo 3 (Histórico / Compatibilidad)
   ]);
 
   clean = clean.replace(
@@ -2215,7 +2215,7 @@ export function sanitizeResponseMarkdown(text: string): string {
         cleanLower.includes("arriendo") ||
         cleanLower.includes("captad")
       ) {
-        return "https://chat.whatsapp.com/GzMbjNs1P2tHI7D0V4h8wZ"; // Grupo 1 Oficial
+        return "https://chat.whatsapp.com/FZpr8Ha78pWI7egrmrFhc6"; // Grupo 1 Oficial
       }
       if (
         cleanLower.includes("proyecto") ||

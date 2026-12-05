@@ -1,0 +1,847 @@
+/**
+ * JanIA Group 1 Community Service - VECY BIENES RAÍCES (v34.64)
+ * - Operación 100% determinista a $0 COP para el Grupo 1 oficial:
+ *   1. Tutorial automático para silenciar notificaciones en WhatsApp (Android y iPhone).
+ *   2. Respuestas @JanIA dentro del Grupo 1 (buscador de ofertas/demandas ≤ 15 días con códigos
+ *      sin contactos externos, reglas de comisiones 40/20/40 vs 50/50 directos VECY, guía #M...).
+ *   3. Alertas consolidadas de MATCH (#M...) en tiempo real 24/7 con menciones azules y blindaje anti-bypass.
+ *   4. Bienvenida automática por lotes cada 10 nuevos ingresos persistida en PostgreSQL.
+ */
+import { and, desc, eq, or, sql } from "drizzle-orm";
+import { getDb } from "../../db";
+import { pendingSessions, properties, requirements } from "../../../drizzle/schema";
+import { VECY_OFFICIAL_GROUPS } from "../../../shared/const";
+import { buildBlueMentionTag, GroupParticipantLike } from "./groupModerationService";
+import { sanitizeMatchPublicText } from "./dmListingAndMatchService";
+import { hasStrongRealEstateListingSignals } from "./heuristics";
+
+export const GROUP1_WELCOME_BATCH_SIZE = 10;
+export const GROUP1_WELCOME_SESSION_KEY = "group1_welcome_batch_v1";
+
+const BOT_IDENTIFIERS = new Set(["573192919978", "3192919978", "167108705018103"]);
+const OFFICIAL_BROKER_PHONE_DISPLAY = "+57 316 656 9719";
+const OFFICIAL_BOT_PHONE_DISPLAY = "+57 319 291 9978";
+
+export type Group1MentionIntent =
+  | "MUTE_NOTIFICATIONS_HELP"
+  | "COMMISSION_RULES"
+  | "MATCH_EXPLANATION"
+  | "GROUP_RULES_AND_GUIDE"
+  | "SEARCH_LISTING"
+  | "REDIRECT_OTHER_QUERY";
+
+export interface Group1SearchResultItem {
+  kind: "OFERTA" | "DEMANDA";
+  code: string;
+  id: number;
+  title: string;
+  propertyType: string;
+  transactionType: string;
+  location: string;
+  priceLabel: string;
+  summary: string;
+}
+
+export interface Group1InventoryStats {
+  activeOffersCount: number;
+  activeRequirementsCount: number;
+}
+
+export interface Group1MatchAlertPayload {
+  text: string;
+  mentions: string[];
+  matchCodes: string[];
+}
+
+export type Group1MatchAlertSender = (
+  groupId: string,
+  buildPayload: (groupParticipants?: GroupParticipantLike[]) => Group1MatchAlertPayload | null,
+) => Promise<void>;
+
+let welcomeQueueState: string[] = [];
+let welcomeQueueHydrated = false;
+let matchAlertSender: Group1MatchAlertSender | null = null;
+const recentMatchAlertDispatchMap = new Map<string, number>();
+
+function normalizeParticipantJid(raw: any): string {
+  if (!raw) return "";
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!trimmed) return "";
+    if (trimmed.includes("@")) {
+      const [userPart, domainPart] = trimmed.split("@");
+      return `${userPart.split(":")[0]}@${domainPart}`;
+    }
+    const digits = trimmed.replace(/\D/g, "");
+    return digits ? `${digits}@s.whatsapp.net` : "";
+  }
+  const candidate = raw.id || raw.lid || raw.phoneNumber || raw.jid || "";
+  return normalizeParticipantJid(String(candidate));
+}
+
+function extractCoreDigits(jid?: string | null): string {
+  if (!jid || typeof jid !== "string") return "";
+  return jid.split("@")[0].split(":")[0].replace(/\D/g, "");
+}
+
+function isBotCoreJid(jid: string): boolean {
+  const digits = extractCoreDigits(jid);
+  if (!digits) return true;
+  if (BOT_IDENTIFIERS.has(digits)) return true;
+  return digits.length >= 10 && BOT_IDENTIFIERS.has(digits.slice(-10));
+}
+
+function formatCopLabel(rawValue: any): string {
+  const num = Number(rawValue);
+  if (!Number.isFinite(num) || num <= 0) return "A convenir";
+  return `$${Math.round(num).toLocaleString("es-CO")} COP`;
+}
+
+function stripBotMentionTokens(text: string): string {
+  return String(text || "")
+    .replace(/@?(?:57)?3192919978\b/gi, " ")
+    .replace(/@?167108705018103\b/gi, " ")
+    .replace(/@?jania\b/gi, " ")
+    .replace(/@?todos\b/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function sanitizePublicSnippet(text?: string | null, maxLen = 140): string {
+  const cleaned = sanitizeMatchPublicText(text || "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned) return "";
+  return cleaned.length > maxLen ? `${cleaned.slice(0, maxLen - 1).trim()}…` : cleaned;
+}
+
+/**
+ * Detecta quejas por volumen de mensajes, ruido o notificaciones en grupos oficiales
+ * sin generar falsos positivos en ofertas o demandas inmobiliarias.
+ */
+export function detectGroupNotificationComplaint(text: string): boolean {
+  if (!text || typeof text !== "string") return false;
+  const clean = text.trim();
+  if (!clean || clean.length > 350) return false;
+  if (hasStrongRealEstateListingSignals(clean)) return false;
+
+  return (
+    /\b(?:muchos?\s+mensajes?|tantos?\s+mensajes?|demasiados?\s+mensajes?|no\s+paran\s+de\s+(?:escribir|enviar|mandar)|suena\s+(?:mucho|demasiado)|me\s+(?:llenan|saturan|tienen\s+harto|tienen\s+mamado|molestan)\s+(?:el\s+celular|las?\s+notificaciones?|de\s+mensajes)|(?:c[oó]mo|como)\s+(?:silencio|silenciar|desactivo|quito)\s+(?:las?\s+notificaciones?|este\s+grupo|el\s+grupo)|silenciar\s+(?:este\s+)?grupo|desactivar\s+notificaciones|a\s+esta\s+hora\s+(?:escribiendo|mandando|enviando)|dejen\s+dormir|qu[eé]\s+(?:bulla|ruido|cansancio|ladilla|spam\s+de\s+notificaciones)|mucho\s+ruido\s+en\s+el\s+grupo|saturan\s+el\s+grupo)\b/i.test(
+      clean,
+    ) ||
+    (/(?:notificaciones|timbre|sonido|vibrando)/i.test(clean) &&
+      /(?:silenciar|apagar|desactivar|molest|fastidi|noche|madrugada|dormir|satura)/i.test(clean))
+  );
+}
+
+/**
+ * Tutorial amable paso a paso (Android e iPhone) para silenciar notificaciones sin salir del grupo.
+ */
+export function buildMuteGroupNotificationsTutorialMessage(
+  participantJid: string,
+  fallbackName?: string,
+): string {
+  const { mentionText } = buildBlueMentionTag(participantJid, fallbackName);
+  return (
+    `🔕 *CÓMO SILENCIAR NOTIFICACIONES SIN SALIR DEL GRUPO* 🔕\n\n` +
+    `Hola ${mentionText} 👋🏻, entendemos perfectamente que recibes alertas en distintos horarios. Recuerda que *JanIA opera 24/7* para que ninguna oferta, demanda o *MATCH* quede sin respuesta sin importar la hora. 🌙⚡\n\n` +
+    `Puedes dejar el grupo en silencio total y entrar solo cuando necesites buscar o publicar negocios:\n\n` +
+    `📱 *En Android:*\n` +
+    `1️⃣ Abre este grupo y toca el *nombre del grupo* arriba.\n` +
+    `2️⃣ Toca *Notificaciones* → activa *Silenciar notificaciones*.\n` +
+    `3️⃣ Elige *Siempre* y desmarca *Mostrar notificaciones* si no quieres alertas en pantalla.\n\n` +
+    `🍎 *En iPhone (iOS):*\n` +
+    `1️⃣ Abre este grupo y toca el *nombre del grupo* arriba.\n` +
+    `2️⃣ Entra a *Silenciar* y selecciona *Siempre*.\n\n` +
+    `Así no te sonará el celular a ninguna hora y seguirás aprovechando el motor *MATCH 85%–100%* cuando lo necesites. 🤝✨`
+  );
+}
+
+/**
+ * Clasifica la intención de un usuario cuando etiqueta a @JanIA dentro del Grupo 1.
+ */
+export function classifyGroup1DirectMentionIntent(text: string): Group1MentionIntent {
+  const stripped = stripBotMentionTokens(text);
+  const lower = stripped.toLowerCase();
+
+  if (detectGroupNotificationComplaint(stripped) || /\bsilenciar\b/i.test(lower)) {
+    return "MUTE_NOTIFICATIONS_HELP";
+  }
+
+  if (
+    /\b(?:40\s*\/\s*20\s*\/\s*40|50\s*\/\s*50|80\s*\/\s*20|comisi[oó]n|comisiones|honorarios|colegaje|puntas?|porcentaje|alianza\s+con\s+vecy|inmuebles?\s+directos?\s+de\s+vecy|propiedad\s+directa)\b/i.test(
+      lower,
+    )
+  ) {
+    return "COMMISSION_RULES";
+  }
+
+  if (
+    /\b(?:match|matches|coincidencia|coincidencias|#m\d+|c[oó]digo\s+(?:del\s+)?match|conectar\s+puntas|c[oó]mo\s+(?:funciona|gestiono|reclamo)\s+(?:un|el)\s+match)\b/i.test(
+      lower,
+    )
+  ) {
+    return "MATCH_EXPLANATION";
+  }
+
+  if (
+    /\b(?:reglas|reglamento|c[oó]mo\s+funciona\s+(?:el\s+grupo|jania|esto)|c[oó]mo\s+publico|como\s+publico|c[oó]mo\s+subo|como\s+subo|qu[eé]\s+se\s+puede\s+publicar|15\s+d[ií]as|tiendas?\s+web|p[aá]gina\s+web|vecygroup|beneficios\s+del\s+grupo|permutas?|opci[oó]n\s+de\s+compra)\b/i.test(
+      lower,
+    )
+  ) {
+    return "GROUP_RULES_AND_GUIDE";
+  }
+
+  const hasSearchVerb =
+    /\b(?:busca|buscas|b[uú]scame|buscame|encuentra|encu[eé]ntrame|localiza|local[ií]zame|ubica|ub[ií]came|recuerdas|no\s+recuerdo|vi\s+un[a]?|hab[ií]a\s+un[a]?|publicaron|tienes\s+(?:alg[uú]n|alguna)|hay\s+(?:alg[uú]n|alguna)|mu[eé]strame|dame\s+el\s+c[oó]digo|cu[aá]l\s+era)\b/i.test(
+      lower,
+    );
+  const hasRealEstateNoun =
+    /\b(?:apartamento|apto|casa|finca|lote|bodega|local|oficina|consultorio|edificio|penthouse|apartaestudio|caba[ñn]a|oferta|demanda|requerimiento|permuta|arriendo|venta|inmueble|propiedad)\b/i.test(
+      lower,
+    );
+
+  if ((hasSearchVerb && hasRealEstateNoun) || /\b(?:en\s+(?:bogot[aá]|medell[ií]n|cali|barranquilla|chia|ch[ií]a|cajic[aá]|subachoque|cedritos|chapinero|usaqu[eé]n|envigado|poblado|sabaneta|cartagena|bucaramanga))\b/i.test(lower)) {
+    return "SEARCH_LISTING";
+  }
+
+  if (hasRealEstateNoun && stripped.length >= 10 && !/\b(?:impuesto|dian|retenci[oó]n|notar[ií]a|sucesi[oó]n|ley\s+820|escritura|promesa|aval[uú]o|predial|idu|ctl|tradici[oó]n|deslinde)\b/i.test(lower)) {
+    return "SEARCH_LISTING";
+  }
+
+  return "REDIRECT_OTHER_QUERY";
+}
+
+/**
+ * Respuesta pedagógica determinista ($0 COP) cuando etiquetan a @JanIA en Grupo 1.
+ */
+export function buildGroup1DeterministicMentionReply(
+  intent: Exclude<Group1MentionIntent, "SEARCH_LISTING">,
+  participantJid: string,
+  fallbackName?: string,
+  rawText?: string,
+): string {
+  const { mentionText } = buildBlueMentionTag(participantJid, fallbackName);
+
+  if (intent === "MUTE_NOTIFICATIONS_HELP") {
+    return buildMuteGroupNotificationsTutorialMessage(participantJid, fallbackName);
+  }
+
+  if (intent === "COMMISSION_RULES") {
+    const mentions8020 = /\b80\s*\/\s*20\b/.test(String(rawText || ""));
+    const note8020 = mentions8020
+      ? `\n📌 *Nota sobre el 80/20 del portal web:* El esquema *80/20* aplica exclusivamente en https://vecygroup.com/terminos-y-condiciones cuando un asesor capta y cierra directamente usando las herramientas web de VECY (después de 5 días de gracia al 100%). Aquí en el grupo, para evitar confusiones en propiedades propias de VECY, trabajamos *50/50*.\n`
+      : "";
+
+    return (
+      `🤝 *ESQUEMAS DE COMISIÓN EN EL GRUPO — VECY BIENES RAÍCES* 🤝\n\n` +
+      `Hola ${mentionText} 👋🏻, aquí operamos con reglas claras para proteger todas las puntas:\n\n` +
+      `1️⃣ *Cruces colaborativos entre colegas y propiedades en alianza:* *40 / 20 / 40*\n` +
+      `• *40%* Punta Captadora (quien aporta el inmueble).\n` +
+      `• *20%* Mesa de Operaciones VECY (cruce IA 24/7, protección jurídica de puntas y acompañamiento hasta el cierre).\n` +
+      `• *40%* Punta Colocadora (quien aporta el comprador o arrendatario).\n` +
+      `_(Cuando subamos al grupo una propiedad de otro colega en alianza, especificaremos expresamente que trabaja *40/20/40*.)_\n\n` +
+      `2️⃣ *Propiedades directas propias de VECY BIENES RAÍCES:* *50 / 50*\n` +
+      `• Si traes el cliente para una propiedad directa nuestra, compartimos honorarios *50% y 50%*.\n` +
+      note8020 +
+      `\n📄 Términos completos: https://vecygroup.com/terminos-y-condiciones\n` +
+      `📲 Conexiones directas: *Eduardo o Jani al ${OFFICIAL_BROKER_PHONE_DISPLAY}*`
+    );
+  }
+
+  if (intent === "MATCH_EXPLANATION") {
+    return (
+      `🎯 *¿CÓMO FUNCIONAN LOS CÓDIGOS DE MATCH (#M...) EN VECY?* 🎯\n\n` +
+      `Hola ${mentionText} 👋🏻, te explico cómo cerramos negocios rápido y sin bypass:\n\n` +
+      `1️⃣ *¿Para qué sirve el código #M...?*\n` +
+      `Identifica de forma única y confidencial un cruce verificado (*85%–100%*) entre una Oferta y una Demanda de nuestra base de datos, sin exponer teléfonos externos en público.\n\n` +
+      `2️⃣ *¿Cómo lo gestionas?*\n` +
+      `Cuando *JanIA* te etiquete en el grupo con un código (ej. *#M1234*), escríbele de inmediato a *Eduardo Rivera o Jani Alves al ${OFFICIAL_BROKER_PHONE_DISPLAY}* enviando ese código.\n` +
+      `Ellos confirman disponibilidad vigente, agendan visita por *Vecy Agenda Pro* y conectan ambas puntas bajo el acuerdo *40/20/40* (o *50/50* si es propiedad directa nuestra). 🤝✨`
+    );
+  }
+
+  if (intent === "GROUP_RULES_AND_GUIDE") {
+    return (
+      `📋 *GUÍA OFICIAL — ${VECY_OFFICIAL_GROUPS.grupo1.name}* 📋\n\n` +
+      `Hola ${mentionText} 👋🏻, así funciona este grupo administrado *24/7 por JanIA*:\n\n` +
+      `✅ *Qué sí puedes publicar:* Ofertas, Demandas, Permutas y Arriendos con opción de compra en Colombia (texto completo, flyers o videos acompañados de datos y condiciones).\n` +
+      `⏳ *Vigencia estricta de 15 días:* Todo sube automático a https://vecygroup.com/ofertas y https://vecygroup.com/demandas con stock real de máximo 15 días.\n` +
+      `🎯 *Alertas de MATCH 24/7:* Si hay coincidencia ≥ 85%, te etiqueto con el código *#M...* para que escribas a *Eduardo o Jani (${OFFICIAL_BROKER_PHONE_DISPLAY})*.\n` +
+      `🔎 *Buscador instantáneo:* Etiqueta a *@JanIA* y dime qué inmueble viste (zona, tipo o precio) para darte el código.\n` +
+      `🤝 *Esquema:* *40/20/40* en alianzas y cruces colaborativos | *50/50* en propiedades directas propias de VECY.\n` +
+      `🚫 *Cero tolerancia (borrado ipso facto):* Venta de cursos, marketing, servicios externos, links a otros grupos/canales, Zoom/Meet, política, religión o tarjetas navideñas/festivas.\n\n` +
+      `📄 Condiciones: https://vecygroup.com/terminos-y-condiciones`
+    );
+  }
+
+  return (
+    `💡 *CANALES ESPECIALIZADOS VECY* 💡\n\n` +
+    `Hola ${mentionText} 👋🏻, para mantener *${VECY_OFFICIAL_GROUPS.grupo1.name}* 100% enfocado en Ofertas, Demandas y MATCHES:\n\n` +
+    `• *Consultas legales, tributarias, avalúos o tips:*\n👉 ${VECY_OFFICIAL_GROUPS.grupo2.inviteLink}\n` +
+    `• *Comunidad y proyecto VECY:*\n👉 ${VECY_OFFICIAL_GROUPS.grupo3.inviteLink}\n` +
+    `• *Asistente privada 24/7:* https://wa.me/573192919978 (${OFFICIAL_BOT_PHONE_DISPLAY})\n\n` +
+    `_Si buscas recordar una publicación del grupo, vuelve a etiquetarme indicando tipo de inmueble, barrio o precio y la localizo al instante._ 🔎🏠`
+  );
+}
+
+const STOPWORDS = new Set([
+  "jania", "hola", "por", "favor", "para", "con", "sin", "sobre", "entre", "desde",
+  "hasta", "donde", "cual", "como", "quien", "este", "esta", "estos", "estas",
+  "busco", "buscar", "buscame", "encuentra", "encuentrame", "recuerdo", "recuerdas",
+  "publicacion", "publicación", "inmueble", "propiedad", "oferta", "demanda",
+  "uno", "una", "unos", "unas", "que", "del", "las", "los", "hay", "tienes",
+  "ayer", "hoy", "hace", "dias", "días", "semana", "pasada", "codigo", "código",
+]);
+
+export function extractGroup1SearchTokens(queryText: string): string[] {
+  const cleaned = stripBotMentionTokens(queryText)
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9\s]/g, " ");
+
+  const rawTokens = cleaned.split(/\s+/).filter(Boolean);
+  const unique: string[] = [];
+  for (const tok of rawTokens) {
+    if (tok.length < 3 || STOPWORDS.has(tok)) continue;
+    if (!unique.includes(tok)) unique.push(tok);
+    if (unique.length >= 6) break;
+  }
+  return unique;
+}
+
+/**
+ * Busca en PostgreSQL publicaciones recientes (≤ 15 días) para responder @JanIA en Grupo 1.
+ */
+export async function searchGroup1RecentListings(
+  queryText: string,
+  limit = 5,
+): Promise<Group1SearchResultItem[]> {
+  const db = await getDb();
+  if (!db) return [];
+
+  const tokens = extractGroup1SearchTokens(queryText);
+  const lower = stripBotMentionTokens(queryText).toLowerCase();
+  const wantsOnlyOffers = /\boferta|ofrecen|venden|arriendan\b/i.test(lower) && !/\bdemanda|requerimiento|buscan\b/i.test(lower);
+  const wantsOnlyRequirements = /\bdemanda|requerimiento|buscan|cliente\s+busca\b/i.test(lower) && !/\boferta|venden\b/i.test(lower);
+
+  const results: Group1SearchResultItem[] = [];
+
+  if (!wantsOnlyRequirements) {
+    const propConditions: any[] = [
+      eq(properties.available, true),
+      sql`COALESCE(${properties.fechaUltimaPublicacion}, ${properties.updatedAt}, ${properties.createdAt}) >= NOW() - INTERVAL '15 days'`,
+    ];
+
+    if (tokens.length > 0) {
+      const tokenOrs = tokens.map((tok) => {
+        const pattern = `%${tok}%`;
+        return or(
+          sql`LOWER(COALESCE(${properties.name}, '')) LIKE ${pattern}`,
+          sql`LOWER(COALESCE(${properties.zone}, '')) LIKE ${pattern}`,
+          sql`LOWER(COALESCE(${properties.city}, '')) LIKE ${pattern}`,
+          sql`LOWER(COALESCE(${properties.addressNeighborhood}, '')) LIKE ${pattern}`,
+          sql`LOWER(COALESCE(${properties.propertyType}::text, '')) LIKE ${pattern}`,
+          sql`LOWER(COALESCE(${properties.transactionType}::text, '')) LIKE ${pattern}`,
+          sql`LOWER(COALESCE(${properties.description}, '')) LIKE ${pattern}`,
+          sql`LOWER(COALESCE(${properties.rawText}, '')) LIKE ${pattern}`,
+        );
+      });
+      propConditions.push(or(...tokenOrs));
+    }
+
+    const propRows = await db
+      .select({
+        id: properties.id,
+        name: properties.name,
+        propertyType: properties.propertyType,
+        transactionType: properties.transactionType,
+        zone: properties.zone,
+        city: properties.city,
+        price: properties.price,
+        rentPrice: properties.rentPrice,
+        description: properties.description,
+        rawText: properties.rawText,
+      })
+      .from(properties)
+      .where(and(...propConditions))
+      .orderBy(desc(sql`COALESCE(${properties.fechaUltimaPublicacion}, ${properties.updatedAt}, ${properties.createdAt})`))
+      .limit(limit);
+
+    for (const row of propRows) {
+      const mainPrice = Number(row.price || 0) > 0 ? row.price : row.rentPrice;
+      const loc = [row.zone, row.city].filter(Boolean).join(", ") || "Colombia";
+      results.push({
+        kind: "OFERTA",
+        code: `#O${row.id}`,
+        id: row.id,
+        title: sanitizePublicSnippet(row.name, 75) || "Inmueble disponible",
+        propertyType: String(row.propertyType || "inmueble"),
+        transactionType: String(row.transactionType || "venta"),
+        location: sanitizePublicSnippet(loc, 50),
+        priceLabel: formatCopLabel(mainPrice),
+        summary: sanitizePublicSnippet(row.rawText || row.description, 110),
+      });
+    }
+  }
+
+  if (!wantsOnlyOffers && results.length < limit) {
+    const reqConditions: any[] = [
+      eq(requirements.status, "active"),
+      sql`COALESCE(${requirements.fechaUltimaPublicacion}, ${requirements.updatedAt}, ${requirements.createdAt}) >= NOW() - INTERVAL '15 days'`,
+    ];
+
+    if (tokens.length > 0) {
+      const tokenOrs = tokens.map((tok) => {
+        const pattern = `%${tok}%`;
+        return or(
+          sql`LOWER(COALESCE(${requirements.name}, '')) LIKE ${pattern}`,
+          sql`LOWER(COALESCE(${requirements.zonaDeseada}, '')) LIKE ${pattern}`,
+          sql`LOWER(COALESCE(${requirements.ciudadDeseada}, '')) LIKE ${pattern}`,
+          sql`LOWER(COALESCE(${requirements.tipoInmuebleDeseado}::text, '')) LIKE ${pattern}`,
+          sql`LOWER(COALESCE(${requirements.tipoNegocioDeseado}::text, '')) LIKE ${pattern}`,
+          sql`LOWER(COALESCE(${requirements.rawText}, '')) LIKE ${pattern}`,
+        );
+      });
+      reqConditions.push(or(...tokenOrs));
+    }
+
+    const reqRows = await db
+      .select({
+        id: requirements.id,
+        name: requirements.name,
+        tipoInmuebleDeseado: requirements.tipoInmuebleDeseado,
+        tipoNegocioDeseado: requirements.tipoNegocioDeseado,
+        zonaDeseada: requirements.zonaDeseada,
+        ciudadDeseada: requirements.ciudadDeseada,
+        presupuestoMax: requirements.presupuestoMax,
+        rawText: requirements.rawText,
+      })
+      .from(requirements)
+      .where(and(...reqConditions))
+      .orderBy(desc(sql`COALESCE(${requirements.fechaUltimaPublicacion}, ${requirements.updatedAt}, ${requirements.createdAt})`))
+      .limit(limit - results.length);
+
+    for (const row of reqRows) {
+      const loc = [row.zonaDeseada, row.ciudadDeseada].filter(Boolean).join(", ") || "Colombia";
+      results.push({
+        kind: "DEMANDA",
+        code: `#D${row.id}`,
+        id: row.id,
+        title: sanitizePublicSnippet(row.name, 75) || "Requerimiento vigente",
+        propertyType: String(row.tipoInmuebleDeseado || "inmueble"),
+        transactionType: String(row.tipoNegocioDeseado || "venta"),
+        location: sanitizePublicSnippet(loc, 50),
+        priceLabel: formatCopLabel(row.presupuestoMax),
+        summary: sanitizePublicSnippet(row.rawText, 110),
+      });
+    }
+  }
+
+  return results.slice(0, limit);
+}
+
+/**
+ * Formatea los resultados del buscador en Grupo 1 con códigos y blindaje anti-bypass (cero teléfonos externos).
+ */
+export function formatGroup1SearchResults(
+  items: Group1SearchResultItem[],
+  queryText: string,
+  participantJid: string,
+  fallbackName?: string,
+): string {
+  const { mentionText } = buildBlueMentionTag(participantJid, fallbackName);
+  const cleanQuery = sanitizePublicSnippet(stripBotMentionTokens(queryText), 70);
+
+  if (!items || items.length === 0) {
+    return (
+      `🔎 *BUSCADOR INTELIGENTE JANIA (VIGENCIA 15 DÍAS)* 🔎\n\n` +
+      `Hola ${mentionText} 👋🏻, no encontré publicaciones vigentes en los últimos 15 días con esos datos${cleanQuery ? ` ("${cleanQuery}")` : ""}.\n\n` +
+      `💡 *Tip:* Intenta mencionarme nuevamente con otro barrio, tipo de inmueble o precio, o explora el catálogo completo:\n` +
+      `• Ofertas: https://vecygroup.com/ofertas\n` +
+      `• Demandas: https://vecygroup.com/demandas\n` +
+      `• Ayuda directa: *Eduardo o Jani al ${OFFICIAL_BROKER_PHONE_DISPLAY}*`
+    );
+  }
+
+  const lines = items.map((item, idx) => {
+    const icon = item.kind === "OFERTA" ? "🏷️" : "📝";
+    const safeTitle = sanitizePublicSnippet(item.title, 75) || "Publicación vigente";
+    const safeLocation = sanitizePublicSnippet(item.location, 50) || "Colombia";
+    const safeSummary = sanitizePublicSnippet(item.summary, 110);
+    const snippetLine = safeSummary ? `\n   _${safeSummary}_` : "";
+    return (
+      `${idx + 1}. ${icon} *${item.code}* (${item.kind} — ${item.transactionType.toUpperCase()})\n` +
+      `   *${safeTitle}* · 📍 ${safeLocation} · 💰 ${item.priceLabel}` +
+      snippetLine
+    );
+  });
+
+  return (
+    `🔎 *COINCIDENCIAS ENCONTRADAS POR JANIA (≤ 15 DÍAS)* 🔎\n\n` +
+    `Hola ${mentionText} 👋🏻, localicé estas publicaciones activas relacionadas:\n\n` +
+    `${lines.join("\n\n")}\n\n` +
+    `📲 *¿Alguna es la que buscabas?* Escríbele a *Eduardo o Jani al ${OFFICIAL_BROKER_PHONE_DISPLAY}* con el código (*#O...* o *#D...*) para ubicar al colega y coordinar la conexión (esquema *40/20/40* o *50/50* en directos VECY). 🤝✨`
+  );
+}
+
+/**
+ * Orquestador completo ($0 COP) para cuando un usuario etiqueta a @JanIA en el Grupo 1.
+ */
+export async function handleGroup1DirectMention(params: {
+  text: string;
+  participantJid: string;
+  fallbackName?: string;
+  isFounder?: boolean;
+  searchFn?: (queryText: string) => Promise<Group1SearchResultItem[]>;
+}): Promise<{ replyText: string; intent: Group1MentionIntent; shouldDeleteUserMessage: boolean }> {
+  const intent = classifyGroup1DirectMentionIntent(params.text);
+
+  if (intent === "SEARCH_LISTING") {
+    const items = params.searchFn
+      ? await params.searchFn(params.text)
+      : await searchGroup1RecentListings(params.text);
+    return {
+      replyText: formatGroup1SearchResults(items, params.text, params.participantJid, params.fallbackName),
+      intent,
+      shouldDeleteUserMessage: false,
+    };
+  }
+
+  return {
+    replyText: buildGroup1DeterministicMentionReply(
+      intent,
+      params.participantJid,
+      params.fallbackName,
+      params.text,
+    ),
+    intent,
+    shouldDeleteUserMessage: false,
+  };
+}
+
+function findCounterpartJidInGroup(
+  counterpartWhatsappId: string | null | undefined,
+  groupParticipants?: GroupParticipantLike[],
+): string | null {
+  const digits = extractCoreDigits(counterpartWhatsappId);
+  if (digits.length < 7 || !Array.isArray(groupParticipants) || groupParticipants.length === 0) {
+    return null;
+  }
+  const tail = digits.slice(-10);
+  for (const p of groupParticipants) {
+    const candidates = [p.id, p.lid, p.phoneNumber].filter(Boolean) as string[];
+    for (const c of candidates) {
+      const cDigits = extractCoreDigits(c);
+      if (cDigits.length >= 10 && cDigits.slice(-10) === tail) {
+        return normalizeParticipantJid(p.id || p.lid || p.phoneNumber || c);
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Construye una sola tarjeta consolidada de alerta MATCH (#M...) para Grupo 1 (≥ 85%),
+ * con menciones azules seguras y cero contactos externos expuestos.
+ */
+export function buildGroup1MatchAlertPayload(params: {
+  isProperty: boolean;
+  savedRecord: any;
+  matches: any[];
+  publisherJid: string;
+  publisherName?: string;
+  groupParticipants?: GroupParticipantLike[];
+}): Group1MatchAlertPayload | null {
+  const qualified = (params.matches || [])
+    .filter((m) => Number(m?.score || 0) >= 85 && m?.matchId)
+    .sort((a, b) => Number(b?.score || 0) - Number(a?.score || 0));
+
+  if (qualified.length === 0) return null;
+
+  const seenIds = new Set<string>();
+  const uniqueMatches: any[] = [];
+  for (const m of qualified) {
+    const codeKey = String(m.matchId);
+    if (seenIds.has(codeKey)) continue;
+    seenIds.add(codeKey);
+    uniqueMatches.push(m);
+    if (uniqueMatches.length >= 5) break;
+  }
+
+  const mentions: string[] = [];
+  const pubNormalized = normalizeParticipantJid(params.publisherJid);
+  const pubTag = buildBlueMentionTag(pubNormalized || params.publisherJid, params.publisherName);
+  if (pubTag.mentionJid) mentions.push(pubTag.mentionJid);
+
+  const matchCodes: string[] = [];
+  const matchLines: string[] = [];
+
+  for (const m of uniqueMatches) {
+    const code = `#M${m.matchId}`;
+    matchCodes.push(code);
+    const score = Math.round(Number(m.score || 85));
+    const zone = sanitizePublicSnippet(
+      m.zonaDeseada || m.zone || m.ciudadDeseada || m.city || params.savedRecord?.zone || params.savedRecord?.zonaDeseada || "Colombia",
+      45,
+    );
+    const priceVal = params.isProperty ? m.presupuestoMax || m.price : m.price || m.rentPrice;
+    const priceLabel = formatCopLabel(priceVal);
+    const itemTitle = sanitizePublicSnippet(m.name || m.rawText || m.description, 85) || "Cruce compatible";
+
+    const counterpartGroupJid = findCounterpartJidInGroup(m.idUsuarioWhatsapp, params.groupParticipants);
+    let counterpartMentionSuffix = "";
+    if (counterpartGroupJid && counterpartGroupJid !== pubTag.mentionJid) {
+      const cpTag = buildBlueMentionTag(counterpartGroupJid);
+      if (cpTag.mentionJid && !mentions.includes(cpTag.mentionJid)) {
+        mentions.push(cpTag.mentionJid);
+      }
+      if (cpTag.digits) {
+        counterpartMentionSuffix = ` · 👤 Contraparte en grupo: ${cpTag.mentionText}`;
+      }
+    }
+
+    matchLines.push(
+      `• *${code}* (${score}% afinidad) — ${itemTitle}\n` +
+      `  📍 ${zone} · 💰 ${priceLabel}${counterpartMentionSuffix}`,
+    );
+  }
+
+  const pubKindLabel = params.isProperty ? "tu Oferta" : "tu Demanda";
+  const pubTitle = sanitizePublicSnippet(params.savedRecord?.name || params.savedRecord?.rawText, 75);
+
+  const text =
+    `🎯 *¡MATCH DETECTADO POR JANIA!* 🎯\n\n` +
+    `Hola ${pubTag.mentionText} 👋🏻, encontré *${uniqueMatches.length} coincidencia(s) ≥ 85%* para ${pubKindLabel}${pubTitle ? ` (*${pubTitle}*)` : ""}:\n\n` +
+    `${matchLines.join("\n\n")}\n\n` +
+    `📲 *¿Cómo conectar de inmediato?*\n` +
+    `Escribe ahora mismo a *Eduardo Rivera o Jani Alves al ${OFFICIAL_BROKER_PHONE_DISPLAY}* indicando el código (${matchCodes.join(", ")}) para validar disponibilidad, agendar por *Vecy Agenda Pro* y coordinar el cierre (*40/20/40* colaborativo o *50/50* en directos VECY). 🤝✨`;
+
+  return {
+    text,
+    mentions,
+    matchCodes,
+  };
+}
+
+export function registerGroup1MatchAlertSender(sender: Group1MatchAlertSender | null): void {
+  matchAlertSender = sender;
+}
+
+export async function dispatchGroup1MatchAlertIfEligible(params: {
+  groupId: string;
+  isProperty: boolean;
+  savedRecord: any;
+  matches: any[];
+  publisherJid: string;
+  publisherName?: string;
+  groupParticipants?: GroupParticipantLike[];
+}): Promise<boolean> {
+  if (!matchAlertSender) return false;
+  if (!params.savedRecord?.id || !Array.isArray(params.matches) || params.matches.length === 0) {
+    return false;
+  }
+
+  const dedupKey = `${params.isProperty ? "prop" : "req"}:${params.savedRecord.id}`;
+  const lastSent = recentMatchAlertDispatchMap.get(dedupKey) || 0;
+  if (lastSent > 0 && Date.now() - lastSent < 60_000) {
+    return false;
+  }
+
+  const preflight = buildGroup1MatchAlertPayload(params);
+  if (!preflight) return false;
+
+  if (recentMatchAlertDispatchMap.size >= 300) {
+    const oldest = recentMatchAlertDispatchMap.keys().next().value;
+    if (oldest) recentMatchAlertDispatchMap.delete(oldest);
+  }
+  recentMatchAlertDispatchMap.set(dedupKey, Date.now());
+
+  await matchAlertSender(params.groupId, (groupParticipants) =>
+    buildGroup1MatchAlertPayload({
+      ...params,
+      groupParticipants: groupParticipants ?? params.groupParticipants,
+    }),
+  );
+  return true;
+}
+
+async function persistWelcomeQueueToDb(queue: string[]): Promise<void> {
+  if (process.env.NODE_ENV === "test") return;
+  try {
+    const db = await getDb();
+    if (!db) return;
+    const payload = { queue, updatedAt: new Date().toISOString() };
+    await db
+      .insert(pendingSessions)
+      .values({
+        jid: GROUP1_WELCOME_SESSION_KEY,
+        sessionData: payload,
+        updatedAt: new Date(),
+      })
+      .onConflictDoUpdate({
+        target: pendingSessions.jid,
+        set: {
+          sessionData: payload,
+          updatedAt: new Date(),
+        },
+      });
+  } catch (err: any) {
+    console.warn("[GROUP1-WELCOME] No se pudo persistir cola de bienvenida:", err?.message || err);
+  }
+}
+
+export async function hydrateGroup1WelcomeQueueFromDb(): Promise<string[]> {
+  if (welcomeQueueHydrated) return [...welcomeQueueState];
+  welcomeQueueHydrated = true;
+  if (process.env.NODE_ENV === "test") return [...welcomeQueueState];
+  try {
+    const db = await getDb();
+    if (!db) return [...welcomeQueueState];
+    const [row] = await db
+      .select()
+      .from(pendingSessions)
+      .where(eq(pendingSessions.jid, GROUP1_WELCOME_SESSION_KEY))
+      .limit(1);
+    const loaded = (row?.sessionData as any)?.queue;
+    if (Array.isArray(loaded)) {
+      const merged = new Set<string>();
+      for (const item of [...loaded, ...welcomeQueueState]) {
+        const norm = normalizeParticipantJid(item);
+        if (norm && !isBotCoreJid(norm)) merged.add(norm);
+      }
+      welcomeQueueState = Array.from(merged);
+    }
+  } catch (err: any) {
+    console.warn("[GROUP1-WELCOME] Error hidratando cola de bienvenida:", err?.message || err);
+  }
+  return [...welcomeQueueState];
+}
+
+/**
+ * Acumula nuevos ingresos al Grupo 1 y dispara bienvenida en lote al completar 10 miembros.
+ */
+export async function enqueueGroup1NewParticipants(
+  rawParticipants: any[],
+  batchSize = GROUP1_WELCOME_BATCH_SIZE,
+): Promise<{ shouldSendWelcome: boolean; batchJids: string[]; pendingCount: number }> {
+  await hydrateGroup1WelcomeQueueFromDb();
+
+  const existingCores = new Set(welcomeQueueState.map((j) => extractCoreDigits(j)).filter(Boolean));
+  for (const raw of rawParticipants || []) {
+    const norm = normalizeParticipantJid(raw);
+    if (!norm || isBotCoreJid(norm)) continue;
+    const core = extractCoreDigits(norm);
+    if (core && existingCores.has(core)) continue;
+    if (core) existingCores.add(core);
+    welcomeQueueState.push(norm);
+  }
+
+  if (welcomeQueueState.length >= batchSize) {
+    const batchJids = welcomeQueueState.slice(0, batchSize);
+    welcomeQueueState = welcomeQueueState.slice(batchSize);
+    await persistWelcomeQueueToDb(welcomeQueueState);
+    return {
+      shouldSendWelcome: true,
+      batchJids,
+      pendingCount: welcomeQueueState.length,
+    };
+  }
+
+  await persistWelcomeQueueToDb(welcomeQueueState);
+  return {
+    shouldSendWelcome: false,
+    batchJids: [],
+    pendingCount: welcomeQueueState.length,
+  };
+}
+
+export async function getGroup1ActiveInventoryStats(): Promise<Group1InventoryStats> {
+  if (process.env.NODE_ENV === "test") {
+    return { activeOffersCount: 0, activeRequirementsCount: 0 };
+  }
+  try {
+    const db = await getDb();
+    if (!db) return { activeOffersCount: 0, activeRequirementsCount: 0 };
+    const [offersRes] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(properties)
+      .where(
+        and(
+          eq(properties.available, true),
+          sql`COALESCE(${properties.fechaUltimaPublicacion}, ${properties.updatedAt}, ${properties.createdAt}) >= NOW() - INTERVAL '15 days'`,
+        ),
+      );
+    const [reqsRes] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(requirements)
+      .where(
+        and(
+          eq(requirements.status, "active"),
+          sql`COALESCE(${requirements.fechaUltimaPublicacion}, ${requirements.updatedAt}, ${requirements.createdAt}) >= NOW() - INTERVAL '15 days'`,
+        ),
+      );
+    return {
+      activeOffersCount: Number(offersRes?.count || 0),
+      activeRequirementsCount: Number(reqsRes?.count || 0),
+    };
+  } catch {
+    return { activeOffersCount: 0, activeRequirementsCount: 0 };
+  }
+}
+
+/**
+ * Genera el mensaje consolidado de bienvenida para cada bloque de 10 nuevos miembros del Grupo 1.
+ */
+export function buildGroup1BatchWelcomeMessage(
+  batchJids: string[],
+  stats?: Group1InventoryStats,
+): { text: string; mentions: string[] } {
+  const mentions: string[] = [];
+  const memberListLines: string[] = [];
+
+  batchJids.forEach((jid, idx) => {
+    const tag = buildBlueMentionTag(jid);
+    if (tag.mentionJid && !mentions.includes(tag.mentionJid)) {
+      mentions.push(tag.mentionJid);
+    }
+    memberListLines.push(`${idx + 1}. ${tag.mentionText}`);
+  });
+
+  const offersCount = Number(stats?.activeOffersCount || 0);
+  const reqsCount = Number(stats?.activeRequirementsCount || 0);
+  const inventoryLine =
+    offersCount > 0 || reqsCount > 0
+      ? `📊 *Inventario vivo en los últimos 15 días:* *${offersCount} Ofertas* y *${reqsCount} Demandas* activas listas para cruce.\n`
+      : "";
+
+  const text =
+    `🎉 *¡BIENVENIDOS A ${VECY_OFFICIAL_GROUPS.grupo1.name}!* 🎉\n\n` +
+    `Saludamos a nuestros *${batchJids.length} nuevos colegas*:\n` +
+    `${memberListLines.join("\n")}\n\n` +
+    `🤖 Soy *JanIA*, la IA administradora de este grupo *24/7*. Así trabajamos aquí para que cierres más rápido:\n\n` +
+    `1️⃣ *Publica Ofertas, Demandas, Permutas y Arriendos con opción de compra* (texto, flyer o video con datos completos). Todo sube automático a nuestras tiendas con vigencia estricta de *15 días*:\n` +
+    `• 🏷️ Tienda de Ofertas: https://vecygroup.com/ofertas\n` +
+    `• 📝 Tienda de Demandas: https://vecygroup.com/demandas\n` +
+    inventoryLine +
+    `\n2️⃣ *Alertas de MATCH (#M...):* Cuando tu publicación cruza ≥ 85% con otra oferta/demanda, te etiqueto aquí mismo con el código para que escribas a *Eduardo o Jani al ${OFFICIAL_BROKER_PHONE_DISPLAY}*.\n` +
+    `3️⃣ *Buscador inteligente:* Si buscas algo publicado recientemente, etiqueta a *@JanIA* indicando tipo, zona o presupuesto.\n` +
+    `4️⃣ *Reglas de comisión y orden:*\n` +
+    `• 🤝 Cruces colaborativos y propiedades en alianza: *40 / 20 / 40*\n` +
+    `• 🏠 Propiedades directas propias de VECY: *50 / 50*\n` +
+    `• 🚫 *Cero spam (borrado ipso facto):* prohibido publicar cursos, marketing, servicios externos, links a otros grupos/canales, Zoom/Meet, política, religión o tarjetas navideñas/festivas.\n` +
+    `• 🔕 Si prefieres silenciar las notificaciones del grupo, etiqueta a *@JanIA* diciendo *"cómo silencio el grupo"*.\n\n` +
+    `📄 Condiciones oficiales: https://vecygroup.com/terminos-y-condiciones\n` +
+    `💡 Consultas legales/avalúos: ${VECY_OFFICIAL_GROUPS.grupo2.inviteLink}\n` +
+    `🚀 Comunidad Proyecto VECY: ${VECY_OFFICIAL_GROUPS.grupo3.inviteLink}`;
+
+  return { text, mentions };
+}
+
+export function resetGroup1CommunityStateForTests(): void {
+  welcomeQueueState = [];
+  welcomeQueueHydrated = false;
+  matchAlertSender = null;
+  recentMatchAlertDispatchMap.clear();
+}

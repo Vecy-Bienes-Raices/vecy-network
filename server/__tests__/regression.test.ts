@@ -7413,7 +7413,7 @@ Ana Morales Castillo
       const content = fs.readFileSync("server/routers/janIA.ts", "utf-8");
 
       expect(content).toContain("Grupo 1 Oficial: 𝗩𝗘𝗖𝗬 𝗜𝗡𝗠𝗢🏠 𝗢𝗙𝗘𝗥𝗧𝗔𝗦🏷️ 𝗬 𝗗𝗘𝗠𝗔𝗡𝗗𝗔𝗦📝 𝗖𝗢𝗟𝗢𝗠𝗕𝗜𝗔🇨🇴");
-      expect(content).toContain("https://chat.whatsapp.com/GzMbjNs1P2tHI7D0V4h8wZ");
+      expect(content).toContain("https://chat.whatsapp.com/FZpr8Ha78pWI7egrmrFhc6");
       expect(content).toContain("Usa esta plantilla estandarizada para que tu publicación sea captada al 100% por JanIA");
     });
 
@@ -8258,7 +8258,7 @@ Ana Morales Castillo
       expect(cleanedYeimy).not.toContain("(ejemplo)");
       expect(cleanedYeimy).not.toContain("KxL8w3Z92m61v29Q4jKxL8"); // Código alucinado corregido
       // Debe contener el enlace oficial real de Grupo 2
-      expect(cleanedYeimy).toMatch(/🔗 Únete aquí: https:\/\/chat\.whatsapp\.com\/(J4u1h7NUL1i1B1wAIyTUN6|Jyn7o5JDfk59DBRytREeKR)/);
+      expect(cleanedYeimy).toMatch(/🔗 Únete aquí: https:\/\/chat\.whatsapp\.com\/(KpH8Ty80idk5C7PM87R1ae|Jyn7o5JDfk59DBRytREeKR)/);
 
       // Caso duplicidad adyacente simple: url (url)
       const duplicateUrl = "Visita https://vecy-bienes-raices.vercel.app/ (https://vecy-bienes-raices.vercel.app/)";
@@ -8287,9 +8287,9 @@ Ana Morales Castillo
       const baseContent = fs.readFileSync("server/_core/prompts/base.md", "utf-8");
 
       // dmHandler contiene los enlaces oficiales
-      expect(dmContent).toContain("https://chat.whatsapp.com/GzMbjNs1P2tHI7D0V4h8wZ"); // Grupo 1
-      expect(dmContent).toContain("https://chat.whatsapp.com/J4u1h7NUL1i1B1wAIyTUN6"); // Grupo 2
-      expect(dmContent).toContain("https://chat.whatsapp.com/CSzrKR6Cr56HAieEhAuqyU"); // Grupo 3
+      expect(dmContent).toContain("https://chat.whatsapp.com/FZpr8Ha78pWI7egrmrFhc6"); // Grupo 1
+      expect(dmContent).toContain("https://chat.whatsapp.com/KpH8Ty80idk5C7PM87R1ae"); // Grupo 2
+      expect(dmContent).toContain("https://chat.whatsapp.com/LtismPxGug1FxBvOHdjQCM"); // Grupo 3
       expect(dmContent).toContain("REGLA DE ORO DE ENLACES EN WHATSAPP");
       expect(dmContent).toContain("CERO enlaces duplicados y CERO leyendas como '(ejemplo)'");
 
@@ -9766,11 +9766,11 @@ Ana Morales Castillo
       // Debe entender que 'comunidad' se refiere a los grupos oficiales
       expect(reply).toContain("comunidad");
       expect(reply).toContain("Grupo 1 Oficial");
-      expect(reply).toContain("https://chat.whatsapp.com/GzMbjNs1P2tHI7D0V4h8wZ");
+      expect(reply).toContain("https://chat.whatsapp.com/FZpr8Ha78pWI7egrmrFhc6");
       expect(reply).toContain("Grupo 2 Oficial");
-      expect(reply).toContain("https://chat.whatsapp.com/J4u1h7NUL1i1B1wAIyTUN6");
+      expect(reply).toContain("https://chat.whatsapp.com/KpH8Ty80idk5C7PM87R1ae");
       expect(reply).toContain("Grupo 3 Oficial");
-      expect(reply).toContain("https://chat.whatsapp.com/CSzrKR6Cr56HAieEhAuqyU");
+      expect(reply).toContain("https://chat.whatsapp.com/LtismPxGug1FxBvOHdjQCM");
       expect(reply).toContain("https://whatsapp.com/channel/0029Vb5iYUYCMY0A94zqti1b");
       // Debe explicar el propósito de cada uno
       expect(reply).toContain("Ofertas");
@@ -9784,9 +9784,9 @@ Ana Morales Castillo
 
       expect(dmCode).toContain("DOCTRINA DE COMUNIDAD Y GRUPOS OFICIALES (DOCTRINA EDUARDO A. RIVERA — v33.75)");
       expect(dmCode).toContain("isCommunityInquiry");
-      expect(dmCode).toContain("https://chat.whatsapp.com/GzMbjNs1P2tHI7D0V4h8wZ");
-      expect(dmCode).toContain("https://chat.whatsapp.com/J4u1h7NUL1i1B1wAIyTUN6");
-      expect(dmCode).toContain("https://chat.whatsapp.com/CSzrKR6Cr56HAieEhAuqyU");
+      expect(dmCode).toContain("https://chat.whatsapp.com/FZpr8Ha78pWI7egrmrFhc6");
+      expect(dmCode).toContain("https://chat.whatsapp.com/KpH8Ty80idk5C7PM87R1ae");
+      expect(dmCode).toContain("https://chat.whatsapp.com/LtismPxGug1FxBvOHdjQCM");
       expect(dmCode).toContain("https://whatsapp.com/channel/0029Vb5iYUYCMY0A94zqti1b");
       expect(dmCode).toContain("+57 316 656 9719");
     });
@@ -9837,9 +9837,9 @@ Ana Morales Castillo
       // Verificamos la respuesta al usuario
       expect(reply).toContain("+57 316 656 9719");
       expect(reply).toContain("transmitir");
-      expect(reply).toContain("https://chat.whatsapp.com/GzMbjNs1P2tHI7D0V4h8wZ");
-      expect(reply).toContain("https://chat.whatsapp.com/J4u1h7NUL1i1B1wAIyTUN6");
-      expect(reply).toContain("https://chat.whatsapp.com/CSzrKR6Cr56HAieEhAuqyU");
+      expect(reply).toContain("https://chat.whatsapp.com/FZpr8Ha78pWI7egrmrFhc6");
+      expect(reply).toContain("https://chat.whatsapp.com/KpH8Ty80idk5C7PM87R1ae");
+      expect(reply).toContain("https://chat.whatsapp.com/LtismPxGug1FxBvOHdjQCM");
       expect(reply).toContain("https://whatsapp.com/channel/0029Vb5iYUYCMY0A94zqti1b");
     });
 
@@ -11406,7 +11406,7 @@ Ana Morales Castillo
       const parsersSrc = fs.readFileSync("server/_core/jania/parsers.ts", "utf-8");
       expect(parsersSrc).toContain("Jyn7o5JDfk59DBRytREeKR"); // Grupo 2 Oficial
       expect(parsersSrc).toContain("IFA4rxIY7WE4kgRW5EMs3b"); // Grupo 3/4 Oficial
-      expect(parsersSrc).toContain("GzMbjNs1P2tHI7D0V4h8wZ"); // Grupo 1 Oficial
+      expect(parsersSrc).toContain("FZpr8Ha78pWI7egrmrFhc6"); // Grupo 1 Oficial
 
       const baseMd = fs.readFileSync("server/_core/prompts/base.md", "utf-8");
       expect(baseMd).toContain("https://chat.whatsapp.com/Jyn7o5JDfk59DBRytREeKR");
@@ -17716,9 +17716,88 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-retransmision-operador-internet-tigo-movistar-v34-63",
       );
       expect(seed63?.active).toBe(true);
-      expect(VECY_VERSION).toBe("v34.63");
+      expect(VECY_VERSION).toMatch(/^v34\.(6[3-9]|[7-9]\d)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toBe("34.63.0");
+      expect(pkg.version).toMatch(/^34\.(6[3-9]|[7-9]\d)\.0$/);
+    });
+  });
+
+  // =========================================================================
+  // Suite 250 (v34.64): Grupo 1 24/7 (Enlaces nuevos, Alertas MATCH, Buscador @JanIA,
+  // Bienvenida x10, Tutorial Silenciar, 40/20/40 vs 50/50 y Moderación Festiva) a $0 COP
+  // =========================================================================
+  describe("Suite 250 (v34.64): Grupo 1 24/7 — Enlaces nuevos, Alertas MATCH, Buscador @JanIA y Bienvenida x10 ($0 COP)", () => {
+    it("1. Verifica enlaces nuevos, buscador @JanIA, reglas 40/20/40 vs 50/50, alerta MATCH y bienvenida por lotes de 10", async () => {
+      const { VECY_OFFICIAL_GROUPS } = await import("../../shared/const");
+      const {
+        buildGroup1BatchWelcomeMessage,
+        buildGroup1MatchAlertPayload,
+        detectGroupNotificationComplaint,
+        enqueueGroup1NewParticipants,
+        handleGroup1DirectMention,
+        resetGroup1CommunityStateForTests,
+      } = await import("../_core/jania/group1CommunityService");
+      const { evaluateGroupModerationPolicy } = await import("../_core/jania/groupModerationService");
+
+      resetGroup1CommunityStateForTests();
+
+      expect(VECY_OFFICIAL_GROUPS.grupo1.inviteLink).toBe("https://chat.whatsapp.com/FZpr8Ha78pWI7egrmrFhc6");
+      expect(VECY_OFFICIAL_GROUPS.grupo2.inviteLink).toBe("https://chat.whatsapp.com/KpH8Ty80idk5C7PM87R1ae");
+      expect(VECY_OFFICIAL_GROUPS.grupo3.inviteLink).toBe("https://chat.whatsapp.com/LtismPxGug1FxBvOHdjQCM");
+
+      expect(detectGroupNotificationComplaint("Muchos mensajes a esta hora, cómo silencio el grupo?")).toBe(true);
+      expect(
+        evaluateGroupModerationPolicy({
+          groupKey: "grupo1",
+          text: "Feliz Navidad y Próspero Año Nuevo para todos",
+          hasVideo: false,
+          hasImageOrDoc: false,
+          participantJid: "573001112233@s.whatsapp.net",
+        }).shouldDelete,
+      ).toBe(true);
+
+      const commReply = await handleGroup1DirectMention({
+        text: "@JanIA cómo es el 40/20/40 y el 50/50 en propiedades directas?",
+        participantJid: "573001112233@s.whatsapp.net",
+      });
+      expect(commReply.shouldDeleteUserMessage).toBe(false);
+      expect(commReply.replyText).toContain("40 / 20 / 40");
+      expect(commReply.replyText).toContain("50 / 50");
+
+      const alert = buildGroup1MatchAlertPayload({
+        isProperty: true,
+        savedRecord: { id: 10, name: "Casa Usaquén" },
+        publisherJid: "573001112233@s.whatsapp.net",
+        matches: [{ matchId: 991, score: 91, name: "Demanda Usaquén 3150001122", idUsuarioWhatsapp: "573150001122" }],
+      });
+      expect(alert?.matchCodes).toEqual(["#M991"]);
+      expect(alert?.text).not.toContain("3150001122");
+      expect(alert?.text).toContain("+57 316 656 9719");
+
+      const batch9 = await enqueueGroup1NewParticipants(
+        Array.from({ length: 9 }, (_, i) => `57300999000${i}@s.whatsapp.net`),
+      );
+      expect(batch9.shouldSendWelcome).toBe(false);
+      const batch10 = await enqueueGroup1NewParticipants(["573009990010@s.whatsapp.net"]);
+      expect(batch10.shouldSendWelcome).toBe(true);
+      const welcome = buildGroup1BatchWelcomeMessage(batch10.batchJids);
+      expect(welcome.mentions).toHaveLength(10);
+
+      resetGroup1CommunityStateForTests();
+    });
+
+    it("2. Verifica semilla v34.64 y versión oficial v34.64 (34.64.0)", async () => {
+      const fs = await import("fs");
+      const { SEED_TEACHINGS } = await import("../_core/jania/founderKnowledgeService");
+      const { VECY_VERSION } = await import("../../shared/const");
+
+      const seed64 = SEED_TEACHINGS.find(
+        (t) => t.id === "seed-grupo1-match-vivo-buscador-bienvenida-enlaces-v34-64",
+      );
+      expect(seed64?.active).toBe(true);
+      expect(VECY_VERSION).toBe("v34.64");
+      const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
+      expect(pkg.version).toBe("34.64.0");
     });
   });
 });

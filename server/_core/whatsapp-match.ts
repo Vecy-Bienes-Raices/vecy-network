@@ -57,6 +57,16 @@ import {
   extractWhatsAppBusinessMessageText,
   relayIspOperatorMessageToEduardo,
 } from './jania/ispOperatorRelayService';
+import {
+  buildGroup1BatchWelcomeMessage,
+  buildMuteGroupNotificationsTutorialMessage,
+  detectGroupNotificationComplaint,
+  enqueueGroup1NewParticipants,
+  getGroup1ActiveInventoryStats,
+  handleGroup1DirectMention,
+  hydrateGroup1WelcomeQueueFromDb,
+  registerGroup1MatchAlertSender,
+} from './jania/group1CommunityService';
 
 
 // Tiempo de arranque para omitir mensajes históricos (con 2 min de margen por desfase de reloj)
@@ -1439,6 +1449,7 @@ export class JaniaMatchBot {
           this.sock.ev.removeAllListeners('creds.update');
           this.sock.ev.removeAllListeners('messages.upsert');
           this.sock.ev.removeAllListeners('group.join-request' as any);
+          this.sock.ev.removeAllListeners('group-participants.update' as any);
           if (typeof (this.sock as any).end === 'function') {
             (this.sock as any).end(undefined);
           } else if (this.sock.ws && typeof this.sock.ws.close === 'function') {
@@ -1931,6 +1942,46 @@ export class JaniaMatchBot {
         this.discoverAndSyncNewsletters().catch(err => console.warn(`[${this.botName}] Info newsletters:`, err?.message));
         // 👥 Auto-aprobación inmediata de solicitudes pendientes de ingreso a grupos oficiales
         this.approvePendingGroupRequests().catch(err => console.warn(`[${this.botName}] Info aprobación grupos:`, err?.message));
+        // 🎯 Activar cola de bienvenida (lotes de 10) y alertas de MATCH 24/7 en Grupo 1
+        hydrateGroup1WelcomeQueueFromDb().catch(() => {});
+        registerGroup1MatchAlertSender(async (groupId, buildPayload) => {
+          const targetG1 = this.targetGroupId || groupId || VECY_OFFICIAL_GROUPS.grupo1.id;
+          let participants: any[] | undefined;
+          try {
+            const meta = await this.getCachedGroupMetadata(targetG1);
+            participants = meta?.participants;
+          } catch (_) {}
+          const payload = buildPayload(participants);
+          if (!payload) return;
+          await this.queuedSend(targetG1, payload.text, {
+            mentions: payload.mentions,
+            allowGroupMessage: true,
+          });
+          await this.logToDb(targetG1, 'janIA', `[GRUPO1-MATCH-ALERT] ${payload.matchCodes.join(', ')}`);
+        });
+      }
+    });
+
+    // 🎉 BIENVENIDA AUTOMÁTICA POR LOTES DE 10 NUEVOS MIEMBROS EN GRUPO 1 (v34.64)
+    this.sock.ev.on('group-participants.update' as any, async (update: any) => {
+      try {
+        if (update?.action !== 'add' || !update?.id || !Array.isArray(update?.participants)) return;
+        const groupId = cleanJid(String(update.id));
+        const isGroup1 = groupId === this.targetGroupId || resolveOfficialVecyGroupKey(groupId) === 'grupo1';
+        if (!isGroup1) return;
+
+        const batchResult = await enqueueGroup1NewParticipants(update.participants);
+        if (batchResult.shouldSendWelcome && batchResult.batchJids.length > 0) {
+          const stats = await getGroup1ActiveInventoryStats();
+          const welcomePayload = buildGroup1BatchWelcomeMessage(batchResult.batchJids, stats);
+          await this.queuedSend(groupId, welcomePayload.text, {
+            mentions: welcomePayload.mentions,
+            allowGroupMessage: true,
+          });
+          await this.logToDb(groupId, 'janIA', `[GRUPO1-BATCH-WELCOME] ${batchResult.batchJids.length} miembros`);
+        }
+      } catch (err: any) {
+        console.warn(`[JANIA-WELCOME] Error procesando bienvenida por lotes en Grupo 1:`, err?.message);
       }
     });
 
@@ -2503,6 +2554,26 @@ export class JaniaMatchBot {
               isSenderGroupAdmin(meta?.participants, senderId, participantJidForMention, resolvedGroupSenderPhone);
 
             const isVideoMessage = !!rawMsg?.videoMessage;
+
+            if (
+              isOfficialGroup &&
+              !isReactionMessage &&
+              !isFounderSender &&
+              !this.isFromOwnBotAccount(msg, senderId) &&
+              detectGroupNotificationComplaint(body)
+            ) {
+              const muteTutorial = buildMuteGroupNotificationsTutorialMessage(
+                participantJidForMention,
+                msg.pushName || undefined,
+              );
+              await this.queuedSend(chatId, muteTutorial, {
+                mentions: [participantJidForMention],
+                quoted: msg,
+                allowGroupMessage: true,
+              });
+              await this.logToDb(chatId, 'janIA', `[GROUP-MUTE-TUTORIAL] ${muteTutorial}`);
+              continue;
+            }
 
             if (isOfficialGroup && resolvedOfficialKey && !isReactionMessage && !isFounderSender && !this.isFromOwnBotAccount(msg, senderId)) {
               const recentTs = this.recentGroup1ListingBySender.get(senderId) || this.recentGroup1ListingBySender.get(participantJidForMention) || 0;
@@ -3688,15 +3759,35 @@ export class JaniaMatchBot {
         isEduardoOrJani(participantJidForMention) ||
         isSenderGroupAdmin(directGroupMeta?.participants, senderId, resolvedSenderId, participantJidForMention);
       const isMainGroupChat = chatId === this.targetGroupId;
-      if (isMainGroupChat && !isFounderSender) {
-        const redirectMsg = buildGroup1QueryRedirectMessage(participantJidForMention, realName || msg.pushName || undefined);
+      if (isMainGroupChat) {
+        if (hasDirectMention) {
+          const mentionRes = await handleGroup1DirectMention({
+            text: bodyText,
+            participantJid: participantJidForMention,
+            fallbackName: realName || msg.pushName || undefined,
+            isFounder: isFounderSender,
+          });
+          const wantsMentionAll = isFounderSender && /@todos\b|@all\b/i.test(bodyText);
+          await this.queuedSend(chatId, mentionRes.replyText, {
+            mentions: [participantJidForMention],
+            quoted: msg,
+            allowGroupMessage: true,
+            mentionAll: wantsMentionAll,
+          });
+          await this.sock.sendPresenceUpdate('paused', chatId);
+          await this.logToDb(chatId, 'janIA', `[GRUPO1-DIRECT-MENTION:${mentionRes.intent}] ${mentionRes.replyText}`);
+          return;
+        }
+        if (!isFounderSender) {
+          const redirectMsg = buildGroup1QueryRedirectMessage(participantJidForMention, realName || msg.pushName || undefined);
 
-        await this.safeReact(chatId, msg.key, '🚫', 'WARNING-REACT');
-        await this.queuedSend(chatId, redirectMsg, { mentions: [participantJidForMention], quoted: msg, allowGroupMessage: true });
-        await this.sock.sendPresenceUpdate('paused', chatId);
-        await this.logToDb(chatId, 'janIA', `[GRUPO1-MODERATION] ${redirectMsg}`);
-        await this.deleteGroupMessageAsAdmin(chatId, msg.key, participantJidForMention, 1200);
-        return;
+          await this.safeReact(chatId, msg.key, '🚫', 'WARNING-REACT');
+          await this.queuedSend(chatId, redirectMsg, { mentions: [participantJidForMention], quoted: msg, allowGroupMessage: true });
+          await this.sock.sendPresenceUpdate('paused', chatId);
+          await this.logToDb(chatId, 'janIA', `[GRUPO1-MODERATION] ${redirectMsg}`);
+          await this.deleteGroupMessageAsAdmin(chatId, msg.key, participantJidForMention, 1200);
+          return;
+        }
       }
 
       // 🛡️ MODERACIÓN PRIORITARIA EN GRUPOS 2 Y 3 ANTES DE VERIFICACIÓN ID/CONTACTO (v34.27 / v34.56)

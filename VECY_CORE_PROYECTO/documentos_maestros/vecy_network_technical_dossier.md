@@ -330,6 +330,13 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
+### 🔖 v34.64 — Diciembre 2026
+- **Grupo 1 Operación 24/7 con Alertas MATCH (`#M...`), Buscador `@JanIA`, Bienvenida x10, Tutorial Silenciar Notificaciones, `40/20/40` vs `50/50` y Enlaces Actualizados (`v34.64.0`):**
+  - Actualización global en `shared/const.ts`, `groupModerationService.ts` y 18 archivos con los nuevos enlaces oficiales de WhatsApp: Grupo 1 (`FZpr8Ha78pWI7egrmrFhc6`), Grupo 2 (`KpH8Ty80idk5C7PM87R1ae`) y Grupo 3 (`LtismPxGug1FxBvOHdjQCM`).
+  - `server/_core/jania/group1CommunityService.ts`: lógica 100% determinista a `$0 COP` con buscador PostgreSQL `≤ 15 días` (`searchGroup1RecentListings`, códigos `#O`/`#D` sanitizados), explicador de comisiones en grupo (`40/20/40` colaborativo/alianzas vs `50/50` directos VECY), alertas consolidadas de MATCH `≥ 85%` (`buildGroup1MatchAlertPayload`, hasta 5 códigos `#M...` con menciones azules seguras), tutorial de silenciar notificaciones en Android/iPhone (`buildMuteGroupNotificationsTutorialMessage`) y acumulador de bienvenida cada 10 ingresos persistido en `pendingSessions` (`enqueueGroup1NewParticipants`).
+  - `server/_core/jania/groupModerationService.ts` + `whatsapp-match.ts` + `propertiesHandler.ts`: borrado *ipso facto* de saludos/tarjetas festivas (`detectFestiveGreetingOrChainCard`), listener `group-participants.update`, habilitación de `@JanIA` sin borrar mensajes en Grupo 1 y despacho en vivo de alertas MATCH tras `findMatchesForProperty` / `findMatchesForRequirement`.
+  - Gobernanza y Pruebas: `group1CommunityAndMatchAlertsV34_64.test.ts` (6 pruebas `$0 COP`), semilla `seed-grupo1-match-vivo-buscador-bienvenida-enlaces-v34-64`, **Suite 250** en `regression.test.ts` y bump `v34.64` (`34.64.0`).
+
 ### 🔖 v34.63 — Diciembre 2026
 - **Retransmisión Temporal y Revisión Retroactiva a `$0 COP` de Mensajes del Operador de Internet (Tigo / antes Movistar / Técnicos), Recados a Eduardo y Escudo Anti-Cobranzas/Estafas (`v34.63.0`):**
   - `server/_core/jania/ispOperatorRelayService.ts`: detección determinista a `$0 COP` (`detectTigoMovistarOperatorMessage`) por número oficial, perfil comercial (`verifiedBizName`/`pushName`), hilo persistido en PostgreSQL (`pendingSessions`), marca explícita o señales de técnicos de instalación/verificación del servicio (Sub-regla 7b), con guarda anti-falso-positivo para anuncios/visitas inmobiliarias y cobranzas externas (`isDebtCollectionOrSpamScam`), más extracción completa de plantillas/botones WhatsApp Business (`extractWhatsAppBusinessMessageText`).

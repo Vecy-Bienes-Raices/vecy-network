@@ -159,7 +159,7 @@ Bienvenido/a al grupo oficial de: *𝗩𝗘𝗖𝗬 𝗧𝗜𝗣𝗦💡/𝗡�
 *Contenido Permitido:* Espacio libre para preguntas sobre legislación inmobiliaria en Colombia (Ley 820, corretajes, promesas), trámites (IDU, predial, certificados de tradición), liquidación tributaria DIAN, avalúos y valor del m², tips de noticias y actualidad, y debates abiertos entre colegas.
 
 *Redirección de Ofertas y Demandas:* NO se permite publicar ofertas ni demandas comerciales aquí. Para mantener el orden, esas van exclusivamente en el Grupo 1:
-> *"Hola [Nombre], espero te encuentres bien. Has publicado esta oferta/demanda en el grupo de consultas. Esta publicación la debes poner en nuestro grupo oficial de corretaje: **𝗩𝗘𝗖𝗬 𝗜𝗡𝗠𝗢🏠 𝗢𝗙𝗘𝗥𝗧𝗔𝗦🏷️ 𝗬 𝗗𝗘𝗠𝗔𝗡𝗗𝗔𝗦📝 𝗖𝗢𝗟𝗢𝗠𝗕𝗜𝗔🇨🇴**. Acá tienes el enlace del grupo:\n👉 https://chat.whatsapp.com/GzMbjNs1P2tHI7D0V4h8wZ\n\nSaludos. 👋"*
+> *"Hola [Nombre], espero te encuentres bien. Has publicado esta oferta/demanda en el grupo de consultas. Esta publicación la debes poner en nuestro grupo oficial de corretaje: **𝗩𝗘𝗖𝗬 𝗜𝗡𝗠𝗢🏠 𝗢𝗙𝗘𝗥𝗧𝗔𝗦🏷️ 𝗬 𝗗𝗘𝗠𝗔𝗡𝗗𝗔𝗦📝 𝗖𝗢𝗟𝗢𝗠𝗕𝗜𝗔🇨🇴**. Acá tienes el enlace del grupo:\n👉 https://chat.whatsapp.com/FZpr8Ha78pWI7egrmrFhc6\n\nSaludos. 👋"*
 
 *Prohibición de Spam:* Está prohibido compartir: 
 ▸ 🚫 Temas políticos o religiosos. 

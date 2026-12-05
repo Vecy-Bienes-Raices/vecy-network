@@ -153,13 +153,13 @@ describe("JanIA Bloque 1 (v34.51) — Catálogo Real, Agenda Pro en DM, Cascada 
   it("5. Normaliza URLs públicas hacia https://vecygroup.com en DM y Web sin tocar enlaces externos", () => {
     const sample =
       "Mira nuestro portal https://vecy-bienes-raices.vercel.app/properties, tu consola https://vecy-network.vercel.app/jania, " +
-      "agenda en https://vecy-agenda-pro.vercel.app/ y grupo https://chat.whatsapp.com/GzMbjNs1P2tHI7D0V4h8wZ";
+      "agenda en https://vecy-agenda-pro.vercel.app/ y grupo https://chat.whatsapp.com/FZpr8Ha78pWI7egrmrFhc6";
     const normalized = normalizeVecyPublicUrls(sample);
 
     expect(normalized).toContain("https://vecygroup.com/properties");
     expect(normalized).toContain("https://vecygroup.com/jania");
     expect(normalized).toContain("https://vecygroup.com/agenda");
-    expect(normalized).toContain("https://chat.whatsapp.com/GzMbjNs1P2tHI7D0V4h8wZ");
+    expect(normalized).toContain("https://chat.whatsapp.com/FZpr8Ha78pWI7egrmrFhc6");
     expect(normalized).not.toContain("vercel.app");
 
     expect(humanizeWhatsAppDmText("Visita https://vecy-bienes-raices.vercel.app/jania")).toBe(

@@ -5,7 +5,7 @@ export const UNAUTHED_ERR_MSG = 'Please login (10001)';
 export const NOT_ADMIN_ERR_MSG = 'You do not have required permission (10002)';
 
 // 🔖 FUENTE ÚNICA DE VERDAD DE VERSIÓN DEL SISTEMA VECY BIENES RAÍCES
-export const VECY_VERSION = "v34.63";
+export const VECY_VERSION = "v34.64";
 export const VECY_VERSION_LABEL = `VERSIÓN ${VECY_VERSION}`;
 export const VECY_CORE_VERSION_LABEL = `VECY CORE ${VECY_VERSION}`;
 
@@ -119,7 +119,7 @@ export const VECY_OFFICIAL_GROUPS = {
   grupo1: {
     id: "120363260108880069@g.us",
     name: "𝗩𝗘𝗖𝗬 𝗜𝗡𝗠𝗢🏠 𝗢𝗙𝗘𝗥𝗧𝗔𝗦🏷️ 𝗬 𝗗𝗘𝗠𝗔𝗡𝗗𝗔𝗦📝 𝗖𝗢𝗟𝗢𝗠𝗕𝗜𝗔🇨🇴",
-    inviteLink: "https://chat.whatsapp.com/GzMbjNs1P2tHI7D0V4h8wZ",
+    inviteLink: "https://chat.whatsapp.com/FZpr8Ha78pWI7egrmrFhc6",
     purpose: "Publicar ofertas, demandas y permutas inmobiliarias (fotos, flyers, banners, brochures PDF y enlaces)",
     description: `¡Bienvenido/a al canal transaccional de VECY BIENES RAÍCES! 🇨🇴🤝\n\n` +
       `🤖 *Grupo administrado y moderado 24/7 por nuestra IA (JanIA, agente IA de VECY BIENES RAÍCES).*\n\n` +
@@ -144,7 +144,7 @@ export const VECY_OFFICIAL_GROUPS = {
   grupo2: {
     id: "120363417740040773@g.us",
     name: "𝗩𝗘𝗖𝗬 𝗧𝗜𝗣𝗦💡/𝗡𝗢𝗧𝗜𝗖𝗜𝗔𝗦📰/𝗖𝗢𝗡𝗦𝗨𝗟𝗧𝗔𝗦 𝗜𝗡𝗠𝗢𝗕𝗜𝗟𝗜𝗔𝗥𝗜𝗔𝗦⁉️🏠",
-    inviteLink: "https://chat.whatsapp.com/J4u1h7NUL1i1B1wAIyTUN6",
+    inviteLink: "https://chat.whatsapp.com/KpH8Ty80idk5C7PM87R1ae",
     purpose: "Consultas inmobiliarias públicas, tips del día, noticias del sector, valor de metro cuadrado y debates libres",
     description: `¡Bienvenido/a al consultorio inmobiliario de VECY BIENES RAÍCES! 💡📚\n\n` +
       `🤖 *Grupo administrado y atendido por nuestra IA (JanIA, agente IA de VECY BIENES RAÍCES).*\n\n` +
@@ -166,7 +166,7 @@ export const VECY_OFFICIAL_GROUPS = {
   grupo3: {
     id: "120363403507276533@g.us",
     name: '𝗣𝗥𝗢𝗬𝗘𝗖𝗧𝗢: 🌐 "𝗩𝗘𝗖𝗬𝗕𝗜𝗘𝗡𝗘𝗦𝗥𝗔𝗜𝗖𝗘𝗦"🚀',
-    inviteLink: "https://chat.whatsapp.com/CSzrKR6Cr56HAieEhAuqyU",
+    inviteLink: "https://chat.whatsapp.com/LtismPxGug1FxBvOHdjQCM",
     purpose: "Comunidad oficial de aliados, experiencias cotidianas de negocio, modelo colaborativo 40/20/40 y desarrollo del súper portal",
     description: `¡Bienvenido/a a la comunidad oficial del Proyecto VECY BIENES RAÍCES! 🌐🤝\n\n` +
       `🤖 *Grupo administrado y atendido por nuestra IA (JanIA, agente IA de VECY BIENES RAÍCES).*\n\n` +

@@ -135,6 +135,8 @@ import {
   getLiveStats,
   analyzeSender,
 } from "../sessionManager";
+import { VECY_OFFICIAL_GROUPS, resolveOfficialVecyGroupKey } from "../../../../shared/const";
+import { dispatchGroup1MatchAlertIfEligible } from "../group1CommunityService";
 
 
 export async function handleDetectedMatches(
@@ -2932,9 +2934,27 @@ Por lo tanto, DEBES hacer lo siguiente:
         const _isRentProp = _txProp.includes('arriendo') || _txProp === 'arriendo_temporal' || _txProp === 'arriendo_con_opcion_de_compra' || _txProp === 'venta_o_arriendo' || isGroupRent || hasRentSignals;
         result.reactionEmoji = _isPermutaProp ? '🔀' : _isRentProp ? '👌' : '👍';
 
-        const { executeMatchEngine } = await import("../../matching");
+        const { executeMatchEngine, findMatchesForProperty } = await import("../../matching");
+        const isGroup1Official = isGroup && resolveOfficialVecyGroupKey(groupJid || undefined, groupName) === "grupo1";
         setImmediate(() => {
-          executeMatchEngine(saved.id, null).catch((err: any) => console.error("Error executing match engine:", err));
+          if (isGroup1Official) {
+            findMatchesForProperty(saved.id)
+              .then(async (matches) => {
+                if (Array.isArray(matches) && matches.length > 0) {
+                  await dispatchGroup1MatchAlertIfEligible({
+                    groupId: groupJid || VECY_OFFICIAL_GROUPS.grupo1.id,
+                    isProperty: true,
+                    savedRecord: saved,
+                    matches,
+                    publisherJid: userId,
+                    publisherName: realName,
+                  });
+                }
+              })
+              .catch((err: any) => console.error("Error executing Grupo 1 match & alert (property):", err));
+          } else {
+            executeMatchEngine(saved.id, null).catch((err: any) => console.error("Error executing match engine:", err));
+          }
         });
       }
     } else if (isRequirement) {
@@ -3068,9 +3088,27 @@ Por lo tanto, DEBES hacer lo siguiente:
         const _isRentReq = _txReq.includes('arriendo') || _txReq === 'arriendo_temporal' || _txReq === 'arriendo_con_opcion_de_compra' || _txReq === 'venta_o_arriendo' || isGroupReqRent || hasRentReqSignals;
         result.reactionEmoji = _isPermutaReq ? '🔄' : _isRentReq ? '✏️' : '📝';
 
-        const { executeMatchEngine } = await import("../../matching");
+        const { executeMatchEngine, findMatchesForRequirement } = await import("../../matching");
+        const isGroup1OfficialReq = isGroup && resolveOfficialVecyGroupKey(groupJid || undefined, groupName) === "grupo1";
         setImmediate(() => {
-          executeMatchEngine(null, saved.id).catch((err: any) => console.error("Error executing match engine:", err));
+          if (isGroup1OfficialReq) {
+            findMatchesForRequirement(saved.id)
+              .then(async (matches) => {
+                if (Array.isArray(matches) && matches.length > 0) {
+                  await dispatchGroup1MatchAlertIfEligible({
+                    groupId: groupJid || VECY_OFFICIAL_GROUPS.grupo1.id,
+                    isProperty: false,
+                    savedRecord: saved,
+                    matches,
+                    publisherJid: userId,
+                    publisherName: realName,
+                  });
+                }
+              })
+              .catch((err: any) => console.error("Error executing Grupo 1 match & alert (requirement):", err));
+          } else {
+            executeMatchEngine(null, saved.id).catch((err: any) => console.error("Error executing match engine:", err));
+          }
         });
       }
     }
@@ -3155,9 +3193,9 @@ Por lo tanto, DEBES hacer lo siguiente:
 
         const groupZeroName = process.env.GROUP_ZERO_NAME || '𝗣𝗥𝗢𝗬𝗘𝗖𝗧𝗢: 🌐 "𝗩𝗘𝗖𝗬𝗕𝗜𝗘𝗡𝗘𝗦𝗥𝗔𝗜𝗖𝗘𝗦"🚀';
         if (isCompetitorQuery) {
-          result.response = `👌 *${groupZeroName.toUpperCase()} — DEBATE Y COMUNIDAD* 👌\n\n${greetingPrefix}, detecté una mención a plataformas competidoras o comparativas de servicios. Para mantener este canal enfocado exclusivamente en ofertas y requerimientos, te invito a plantear tus preguntas, comparar beneficios o participar en el debate en nuestro canal oficial **${groupZeroName}**:\n👉 https://chat.whatsapp.com/CSzrKR6Cr56HAieEhAuqyU\n\n¡Allí debatimos abiertamente con total transparencia y profesionalismo! 🤝✨`;
+          result.response = `👌 *${groupZeroName.toUpperCase()} — DEBATE Y COMUNIDAD* 👌\n\n${greetingPrefix}, detecté una mención a plataformas competidoras o comparativas de servicios. Para mantener este canal enfocado exclusivamente en ofertas y requerimientos, te invito a plantear tus preguntas, comparar beneficios o participar en el debate en nuestro canal oficial **${groupZeroName}**:\n👉 https://chat.whatsapp.com/LtismPxGug1FxBvOHdjQCM\n\n¡Allí debatimos abiertamente con total transparencia y profesionalismo! 🤝✨`;
         } else {
-          result.response = `👌 *${groupZeroName.toUpperCase()} — CONEXIÓN VECY* 👌\n\n${greetingPrefix}, veo que tienes dudas o quieres saber más sobre el proyecto VECY Bienes Raíces, beneficios, creadores o el plan colaborativo. Te invito a unirte y hacer tus preguntas en nuestro canal oficial **${groupZeroName}**:\n👉 https://chat.whatsapp.com/CSzrKR6Cr56HAieEhAuqyU\n\n¡Es el espacio ideal para resolver todas tus inquietudes de la comunidad! 🤝✨`;
+          result.response = `👌 *${groupZeroName.toUpperCase()} — CONEXIÓN VECY* 👌\n\n${greetingPrefix}, veo que tienes dudas o quieres saber más sobre el proyecto VECY Bienes Raíces, beneficios, creadores o el plan colaborativo. Te invito a unirte y hacer tus preguntas en nuestro canal oficial **${groupZeroName}**:\n👉 https://chat.whatsapp.com/LtismPxGug1FxBvOHdjQCM\n\n¡Es el espacio ideal para resolver todas tus inquietudes de la comunidad! 🤝✨`;
         }
         result.classification = "VIOLACION_DE_NORMAS";
         result.reactionEmoji = "🚫";
@@ -3170,7 +3208,7 @@ Por lo tanto, DEBES hacer lo siguiente:
           result.classification = "CONSULTA_GENERAL";
           result.reactionEmoji = "";
         } else {
-          result.response = `💡 *𝗩𝗘𝗖𝗬 𝗧𝗜𝗣𝗦💡/𝗡𝗢𝗧𝗜𝗖𝗜𝗔𝗦📰/𝗖𝗢𝗡𝗦𝗨𝗟𝗧𝗔𝗦 𝗜𝗡𝗠𝗢𝗕𝗜𝗟𝗜𝗔𝗥𝗜𝗔𝗦⁉️🏠* 💡\n\n${greetingPrefix}, veo que tienes una consulta jurídica, procedimental o de avalúo. Para darte una respuesta detallada con mis motores legales y de mercado sin saturar este canal de ofertas y requerimientos, te invito a realizar tu pregunta en nuestro grupo especializado **𝗩𝗘𝗖𝗬 𝗧𝗜𝗣𝗦💡/𝗡𝗢𝗧𝗜𝗖𝗜𝗔𝗦📰/𝗖𝗢𝗡𝗦𝗨𝗟𝗧𝗔𝗦 𝗜𝗡𝗠𝗢𝗕𝗜𝗟𝗜𝗔𝗥𝗜𝗔𝗦⁉️🏠**:\n👉 https://chat.whatsapp.com/J4u1h7NUL1i1B1wAIyTUN6\n\n¡Allí te responderé al instante con toda la información! 🚀🎯`;
+          result.response = `💡 *𝗩𝗘𝗖𝗬 𝗧𝗜𝗣𝗦💡/𝗡𝗢𝗧𝗜𝗖𝗜𝗔𝗦📰/𝗖𝗢𝗡𝗦𝗨𝗟𝗧𝗔𝗦 𝗜𝗡𝗠𝗢𝗕𝗜𝗟𝗜𝗔𝗥𝗜𝗔𝗦⁉️🏠* 💡\n\n${greetingPrefix}, veo que tienes una consulta jurídica, procedimental o de avalúo. Para darte una respuesta detallada con mis motores legales y de mercado sin saturar este canal de ofertas y requerimientos, te invito a realizar tu pregunta en nuestro grupo especializado **𝗩𝗘𝗖𝗬 𝗧𝗜𝗣𝗦💡/𝗡𝗢𝗧𝗜𝗖𝗜𝗔𝗦📰/𝗖𝗢𝗡𝗦𝗨𝗟𝗧𝗔𝗦 𝗜𝗡𝗠𝗢𝗕𝗜𝗟𝗜𝗔𝗥𝗜𝗔𝗦⁉️🏠**:\n👉 https://chat.whatsapp.com/KpH8Ty80idk5C7PM87R1ae\n\n¡Allí te responderé al instante con toda la información! 🚀🎯`;
           result.classification = "VIOLACION_DE_NORMAS";
           result.reactionEmoji = "🚫";
         }

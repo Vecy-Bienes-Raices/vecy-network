@@ -1,4 +1,19 @@
-### 🚀 ESTADO ACTIVO DEL SISTEMA (v34.63.0 — 2026-12-05)
+### 🚀 ESTADO ACTIVO DEL SISTEMA (v34.64.0 — 2026-12-05)
+- **JanIA Server & Web Portal:** `v34.64` (`34.64.0`) — **Grupo 1 24/7 con Alertas Consolidadas de MATCH (`#M...`), Buscador `@JanIA` a `$0 COP`, Bienvenida Automática por Lotes de 10 Nuevos Miembros, Tutorial para Silenciar Notificaciones, Regla `40/20/40` vs `50/50` Directos VECY y Nuevos Enlaces Oficiales de los 3 Grupos**.
+- **Nuevos Enlaces Oficiales Actualizados (`shared/const.ts`, `groupModerationService.ts` y 18 archivos adicionales):**
+  - **Grupo 1 (Ofertas y Demandas):** `https://chat.whatsapp.com/FZpr8Ha78pWI7egrmrFhc6`
+  - **Grupo 2 (Tips y Consultas):** `https://chat.whatsapp.com/KpH8Ty80idk5C7PM87R1ae`
+  - **Grupo 3 (Proyecto VECY):** `https://chat.whatsapp.com/LtismPxGug1FxBvOHdjQCM`
+  - **Canal VECY:** `https://whatsapp.com/channel/0029Vb5iYUYCMY0A94zqti1b`
+- **Motor Comunitario Grupo 1 a `$0 COP` (`server/_core/jania/group1CommunityService.ts`, `groupModerationService.ts`, `whatsapp-match.ts`, `propertiesHandler.ts`):**
+  - **Operación 24/7 sin silencio nocturno + Tutorial Anti-Notificaciones:** `detectGroupNotificationComplaint` responde con mención azul y `buildMuteGroupNotificationsTutorialMessage` (Android/iPhone) sin borrar el mensaje del colega ni detener el grupo 24/7.
+  - **Menciones `@JanIA` dentro del Grupo 1 (`handleGroup1DirectMention`):** Atiende sin borrar: (a) buscador en PostgreSQL de ofertas/demandas vigentes `≤ 15 días` devolviendo códigos `#O...` / `#D...` sin teléfonos externos; (b) explicación clara de comisiones en el grupo (`40/20/40` para cruces colaborativos y propiedades de aliados subidas en alianza; `50/50` en propiedades directas propias de VECY; diferenciación frente al `80/20` web); (c) guía de códigos `#M...`, reglamento y redirección cordial hacia Grupo 2/3 o DM.
+  - **Alertas Consolidadas MATCH 24/7 (`buildGroup1MatchAlertPayload`, `dispatchGroup1MatchAlertIfEligible`):** Cada cruce `≥ 85%` de Grupo 1 publica 1 tarjeta consolidada (hasta 5 códigos `#M...`) etiquetando en azul al publicador (y a la contraparte solo si pertenece al grupo), sin exponer contactos externos y remitiendo a **Eduardo o Jani al `+57 316 656 9719`**.
+  - **Bienvenida por Lotes cada 10 Nuevos Miembros (`group-participants.update`, `pendingSessions` `group1_welcome_batch_v1`):** Enlista a los 10 en azul con reglamento, inventario vivo de 15 días y enlaces directos a `vecygroup.com/ofertas` y `vecygroup.com/demandas`.
+  - **Moderación Reforzada (`detectFestiveGreetingOrChainCard`):** Borrado *ipso facto* de saludos/tarjetas navideñas, de fin de año y cadenas festivas manteniendo intactos los anuncios inmobiliarios reales.
+- **Gobernanza y Regresión:** `group1CommunityAndMatchAlertsV34_64.test.ts` (6 tests a `$0 COP`), semilla `seed-grupo1-match-vivo-buscador-bienvenida-enlaces-v34-64`, **Suite 250** en `regression.test.ts`, bump `v34.64` (`34.64.0`).
+
+### 📦 HISTÓRICO RECIENTE (v34.63.0 — 2026-12-05)
 - **JanIA Server & Web Portal:** `v34.63` (`34.63.0`) — **Retransmisión Temporal y Revisión Retroactiva a `$0 COP` de Mensajes del Operador de Internet (Tigo / antes Movistar / Telefónica / Técnicos de Instalación), Recados Universales a Eduardo hacia `+573166569719` y Escudo Activo Anti-Cobranzas/Estafas**.
 - **Motor Determinista `$0 COP` (`server/_core/jania/ispOperatorRelayService.ts`, `trustedContacts.ts`, `whatsapp-match.ts`, `dmHandler.ts`, `index.ts`):**
   - Detecta a `$0 COP` (sin Gemini LLM ni Vision) cualquier DM entrante en `+573192919978` proveniente de **Tigo / antes Movistar / Colombia Telecomunicaciones / Telefónica / UNE** o de **técnicos de instalación/verificación del servicio** (`detectTigoMovistarOperatorMessage`), incluyendo plantillas/botones de WhatsApp Business API (`extractWhatsAppBusinessMessageText`), números desconocidos y adjuntos PDF/imagen/audio.

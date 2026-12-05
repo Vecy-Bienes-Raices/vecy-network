@@ -417,10 +417,10 @@ export function checkStrictOffTopic(text: string): { isOffTopic: boolean; reason
   // 1. Invitación a grupos o canales externos de WhatsApp / Telegram
   if (clean.includes('chat.whatsapp.com/') || clean.includes('whatsapp.com/channel/') || /\b(?:t\.me|telegram\.me)\//i.test(clean)) {
     const isOfficialVecyLink =
-      clean.includes('gzmbjns1p2thi7d0v4h8wz') ||
-      clean.includes('j4u1h7nul1i1b1waiytun6') ||
-      clean.includes('cszrkr6cr56haiehheauqyu') ||
-      clean.includes('cszrkr6cr56haieehauqyu') ||
+      clean.includes('fzpr8ha78pwi7egrmrfhc6') ||
+      clean.includes('kph8ty80idk5c7pm87r1ae') ||
+      clean.includes('ltismpxgug1fxbvohdjqcm') ||
+      clean.includes('ltismpxgug1fxbvohdjqcm') ||
       clean.includes('0029vb5iyuycmy0a94zqti1b');
     if (!isOfficialVecyLink) {
       return { isOffTopic: true, reason: 'enlaces de invitación a grupos o canales externos' };
@@ -488,10 +488,10 @@ export function checkStrictOffTopic(text: string): { isOffTopic: boolean; reason
   const isOfficialVecyDomainOrHandle =
     clean.includes('vecybienesraices') ||
     clean.includes('vecygroup.com') ||
-    clean.includes('gzmbjns1p2thi7d0v4h8wz') ||
-    clean.includes('j4u1h7nul1i1b1waiytun6') ||
-    clean.includes('cszrkr6cr56haiehheauqyu') ||
-    clean.includes('cszrkr6cr56haieehauqyu') ||
+    clean.includes('fzpr8ha78pwi7egrmrfhc6') ||
+    clean.includes('kph8ty80idk5c7pm87r1ae') ||
+    clean.includes('ltismpxgug1fxbvohdjqcm') ||
+    clean.includes('ltismpxgug1fxbvohdjqcm') ||
     clean.includes('0029vb5iyuycmy0a94zqti1b');
 
   if (

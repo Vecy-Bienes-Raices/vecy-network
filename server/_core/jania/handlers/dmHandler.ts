@@ -3072,9 +3072,9 @@ export async function processPrivateDmConversationalMessage(
             `👉 https://wa.me/573166569719\n\n` +
             `🚀 *¡Ya mismo le acabo de transmitir tu solicitud y mensaje a Eduardo directamente a su WhatsApp en tiempo real para que esté enterado y pueda coordinar contigo!*\n\n` +
             `Y respecto a nuestra **comunidad**, te invito cordialmente a unirte y participar en nuestros grupos oficiales de WhatsApp según lo que necesites hoy:\n\n` +
-            `1️⃣ *Grupo 1 Oficial (Ofertas🏷️ y Demandas📝):*\n👉 https://chat.whatsapp.com/GzMbjNs1P2tHI7D0V4h8wZ\n(Matching inteligente 24/7 sin saturar de chat).\n\n` +
-            `2️⃣ *Grupo 2 Oficial (Consultorio Inmobiliario💡 / Soporte Legal, Tributario y Avalúos):*\n👉 https://chat.whatsapp.com/J4u1h7NUL1i1B1wAIyTUN6\n(Consultas jurídicas, minutas, prediales y avalúos en vivo).\n\n` +
-            `3️⃣ *Grupo 3 Oficial (Proyecto VECY Network🌐 / Alianzas y Debate 40/20/40):*\n👉 https://chat.whatsapp.com/CSzrKR6Cr56HAieEhAuqyU\n(Comunidad abierta, debate gremial y modelo 40/20/40).\n\n` +
+            `1️⃣ *Grupo 1 Oficial (Ofertas🏷️ y Demandas📝):*\n👉 https://chat.whatsapp.com/FZpr8Ha78pWI7egrmrFhc6\n(Matching inteligente 24/7 sin saturar de chat).\n\n` +
+            `2️⃣ *Grupo 2 Oficial (Consultorio Inmobiliario💡 / Soporte Legal, Tributario y Avalúos):*\n👉 https://chat.whatsapp.com/KpH8Ty80idk5C7PM87R1ae\n(Consultas jurídicas, minutas, prediales y avalúos en vivo).\n\n` +
+            `3️⃣ *Grupo 3 Oficial (Proyecto VECY Network🌐 / Alianzas y Debate 40/20/40):*\n👉 https://chat.whatsapp.com/LtismPxGug1FxBvOHdjQCM\n(Comunidad abierta, debate gremial y modelo 40/20/40).\n\n` +
             `📰 *Canal Oficial de WhatsApp (Boletines y Noticias):*\n👉 https://whatsapp.com/channel/0029Vb5iYUYCMY0A94zqti1b\n\n` +
             `¡Es un honor tenerte en nuestra red! 🤝✨`;
         } else {
@@ -3315,13 +3315,13 @@ export async function processPrivateDmConversationalMessage(
           `¡Qué alegría${displayName ? `, ${displayName}` : ""}! 🎉 En VECY BIENES RAÍCES nuestra **comunidad** se vive y se construye en nuestros grupos y canales oficiales de WhatsApp, donde conectamos a más de 2.000 colegas y aliados en toda Colombia. 🇨🇴🤝\n\n` +
           `Te invito cordialmente a unirte y participar activamente en los espacios que mejor se adapten a tu día a día:\n\n` +
           `1️⃣ **Grupo 1 Oficial — Ofertas🏷️ y Demandas📝 Inmobiliarias**:\n` +
-          `👉 https://chat.whatsapp.com/GzMbjNs1P2tHI7D0V4h8wZ\n` +
+          `👉 https://chat.whatsapp.com/FZpr8Ha78pWI7egrmrFhc6\n` +
           `*Propósito:* Espacio exclusivo y transaccional para publicar inmuebles y requerimientos de clientes. Aquí no hay charlas para no saturar; yo extraigo cada ficha e inicio el cruce automático (Match) 24/7.\n\n` +
           `2️⃣ **Grupo 2 Oficial — Consultorio Jurídico, Tributario y Avalúos💡**:\n` +
-          `👉 https://chat.whatsapp.com/J4u1h7NUL1i1B1wAIyTUN6\n` +
+          `👉 https://chat.whatsapp.com/KpH8Ty80idk5C7PM87R1ae\n` +
           `*Propósito:* Foro abierto donde resolvemos dudas en vivo sobre promesas, contratos, Ley 820, gastos notariales 50/50, prediales y avalúos.\n\n` +
           `3️⃣ **Grupo 3 Oficial — Proyecto VECY Network, Alianzas y Debate 40/20/40🌐**:\n` +
-          `👉 https://chat.whatsapp.com/CSzrKR6Cr56HAieEhAuqyU\n` +
+          `👉 https://chat.whatsapp.com/LtismPxGug1FxBvOHdjQCM\n` +
           `*Propósito:* Espacio de comunidad, alianzas comerciales entre colegas, cultura del corretaje colaborativo y evolución Proptech.\n\n` +
           `4️⃣ **Canal Oficial de WhatsApp📰**:\n` +
           `👉 https://whatsapp.com/channel/0029Vb5iYUYCMY0A94zqti1b\n` +
@@ -4484,9 +4484,9 @@ Aplica de inmediato tu superpoder proactivo para enamorarlo y fidelizarlo:
       `        • MODERACIÓN (en grupos oficiales): 🚫 Infracción de normas / spam | ❓ Ficha con datos incompletos.\\n` +
       `    11. DOCTRINA SAGRADA DE COMUNIDAD Y CANALIZACIÓN A NUESTROS GRUPOS OFICIALES (ENLACES LIMPIOS — DOCTRINA EDUARDO A. RIVERA):\\n` +
       `        Cuando las personas le hablen de "comunidad" a JanIA o le pidan compartir su comunidad, se refieren DIRECTA E INEQUÍVOCAMENTE a nuestros grupos y canales oficiales de WhatsApp. JanIA debe invitarlos cordialmente a unirse y a participar activamente en nuestros grupos oficiales, contándoles con claridad para qué es cada comunidad:\\n` +
-      `        • Grupo 1 Oficial (Ofertas🏷️ y Demandas📝 Inmobiliarias): https://chat.whatsapp.com/GzMbjNs1P2tHI7D0V4h8wZ (Exclusivo para comercializar y buscar propiedades con cruce y matching automático por IA sin saturar de chat).\\n` +
-      `        • Grupo 2 Oficial (Consultorio Inmobiliario💡 / VECY TIPS📰 / Soporte Legal, Tributario y Avalúos): https://chat.whatsapp.com/J4u1h7NUL1i1B1wAIyTUN6 (Consultorio abierto donde JanIA y el equipo resuelven en vivo dudas legales, notariales 50/50, prediales y avalúos).\\n` +
-      `        • Grupo 3 Oficial (Proyecto VECY Network🌐 / Comunidad, Modelo 40/20/40 y Debate): https://chat.whatsapp.com/CSzrKR6Cr56HAieEhAuqyU (Espacio de debate gremial, alianzas colaborativas entre colegas inmobiliarios, cultura del corretaje 40/20/40 y tecnología Proptech).\\n` +
+      `        • Grupo 1 Oficial (Ofertas🏷️ y Demandas📝 Inmobiliarias): https://chat.whatsapp.com/FZpr8Ha78pWI7egrmrFhc6 (Exclusivo para comercializar y buscar propiedades con cruce y matching automático por IA sin saturar de chat).\\n` +
+      `        • Grupo 2 Oficial (Consultorio Inmobiliario💡 / VECY TIPS📰 / Soporte Legal, Tributario y Avalúos): https://chat.whatsapp.com/KpH8Ty80idk5C7PM87R1ae (Consultorio abierto donde JanIA y el equipo resuelven en vivo dudas legales, notariales 50/50, prediales y avalúos).\\n` +
+      `        • Grupo 3 Oficial (Proyecto VECY Network🌐 / Comunidad, Modelo 40/20/40 y Debate): https://chat.whatsapp.com/LtismPxGug1FxBvOHdjQCM (Espacio de debate gremial, alianzas colaborativas entre colegas inmobiliarios, cultura del corretaje 40/20/40 y tecnología Proptech).\\n` +
       `        • Canal Oficial de WhatsApp📰: https://whatsapp.com/channel/0029Vb5iYUYCMY0A94zqti1b (Boletín diario con noticias clave y análisis del sector inmobiliario).\\n` +
       `        • Portal Web Oficial: https://vecygroup.com/\\n` +
       `        • Consola Web JanIA 24/7: https://vecygroup.com/jania\\n` +
@@ -4750,7 +4750,7 @@ Aplica de inmediato tu superpoder proactivo para enamorarlo y fidelizarlo:
     if (isExplicitRegistrationOrJoinIntentInPrompt) {
       userPromptContent += `\n[SISTEMA - DOCTRINA EDUARDO A. RIVERA DE REQUERIMIENTOS (UNA SOLA PREGUNTA A LA VEZ): El usuario manifiesta la intención de registrar o buscar un inmueble, o unirse a los grupos oficiales. QUEDA TERMINANTEMENTE PROHIBIDO asumir que ya está registrado ante datos incompletos. Directivas obligatorias:
 1) Si le faltan datos indispensables (tipo, negocio, ciudad/barrio, presupuesto, área o especificaciones clave): NO lances una lista de preguntas juntas. Pídele ÚNICAMENTE el primer dato faltante en máximo 2 renglones para ir paso a paso.
-2) Si solicitó unirse al grupo de Demandas y Ofertas (o grupos oficiales), entrégale el enlace oficial limpio: https://chat.whatsapp.com/GzMbjNs1P2tHI7D0V4h8wZ.
+2) Si solicitó unirse al grupo de Demandas y Ofertas (o grupos oficiales), entrégale el enlace oficial limpio: https://chat.whatsapp.com/FZpr8Ha78pWI7egrmrFhc6.
 3) Si ya aportó los datos indispensables completos, invoca 'registrar_inmueble_o_requerimiento' para radicarlo. Si hay Match para un usuario externo, entrega el enlace de firma antes de liberar #M... o PROP-... .]`;
     }
 
@@ -4761,13 +4761,13 @@ DIRECTIVAS OBLIGATORIAS:
 1. Invita cordialmente y con entusiasmo a ${displayName || "al usuario"} a unirse y participar activamente en nuestras comunidades oficiales de WhatsApp.
 2. Cuéntale con calidez y claridad para qué sirve cada comunidad y entrégale sus enlaces oficiales limpios (sin corchetes Markdown [ ] ni duplicaciones):
    • Grupo 1 Oficial — 𝗩𝗘𝗖𝗬 𝗜𝗡𝗠𝗢🏠 𝗢𝗙𝗘𝗥𝗧𝗔𝗦🏷️ 𝗬 𝗗𝗘𝗠𝗔𝗡𝗗𝗔𝗦📝 𝗖𝗢𝗟𝗢𝗠𝗕𝗜𝗔🇨🇴:
-     👉 https://chat.whatsapp.com/GzMbjNs1P2tHI7D0V4h8wZ
+     👉 https://chat.whatsapp.com/FZpr8Ha78pWI7egrmrFhc6
      (Exclusivo para publicar inmuebles y requerimientos de clientes; JanIA extrae y cruza automáticamente con la red en segundos sin saturar de chat).
    • Grupo 2 Oficial — 𝗩𝗘𝗖𝗬 𝗧𝗜𝗣𝗦💡/𝗡𝗢𝗧𝗜𝗖𝗜𝗔𝗦📰/𝗖𝗢𝗡𝗦𝗨𝗟𝗧𝗔𝗦 𝗜𝗡𝗠𝗢𝗕𝗜𝗟𝗜𝗔𝗥𝗜𝗔𝗦⁉️🏠:
-     👉 https://chat.whatsapp.com/J4u1h7NUL1i1B1wAIyTUN6
+     👉 https://chat.whatsapp.com/KpH8Ty80idk5C7PM87R1ae
      (Consultorio inmobiliario abierto donde JanIA y el equipo resuelven en vivo dudas legales, notariales, impuestos prediales y avalúos).
    • Grupo 3 Oficial — 𝗣𝗥𝗢𝗬𝗘𝗖𝗧𝗢 "𝗩𝗘𝗖𝗬 𝗕𝗜𝗘𝗡𝗘𝗦 𝗥𝗔Í𝗖𝗘𝗦" 🌐🚀:
-     👉 https://chat.whatsapp.com/CSzrKR6Cr56HAieEhAuqyU
+     👉 https://chat.whatsapp.com/LtismPxGug1FxBvOHdjQCM
      (Espacio de debate gremial, alianzas colaborativas entre colegas inmobiliarios, modelo 40/20/40 y tecnología Proptech).
    • Canal Oficial de WhatsApp📰:
      👉 https://whatsapp.com/channel/0029Vb5iYUYCMY0A94zqti1b

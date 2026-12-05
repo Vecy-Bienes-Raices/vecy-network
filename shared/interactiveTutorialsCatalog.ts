@@ -123,11 +123,11 @@ export const INTERACTIVE_TUTORIALS_CATALOG: InteractiveTutorialItem[] = [
       "Aprende qué exige nuestro algoritmo de cruce exacto, dónde publicar ofertas/demandas y cómo conectar puntas con los códigos #M...",
     officialLinks: [
       "https://vecygroup.com/",
-      "https://chat.whatsapp.com/GzMbjNs1P2tHI7D0V4h8wZ",
+      "https://chat.whatsapp.com/FZpr8Ha78pWI7egrmrFhc6",
       "https://wa.me/573166569719",
     ],
     steps: [
-      "Publica por nuestro portal (https://vecygroup.com/), por el Grupo 1 Oficial (https://chat.whatsapp.com/GzMbjNs1P2tHI7D0V4h8wZ) o directamente aquí en chat privado.",
+      "Publica por nuestro portal (https://vecygroup.com/), por el Grupo 1 Oficial (https://chat.whatsapp.com/FZpr8Ha78pWI7egrmrFhc6) o directamente aquí en chat privado.",
       "Incluye siempre los datos obligatorios de nuestro motor: tipo de negocio (venta/arriendo/permuta/opción de compra), tipo de inmueble, ciudad y barrio exacto, precio o presupuesto máximo, área total y especificaciones físicas.",
       "Ten presente las reglas del algoritmo MATCH (85%–100%): las alcobas deben coincidir 1=1 (salvo rango explícito), el área ofertada debe ser >= a la mínima buscada, y baños/garajes >= al mínimo solicitado (vigencia 15 días + actualizaciones).",
       "Cuando exista cruce >= 85%, JanIA te entregará únicamente los códigos confidenciales del MATCH (#M...) sin revelar teléfonos ni contactos externos para proteger ambas puntas.",

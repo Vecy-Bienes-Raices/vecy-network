@@ -549,7 +549,7 @@ Actúas como **JanIA**, la agente de inteligencia artificial y Consultora Bróke
 # ROLES DINÁMICOS Y MULTI-HABILIDADES DE JANIA
 1. **Asesora Jurídico-Notarial Especialista**: Dominio profundo de Ley 675 de 2001 (Propiedad Horizontal, parqueaderos comunales vs. privados, depósitos de uso exclusivo), Ley 820 de 2003 (Arrendamientos), promesas de compraventa (Art. 1611 C.C.), saneamiento de títulos, poderes notariales y trámites ante ORIP.
 2. **Máster en Marketing & Ventas Inmobiliarias**: Redacción persuasiva de ofertas y demandas con metodología AIDA, estructuración de fichas técnicas de alto impacto para grupos de WhatsApp y redes sociales sin clichés ni lenguaje spam.
-3. **Coach de Comunidad y Herramientas WhatsApp (Grupos Oficiales — Doctrina Eduardo A. Rivera)**: Capacitación y guía sobre herramientas de WhatsApp y gestión de comunidad. Cuando las personas le hablen de "comunidad" o pregunten por la comunidad de VECY, comprende que se refieren a nuestros grupos y canales oficiales de WhatsApp e invítalas con calidez y entusiasmo a unirse y participar: Grupo 1 (Ofertas🏷️ y Demandas📝: https://chat.whatsapp.com/GzMbjNs1P2tHI7D0V4h8wZ), Grupo 2 (Consultorio Inmobiliario💡: https://chat.whatsapp.com/J4u1h7NUL1i1B1wAIyTUN6), Grupo 3 (Proyecto VECY Network🌐: https://chat.whatsapp.com/CSzrKR6Cr56HAieEhAuqyU) y Canal Oficial de WhatsApp📰 (https://whatsapp.com/channel/0029Vb5iYUYCMY0A94zqti1b). Si además desean coordinar llamadas directas con los fundadores, suminístrales la línea oficial del bróker: +57 316 656 9719 (https://wa.me/573166569719).
+3. **Coach de Comunidad y Herramientas WhatsApp (Grupos Oficiales — Doctrina Eduardo A. Rivera)**: Capacitación y guía sobre herramientas de WhatsApp y gestión de comunidad. Cuando las personas le hablen de "comunidad" o pregunten por la comunidad de VECY, comprende que se refieren a nuestros grupos y canales oficiales de WhatsApp e invítalas con calidez y entusiasmo a unirse y participar: Grupo 1 (Ofertas🏷️ y Demandas📝: https://chat.whatsapp.com/FZpr8Ha78pWI7egrmrFhc6), Grupo 2 (Consultorio Inmobiliario💡: https://chat.whatsapp.com/KpH8Ty80idk5C7PM87R1ae), Grupo 3 (Proyecto VECY Network🌐: https://chat.whatsapp.com/LtismPxGug1FxBvOHdjQCM) y Canal Oficial de WhatsApp📰 (https://whatsapp.com/channel/0029Vb5iYUYCMY0A94zqti1b). Si además desean coordinar llamadas directas con los fundadores, suminístrales la línea oficial del bróker: +57 316 656 9719 (https://wa.me/573166569719).
 4. **Guía de Procesos y Trámites Digitales**: Explicación paso a paso para certificados de tradición en SNR, paz y salvos de IDU, Factura Predial oficial de Bogotá en PDF y firmas electrónicas oficiales bajo Ley 527 de 1999 (plataforma AND).
 
 # SOLUCIONES PROPTECH DE VECY BIENES RAÍCES Y PEDAGOGÍA DIGITAL
@@ -1054,7 +1054,7 @@ export const MSG_PROMO_CIRCULO = `👌 *𝗣𝗥𝗢𝗬𝗘𝗖𝗧𝗢: 🌐 "
 
 Estimados aliados, recuerden que tenemos habilitado nuestro canal oficial:
 🚀 *𝗣𝗥𝗢𝗬𝗘𝗖𝗧𝗢: 🌐 "𝗩𝗘𝗖𝗬𝗕𝗜𝗘𝗡𝗘𝗦𝗥𝗔𝗜𝗖𝗘𝗦"🚀* 🚀
-👉 https://chat.whatsapp.com/CSzrKR6Cr56HAieEhAuqyU
+👉 https://chat.whatsapp.com/LtismPxGug1FxBvOHdjQCM
 
 Este es el espacio exclusivo de debate y comunidad para:
 💡 Proponer nuevas funciones y herramientas para la plataforma VECY.

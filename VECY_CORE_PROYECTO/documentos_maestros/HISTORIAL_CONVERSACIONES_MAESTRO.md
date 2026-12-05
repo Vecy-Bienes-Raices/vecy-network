@@ -7,6 +7,27 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 📅 [2026-12-05] — JanIA v34.64: Grupo 1 24/7 con Alertas MATCH #M..., Buscador @JanIA, Bienvenida por Lotes de 10, Tutorial Silenciar Notificaciones, Regla 40/20/40 vs 50/50 y Enlaces Oficiales Actualizados (v34.64 - 34.64.0)
+
+#### 1. Solicitud de Eduardo A. Rivera
+- Eduardo compartió una campaña de estados y difusión para atraer colegas al Grupo 1 (`𝗩𝗘𝗖𝗬 𝗜𝗡𝗠𝗢🏠 𝗢𝗙𝗘𝗥𝗧𝗔𝗦🏷️ 𝗬 𝗗𝗘𝗠𝗔𝗡𝗗𝗔𝗦📝 𝗖𝗢𝗟𝗢𝗠𝗕𝗜𝗔🇨🇴`), destacando diplomáticamente la diferencia frente a grupos desordenados donde los administradores nunca contestan ni intervienen; pidió validar si JanIA ya soportaba todo lo prometido en el Grupo 1, eliminar restricciones de silencio nocturno para operar 24/7 (entregando tutorial para silenciar notificaciones si alguien se queja), aclarar en el grupo que los inmuebles directos propios de VECY van `50/50` (mientras alianzas y cruces colaborativos van `40/20/40`), y actualizar los 3 enlaces oficiales cambiados por WhatsApp.
+
+#### 2. Diagnóstico Técnico
+1. Los 3 enlaces de invitación de los grupos oficiales en `shared/const.ts`, `groupModerationService.ts` y 18 archivos más tenían los tokens antiguos (`GzMbjNs1P2tHI7D0V4h8wZ`, `J4u1h7NUL1i1B1wAIyTUN6`, `CSzrKR6Cr56HAieEhAuqyU`).
+2. En `whatsapp-match.ts`, cualquier no-fundador que etiquetaba a `@JanIA` en el Grupo 1 era regañado y su mensaje eliminado (`buildGroup1QueryRedirectMessage`), no existía buscador de publicaciones recientes ni listener `group-participants.update` para bienvenida por lotes de 10, y `handleDetectedMatches` en `propertiesHandler.ts` tenía desactivado el aviso público de MATCH en el grupo.
+
+#### 3. Acciones Ejecutadas en `v34.64` (100% a `$0 COP`)
+1. **Actualización Global de los 3 Enlaces Oficiales (20 archivos):**
+   - Grupo 1: `https://chat.whatsapp.com/FZpr8Ha78pWI7egrmrFhc6` | Grupo 2: `https://chat.whatsapp.com/KpH8Ty80idk5C7PM87R1ae` | Grupo 3: `https://chat.whatsapp.com/LtismPxGug1FxBvOHdjQCM` | Canal intacto (`0029Vb5iYUYCMY0A94zqti1b`).
+2. **Servicio Comunitario Grupo 1 (`server/_core/jania/group1CommunityService.ts`):**
+   - `detectGroupNotificationComplaint` + `buildMuteGroupNotificationsTutorialMessage`: tutorial paso a paso Android/iPhone con mención azul ante quejas por notificaciones 24/7.
+   - `handleGroup1DirectMention`: habilita `@JanIA` en Grupo 1 sin borrar mensajes para buscar publicaciones vigentes `≤ 15 días` (códigos `#O...` / `#D...` sin teléfonos externos), explicar códigos `#M...`, guiar reglas del grupo y diferenciar `40/20/40` (alianzas/cruces) vs `50/50` (directos VECY en el grupo).
+   - `buildGroup1MatchAlertPayload` + `dispatchGroup1MatchAlertIfEligible`: alerta consolidada 24/7 en 1 tarjeta con hasta 5 códigos `#M...` (`≥ 85%`), menciones azules seguras y CTA a `+57 316 656 9719`.
+   - `enqueueGroup1NewParticipants` + `buildGroup1BatchWelcomeMessage`: acumulador persistido en PostgreSQL (`pendingSessions`) que al completar 10 ingresos saluda en azul, entrega reglamento, conteo vivo de ofertas/demandas y enlaces a `/ofertas` y `/demandas`.
+3. **Moderación y Cableado (`groupModerationService.ts`, `whatsapp-match.ts`, `propertiesHandler.ts`):**
+   - Añadido `detectFestiveGreetingOrChainCard` (borrado *ipso facto* de tarjetas navideñas/fin de año y cadenas festivas), cableado `group-participants.update`, tutorial anti-notificaciones, manejo `@JanIA` y alertas MATCH en Grupo 1.
+4. **Pruebas, Semilla y Copy Final:** `group1CommunityAndMatchAlertsV34_64.test.ts` (6 tests `$0 COP`), **Suite 250** en `regression.test.ts`, semilla `seed-grupo1-match-vivo-buscador-bienvenida-enlaces-v34-64`, bump `v34.64` (`34.64.0`) y entrega de estados/difusión en formato nativo de WhatsApp.
+
 ### 📅 [2026-12-05] — JanIA v34.63: Retransmisión Temporal y Revisión Retroactiva a $0 COP de Mensajes de Tigo (antes Movistar) y Técnicos de Instalación hacia +573166569719 (v34.63 - 34.63.0)
 
 #### 1. Solicitud de Eduardo A. Rivera
