@@ -2,6 +2,7 @@ import React from 'react';
 import { CheckCircle2, Mail, MapPin, Phone, Globe } from 'lucide-react';
 import {
   formatTransactionLabel,
+  safeUnicodeSlice,
   type FichaBrandMode,
   type FichaCategoryConfig,
   type FichaSpecItem,
@@ -72,7 +73,9 @@ export default function PropertyBrochurePdf({
   const internalList: string[] = Array.isArray(property?.internalFeatures) ? property.internalFeatures.slice(0, 14) : [];
   const externalList: string[] = Array.isArray(property?.externalFeatures) ? property.externalFeatures.slice(0, 16) : [];
   const cappedDescription =
-    cleanDescription.length > 650 ? `${cleanDescription.slice(0, 647).trim()}...` : cleanDescription;
+    Array.from(cleanDescription).length > 650
+      ? `${safeUnicodeSlice(cleanDescription, 647).trim()}...`
+      : cleanDescription;
 
   const brandFooterLabel =
     brandMode === 'neutral'

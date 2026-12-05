@@ -13,6 +13,7 @@ import { FaXTwitter } from 'react-icons/fa6';
 import {
   buildFichaShareMessage,
   buildPropertyShareUrl,
+  safeEncodeURIComponent,
   type FichaBrandMode,
 } from '../../../shared/propertyFichaTemplates';
 
@@ -156,6 +157,7 @@ export default function PropertyShareSheetModal({
   }, [origin, propertyId, selectedMode, agentId, refToken]);
 
   const richMessage = useMemo(() => {
+    if (!isOpen) return '';
     return buildFichaShareMessage({
       property,
       mode: selectedMode,
@@ -163,7 +165,7 @@ export default function PropertyShareSheetModal({
       agencyName: agencyName || undefined,
       contactPhone: contactPhone || undefined,
     });
-  }, [property, selectedMode, cleanShareUrl, agencyName, contactPhone]);
+  }, [isOpen, property, selectedMode, cleanShareUrl, agencyName, contactPhone]);
 
   const copyToClipboard = async (value: string, kind: 'url' | 'text') => {
     try {
@@ -186,8 +188,8 @@ export default function PropertyShareSheetModal({
   };
 
   const activeMeta = MODE_OPTIONS.find((m) => m.id === selectedMode) || MODE_OPTIONS[0];
-  const encodedUrl = encodeURIComponent(cleanShareUrl);
-  const encodedWhatsapp = encodeURIComponent(richMessage);
+  const encodedUrl = safeEncodeURIComponent(cleanShareUrl);
+  const encodedWhatsapp = safeEncodeURIComponent(richMessage);
 
   return (
     <dialog

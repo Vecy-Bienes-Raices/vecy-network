@@ -43,6 +43,7 @@ import {
   formatTransactionLabel,
   getFichaCategoryConfig,
   resolveFichaCategory,
+  safeEncodeURIComponent,
   sanitizeTextForWhiteLabel,
   type FichaBrandMode,
   type FichaTemplateStyle,
@@ -514,7 +515,7 @@ export default function UnbrandedFicha({
     return u.toString();
   }, [cleanTrackedUrl]);
 
-  const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=140x140&margin=4&data=${encodeURIComponent(qrDestinationUrl)}`;
+  const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=140x140&margin=4&data=${safeEncodeURIComponent(qrDestinationUrl)}`;
 
   const shareMessage = useMemo(() => {
     if (!property) return '';
@@ -1351,7 +1352,7 @@ export default function UnbrandedFicha({
               Compartir rápido:
             </span>
             <a
-              href={`https://api.whatsapp.com/send?text=${encodeURIComponent(shareMessage)}`}
+              href={`https://api.whatsapp.com/send?text=${safeEncodeURIComponent(shareMessage)}`}
               target="_blank"
               rel="noopener noreferrer"
               className="w-10 h-10 flex items-center justify-center rounded-xl bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-400 border border-emerald-500/30"
@@ -1361,7 +1362,7 @@ export default function UnbrandedFicha({
               <FaWhatsapp className="w-4 h-4" />
             </a>
             <a
-              href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(cleanTrackedUrl)}`}
+              href={`https://www.facebook.com/sharer/sharer.php?u=${safeEncodeURIComponent(cleanTrackedUrl)}`}
               target="_blank"
               rel="noopener noreferrer"
               className="w-10 h-10 flex items-center justify-center rounded-xl bg-[#1877F2]/20 hover:bg-[#1877F2]/35 text-[#4e95f5] border border-[#1877F2]/30"
@@ -1371,7 +1372,7 @@ export default function UnbrandedFicha({
               <FaFacebook className="w-4 h-4" />
             </a>
             <a
-              href={`https://twitter.com/intent/tweet?url=${encodeURIComponent(cleanTrackedUrl)}`}
+              href={`https://twitter.com/intent/tweet?url=${safeEncodeURIComponent(cleanTrackedUrl)}`}
               target="_blank"
               rel="noopener noreferrer"
               className="w-10 h-10 flex items-center justify-center rounded-xl bg-white/10 hover:bg-white/20 border border-white/15"
@@ -1381,7 +1382,7 @@ export default function UnbrandedFicha({
               <FaXTwitter className="w-4 h-4" />
             </a>
             <a
-              href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(cleanTrackedUrl)}`}
+              href={`https://www.linkedin.com/sharing/share-offsite/?url=${safeEncodeURIComponent(cleanTrackedUrl)}`}
               target="_blank"
               rel="noopener noreferrer"
               className="w-10 h-10 flex items-center justify-center rounded-xl bg-[#0A66C2]/20 hover:bg-[#0A66C2]/35 text-[#499ce8] border border-[#0A66C2]/30"
@@ -1517,7 +1518,7 @@ export default function UnbrandedFicha({
           </div>
 
           <a
-            href={`https://api.whatsapp.com/send?text=${encodeURIComponent(shareMessage)}`}
+            href={`https://api.whatsapp.com/send?text=${safeEncodeURIComponent(shareMessage)}`}
             target="_blank"
             rel="noopener noreferrer"
             className="w-full py-3 px-4 rounded-xl bg-[#E6FFFA] hover:bg-[#CCFBF1] text-[#075E54] font-semibold text-sm flex items-center justify-center gap-2.5 transition-colors"
@@ -1527,7 +1528,7 @@ export default function UnbrandedFicha({
           </a>
 
           <a
-            href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(cleanTrackedUrl)}`}
+            href={`https://www.facebook.com/sharer/sharer.php?u=${safeEncodeURIComponent(cleanTrackedUrl)}`}
             target="_blank"
             rel="noopener noreferrer"
             className="w-full py-3 px-4 rounded-xl bg-[#EBF8FF] hover:bg-[#DBEAFE] text-[#1877F2] font-semibold text-sm flex items-center justify-center gap-2.5 transition-colors"
@@ -1537,7 +1538,7 @@ export default function UnbrandedFicha({
           </a>
 
           <a
-            href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(cleanTitle)}&url=${encodeURIComponent(cleanTrackedUrl)}`}
+            href={`https://twitter.com/intent/tweet?text=${safeEncodeURIComponent(cleanTitle)}&url=${safeEncodeURIComponent(cleanTrackedUrl)}`}
             target="_blank"
             rel="noopener noreferrer"
             className="w-full py-3 px-4 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-900 font-semibold text-sm flex items-center justify-center gap-2.5 transition-colors"
@@ -1547,7 +1548,7 @@ export default function UnbrandedFicha({
           </a>
 
           <a
-            href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(cleanTrackedUrl)}`}
+            href={`https://www.linkedin.com/sharing/share-offsite/?url=${safeEncodeURIComponent(cleanTrackedUrl)}`}
             target="_blank"
             rel="noopener noreferrer"
             className="w-full py-3 px-4 rounded-xl bg-[#E6F6FF] hover:bg-[#D1ECFF] text-[#0A66C2] font-semibold text-sm flex items-center justify-center gap-2.5 transition-colors"

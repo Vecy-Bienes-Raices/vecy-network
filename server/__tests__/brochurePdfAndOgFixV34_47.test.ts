@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { injectOpenGraphMeta } from "../_core/ogMetaService";
 import { VECY_VERSION } from "../../shared/const";
 import { cleanCOP, formatCOP, formatCOPFromDb } from "../../shared/currencyFormat";
+import { buildFichaShareMessage, safeEncodeURIComponent, safeUnicodeSlice } from "../../shared/propertyFichaTemplates";
 
 const root = path.resolve(import.meta.dirname, "../..");
 
@@ -152,5 +153,35 @@ describe("v34.47 — Brochure Técnico A4 PDF, Modal Compartir y Fix OpenGraph W
     expect(modalSrc).toContain("formatCOPFromDb");
     expect(modalSrc).toContain('<option value="Semiremodelado">Semiremodelado</option>');
     expect(modalSrc).toContain('<option value="Deteriorado">Deteriorado</option>');
+  });
+
+  it("7. buildFichaShareMessage, safeUnicodeSlice y safeEncodeURIComponent no lanzan URIError ante emojis en el límite de corte o surrogates huérfanos", () => {
+    const msg = buildFichaShareMessage({
+      property: {
+        id: 999,
+        name: "Apartamento\uD83D en Morato 🏠",
+        propertyType: "apartment",
+        transactionType: "venta",
+        price: 850000000,
+        description: `${"a".repeat(179)}🏠✨ Con excelente vista\uDC00`,
+        zone: "Morato",
+        city: "Bogotá",
+      },
+      mode: "neutral",
+      url: "https://vecygroup.com/ficha/999?mode=neutral",
+    });
+
+    expect(() => encodeURIComponent(msg)).not.toThrow();
+    expect(msg).toContain("🏠");
+
+    expect(safeUnicodeSlice(`${"a".repeat(179)}🏠`, 180)).toBe(`${"a".repeat(179)}🏠`);
+    expect(() => safeEncodeURIComponent("Casa \uD83D 🏠 Bogotá")).not.toThrow();
+    expect(decodeURIComponent(safeEncodeURIComponent("Casa \uD83D 🏠 Bogotá"))).toBe("Casa  🏠 Bogotá");
+
+    const shareModalSrc = fs.readFileSync(
+      path.resolve(root, "client/src/components/PropertyShareSheetModal.tsx"),
+      "utf-8",
+    );
+    expect(shareModalSrc).toContain("safeEncodeURIComponent");
   });
 });

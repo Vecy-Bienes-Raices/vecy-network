@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { useLocation } from 'wouter';
 import PropertyShareSheetModal from '@/components/PropertyShareSheetModal';
-import { buildCardSummaryMetrics } from '../../../shared/propertyFichaTemplates';
+import { buildCardSummaryMetrics, safeEncodeURIComponent } from '../../../shared/propertyFichaTemplates';
 import { filterPublicSafePropertyImages } from '../../../shared/antiBypassSanitizer';
 
 // ─── Tipos de propiedad soportados ────────────────────────────────────────────
@@ -434,7 +434,7 @@ export default function PropertyCard({
               onClick={(e) => {
                 e.stopPropagation();
                 const code = `ID-BOG-${(zone || locality || 'VECY').slice(0, 3).toUpperCase()}-${id}`;
-                navigate(`/agenda/${id}?nombre=${encodeURIComponent(formattedTitle || name)}&codigo=${encodeURIComponent(code)}`);
+                navigate(`/agenda/${id}?nombre=${safeEncodeURIComponent(formattedTitle || name)}&codigo=${safeEncodeURIComponent(code)}`);
               }}
               title="Agendar visita oficial para este inmueble"
             >

@@ -19,6 +19,7 @@ import {
   getPropertyCategoryGroup,
 } from '../../../../shared/colombiaCatalog';
 import { formatCOP, formatCOPFromDb, cleanCOP } from '../../../../shared/currencyFormat';
+import { safeUnicodeSlice } from '../../../../shared/propertyFichaTemplates';
 
 interface UnifiedPublishModalProps {
   isOpen: boolean;
@@ -1504,7 +1505,7 @@ export default function UnifiedPublishModal({
 
     const propertyPayload = {
       name: propName.trim(),
-      description: (propDescription || propRawText || '').trim().slice(0, 500),
+      description: safeUnicodeSlice((propDescription || propRawText || '').trim(), 500),
       propertyType: dbPropertyType as any,
       transactionType: (propTxType === 'permuta' ? 'venta_permuta' : propTxType) as any,
       price: effectivePrice,

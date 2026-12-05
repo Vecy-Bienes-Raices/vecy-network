@@ -497,6 +497,38 @@ export function buildCardSummaryMetrics(property: any): CardKpiMetric[] {
   }
 }
 
+export function sanitizeUnicodeSurrogates(value: string): string {
+  const str = String(value ?? "");
+  let out = "";
+  for (let i = 0; i < str.length; i++) {
+    const code = str.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = i + 1 < str.length ? str.charCodeAt(i + 1) : 0;
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        out += str[i] + str[i + 1];
+        i++;
+      }
+    } else if (code < 0xdc00 || code > 0xdfff) {
+      out += str[i];
+    }
+  }
+  return out;
+}
+
+export function safeUnicodeSlice(value: string, maxCodePoints: number): string {
+  const clean = sanitizeUnicodeSurrogates(value);
+  return Array.from(clean).slice(0, maxCodePoints).join("");
+}
+
+export function safeEncodeURIComponent(value: string): string {
+  const clean = sanitizeUnicodeSurrogates(value);
+  try {
+    return encodeURIComponent(clean);
+  } catch {
+    return encodeURIComponent(clean.replace(/[\uD800-\uDFFF]/g, ""));
+  }
+}
+
 export function buildPropertyShareUrl(params: {
   origin: string;
   propertyId: number | string;
@@ -507,7 +539,7 @@ export function buildPropertyShareUrl(params: {
   templateStyle?: FichaTemplateStyle;
 }): string {
   const cleanOrigin = (params.origin || "").replace(/\/+$/, "");
-  const id = encodeURIComponent(String(params.propertyId));
+  const id = safeEncodeURIComponent(String(params.propertyId));
   const query = new URLSearchParams();
   query.set("mode", params.mode);
 
@@ -555,11 +587,14 @@ export function buildFichaShareMessage(params: {
     .map((m) => `• *${m.label}:* ${m.value}`)
     .join("\n");
 
-  const rawTitle = sanitizeTextForWhiteLabel(property?.name || `${tipoExacto} en ${sector}`, mode);
-  const cleanSnippet = sanitizeTextForWhiteLabel(property?.description || "", mode)
-    .replace(/\s+/g, " ")
-    .slice(0, 180)
-    .trim();
+  const rawTitle = sanitizeUnicodeSurrogates(
+    sanitizeTextForWhiteLabel(property?.name || `${tipoExacto} en ${sector}`, mode),
+  );
+  const rawSnippet = sanitizeUnicodeSurrogates(
+    sanitizeTextForWhiteLabel(property?.description || "", mode).replace(/\s+/g, " ").trim(),
+  );
+  const cleanSnippet = safeUnicodeSlice(rawSnippet, 180).trim();
+  const wasSnippetTruncated = Array.from(rawSnippet).length > 180;
 
   const lines: string[] = [
     `${cfg.badgeEmoji} *${rawTitle.toUpperCase()}*`,
@@ -569,7 +604,7 @@ export function buildFichaShareMessage(params: {
 
   if (sector) lines.push(`📍 *Ubicación:* ${sector}`);
   if (kpis) lines.push("", kpis);
-  if (cleanSnippet) lines.push("", `✨ ${cleanSnippet}${cleanSnippet.length >= 180 ? "..." : ""}`);
+  if (cleanSnippet) lines.push("", `✨ ${cleanSnippet}${wasSnippetTruncated ? "..." : ""}`);
 
   if (mode === "branded" && agencyName) {
     lines.push("", `🏢 *Presentado por:* ${agencyName}${contactPhone ? ` · ${contactPhone}` : ""}`);
@@ -578,5 +613,5 @@ export function buildFichaShareMessage(params: {
   }
 
   lines.push("", `🔗 *Ver ficha completa, fotos y detalles:*`, url);
-  return lines.join("\n");
+  return sanitizeUnicodeSurrogates(lines.join("\n"));
 }

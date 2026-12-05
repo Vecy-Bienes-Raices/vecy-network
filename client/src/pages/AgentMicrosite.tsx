@@ -13,7 +13,7 @@ import {
 import ShareModal from '@/components/ShareModal';
 import PropertyShareSheetModal from '@/components/PropertyShareSheetModal';
 import { extractTenantSlugFromHost } from '../../../shared/whitelabel';
-import { buildCardSummaryMetrics } from '../../../shared/propertyFichaTemplates';
+import { buildCardSummaryMetrics, safeEncodeURIComponent } from '../../../shared/propertyFichaTemplates';
 import { toast } from 'sonner';
 
 interface AgentMicrositeProps {
@@ -333,7 +333,7 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
               const brandedFichaUrl = `/ficha/${prop.id}?mode=branded&agentId=${agent.id}`;
               const neutralFichaUrl = `/ficha/${prop.id}?mode=neutral`;
               const detailUrl = `/ficha/${prop.id}?mode=branded&agentId=${agent.id}`;
-              const agendaUrl = `/agenda/${prop.id}?agentId=${agent.id}&nombre=${encodeURIComponent(prop.name)}`;
+              const agendaUrl = `/agenda/${prop.id}?agentId=${agent.id}&nombre=${safeEncodeURIComponent(prop.name)}`;
               const kpiMetrics = buildCardSummaryMetrics(prop);
 
               return (

@@ -40,7 +40,7 @@ import UnbrandedFicha from '@/pages/UnbrandedFicha';
 import UnifiedPublishModal from '@/components/publish/UnifiedPublishModal';
 import { ScrollReveal } from '@/components/ScrollReveal';
 import { useAuth } from '@/_core/hooks/useAuth';
-import { buildCategorySpecs } from '../../../shared/propertyFichaTemplates';
+import { buildCategorySpecs, safeEncodeURIComponent } from '../../../shared/propertyFichaTemplates';
 import {
   filterPublicSafePropertyImages,
   stripExternalBrokerContactsFromText,
@@ -317,7 +317,7 @@ export default function PropertyDetail() {
             <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-2.5 sm:gap-3 mt-5 sm:mt-6">
               <button
                 onClick={() => {
-                  navigate(`/agenda/${property.id}?nombre=${encodeURIComponent(property.name)}&codigo=${encodeURIComponent(refCode)}`);
+                  navigate(`/agenda/${property.id}?nombre=${safeEncodeURIComponent(property.name)}&codigo=${safeEncodeURIComponent(refCode)}`);
                 }}
                 className="btn-gold w-full sm:w-auto justify-center px-8 py-3.5 shadow-[0_0_25px_rgba(191,149,63,0.4)] hover:scale-105 transition-all font-black tracking-widest text-xs uppercase text-black inline-flex items-center gap-2 cursor-pointer"
                 title="Agendar visita oficial con Vecy Agenda"
@@ -420,7 +420,7 @@ export default function PropertyDetail() {
                 price={Number(property.price || 0)}
                 refCode={refCode}
                 onRequestVisit={() => {
-                  navigate(`/agenda/${property.id}?nombre=${encodeURIComponent(stripExternalBrokerContactsFromText(property.name) || property.name)}&codigo=${encodeURIComponent(refCode)}${effectiveAgentId ? `&agentId=${effectiveAgentId}` : ''}`);
+                  navigate(`/agenda/${property.id}?nombre=${safeEncodeURIComponent(stripExternalBrokerContactsFromText(property.name) || property.name)}&codigo=${safeEncodeURIComponent(refCode)}${effectiveAgentId ? `&agentId=${effectiveAgentId}` : ''}`);
                 }}
               />
             </ScrollReveal>
@@ -602,7 +602,7 @@ export default function PropertyDetail() {
                 <div className="space-y-3 pt-4 border-t border-white/10">
                   <button
                     onClick={() => {
-                      navigate(`/agenda/${property.id}?nombre=${encodeURIComponent(property.name)}&codigo=${encodeURIComponent(refCode)}${effectiveAgentId ? `&agentId=${effectiveAgentId}` : ''}`);
+                      navigate(`/agenda/${property.id}?nombre=${safeEncodeURIComponent(property.name)}&codigo=${safeEncodeURIComponent(refCode)}${effectiveAgentId ? `&agentId=${effectiveAgentId}` : ''}`);
                     }}
                     className="w-full btn-gold py-4 text-xs font-black uppercase tracking-widest flex items-center justify-center gap-2 shadow-[0_0_25px_rgba(191,149,63,0.4)] cursor-pointer"
                   >
