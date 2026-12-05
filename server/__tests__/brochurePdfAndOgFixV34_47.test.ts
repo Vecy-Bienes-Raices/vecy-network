@@ -183,5 +183,15 @@ describe("v34.47 — Brochure Técnico A4 PDF, Modal Compartir y Fix OpenGraph W
       "utf-8",
     );
     expect(shareModalSrc).toContain("safeEncodeURIComponent");
+
+    for (const relPath of [
+      "client/src/components/ShareModal.tsx",
+      "client/src/components/admin/AdminMatches.tsx",
+      "client/src/components/admin/AdminAgenda.tsx",
+      "client/src/components/agenda-pro/GraciasScreen.jsx",
+    ]) {
+      const content = fs.readFileSync(path.resolve(root, relPath), "utf-8");
+      expect(content).toContain("safeEncodeURIComponent");
+    }
   });
 });

@@ -2,6 +2,7 @@ import { X, Copy, CheckCheck, Calendar } from 'lucide-react';
 import { FaWhatsapp, FaFacebook, FaLinkedin } from 'react-icons/fa';
 import { FaXTwitter } from 'react-icons/fa6';
 import { useState } from 'react';
+import { safeEncodeURIComponent } from '../../../shared/propertyFichaTemplates';
 
 interface ShareModalProps {
   isOpen: boolean;
@@ -19,8 +20,8 @@ export default function ShareModal({ isOpen, onClose, modalTitle = "Compartir", 
 
   if (!isOpen) return null;
 
-  const encodedUrl = encodeURIComponent(url);
-  const encodedText = encodeURIComponent(text);
+  const encodedUrl = safeEncodeURIComponent(url);
+  const encodedText = safeEncodeURIComponent(text);
 
   const shareOptions = [
     {

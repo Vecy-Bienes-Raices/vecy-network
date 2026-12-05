@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation } from 'wouter';
 import { Button } from '@/components/ui/button';
+import { safeEncodeURIComponent } from '../../../../shared/propertyFichaTemplates';
 
 function AnimatedCheck() {
   return (
@@ -37,9 +38,9 @@ export default function GraciasScreen({ formData, propertyName, onBackToCatalog 
   const nombreSolicitante = formData?.solicitante_nombre?.split(' ')[0] || 'tú';
   const emailSolicitante = formData?.solicitante_email || 'tu correo';
 
-  const calTitle = encodeURIComponent(`Cita Vecy: ${propertyName || 'Inmueble'} (${formData?.codigo_inmueble || 'Vecy'})`);
-  const calDetails = encodeURIComponent(`Solicitud de cita confirmada en Vecy Bienes Raíces. Atención Bróker: +57 316 6569719. Inmueble: ${propertyName || ''}`);
-  const calLocation = encodeURIComponent(propertyName || 'Bogotá, Colombia');
+  const calTitle = safeEncodeURIComponent(`Cita Vecy: ${propertyName || 'Inmueble'} (${formData?.codigo_inmueble || 'Vecy'})`);
+  const calDetails = safeEncodeURIComponent(`Solicitud de cita confirmada en Vecy Bienes Raíces. Atención Bróker: +57 316 6569719. Inmueble: ${propertyName || ''}`);
+  const calLocation = safeEncodeURIComponent(propertyName || 'Bogotá, Colombia');
   const googleCalUrl = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${calTitle}&details=${calDetails}&location=${calLocation}`;
 
   return (

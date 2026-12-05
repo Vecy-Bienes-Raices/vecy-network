@@ -8,6 +8,7 @@ import {
   Edit3, Save, RotateCcw
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { safeEncodeURIComponent } from '../../../../shared/propertyFichaTemplates';
 
 export default function AdminAgenda() {
   const [searchTerm, setSearchTerm] = useState('');
@@ -390,7 +391,7 @@ Sistema: Vecy Bienes Raíces — Red Inmobiliaria Colaborativa`;
                   const docNum = item.solicitanteNumeroDocumento || '';
                   const cleanPhone = (item.solicitanteCelular || '').replace(/\D/g, '');
                   const formattedPhone = cleanPhone.startsWith('57') ? cleanPhone : `57${cleanPhone}`;
-                  const waMessage = encodeURIComponent(
+                  const waMessage = safeEncodeURIComponent(
                     `Hola ${item.solicitanteNombre || ''}, te saludamos de VECY BIENES RAÍCES respecto a tu solicitud de agenda #${item.solicitudId || item.id} para el inmueble: ${item.nombreInmueble || item.codigoInmueble || ''}.`
                   );
 
@@ -819,7 +820,7 @@ Sistema: Vecy Bienes Raíces — Red Inmobiliaria Colaborativa`;
                             <span className="text-zinc-200 font-bold">{selectedSolicitud.solicitanteCelular || 'N/A'}</span>
                             {selectedSolicitud.solicitanteCelular && (
                               <a
-                                href={`https://wa.me/${(selectedSolicitud.solicitanteCelular || '').replace(/\D/g, '').startsWith('57') ? (selectedSolicitud.solicitanteCelular || '').replace(/\D/g, '') : `57${(selectedSolicitud.solicitanteCelular || '').replace(/\D/g, '')}`}?text=${encodeURIComponent(`Hola ${selectedSolicitud.solicitanteNombre || ''}, te saludamos de VECY BIENES RAÍCES respecto a tu solicitud de agenda #${selectedSolicitud.solicitudId || selectedSolicitud.id} para ${selectedSolicitud.nombreInmueble || selectedSolicitud.codigoInmueble || 'el inmueble'}.`)}`}
+                                href={`https://wa.me/${(selectedSolicitud.solicitanteCelular || '').replace(/\D/g, '').startsWith('57') ? (selectedSolicitud.solicitanteCelular || '').replace(/\D/g, '') : `57${(selectedSolicitud.solicitanteCelular || '').replace(/\D/g, '')}`}?text=${safeEncodeURIComponent(`Hola ${selectedSolicitud.solicitanteNombre || ''}, te saludamos de VECY BIENES RAÍCES respecto a tu solicitud de agenda #${selectedSolicitud.solicitudId || selectedSolicitud.id} para ${selectedSolicitud.nombreInmueble || selectedSolicitud.codigoInmueble || 'el inmueble'}.`)}`}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[10px] font-bold inline-flex items-center gap-1 hover:bg-emerald-500/25 transition-all"
@@ -1311,7 +1312,7 @@ Sistema: Vecy Bienes Raíces — Red Inmobiliaria Colaborativa`;
 
                 {selectedSolicitud.solicitanteCelular && (
                   <a
-                    href={`https://wa.me/${(selectedSolicitud.solicitanteCelular || '').replace(/\D/g, '').startsWith('57') ? (selectedSolicitud.solicitanteCelular || '').replace(/\D/g, '') : `57${(selectedSolicitud.solicitanteCelular || '').replace(/\D/g, '')}`}?text=${encodeURIComponent(`Hola ${selectedSolicitud.solicitanteNombre || ''}, te saludamos de VECY BIENES RAÍCES respecto a tu solicitud de agenda #${selectedSolicitud.solicitudId || selectedSolicitud.id} para el inmueble ${selectedSolicitud.nombreInmueble || selectedSolicitud.codigoInmueble || ''}.`)}`}
+                    href={`https://wa.me/${(selectedSolicitud.solicitanteCelular || '').replace(/\D/g, '').startsWith('57') ? (selectedSolicitud.solicitanteCelular || '').replace(/\D/g, '') : `57${(selectedSolicitud.solicitanteCelular || '').replace(/\D/g, '')}`}?text=${safeEncodeURIComponent(`Hola ${selectedSolicitud.solicitanteNombre || ''}, te saludamos de VECY BIENES RAÍCES respecto a tu solicitud de agenda #${selectedSolicitud.solicitudId || selectedSolicitud.id} para el inmueble ${selectedSolicitud.nombreInmueble || selectedSolicitud.codigoInmueble || ''}.`)}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer"
