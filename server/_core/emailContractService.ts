@@ -303,9 +303,9 @@ export async function createContractPdf(rawFormData: SolicitudEmailPayload): Pro
   // Cláusula Segunda
   const tipoNegocio = formData.opcion_negocio || "Venta";
   const honorariosCorresponde = tipoNegocio.toLowerCase().includes("arriendo")
-    ? "un canon neto de arrendamiento sin incluir administración (si fuera venta es el 3% sobre el valor total de venta)"
-    : "el 3% sobre el valor total de la venta (si fuera arriendo es un canon neto de arrendamiento sin incluir administración)";
-  const clausula2Text = `Los honorarios derivados de la comisión final efectivamente cobrada por el perfeccionamiento del negocio de Venta (en este caso es ${tipoNegocio}) que corresponde a ${honorariosCorresponde} serán distribuidos en partes iguales (50% para cada parte), salvo pacto distinto anexo y por escrito. En caso de que EL AGENTE 2 actúe bajo la figura de simple referenciador (únicamente refiere al cliente o al colega) sin participar activamente en el acompañamiento presencial, las negociaciones o el cierre legal, su participación corresponderá estrictamente al 10% de la comisión.`;
+    ? "un (1) canon neto mensual de arrendamiento sin incluir cuota de administración, pagadero una sola vez al concretarse el negocio (sin duplicación automática por duración, salvo excepción expresa aprobada y aceptada por correo por el propietario; si fuera venta es la comisión pactada, con referencia comercial del 3% sobre el valor total de venta)"
+    : "la comisión pactada sobre el valor total de la venta (referencia comercial del 3%; si fuera arriendo es un canon neto mensual sin incluir administración, pago único al concretarse)";
+  const clausula2Text = `Los honorarios derivados de la comisión pactada y efectivamente cobrada por el perfeccionamiento del negocio (en este caso ${tipoNegocio}), equivalentes a ${honorariosCorresponde}, serán distribuidos en partes iguales (50% para cada parte), salvo esquema colaborativo 40/20/40 (40% captación, 10% VECY, 10% Bolsa de agentes difusores, 40% colocación) o pacto distinto anexo y por escrito. En caso de que EL AGENTE 2 actúe bajo la figura de simple referenciador (únicamente refiere al cliente o al colega) sin participar activamente en el acompañamiento presencial, las negociaciones o el cierre legal, su participación corresponderá estrictamente al 10% de la comisión.`;
   y = drawClause("CLÁUSULA SEGUNDA: HONORARIOS Y PROPORCIÓN", [{ text: clausula2Text, font }], y);
 
   // Cláusula Tercera

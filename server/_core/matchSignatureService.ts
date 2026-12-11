@@ -80,7 +80,7 @@ function getTermsClausesForRole(userRole: string): {
     title: "TÉRMINOS DE ACOMPAÑAMIENTO COMERCIAL VECY BIENES RAÍCES Y POLÍTICA DE PRIVACIDAD",
     clauses: [
       "1. Acompañamiento Centralizado y Seguro: El acceso a los códigos de cruce #M... y PROP-... se otorga para coordinar visitas y estudio documental únicamente a través de Eduardo Rivera y Jani Alves (+57 316 656 9719), garantizando seguridad jurídica y prevención de fraudes.",
-      "2. Reglas Comerciales y Cero Elusión: Para propietarios directos en gestión de corretaje aplica la comisión de ley del 3% sobre el valor de venta o 1 canon neto mensual (sin incluir administración) en arriendo. Para compradores o arrendatarios finales el acompañamiento de búsqueda es gratuito y sin recargos ocultos.",
+      "2. Reglas Comerciales y Cero Elusión: Para propietarios directos en gestión de corretaje aplica la comisión pactada (referencia comercial del 3% sobre el valor de venta) o un (1) canon neto mensual pactado (sin incluir administración, pago único al concretarse el negocio) en arriendo. Para compradores o arrendatarios finales el acompañamiento de búsqueda es gratuito y sin recargos ocultos.",
       "3. Confidencialidad y Uso Exclusivo: Los datos de los inmuebles y códigos entregados son para uso personal e intransferible del firmante, comprometiéndose a no contactar ni cerrar por fuera de la mesa oficial VECY sobre opciones presentadas mediante este Match.",
       "4. Protección de Datos (Ley 1581 de 2012): Autoriza expresamente a VECY BIENES RAÍCES el tratamiento de sus datos de identificación, firma electrónica, IP y estampa cronológica conforme a la Ley 527 de 1999 (validez jurídica de mensajes de datos)."
     ],

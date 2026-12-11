@@ -15,6 +15,7 @@ import { billingRouter } from "./routers/billing";
 import { crmRouter } from "./routers/crm";
 import { emailAutomationRouter } from "./routers/emailAutomation";
 import { whatsappInboxRouter } from "./routers/whatsappInbox";
+import { operationCommissionRouter } from "./routers/operationCommission";
 import { publicProcedure, router } from "./_core/trpc";
 import { z } from "zod";
 import { upsertUser, getUserByOpenId } from "./db";
@@ -111,6 +112,7 @@ export const appRouter = router({
   crm: crmRouter,
   emailAutomation: emailAutomationRouter,
   whatsappInbox: whatsappInboxRouter,
+  operationCommission: operationCommissionRouter,
   github: githubRouter,
   images: imagesRouter,
 
