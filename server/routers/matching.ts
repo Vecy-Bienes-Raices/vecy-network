@@ -6,9 +6,68 @@ import { properties, requirements, propertyMatches, requirementProposals } from 
 import { eq, and, desc } from "drizzle-orm";
 import { evaluarMatch, calcularScoreMatch } from "../_core/matching";
 import { scrubCompetitorAndContactInfo } from "../_core/urlImportService";
+import { stripExternalBrokerContactsFromText } from "../../shared/antiBypassSanitizer";
 import { createMatchSignatureRequest, getMatchSignatureRequest } from "../_core/matchSignatureService";
 
 export const VECY_MIN_MATCH_SCORE = 85;
+
+const PRIVATE_PUBLIC_REQ_KEYS = new Set([
+  "privateflyerurls",
+  "telefono",
+  "phone",
+  "celular",
+  "whatsapp",
+  "email",
+  "correo",
+  "contacto",
+  "contact",
+  "enlaceorigen",
+  "sourceurl",
+  "advisorphone",
+  "idusuariowhatsapp",
+  "nombreusuariowhatsapp",
+  "origennombre",
+  "userid",
+]);
+
+const PRIVATE_EXTRA_KEY_RE =
+  /(?:telefono|phone|celular|whatsapp|correo|email|contacto|privateflyer|enlaceorigen|sourceurl)/i;
+
+export function sanitizePublicFreeText(raw?: string | null): string {
+  if (!raw || typeof raw !== "string") return "";
+  // Limpiar enlaces directos wa.me / t.me / chat.whatsapp.com antes y después para evitar residuos "wa.me/"
+  let cleaned = raw.replace(/\b(?:wa\.me|t\.me|chat\.whatsapp\.com)(?:\/[^\s)]*)?/gi, " ");
+  cleaned = scrubCompetitorAndContactInfo(cleaned);
+  cleaned = stripExternalBrokerContactsFromText(cleaned);
+  cleaned = cleaned
+    .replace(/\b(?:wa\.me|t\.me|chat\.whatsapp\.com)(?:\/[^\s)]*)?/gi, " ")
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, " ")
+    .replace(/(?<!\$)\b(?:\+?57[\s.-]?)?3\d{2}[\s.-]?\d{3}[\s.-]?\d{4}\b(?!(?:\s*(?:m2|m²|cop|millones|mm)\b))/gi, " ")
+    .replace(/\s{2,}/g, " ")
+    .replace(/\s+([,.;:!?])/g, "$1")
+    .trim();
+  return cleaned;
+}
+
+export function sanitizePublicValueDeep(value: unknown, depth = 0): unknown {
+  if (value === null || value === undefined) return value;
+  if (depth >= 6) return null;
+  if (typeof value === "string") {
+    return sanitizePublicFreeText(value);
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => sanitizePublicValueDeep(item, depth + 1));
+  }
+  if (typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (PRIVATE_PUBLIC_REQ_KEYS.has(k.toLowerCase()) || PRIVATE_EXTRA_KEY_RE.test(k)) continue;
+      out[k] = sanitizePublicValueDeep(v, depth + 1);
+    }
+    return out;
+  }
+  return value;
+}
 
 function maskAdvisorDisplayName(rawName?: string | null): string {
   const clean = scrubCompetitorAndContactInfo(rawName || "")
@@ -33,24 +92,27 @@ export function shieldRequirementForPublicView<T extends Record<string, any>>(
   idUsuarioWhatsapp: null;
   nombreUsuarioWhatsapp: string;
 } {
-  const extras =
-    typeof req.caracteristicasDeseadas === "object" && req.caracteristicasDeseadas
-      ? { ...req.caracteristicasDeseadas }
-      : req.caracteristicasDeseadas;
-
-  if (extras && typeof extras === "object" && typeof extras.otrasEspecificaciones === "string") {
-    extras.otrasEspecificaciones = scrubCompetitorAndContactInfo(extras.otrasEspecificaciones);
-  }
+  const extras = sanitizePublicValueDeep(req.caracteristicasDeseadas);
+  const cleanName = sanitizePublicFreeText(req.name);
+  const fallbackName = `Requerimiento ${req.tipoInmuebleDeseado || "inmueble"}`.trim();
 
   return {
     ...req,
+    userId: null,
     idUsuarioWhatsapp: null,
     enlaceOrigen: null,
+    origenNombre: null,
     nombreUsuarioWhatsapp: maskAdvisorDisplayName(req.nombreUsuarioWhatsapp || req.origenNombre),
-    rawText: typeof req.rawText === "string" ? scrubCompetitorAndContactInfo(req.rawText) : req.rawText,
+    name: cleanName || fallbackName,
+    ciudadDeseada: typeof req.ciudadDeseada === "string" ? sanitizePublicFreeText(req.ciudadDeseada) : req.ciudadDeseada,
+    addressCity: typeof req.addressCity === "string" ? sanitizePublicFreeText(req.addressCity) : req.addressCity,
+    zonaDeseada: typeof req.zonaDeseada === "string" ? sanitizePublicFreeText(req.zonaDeseada) : req.zonaDeseada,
+    addressNeighborhood: typeof req.addressNeighborhood === "string" ? sanitizePublicFreeText(req.addressNeighborhood) : req.addressNeighborhood,
+    addressLocality: typeof req.addressLocality === "string" ? sanitizePublicFreeText(req.addressLocality) : req.addressLocality,
+    rawText: typeof req.rawText === "string" ? sanitizePublicFreeText(req.rawText) : req.rawText,
     anonymizedPublicSummary:
       typeof req.anonymizedPublicSummary === "string"
-        ? scrubCompetitorAndContactInfo(req.anonymizedPublicSummary)
+        ? sanitizePublicFreeText(req.anonymizedPublicSummary)
         : req.anonymizedPublicSummary,
     caracteristicasDeseadas: extras,
     contactShielded: true as const,

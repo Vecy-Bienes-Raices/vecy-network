@@ -593,13 +593,8 @@ export function buildGroup1MatchAlertPayload(params: {
     const counterpartGroupJid = findCounterpartJidInGroup(m.idUsuarioWhatsapp, params.groupParticipants);
     let counterpartMentionSuffix = "";
     if (counterpartGroupJid && counterpartGroupJid !== pubTag.mentionJid) {
-      const cpTag = buildBlueMentionTag(counterpartGroupJid);
-      if (cpTag.mentionJid && !mentions.includes(cpTag.mentionJid)) {
-        mentions.push(cpTag.mentionJid);
-      }
-      if (cpTag.digits) {
-        counterpartMentionSuffix = ` · 👤 Contraparte en grupo: ${cpTag.mentionText}`;
-      }
+      // Doctrina anti-bypass: jamás exponer dígitos telefónicos ni @mención de la contraparte en texto visible del grupo.
+      counterpartMentionSuffix = " · 🔒 Contraparte verificada en Red VECY";
     }
 
     matchLines.push(

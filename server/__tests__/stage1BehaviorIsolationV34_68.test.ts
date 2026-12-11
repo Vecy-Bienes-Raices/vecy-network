@@ -1,9 +1,47 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { TRPCError } from "@trpc/server";
 
 import { getTableName } from "drizzle-orm";
+
+function snakeToCamelKey(name: string): string {
+  return name.replace(/_([a-z])/g, (_, ch: string) => ch.toUpperCase());
+}
+
+function extractEqPredicates(expr: any, out: Array<{ col: string; val: unknown }> = []): Array<{ col: string; val: unknown }> {
+  if (!expr || typeof expr !== "object") return out;
+  const chunks = (expr as any).queryChunks;
+  if (!Array.isArray(chunks)) return out;
+
+  if (
+    chunks.length === 5 &&
+    chunks[1]?.name &&
+    Array.isArray(chunks[2]?.value) &&
+    chunks[2].value[0] === " = " &&
+    chunks[3] &&
+    "value" in chunks[3]
+  ) {
+    out.push({ col: String(chunks[1].name), val: chunks[3].value });
+    return out;
+  }
+
+  for (const ch of chunks) {
+    if (ch && typeof ch === "object" && Array.isArray((ch as any).queryChunks)) {
+      extractEqPredicates(ch, out);
+    }
+  }
+  return out;
+}
+
+function matchesPredicates(row: Record<string, any>, predicates: Array<{ col: string; val: unknown }>): boolean {
+  for (const { col, val } of predicates) {
+    const camel = snakeToCamelKey(col);
+    const actual = col in row ? row[col] : row[camel];
+    if (actual !== val) return false;
+  }
+  return true;
+}
 
 // Base de datos in-memory aislada para probar comportamiento real de routers sin tocar Postgres ni producción
 const memDbState = vi.hoisted(() => ({
@@ -13,10 +51,16 @@ const memDbState = vi.hoisted(() => ({
   users: [] as any[],
   propertyImages: [] as any[],
   requirementProposals: [] as any[],
-  nextReqId: 500,
+  conversations: [] as any[],
+  messages: [] as any[],
+  nextPropId: 1500,
+  nextReqId: 5000,
+  nextMatchId: 9100,
+  nextConvId: 700,
+  nextMsgId: 900,
 }));
 
-function buildSelectBuilder(tableObj: any) {
+function buildSelectBuilder(tableObj: any, selectedCols?: Record<string, any>) {
   const resolveName = (tbl: any) => {
     try {
       return tbl ? getTableName(tbl) : "";
@@ -33,10 +77,13 @@ function buildSelectBuilder(tableObj: any) {
     if (tableName === "users") return [...memDbState.users];
     if (tableName === "propertyImages") return [...memDbState.propertyImages];
     if (tableName === "requirementProposals") return [...memDbState.requirementProposals];
+    if (tableName === "conversations") return [...memDbState.conversations];
+    if (tableName === "messages") return [...memDbState.messages];
     return [];
   };
 
   let joinedTables: string[] = [];
+  let eqPredicates: Array<{ col: string; val: unknown }> = [];
 
   const execRows = () => {
     const baseRows = getRows();
@@ -48,10 +95,25 @@ function buildSelectBuilder(tableObj: any) {
         requirement: memDbState.requirements.find((r) => r.id === pm.requirementId) || memDbState.requirements[0] || {},
       }));
     }
-    if (tableName === "propertyMatches" && joinedTables.length === 0) {
+    const isRejectedPairsQuery =
+      tableName === "propertyMatches" &&
+      joinedTables.length === 0 &&
+      selectedCols &&
+      Object.keys(selectedCols).length === 2 &&
+      "propertyId" in selectedCols &&
+      "requirementId" in selectedCols;
+
+    if (isRejectedPairsQuery) {
       return memDbState.propertyMatches.filter(
         (m) => m.status === "rejected" || m.status === "rechazado",
       );
+    }
+
+    if (eqPredicates.length > 0) {
+      const colNames = new Set(eqPredicates.map((p) => p.col));
+      // Cuando findMatchesForProperty/findMatchesForRequirement consultan solo por status='active' / available=true,
+      // o cuando consultamos por id / sessionId / userId / requirementId, evaluamos todos los predicados disponibles.
+      return baseRows.filter((row) => matchesPredicates(row, eqPredicates));
     }
     return baseRows;
   };
@@ -66,7 +128,10 @@ function buildSelectBuilder(tableObj: any) {
       if (name) joinedTables.push(name);
       return chain;
     },
-    where() {
+    where(expr?: any) {
+      if (expr) {
+        eqPredicates = extractEqPredicates(expr);
+      }
       return chain;
     },
     orderBy() {
@@ -86,8 +151,8 @@ function buildSelectBuilder(tableObj: any) {
 }
 
 const mockDb = vi.hoisted(() => ({
-  select(_cols?: any) {
-    return buildSelectBuilder(null);
+  select(cols?: any) {
+    return buildSelectBuilder(null, cols);
   },
   insert(tbl: any) {
     let tableName = "";
@@ -98,29 +163,51 @@ const mockDb = vi.hoisted(() => ({
     }
     return {
       values(vals: any) {
-        const record = {
-          id: tableName === "requirements" ? memDbState.nextReqId++ : Date.now(),
-          createdAt: new Date(),
-          updatedAt: new Date(),
-          ...vals,
-        };
-        if (tableName === "requirements") {
-          memDbState.requirements.push(record);
-        } else if (tableName === "properties") {
-          memDbState.properties.push(record);
-        }
+        const list = Array.isArray(vals) ? vals : [vals];
+        const insertedRecords = list.map((item) => {
+          const nextId =
+            tableName === "requirements"
+              ? memDbState.nextReqId++
+              : tableName === "properties"
+                ? memDbState.nextPropId++
+                : tableName === "propertyMatches"
+                  ? memDbState.nextMatchId++
+                  : tableName === "conversations"
+                    ? memDbState.nextConvId++
+                    : tableName === "messages"
+                      ? memDbState.nextMsgId++
+                      : Date.now();
+          const record = {
+            id: nextId,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+            ...item,
+          };
+          if (tableName === "requirements") {
+            memDbState.requirements.push(record);
+          } else if (tableName === "properties") {
+            memDbState.properties.push(record);
+          } else if (tableName === "propertyMatches") {
+            memDbState.propertyMatches.push(record);
+          } else if (tableName === "conversations") {
+            memDbState.conversations.push(record);
+          } else if (tableName === "messages") {
+            memDbState.messages.push(record);
+          }
+          return record;
+        });
         return {
           returning() {
-            return Promise.resolve([record]);
+            return Promise.resolve(insertedRecords);
           },
           onConflictDoNothing() {
-            return Promise.resolve([record]);
+            return Promise.resolve(insertedRecords);
           },
           onConflictDoUpdate() {
-            return Promise.resolve([record]);
+            return Promise.resolve(insertedRecords);
           },
           then(resolve: any, reject: any) {
-            return Promise.resolve([record]).then(resolve, reject);
+            return Promise.resolve(insertedRecords).then(resolve, reject);
           },
         };
       },
@@ -136,18 +223,34 @@ const mockDb = vi.hoisted(() => ({
     return {
       set(vals: any) {
         return {
-          where() {
-            if (tableName === "users" && memDbState.users[0]) {
-              Object.assign(memDbState.users[0], vals);
+          where(expr?: any) {
+            const preds = expr ? extractEqPredicates(expr) : [];
+            let updated: any[] = [];
+            const targetList =
+              tableName === "users"
+                ? memDbState.users
+                : tableName === "conversations"
+                  ? memDbState.conversations
+                  : tableName === "properties"
+                    ? memDbState.properties
+                    : tableName === "requirements"
+                      ? memDbState.requirements
+                      : null;
+            if (targetList) {
+              for (const row of targetList) {
+                const shouldUpdate = !expr || (preds.length > 0 && matchesPredicates(row, preds));
+                if (shouldUpdate) {
+                  Object.assign(row, vals);
+                  updated.push(row);
+                }
+              }
             }
             return {
               returning() {
-                return Promise.resolve(
-                  tableName === "users" && memDbState.users[0] ? [memDbState.users[0]] : [vals],
-                );
+                return Promise.resolve(updated.length > 0 ? updated : [vals]);
               },
               then(resolve: any, reject: any) {
-                return Promise.resolve([vals]).then(resolve, reject);
+                return Promise.resolve(updated.length > 0 ? updated : [vals]).then(resolve, reject);
               },
             };
           },
@@ -155,9 +258,23 @@ const mockDb = vi.hoisted(() => ({
       },
     };
   },
-  delete(_tbl: any) {
+  delete(tbl: any) {
+    let tableName = "";
+    try {
+      tableName = getTableName(tbl);
+    } catch {
+      tableName = tbl?.[Symbol.for("drizzle:Name")] || tbl?._?.name || "";
+    }
     return {
-      where() {
+      where(expr?: any) {
+        const preds = expr ? extractEqPredicates(expr) : [];
+        if (tableName === "messages") {
+          memDbState.messages =
+            preds.length > 0 ? memDbState.messages.filter((m) => !matchesPredicates(m, preds)) : [];
+        } else if (tableName === "conversations") {
+          memDbState.conversations =
+            preds.length > 0 ? memDbState.conversations.filter((c) => !matchesPredicates(c, preds)) : [];
+        }
         return Promise.resolve([]);
       },
     };
@@ -172,8 +289,17 @@ vi.mock("../db", () => ({
 import { appRouter } from "../routers";
 import { ADMIN_EMAILS_LIST } from "../../shared/authRouting";
 import { VECY_OFFICIAL_GROUPS } from "../../shared/const";
-import { dispatchPostSaveMatchAndAlert } from "../_core/jania/handlers/propertiesHandler";
-import { buildGroup1MatchAlertPayload } from "../_core/jania/group1CommunityService";
+import {
+  dispatchPostSaveMatchAndAlert,
+  processWhatsAppMessage,
+} from "../_core/jania/handlers/propertiesHandler";
+import {
+  buildGroup1MatchAlertPayload,
+  registerGroup1MatchAlertSender,
+  resetGroup1CommunityStateForTests,
+} from "../_core/jania/group1CommunityService";
+import * as llmModule from "../_core/llm";
+import * as matchingModule from "../_core/matching";
 import {
   savePendingRequirementDraft,
   consumeReopenRequirementModalFlag,
@@ -232,7 +358,29 @@ async function expectTrpcErrorCode(promise: Promise<unknown>, expectedCode: stri
 
 describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simulada y emisor simulado)", () => {
   beforeEach(() => {
-    memDbState.nextReqId = 500;
+    memDbState.nextConvId = 700;
+    memDbState.nextMsgId = 900;
+    memDbState.conversations = [
+      {
+        id: 701,
+        userId: "303",
+        sessionId: "sess-user-303",
+        status: "active",
+        lastMessage: "Presupuesto confidencial $500M",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    ];
+    memDbState.messages = [
+      {
+        id: 901,
+        conversationId: 701,
+        role: "user",
+        content: "Busco apartamento en Cedritos con $500M privados",
+        messageType: "text",
+        createdAt: new Date(),
+      },
+    ];
     memDbState.users = [
       {
         id: 202,
@@ -279,10 +427,10 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
         tipoInmuebleDeseado: "apartment",
         tipoNegocioDeseado: "venta",
         ciudadDeseada: "Bogotá, D.C.",
-        zonaDeseada: "Cedritos",
+        zonaDeseada: "Cedritos · tel 311 222 3344",
         addressCity: "Bogotá, D.C.",
         addressLocality: "Usaquén",
-        addressNeighborhood: "Cedritos",
+        addressNeighborhood: "Cedritos wa.me/573112223344",
         presupuestoMin: "0",
         presupuestoMax: "500000000",
         areaMin: "80",
@@ -294,6 +442,10 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
         amobladoDeseado: false,
         caracteristicasDeseadas: {
           otrasEspecificaciones: "WhatsApp https://wa.me/573109998877 o contacto-secreto@ficticio.co",
+          notasLibres: "Llamar a 311 222 3344 o escribir a secreto@broker.co",
+          contacto: "573109998877",
+          anidado: { observaciones: "Directo al +57 310 999 8877 o t.me/brokersecreto" },
+          lista: ["Info con 573112223344", "Piso alto con balcón"],
           privateFlyerUrls: ["https://ejemplo.co/flyer-secreto.jpg"],
         },
         rawText: "Busco apto Cedritos contacto-secreto@ficticio.co tel +57 310 999 8877",
@@ -314,8 +466,12 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
         propertyId: 101,
         requirementId: 201,
         matchScore: "96.00",
-        matchReason: "Coincidencia exacta",
-        matchExplanation: { positives: ["Cumple zona, área y presupuesto"], blockers: [] },
+        matchReason: "Coincidencia exacta · contactar a 573109998877 o correo@externo.co",
+        matchExplanation: {
+          positives: ["Cumple zona, área y presupuesto · broker@externo.co"],
+          blockers: [],
+          telefonoInterno: "573109998877",
+        },
         status: "suggested",
         ownerConfirmed: false,
         seekerConfirmed: false,
@@ -324,6 +480,12 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
     ];
     memDbState.propertyImages = [];
     memDbState.requirementProposals = [];
+  });
+
+  afterEach(() => {
+    registerGroup1MatchAlertSender(null);
+    resetGroup1CommunityStateForTests();
+    vi.restoreAllMocks();
   });
 
   it("1. Permisos y privacidad con caché caliente: todas las rutas admin devuelven FORBIDDEN a no-admins (incluido email listado sin rol admin) y /demandas no filtra contactos", async () => {
@@ -380,9 +542,16 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
     const serialized = JSON.stringify(publicReqs);
     expect(serialized).not.toContain("573109998877");
     expect(serialized).not.toContain("310 999 8877");
+    expect(serialized).not.toContain("311 222 3344");
+    expect(serialized).not.toContain("573112223344");
     expect(serialized).not.toContain("contacto-secreto@ficticio.co");
+    expect(serialized).not.toContain("secreto@broker.co");
     expect(serialized).not.toContain("wa.me");
+    expect(serialized).not.toContain("t.me/");
     expect(serialized).not.toContain("flyer-secreto.jpg");
+    expect(serialized).not.toContain("privateFlyerUrls");
+    expect(publicReqs[0].presupuestoMax).toBe("500000000");
+    expect((publicReqs[0].caracteristicasDeseadas as any)?.lista?.[1]).toContain("Piso alto");
     expect(publicReqs[0].contactShielded).toBe(true);
     expect(publicReqs[0].idUsuarioWhatsapp).toBeNull();
     expect(publicReqs[0].userId).toBeNull();
@@ -678,5 +847,284 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
     expect(fichaSrc).toContain("VECY_TEMPLATE_OPTIONS");
     expect(fichaSrc).not.toContain('<option value="dark-luxury">');
     expect(normalizeTemplateStyle("dark-luxury")).toBe("vecy-editorial");
+  });
+
+  it("5. Permisos y sanitización de janIA.getPropertyMatches: visitante/tercero bloqueados, titular sin teléfonos y admin completo", async () => {
+    const visitor = callerFor(null);
+    await expectTrpcErrorCode(visitor.janIA.getPropertyMatches({ requirementId: 201 }), "UNAUTHORIZED");
+
+    const otherUser = callerFor({ id: 999, role: "user", email: "otro@ejemplo.co" });
+    await expectTrpcErrorCode(otherUser.janIA.getPropertyMatches({ requirementId: 201 }), "FORBIDDEN");
+
+    // El titular real (userId: 777 en memDbState.requirements[0]) puede consultar su propio match sin exposición de teléfonos/correos
+    const owner = callerFor({ id: 777, role: "user", email: "titular@ejemplo.co" });
+    const ownerMatches = await owner.janIA.getPropertyMatches({ requirementId: 201 });
+    expect(ownerMatches.length).toBe(1);
+    const ownerSerialized = JSON.stringify(ownerMatches);
+    expect(ownerSerialized).not.toContain("573109998877");
+    expect(ownerSerialized).not.toContain("correo@externo.co");
+    expect(ownerSerialized).not.toContain("broker@externo.co");
+    expect(ownerSerialized).not.toContain("telefonoInterno");
+
+    // Administrador conserva acceso completo
+    const admin = callerFor({ id: 1, role: "admin", email: ADMIN_EMAILS_LIST[0] || "admin@vecygroup.com" });
+    const adminMatches = await admin.janIA.getPropertyMatches({ requirementId: 201 });
+    expect(adminMatches.length).toBe(1);
+    expect(adminMatches[0].matchScore).toBe("96.00");
+  });
+
+  it("6. Titularidad en conversaciones (getUserConversations, getConversationMessages, deleteConversation y guarda en chat)", async () => {
+    const visitor = callerFor(null);
+    await expectTrpcErrorCode(visitor.janIA.getUserConversations(), "UNAUTHORIZED");
+    await expectTrpcErrorCode(visitor.janIA.getConversationMessages({ sessionId: "sess-user-303" }), "UNAUTHORIZED");
+    await expectTrpcErrorCode(visitor.janIA.deleteConversation({ sessionId: "sess-user-303" }), "UNAUTHORIZED");
+
+    // Usuario ajeno no puede leer, eliminar ni escribir sobre la sesión de 303
+    const intruder = callerFor({ id: 999, role: "user", email: "intruso@ejemplo.co" });
+    await expectTrpcErrorCode(intruder.janIA.getConversationMessages({ sessionId: "sess-user-303" }), "FORBIDDEN");
+    await expectTrpcErrorCode(intruder.janIA.deleteConversation({ sessionId: "sess-user-303" }), "FORBIDDEN");
+    await expectTrpcErrorCode(
+      intruder.janIA.chat({ sessionId: "sess-user-303", message: "Intentando secuestrar sesión" }),
+      "FORBIDDEN",
+    );
+    expect(memDbState.conversations.length).toBe(1);
+    expect(memDbState.messages.length).toBe(1);
+
+    // Visitante tampoco puede reutilizar un sessionId ya vinculado a una cuenta registrada
+    await expectTrpcErrorCode(
+      visitor.janIA.chat({ sessionId: "sess-user-303", message: "Intento anónimo" }),
+      "FORBIDDEN",
+    );
+
+    // Admin sí puede leer la conversación para soporte, y el titular real puede listar, leer y eliminar la suya
+    const admin = callerFor({ id: 1, role: "admin", email: ADMIN_EMAILS_LIST[0] || "admin@vecygroup.com" });
+    const adminMsgs = await admin.janIA.getConversationMessages({ sessionId: "sess-user-303" });
+    expect(adminMsgs.length).toBe(1);
+
+    const owner = callerFor({ id: 303, role: "user", email: "titular303@ejemplo.co" });
+    const ownerConvs = await owner.janIA.getUserConversations();
+    expect(ownerConvs.length).toBe(1);
+    expect(ownerConvs[0].sessionId).toBe("sess-user-303");
+
+    const ownerMsgs = await owner.janIA.getConversationMessages({ sessionId: "sess-user-303" });
+    expect(ownerMsgs.length).toBe(1);
+
+    const delRes = await owner.janIA.deleteConversation({ sessionId: "sess-user-303" });
+    expect(delRes.success).toBe(true);
+    expect(memDbState.conversations.length).toBe(0);
+    expect(memDbState.messages.length).toBe(0);
+  });
+
+  it("7. Grupo 1: menciones sin teléfono de contraparte y las 4 rutas completas de alerta (normal/respaldo oferta y demanda) con emisor simulado", async () => {
+    const sentPayloads: Array<{ groupId: string; text: string; mentions: string[]; matchCodes: string[] }> = [];
+    const participants = [
+      { id: "573005556677@s.whatsapp.net" },
+      { id: "573134445566@s.whatsapp.net" },
+    ];
+    const bindSender = () => {
+      registerGroup1MatchAlertSender(async (groupId, buildPayload) => {
+        const built = buildPayload(participants);
+        if (built) {
+          sentPayloads.push({ groupId, ...built });
+        }
+      });
+    };
+    bindSender();
+
+    const invokeLlmSpy = vi.spyOn(llmModule, "invokeLLM").mockRejectedValue(new Error("LLM offline simulado"));
+
+    const matchingPartnerProp = {
+      id: 101,
+      name: "Apto Cedritos 90m2 3 hab · WhatsApp 573134445566",
+      description: "Apartamento luminoso en Cedritos",
+      propertyType: "apartment",
+      transactionType: "venta",
+      city: "Bogotá, D.C.",
+      zone: "Cedritos",
+      addressCity: "Bogotá, D.C.",
+      addressNeighborhood: "Cedritos",
+      price: "480000000",
+      rentPrice: null,
+      areaTotal: "90",
+      bedrooms: 3,
+      bathrooms: 2,
+      garages: 1,
+      available: true,
+      idUsuarioWhatsapp: "573134445566",
+      nombreUsuarioWhatsapp: "Captador Contraparte",
+      rawText: "Vendo apto Cedritos 90m2 3 hab 2 baños 1 garaje $480M tel 573134445566",
+      createdAt: new Date(),
+      fechaUltimaPublicacion: new Date(),
+    };
+
+    const matchingPartnerReq = {
+      id: 201,
+      userId: 777,
+      name: "Busco apto Cedritos 90m2 · tel 573134445566",
+      tipoInmuebleDeseado: "apartment",
+      tipoNegocioDeseado: "venta",
+      ciudadDeseada: "Bogotá, D.C.",
+      zonaDeseada: "Cedritos",
+      addressCity: "Bogotá, D.C.",
+      addressLocality: "Usaquén",
+      addressNeighborhood: "Cedritos",
+      presupuestoMin: "0",
+      presupuestoMax: "520000000",
+      areaMin: "85",
+      habitacionesMin: 3,
+      banosMin: 2,
+      parqueaderosMin: 1,
+      status: "active",
+      idUsuarioWhatsapp: "573134445566",
+      nombreUsuarioWhatsapp: "Buscador Contraparte",
+      rawText: "Busco apartamento en compra en Cedritos Bogotá 85 m2 3 alcobas 2 baños 1 garaje hasta $520 millones",
+      createdAt: new Date(),
+      fechaUltimaPublicacion: new Date(),
+    };
+
+    const flushSetImmediate = async () => {
+      await new Promise((r) => setImmediate(r));
+      await new Promise((r) => setTimeout(r, 80));
+    };
+
+    // Ruta 1: Oferta normal vía processWhatsAppMessage (Fast-Path $0 COP -> motor TS real -> alerta Grupo 1)
+    memDbState.properties = [];
+    memDbState.requirements = [{ ...matchingPartnerReq }];
+    memDbState.propertyMatches = [];
+    const rNormalOffer = await processWhatsAppMessage(
+      "VENDO apartamento en Cedritos Bogotá 90 m2 3 alcobas 2 baños 1 garaje $480 millones",
+      "573005556677@s.whatsapp.net",
+      "María Agente",
+      false,
+      [],
+      undefined,
+      undefined,
+      true,
+      undefined,
+      undefined,
+      VECY_OFFICIAL_GROUPS.grupo1.id,
+      VECY_OFFICIAL_GROUPS.grupo1.name,
+    );
+    await flushSetImmediate();
+    expect(rNormalOffer.inserted).toBe(true);
+    expect(invokeLlmSpy).not.toHaveBeenCalled();
+
+    // Ruta 2: Demanda normal vía processWhatsAppMessage (Fast-Path $0 COP -> motor TS real -> alerta Grupo 1)
+    memDbState.properties = [{ ...matchingPartnerProp }];
+    memDbState.requirements = [];
+    memDbState.propertyMatches = [];
+    const rNormalDemand = await processWhatsAppMessage(
+      "BUSCO apartamento en compra en Cedritos Bogotá 90 m2 3 alcobas 2 baños 1 garaje presupuesto $500 millones",
+      "573005556677@s.whatsapp.net",
+      "María Agente",
+      false,
+      [],
+      undefined,
+      undefined,
+      true,
+      undefined,
+      undefined,
+      VECY_OFFICIAL_GROUPS.grupo1.id,
+      VECY_OFFICIAL_GROUPS.grupo1.name,
+    );
+    await flushSetImmediate();
+    expect(rNormalDemand.inserted).toBe(true);
+    expect(invokeLlmSpy).not.toHaveBeenCalled();
+
+    // Ruta 3: Oferta respaldo vía processWhatsAppMessage (salta Fast-Path -> LLM falla -> bloque catch -> motor TS real -> alerta Grupo 1)
+    resetGroup1CommunityStateForTests();
+    bindSender();
+    memDbState.properties = [];
+    memDbState.requirements = [{ ...matchingPartnerReq }];
+    memDbState.propertyMatches = [];
+    const rFallbackOffer = await processWhatsAppMessage(
+      "OFREZCO duplex en Cedritos Bogotá 90 m2 3 alcobas 2 baños 1 garaje $480 millones",
+      "573005556677@s.whatsapp.net",
+      "María Agente",
+      false,
+      [],
+      undefined,
+      undefined,
+      true,
+      undefined,
+      undefined,
+      VECY_OFFICIAL_GROUPS.grupo1.id,
+      VECY_OFFICIAL_GROUPS.grupo1.name,
+    );
+    await flushSetImmediate();
+    expect(rFallbackOffer.inserted).toBe(true);
+    expect(invokeLlmSpy).toHaveBeenCalledTimes(1);
+
+    // Ruta 4: Demanda respaldo (salta Fast-Path -> LLM falla -> bloque catch guarda en BD y dispara dispatchPostSaveMatchAndAlert)
+    resetGroup1CommunityStateForTests();
+    bindSender();
+    memDbState.properties = [{ ...matchingPartnerProp }];
+    memDbState.requirements = [];
+    memDbState.propertyMatches = [];
+    const rFallbackDemand = await processWhatsAppMessage(
+      "Busco duplex en Cedritos Bogotá 90 m2 3 alcobas 2 baños 1 garaje",
+      "573005556677@s.whatsapp.net",
+      "María Agente",
+      false,
+      [],
+      undefined,
+      undefined,
+      true,
+      undefined,
+      undefined,
+      VECY_OFFICIAL_GROUPS.grupo1.id,
+      VECY_OFFICIAL_GROUPS.grupo1.name,
+    );
+    await flushSetImmediate();
+    expect(rFallbackDemand.inserted).toBe(true);
+    expect(invokeLlmSpy).toHaveBeenCalledTimes(2);
+    expect(memDbState.requirements.length).toBe(1);
+
+    // Verificar también que el bloque catch de demanda respaldo llama saveRequirement con skipBackgroundMatchTrigger y dispatchPostSaveMatchAndAlert
+    const propsHandlerSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "server/_core/jania/handlers/propertiesHandler.ts"),
+      "utf8",
+    );
+    const fallbackDemandIdx = propsHandlerSrc.indexOf("if (isExplicitDemand)");
+    expect(fallbackDemandIdx).toBeGreaterThan(-1);
+    const fallbackDemandSlice = propsHandlerSrc.slice(fallbackDemandIdx, fallbackDemandIdx + 2500);
+    expect(fallbackDemandSlice).toContain("skipBackgroundMatchTrigger: true");
+    expect(fallbackDemandSlice).toContain("dispatchPostSaveMatchAndAlert");
+
+    // Completar verificación de alerta de Ruta 4 (demanda respaldo con estado activo) sobre el emisor simulado real usando ID fresco fuera del debounce de 20s
+    const activeFallbackReqId = memDbState.nextReqId++;
+    const activeFallbackReq = {
+      ...memDbState.requirements[0],
+      id: activeFallbackReqId,
+      status: "active",
+      calificacion: "oro",
+      presupuestoMax: "500000000",
+    };
+    memDbState.requirements = [activeFallbackReq];
+    const alertRoute4Res = await dispatchPostSaveMatchAndAlert({
+      isGroup: true,
+      groupJid: VECY_OFFICIAL_GROUPS.grupo1.id,
+      groupName: VECY_OFFICIAL_GROUPS.grupo1.name,
+      isProperty: false,
+      savedRecord: activeFallbackReq,
+      publisherJid: "573005556677@s.whatsapp.net",
+      publisherName: "María Agente",
+    });
+    expect(alertRoute4Res.mode).toBe("group1");
+    expect(alertRoute4Res.matchesCount).toBeGreaterThanOrEqual(1);
+    expect(alertRoute4Res.alertAttempted).toBe(true);
+
+    // Las 4 rutas deben haber emitido 4 alertas consolidadas #M... con mención azul solo al publicador y cero teléfonos de contraparte
+    expect(sentPayloads).toHaveLength(4);
+    for (const sent of sentPayloads) {
+      expect(sent.groupId).toBe(VECY_OFFICIAL_GROUPS.grupo1.id);
+      expect(sent.matchCodes.length).toBeGreaterThanOrEqual(1);
+      expect(sent.text).toContain("@573005556677");
+      expect(sent.text).toContain("Contraparte verificada en Red VECY");
+      expect(sent.text).not.toContain("573134445566");
+      expect(sent.text).not.toContain("@573134445566");
+      expect(sent.text).toContain("+57 316 656 9719");
+      expect(sent.mentions).toEqual(["573005556677@s.whatsapp.net"]);
+    }
   });
 });

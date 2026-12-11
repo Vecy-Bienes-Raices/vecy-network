@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TRPCError } from '@trpc/server';
 import { adminProcedure, protectedProcedure, publicProcedure, router } from '../_core/trpc';
 import { invokeLLM } from '../_core/llm';
 import { getDb, getRawSql } from '../db';
@@ -8,7 +9,12 @@ import { eq, and, desc, sql, inArray, gte } from 'drizzle-orm';
 import { scrapePropertyLink } from '../_core/scraper';
 import { importPropertyFromUrl, validateAndAssertSafeUrl } from '../_core/urlImportService';
 import { assertCanImportByUrl, getUserEffectiveEntitlements, incrementUsageQuota } from '../_core/planEntitlements';
-import { shieldRequirementForPublicView, VECY_MIN_MATCH_SCORE } from './matching';
+import {
+  sanitizePublicFreeText,
+  sanitizePublicValueDeep,
+  shieldRequirementForPublicView,
+  VECY_MIN_MATCH_SCORE,
+} from './matching';
 import { stripExternalBrokerContactsFromText } from '../../shared/antiBypassSanitizer';
 import {
   JANIA_PROMPT,
@@ -306,6 +312,17 @@ export const janIARouter = router({
           conversationId = result[0]?.id || 1;
         } else {
           conversationId = conversation[0].id;
+          // Evitar secuestro de una sesión perteneciente a otro usuario registrado
+          if (conversation[0].userId) {
+            const isOwner = !!ctx.user && String(conversation[0].userId) === String(ctx.user.id);
+            const isAdminCaller = !!ctx.user && ctx.user.role === 'admin';
+            if (!isOwner && !isAdminCaller) {
+              throw new TRPCError({
+                code: 'FORBIDDEN',
+                message: 'Esta sesión de conversación pertenece a otra cuenta.',
+              });
+            }
+          }
           // Associate with user if not associated yet
           if (ctx.user && !conversation[0].userId) {
             await db
@@ -618,10 +635,9 @@ export const janIARouter = router({
       }
     }),
 
-  // Get all conversations for a user
-  getUserConversations: publicProcedure
+  // Get all conversations for a user (requiere sesión verificada)
+  getUserConversations: protectedProcedure
     .query(async ({ ctx }) => {
-      if (!ctx.user) return [];
       const db = await getDb();
       if (!db) return [];
 
@@ -653,22 +669,31 @@ export const janIARouter = router({
       }
     }),
 
-  // Get messages for a conversation session
-  getConversationMessages: publicProcedure
+  // Get messages for a conversation session (solo titular o administrador)
+  getConversationMessages: protectedProcedure
     .input(z.object({ sessionId: z.string() }))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) return [];
 
+      const conv = await db
+        .select()
+        .from(conversations)
+        .where(eq(conversations.sessionId, input.sessionId))
+        .limit(1);
+
+      if (conv.length === 0) return [];
+
+      const isAdmin = ctx.user.role === 'admin';
+      const isOwner = conv[0].userId != null && String(conv[0].userId) === String(ctx.user.id);
+      if (!isAdmin && !isOwner) {
+        throw new TRPCError({
+          code: 'FORBIDDEN',
+          message: 'No tienes permiso para leer esta conversación.',
+        });
+      }
+
       try {
-        const conv = await db
-          .select()
-          .from(conversations)
-          .where(eq(conversations.sessionId, input.sessionId))
-          .limit(1);
-
-        if (conv.length === 0) return [];
-
         return await db
           .select()
           .from(messages)
@@ -680,25 +705,36 @@ export const janIARouter = router({
       }
     }),
 
-  // Delete a conversation and its messages
-  deleteConversation: publicProcedure
+  // Delete a conversation and its messages (solo titular o administrador)
+  deleteConversation: protectedProcedure
     .input(z.object({ sessionId: z.string() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new Error('Database not available');
 
-      try {
-        const conv = await db
-          .select()
-          .from(conversations)
-          .where(eq(conversations.sessionId, input.sessionId))
-          .limit(1);
+      const conv = await db
+        .select()
+        .from(conversations)
+        .where(eq(conversations.sessionId, input.sessionId))
+        .limit(1);
 
-        if (conv.length > 0) {
-          // Delete messages first to satisfy foreign key constraints
-          await db.delete(messages).where(eq(messages.conversationId, conv[0].id));
-          await db.delete(conversations).where(eq(conversations.id, conv[0].id));
-        }
+      if (conv.length === 0) {
+        return { success: true };
+      }
+
+      const isAdmin = ctx.user.role === 'admin';
+      const isOwner = conv[0].userId != null && String(conv[0].userId) === String(ctx.user.id);
+      if (!isAdmin && !isOwner) {
+        throw new TRPCError({
+          code: 'FORBIDDEN',
+          message: 'No tienes permiso para eliminar esta conversación.',
+        });
+      }
+
+      try {
+        // Delete messages first to satisfy foreign key constraints
+        await db.delete(messages).where(eq(messages.conversationId, conv[0].id));
+        await db.delete(conversations).where(eq(conversations.id, conv[0].id));
 
         return { success: true };
       } catch (error) {
@@ -842,17 +878,34 @@ export const janIARouter = router({
       }
     }),
 
-  // Get property matches
-  getPropertyMatches: publicProcedure
+  // Get property matches (solo titular del requerimiento o administrador; salida sanitizada para no-admins)
+  getPropertyMatches: protectedProcedure
     .input(
       z.object({
         requirementId: z.number(),
         limit: z.number().default(5),
       })
     )
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new Error('Database not available');
+
+      const isAdmin = ctx.user.role === 'admin';
+      if (!isAdmin) {
+        const reqRows = await db
+          .select({ id: requirements.id, userId: requirements.userId })
+          .from(requirements)
+          .where(eq(requirements.id, input.requirementId))
+          .limit(1);
+
+        const reqRow = reqRows[0];
+        if (!reqRow || reqRow.userId == null || Number(reqRow.userId) !== Number(ctx.user.id)) {
+          throw new TRPCError({
+            code: 'FORBIDDEN',
+            message: 'Solo el titular de la demanda o un administrador puede consultar estas coincidencias.',
+          });
+        }
+      }
 
       try {
         const matches = await db
@@ -862,7 +915,22 @@ export const janIARouter = router({
           .orderBy(desc(propertyMatches.matchScore))
           .limit(input.limit) as any[];
 
-        return matches;
+        if (isAdmin) {
+          return matches;
+        }
+
+        return matches.map((m) => ({
+          id: m.id,
+          propertyId: m.propertyId,
+          requirementId: m.requirementId,
+          matchScore: m.matchScore,
+          matchReason: typeof m.matchReason === 'string' ? sanitizePublicFreeText(m.matchReason) : m.matchReason,
+          matchExplanation: sanitizePublicValueDeep(m.matchExplanation),
+          status: m.status,
+          ownerConfirmed: m.ownerConfirmed,
+          seekerConfirmed: m.seekerConfirmed,
+          createdAt: m.createdAt,
+        }));
       } catch (error) {
         console.error('Error getting property matches:', error);
         throw error;
@@ -2237,18 +2305,38 @@ export const janIARouter = router({
             ...r,
             nombreUsuarioWhatsapp: advisorName,
           });
-          if (shielded.caracteristicasDeseadas && typeof shielded.caracteristicasDeseadas === 'object') {
-            delete (shielded.caracteristicasDeseadas as Record<string, unknown>).privateFlyerUrls;
-          }
           return {
-            ...shielded,
+            id: shielded.id,
+            name: shielded.name,
+            tipoInmuebleDeseado: shielded.tipoInmuebleDeseado,
+            tipoNegocioDeseado: shielded.tipoNegocioDeseado,
+            ciudadDeseada: shielded.ciudadDeseada,
+            zonaDeseada: shielded.zonaDeseada,
+            addressCity: shielded.addressCity,
+            addressLocality: shielded.addressLocality,
+            addressNeighborhood: shielded.addressNeighborhood,
+            presupuestoMin: shielded.presupuestoMin,
+            presupuestoMax: shielded.presupuestoMax,
+            areaMin: shielded.areaMin,
+            habitacionesMin: shielded.habitacionesMin,
+            banosMin: shielded.banosMin,
+            parqueaderosMin: shielded.parqueaderosMin,
+            adminFeeMax: shielded.adminFeeMax,
+            estratoDeseado: shielded.estratoDeseado,
+            amobladoDeseado: shielded.amobladoDeseado,
+            caracteristicasDeseadas: shielded.caracteristicasDeseadas,
+            rawText: shielded.rawText,
+            calificacion: shielded.calificacion,
+            status: shielded.status,
+            createdAt: shielded.createdAt,
+            fechaUltimaPublicacion: shielded.fechaUltimaPublicacion,
             userId: null,
-            name: stripExternalBrokerContactsFromText(shielded.name) || shielded.name,
-            rawText: typeof shielded.rawText === 'string' ? stripExternalBrokerContactsFromText(shielded.rawText) : shielded.rawText,
-            anonymizedPublicSummary:
-              typeof shielded.anonymizedPublicSummary === 'string'
-                ? stripExternalBrokerContactsFromText(shielded.anonymizedPublicSummary)
-                : shielded.anonymizedPublicSummary,
+            idUsuarioWhatsapp: null,
+            enlaceOrigen: null,
+            nombreUsuarioWhatsapp: shielded.nombreUsuarioWhatsapp,
+            publishToReqStore: shielded.publishToReqStore,
+            anonymizedPublicSummary: shielded.anonymizedPublicSummary,
+            contactShielded: true as const,
             proposalsCount: proposalCountsMap.get(r.id) ?? 0,
           };
         })

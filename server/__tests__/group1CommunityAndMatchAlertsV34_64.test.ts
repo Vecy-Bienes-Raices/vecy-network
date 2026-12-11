@@ -185,7 +185,9 @@ describe("v34.64: Grupo 1 24/7 — Enlaces nuevos, Alertas MATCH, Buscador @JanI
     expect(payload).not.toBeNull();
     expect(payload!.matchCodes).toEqual(["#M8801", "#M8802"]);
     expect(payload!.text).toContain("@573121112233");
-    expect(payload!.text).toContain("@573134445566");
+    expect(payload!.text).not.toContain("@573134445566");
+    expect(payload!.text).not.toContain("573134445566");
+    expect(payload!.text).toContain("Contraparte verificada en Red VECY");
     expect(payload!.text).not.toContain("@573187776655");
     expect(payload!.text).not.toContain("3158889900");
     expect(payload!.text).not.toContain("573187776655");
@@ -193,7 +195,7 @@ describe("v34.64: Grupo 1 24/7 — Enlaces nuevos, Alertas MATCH, Buscador @JanI
     expect(payload!.text).toContain("40/20/40");
     expect(payload!.text).toContain("50/50");
     expect(payload!.mentions).toContain("573121112233@s.whatsapp.net");
-    expect(payload!.mentions).toContain("573134445566@s.whatsapp.net");
+    expect(payload!.mentions).not.toContain("573134445566@s.whatsapp.net");
 
     let dispatchedCount = 0;
     registerGroup1MatchAlertSender(async () => {
