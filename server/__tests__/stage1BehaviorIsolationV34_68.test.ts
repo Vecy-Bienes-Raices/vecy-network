@@ -371,6 +371,15 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
         createdAt: new Date(),
         updatedAt: new Date(),
       },
+      {
+        id: 702,
+        userId: "999",
+        sessionId: "sess-user-999",
+        status: "active",
+        lastMessage: "Sesión de cuenta B",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
     ];
     memDbState.messages = [
       {
@@ -442,7 +451,13 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
         estratoDeseado: null,
         amobladoDeseado: false,
         caracteristicasDeseadas: {
-          otrasEspecificaciones: "WhatsApp https://wa.me/573109998877 o contacto-secreto@ficticio.co intl +1 305 555 0199",
+          tipoExacto: "Apartamento",
+          departamento: "Bogotá, D.C.",
+          vereda: null,
+          balconTerraza: "Con balcón",
+          cocina: "Integral",
+          otrasEspecificaciones: "Vista exterior, piso alto. WhatsApp https://wa.me/573109998877 o contacto-secreto@ficticio.co intl +1 305 555 0199",
+          metadataInterna: { crmLeadId: "crm-secreto-99", comision: "privada" },
           notasLibres: "Llamar a 311 222 3344 o tel fijo 601 234 5678 / PBX 456 7890 o escribir a secreto@broker.co",
           contacto: "573109998877",
           anidado: { observaciones: "Directo al +57 310 999 8877 o t.me/brokersecreto jid 167108705018103@lid 573109998877@s.whatsapp.net" },
@@ -493,6 +508,14 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
     try {
       const testUploadPath = path.resolve(process.cwd(), "public/uploads/_test_stage1_safe.png");
       if (fs.existsSync(testUploadPath)) fs.unlinkSync(testUploadPath);
+      const privateDir = path.resolve(process.cwd(), "private/jania-attachments");
+      if (fs.existsSync(privateDir)) {
+        for (const f of fs.readdirSync(privateDir)) {
+          if (f.startsWith("_test_")) {
+            fs.unlinkSync(path.join(privateDir, f));
+          }
+        }
+      }
     } catch {}
   });
 
@@ -576,9 +599,37 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
     expect("publishToReqStore" in publicReqs[0]).toBe(false);
     expect("anonymizedPublicSummary" in publicReqs[0]).toBe(false);
     expect("calificacion" in publicReqs[0]).toBe(false);
+    // Lista blanca estricta: excluye metadatos privados y claves no autorizadas, pero preserva características y filtros útiles
     expect(publicReqs[0].presupuestoMax).toBe("500000000");
-    expect((publicReqs[0].caracteristicasDeseadas as any)?.lista?.[1]).toContain("Piso alto");
+    expect((publicReqs[0].caracteristicasDeseadas as any)?.tipoExacto).toBe("Apartamento");
+    expect((publicReqs[0].caracteristicasDeseadas as any)?.departamento).toBe("Bogotá, D.C.");
+    expect((publicReqs[0].caracteristicasDeseadas as any)?.balconTerraza).toBe("Con balcón");
+    expect((publicReqs[0].caracteristicasDeseadas as any)?.cocina).toBe("Integral");
+    expect((publicReqs[0].caracteristicasDeseadas as any)?.otrasEspecificaciones).toContain("Vista exterior, piso alto");
+    expect("metadataInterna" in (publicReqs[0].caracteristicasDeseadas as any)).toBe(false);
+    expect("notasLibres" in (publicReqs[0].caracteristicasDeseadas as any)).toBe(false);
+    expect("contacto" in (publicReqs[0].caracteristicasDeseadas as any)).toBe(false);
+    expect("anidado" in (publicReqs[0].caracteristicasDeseadas as any)).toBe(false);
+    expect("lista" in (publicReqs[0].caracteristicasDeseadas as any)).toBe(false);
+    expect(serialized).not.toContain("metadataInterna");
+    expect(serialized).not.toContain("crm-secreto-99");
     expect(publicReqs[0].contactShielded).toBe(true);
+
+    // Filtros útiles intactos sobre datos autorizados, y búsqueda ciega a metadatos privados omitidos
+    const byTypeAndCity = await visitor.janIA.listActiveRequirements({
+      propertyType: "apartment",
+      transactionType: "venta",
+      city: "Bogotá",
+      search: "Cedritos",
+      limit: 50,
+    });
+    expect(byTypeAndCity).toHaveLength(1);
+    const byFeature = await visitor.janIA.listActiveRequirements({ search: "balcon", limit: 50 });
+    expect(byFeature).toHaveLength(1);
+    const byPrivateLeak = await visitor.janIA.listActiveRequirements({ search: "crm-secreto-99", limit: 50 });
+    expect(byPrivateLeak).toHaveLength(0);
+    const byPrivatePhone = await visitor.janIA.listActiveRequirements({ search: "311 222 3344", limit: 50 });
+    expect(byPrivatePhone).toHaveLength(0);
   });
 
   it("2. Titularidad real persistida en ambos createRequirement (sin suplantar teléfono) y ciclo completo del borrador de login", async () => {
@@ -911,7 +962,7 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
       intruder.janIA.chat({ sessionId: "sess-user-303", message: "Intentando secuestrar sesión" }),
       "FORBIDDEN",
     );
-    expect(memDbState.conversations.length).toBe(1);
+    expect(memDbState.conversations.find((c) => c.id === 701)).toBeDefined();
     expect(memDbState.messages.length).toBe(1);
 
     // Visitante tampoco puede reutilizar un sessionId ya vinculado a una cuenta registrada
@@ -935,7 +986,8 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
 
     const delRes = await owner.janIA.deleteConversation({ sessionId: "sess-user-303" });
     expect(delRes.success).toBe(true);
-    expect(memDbState.conversations.length).toBe(0);
+    expect(memDbState.conversations.find((c) => c.id === 701)).toBeUndefined();
+    expect(memDbState.conversations.find((c) => c.id === 702)).toBeDefined();
     expect(memDbState.messages.length).toBe(0);
   });
 
@@ -1135,56 +1187,155 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
     }
   });
 
-  it("8. Adjuntos de JanIA (analyzeFile): bloquea conversaciones ajenas y URLs/SSRF/extensiones prohibidas antes de procesar y preserva el flujo legítimo", async () => {
-    const uploadsDir = path.resolve(process.cwd(), "public/uploads");
-    if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
-    const safeImgPath = path.join(uploadsDir, "_test_stage1_safe.png");
+  it("8. Adjuntos privados de JanIA con dos cuentas ficticias: protege acceso al archivo, analyzeFile y chat.photoUrls", async () => {
+    const {
+      getPrivateAttachmentsDir,
+      writePrivateAttachmentMeta,
+      authorizePrivateAttachmentAccess,
+      isAllowedWebUploadFile,
+    } = await import("../_core/jania/handlers/webChatService");
+
+    const privateDir = getPrivateAttachmentsDir();
     const png1x1 = Buffer.from(
       "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
       "base64",
     );
-    fs.writeFileSync(safeImgPath, png1x1);
 
-    const { resolveSafeUploadedAttachmentPath, isAllowedWebUploadFile } = await import(
-      "../_core/jania/handlers/webChatService"
-    );
+    // Adjunto privado de Cuenta A (id: 303), adjunto sin metadatos (fail-closed) y adjunto anónimo (sess-anon-a)
+    fs.writeFileSync(path.join(privateDir, "_test_owner_a.png"), png1x1);
+    writePrivateAttachmentMeta("_test_owner_a.png", {
+      ownerUserId: "303",
+      sessionId: "sess-user-303",
+      originalName: "escritura.png",
+      mimeType: "image/png",
+    });
+
+    fs.writeFileSync(path.join(privateDir, "_test_no_meta.png"), png1x1);
+
+    fs.writeFileSync(path.join(privateDir, "_test_anon_a.png"), png1x1);
+    writePrivateAttachmentMeta("_test_anon_a.png", {
+      ownerUserId: null,
+      sessionId: "sess-anon-a",
+      originalName: "plano.png",
+      mimeType: "image/png",
+    });
+
     expect(isAllowedWebUploadFile("foto.png", "image/png")).toBe(true);
     expect(isAllowedWebUploadFile("ficha.pdf", "application/pdf")).toBe(true);
     expect(isAllowedWebUploadFile("payload.html", "text/html")).toBe(false);
     expect(isAllowedWebUploadFile("malware.sh", "application/x-sh")).toBe(false);
-    expect(resolveSafeUploadedAttachmentPath("https://evil.example/foto.png")).toBeNull();
-    expect(resolveSafeUploadedAttachmentPath("http://127.0.0.1:5000/api/health")).toBeNull();
-    expect(resolveSafeUploadedAttachmentPath("/uploads/../../package.json")).toBeNull();
-    expect(resolveSafeUploadedAttachmentPath("/uploads/_test_stage1_safe.png")?.normalizedUrl).toBe(
-      "/uploads/_test_stage1_safe.png",
-    );
 
+    // 1. Autorización directa del archivo privado (misma función que GET /api/janIA/attachments/:filename)
+    const ownerUser = { id: 303, role: "user" };
+    const accountBUser = { id: 999, role: "user" };
+    const adminUser = { id: 1, role: "admin" };
+
+    expect(
+      authorizePrivateAttachmentAccess({
+        fileUrl: "/api/janIA/attachments/_test_owner_a.png",
+        user: ownerUser,
+        sessionId: "sess-user-303",
+      }).authorized,
+    ).toBe(true);
+    expect(
+      authorizePrivateAttachmentAccess({
+        fileUrl: "/api/janIA/attachments/_test_owner_a.png",
+        user: adminUser,
+      }).authorized,
+    ).toBe(true);
+
+    const accBDenied = authorizePrivateAttachmentAccess({
+      fileUrl: "/api/janIA/attachments/_test_owner_a.png",
+      user: accountBUser,
+      sessionId: "sess-user-999",
+    });
+    expect(accBDenied.authorized).toBe(false);
+    if (!accBDenied.authorized) {
+      expect(accBDenied.statusCode).toBe(403);
+      expect(accBDenied.reason).toBe("forbidden");
+    }
+
+    const visitorDenied = authorizePrivateAttachmentAccess({
+      fileUrl: "/api/janIA/attachments/_test_owner_a.png",
+      user: null,
+      sessionId: "sess-user-303",
+    });
+    expect(visitorDenied.authorized).toBe(false);
+    if (!visitorDenied.authorized) {
+      expect(visitorDenied.statusCode).toBe(401);
+      expect(visitorDenied.reason).toBe("unauthenticated");
+    }
+
+    const missingMetaDenied = authorizePrivateAttachmentAccess({
+      fileUrl: "/api/janIA/attachments/_test_no_meta.png",
+      user: ownerUser,
+    });
+    expect(missingMetaDenied.authorized).toBe(false);
+    if (!missingMetaDenied.authorized) {
+      expect(missingMetaDenied.statusCode).toBe(403);
+      expect(missingMetaDenied.reason).toBe("missing_meta");
+    }
+
+    expect(
+      authorizePrivateAttachmentAccess({
+        fileUrl: "/api/janIA/attachments/_test_anon_a.png",
+        user: null,
+        sessionId: "sess-anon-a",
+      }).authorized,
+    ).toBe(true);
+    expect(
+      authorizePrivateAttachmentAccess({
+        fileUrl: "/api/janIA/attachments/_test_anon_a.png",
+        user: accountBUser,
+        sessionId: "sess-user-999",
+      }).authorized,
+    ).toBe(false);
+
+    // 2. Autorización en endpoints tRPC con dos cuentas ficticias (Cuenta A id=303 vs Cuenta B id=999)
     const visitor = callerFor(null);
-    const intruder = callerFor({ id: 999, role: "user", email: "intruso@ejemplo.co" });
-    const owner = callerFor({ id: 303, role: "user", email: "titular303@ejemplo.co" });
+    const accountB = callerFor({ id: 999, role: "user", email: "cuentab@ejemplo.co" });
+    const accountA = callerFor({ id: 303, role: "user", email: "cuentaa@ejemplo.co" });
 
-    // 1. Visitante y tercero NO pueden adjuntar a la conversación de 303 (FORBIDDEN antes de analizar/guardar)
+    // Cuenta B NO puede acceder al adjunto privado de Cuenta A ni desde SU PROPIA conversación (sess-user-999)
+    await expectTrpcErrorCode(
+      accountB.janIA.analyzeFile({
+        sessionId: "sess-user-999",
+        fileUrl: "/api/janIA/attachments/_test_owner_a.png",
+        fileType: "image/png",
+      }),
+      "FORBIDDEN",
+    );
+    // Cuenta B NO puede usar el adjunto privado de Cuenta A en chat.photoUrls
+    await expectTrpcErrorCode(
+      accountB.janIA.chat({
+        sessionId: "sess-user-999",
+        message: "Usa la foto privada ajena",
+        photoUrls: ["/api/janIA/attachments/_test_owner_a.png"],
+      }),
+      "FORBIDDEN",
+    );
+    // Cuenta B y Visitante NO pueden adjuntar en la conversación de Cuenta A (sess-user-303)
+    await expectTrpcErrorCode(
+      accountB.janIA.analyzeFile({
+        sessionId: "sess-user-303",
+        fileUrl: "/api/janIA/attachments/_test_owner_a.png",
+        fileType: "image/png",
+      }),
+      "FORBIDDEN",
+    );
     await expectTrpcErrorCode(
       visitor.janIA.analyzeFile({
-        sessionId: "sess-user-303",
-        fileUrl: "/uploads/_test_stage1_safe.png",
+        sessionId: "sess-anon-nueva-sin-dueno",
+        fileUrl: "/api/janIA/attachments/_test_owner_a.png",
         fileType: "image/png",
       }),
-      "FORBIDDEN",
-    );
-    await expectTrpcErrorCode(
-      intruder.janIA.analyzeFile({
-        sessionId: "sess-user-303",
-        fileUrl: "/uploads/_test_stage1_safe.png",
-        fileType: "image/png",
-      }),
-      "FORBIDDEN",
+      "UNAUTHORIZED",
     );
     expect(memDbState.messages.length).toBe(1);
 
-    // 2. Titular intentando SSRF, URL externa o path traversal es rechazado con BAD_REQUEST sin guardar mensajes
+    // Rutas externas, SSRF y path traversal bloqueadas
     await expectTrpcErrorCode(
-      owner.janIA.analyzeFile({
+      accountA.janIA.analyzeFile({
         sessionId: "sess-user-303",
         fileUrl: "http://169.254.169.254/latest/meta-data/",
         fileType: "image/png",
@@ -1192,31 +1343,30 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
       "BAD_REQUEST",
     );
     await expectTrpcErrorCode(
-      owner.janIA.analyzeFile({
+      accountA.janIA.analyzeFile({
         sessionId: "sess-user-303",
-        fileUrl: "/uploads/../../package.json",
+        fileUrl: "/api/janIA/attachments/../../package.json",
         fileType: "application/json",
       }),
       "BAD_REQUEST",
     );
-    expect(memDbState.messages.length).toBe(1);
 
-    // 3. Flujo legítimo del titular con archivo local permitido en /uploads/ (mockeando Vision y LLM offline -> 0ms red)
+    // 3. Flujo legítimo de Cuenta A con su propio adjunto privado y de Visitante con su adjunto anónimo
     vi.spyOn(visionModule, "extractFlyerVisionSafely").mockResolvedValue(null);
     vi.spyOn(llmModule, "invokeLLM").mockRejectedValue(new Error("LLM offline simulado"));
-    const ownerOk = await owner.janIA.analyzeFile({
+
+    const ownerOk = await accountA.janIA.analyzeFile({
       sessionId: "sess-user-303",
-      fileUrl: "/uploads/_test_stage1_safe.png",
+      fileUrl: "/api/janIA/attachments/_test_owner_a.png",
       fileType: "image/png",
     });
     expect(typeof ownerOk.analysis).toBe("string");
-    expect(memDbState.messages.length).toBe(3); // 1 inicial + mensaje user con adjunto + respuesta janIA
-    expect(memDbState.messages[1].metadata?.attachments).toEqual(["/uploads/_test_stage1_safe.png"]);
+    expect(memDbState.messages.length).toBe(3);
+    expect(memDbState.messages[1].metadata?.attachments).toEqual(["/api/janIA/attachments/_test_owner_a.png"]);
 
-    // 4. Flujo legítimo de visitante en su propia sesión nueva sin dueño
     const anonOk = await visitor.janIA.analyzeFile({
-      sessionId: "sess-anon-nueva-sin-dueno",
-      fileUrl: "/uploads/_test_stage1_safe.png",
+      sessionId: "sess-anon-a",
+      fileUrl: "/api/janIA/attachments/_test_anon_a.png",
       fileType: "image/png",
     });
     expect(typeof anonOk.analysis).toBe("string");

@@ -146,6 +146,166 @@ export function isAllowedWebUploadFile(filename: string, mimetype?: string): boo
   return ALLOWED_WEB_UPLOAD_MIMES.has(mime);
 }
 
+export const PRIVATE_JANIA_ATTACHMENTS_DIR = path.resolve(process.cwd(), "private/jania-attachments");
+export const PRIVATE_ATTACHMENT_URL_PREFIX = "/api/janIA/attachments/";
+const SAFE_ATTACHMENT_FILENAME_RE = /^[a-zA-Z0-9._-]+$/;
+
+/**
+ * Garantiza la existencia del directorio privado (fuera de Express static) para adjuntos de JanIA.
+ */
+export function getPrivateAttachmentsDir(): string {
+  if (!fs.existsSync(PRIVATE_JANIA_ATTACHMENTS_DIR)) {
+    fs.mkdirSync(PRIVATE_JANIA_ATTACHMENTS_DIR, { recursive: true });
+  }
+  return PRIVATE_JANIA_ATTACHMENTS_DIR;
+}
+
+/**
+ * Persiste los metadatos de titularidad (.meta.json) de un adjunto privado en la bóveda local.
+ */
+export function writePrivateAttachmentMeta(
+  filename: string,
+  meta: {
+    ownerUserId: string | null;
+    sessionId: string | null;
+    originalName?: string;
+    mimeType?: string;
+  },
+): void {
+  const cleanName = String(filename || "").trim();
+  if (!cleanName || !SAFE_ATTACHMENT_FILENAME_RE.test(cleanName) || cleanName.includes("..")) {
+    throw new Error("Nombre de archivo adjunto inválido");
+  }
+  const dir = getPrivateAttachmentsDir();
+  const metaPath = path.resolve(dir, `${cleanName}.meta.json`);
+  if (!metaPath.startsWith(dir + path.sep)) {
+    throw new Error("Ruta de metadatos fuera de la bóveda privada");
+  }
+  fs.writeFileSync(
+    metaPath,
+    JSON.stringify({
+      ownerUserId: meta.ownerUserId ? String(meta.ownerUserId) : null,
+      sessionId: meta.sessionId ? String(meta.sessionId) : null,
+      originalName: meta.originalName || null,
+      mimeType: meta.mimeType || null,
+      createdAt: new Date().toISOString(),
+    }),
+    "utf8",
+  );
+}
+
+export type PrivateAttachmentAuthResult =
+  | {
+      authorized: true;
+      statusCode: 200;
+      filePath: string;
+      ext: string;
+      normalizedUrl: string;
+      sizeBytes: number;
+      ownerUserId: string | null;
+    }
+  | {
+      authorized: false;
+      statusCode: 400 | 401 | 403 | 404;
+      reason: "invalid_url" | "not_found" | "missing_meta" | "unauthenticated" | "forbidden";
+    };
+
+/**
+ * Autoriza acceso a un adjunto privado (/api/janIA/attachments/<archivo>) verificando ruta, existencia,
+ * archivo de metadatos (.meta.json fail-closed) y titularidad del usuario o sesión anónima.
+ */
+export function authorizePrivateAttachmentAccess(params: {
+  fileUrl: string;
+  user?: { id: number | string; role?: string | null } | null;
+  sessionId?: string | null;
+}): PrivateAttachmentAuthResult {
+  const raw = String(params.fileUrl || "").trim();
+  if (
+    !raw ||
+    !raw.startsWith(PRIVATE_ATTACHMENT_URL_PREFIX) ||
+    /^(?:https?:)?\/\//i.test(raw) ||
+    raw.includes("://") ||
+    raw.includes("\\") ||
+    raw.includes("\0")
+  ) {
+    return { authorized: false, statusCode: 400, reason: "invalid_url" };
+  }
+
+  const withoutQuery = raw.split(/[?#]/)[0];
+  const rawFile = withoutQuery.slice(PRIVATE_ATTACHMENT_URL_PREFIX.length);
+  if (
+    !rawFile ||
+    rawFile.includes("/") ||
+    rawFile.includes("..") ||
+    rawFile.endsWith(".meta.json") ||
+    !SAFE_ATTACHMENT_FILENAME_RE.test(rawFile)
+  ) {
+    return { authorized: false, statusCode: 400, reason: "invalid_url" };
+  }
+
+  const ext = path.extname(rawFile).toLowerCase();
+  if (!ALLOWED_WEB_UPLOAD_EXTENSIONS.has(ext)) {
+    return { authorized: false, statusCode: 400, reason: "invalid_url" };
+  }
+
+  const dir = PRIVATE_JANIA_ATTACHMENTS_DIR;
+  const filePath = path.resolve(dir, rawFile);
+  if (!filePath.startsWith(dir + path.sep)) {
+    return { authorized: false, statusCode: 400, reason: "invalid_url" };
+  }
+
+  if (!fs.existsSync(filePath)) {
+    return { authorized: false, statusCode: 404, reason: "not_found" };
+  }
+
+  let sizeBytes = 0;
+  try {
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile() || stat.size <= 0 || stat.size > MAX_WEB_ATTACHMENT_BYTES) {
+      return { authorized: false, statusCode: 400, reason: "invalid_url" };
+    }
+    sizeBytes = stat.size;
+  } catch {
+    return { authorized: false, statusCode: 404, reason: "not_found" };
+  }
+
+  const metaPath = path.resolve(dir, `${rawFile}.meta.json`);
+  if (!metaPath.startsWith(dir + path.sep) || !fs.existsSync(metaPath)) {
+    return { authorized: false, statusCode: 403, reason: "missing_meta" };
+  }
+
+  let meta: { ownerUserId?: string | null; sessionId?: string | null };
+  try {
+    meta = JSON.parse(fs.readFileSync(metaPath, "utf8"));
+  } catch {
+    return { authorized: false, statusCode: 403, reason: "missing_meta" };
+  }
+
+  const ownerUserId = meta?.ownerUserId != null ? String(meta.ownerUserId) : null;
+  const metaSessionId = meta?.sessionId != null ? String(meta.sessionId) : null;
+  const normalizedUrl = `${PRIVATE_ATTACHMENT_URL_PREFIX}${rawFile}`;
+
+  if (params.user && String(params.user.role || "").toLowerCase() === "admin") {
+    return { authorized: true, statusCode: 200, filePath, ext, normalizedUrl, sizeBytes, ownerUserId };
+  }
+
+  if (ownerUserId != null) {
+    if (!params.user) {
+      return { authorized: false, statusCode: 401, reason: "unauthenticated" };
+    }
+    if (String(params.user.id) !== ownerUserId) {
+      return { authorized: false, statusCode: 403, reason: "forbidden" };
+    }
+    return { authorized: true, statusCode: 200, filePath, ext, normalizedUrl, sizeBytes, ownerUserId };
+  }
+
+  if (metaSessionId && params.sessionId && String(params.sessionId) === metaSessionId) {
+    return { authorized: true, statusCode: 200, filePath, ext, normalizedUrl, sizeBytes, ownerUserId: null };
+  }
+
+  return { authorized: false, statusCode: 403, reason: "forbidden" };
+}
+
 /**
  * Resuelve de forma segura un adjunto subido a /uploads/... verificando ruta local,
  * ausencia de path-traversal/URLs externas, extensión permitida y tamaño ≤ 25 MB.

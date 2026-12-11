@@ -340,14 +340,31 @@ export const janIARouter = router({
           buildWebChatLlmContext,
           resolveWebStickerFromReply,
           resolveSafeUploadedWebPhotoPath,
+          authorizePrivateAttachmentAccess,
+          PRIVATE_ATTACHMENT_URL_PREFIX,
         } = await import("../_core/jania/handlers/webChatService");
 
         if (Array.isArray(input.photoUrls) && input.photoUrls.length > 0) {
           const { addUserRealPropertyPhoto } = await import("../_core/jania/creativeStudioImageService");
           for (const rawPhotoUrl of input.photoUrls.slice(0, 4)) {
-            const safePath = resolveSafeUploadedWebPhotoPath(rawPhotoUrl);
-            if (safePath) {
-              addUserRealPropertyPhoto(mockUserId, safePath);
+            if (String(rawPhotoUrl || "").startsWith(PRIVATE_ATTACHMENT_URL_PREFIX)) {
+              const auth = authorizePrivateAttachmentAccess({
+                fileUrl: rawPhotoUrl,
+                user: ctx.user,
+                sessionId: input.sessionId,
+              });
+              if (!auth.authorized) {
+                throw new TRPCError({
+                  code: auth.reason === "unauthenticated" ? "UNAUTHORIZED" : auth.reason === "forbidden" || auth.reason === "missing_meta" ? "FORBIDDEN" : "BAD_REQUEST",
+                  message: "No tienes permiso para usar este archivo adjunto.",
+                });
+              }
+              addUserRealPropertyPhoto(mockUserId, auth.filePath);
+            } else {
+              const safePath = resolveSafeUploadedWebPhotoPath(rawPhotoUrl);
+              if (safePath) {
+                addUserRealPropertyPhoto(mockUserId, safePath);
+              }
             }
           }
         }
@@ -775,18 +792,34 @@ export const janIARouter = router({
         }
       }
 
-      // 2. Validar que el archivo sea una carga local autorizada en /uploads/ (sin URL externas ni path-traversal)
-      const { resolveSafeUploadedAttachmentPath, addUserRealPropertyPhoto } = await (async () => {
+      // 2. Verificar autorización sobre el archivo adjunto privado y su dueño (.meta.json fail-closed)
+      const { authorizePrivateAttachmentAccess, addUserRealPropertyPhoto } = await (async () => {
         const webChat = await import('../_core/jania/handlers/webChatService');
         const creative = await import('../_core/jania/creativeStudioImageService');
         return {
-          resolveSafeUploadedAttachmentPath: webChat.resolveSafeUploadedAttachmentPath,
+          authorizePrivateAttachmentAccess: webChat.authorizePrivateAttachmentAccess,
           addUserRealPropertyPhoto: creative.addUserRealPropertyPhoto,
         };
       })();
 
-      const safeAttachment = resolveSafeUploadedAttachmentPath(input.fileUrl);
-      if (!safeAttachment) {
+      const authAttachment = authorizePrivateAttachmentAccess({
+        fileUrl: input.fileUrl,
+        user: ctx.user,
+        sessionId: input.sessionId,
+      });
+      if (!authAttachment.authorized) {
+        if (authAttachment.reason === 'unauthenticated') {
+          throw new TRPCError({
+            code: 'UNAUTHORIZED',
+            message: 'Inicia sesión para acceder a este archivo adjunto.',
+          });
+        }
+        if (authAttachment.reason === 'forbidden' || authAttachment.reason === 'missing_meta') {
+          throw new TRPCError({
+            code: 'FORBIDDEN',
+            message: 'No tienes permiso para acceder a este archivo adjunto.',
+          });
+        }
         throw new TRPCError({
           code: 'BAD_REQUEST',
           message: 'Archivo no autorizado o no disponible. Sube un formato válido desde el chat de VECY.',
@@ -799,9 +832,9 @@ export const janIARouter = router({
         let pdfMimeType: string | undefined;
         let audioTranscriptionText: string | undefined;
 
-        const rawBuffer = fs.readFileSync(safeAttachment.filePath);
+        const rawBuffer = fs.readFileSync(authAttachment.filePath);
         const base64Data = rawBuffer.toString('base64');
-        const ext = safeAttachment.ext;
+        const ext = authAttachment.ext;
         const declaredType = String(input.fileType || '').toLowerCase();
 
         if (ext === '.pdf' || declaredType.includes('pdf')) {
@@ -878,7 +911,7 @@ export const janIARouter = router({
             role: 'user',
             content: `[Archivo: ${input.fileType}]`,
             messageType: imageBuffer ? 'image' : 'file',
-            metadata: { attachments: [safeAttachment.normalizedUrl] },
+            metadata: { attachments: [authAttachment.normalizedUrl] },
           });
 
           await db.insert(messages).values({
@@ -2335,7 +2368,6 @@ export const janIARouter = router({
             nombreUsuarioWhatsapp: advisorName,
           });
           return {
-            _searchRawText: shielded.rawText || '',
             id: shielded.id,
             name: shielded.name,
             tipoInmuebleDeseado: shielded.tipoInmuebleDeseado,
@@ -2375,15 +2407,14 @@ export const janIARouter = router({
             if (!rCity.includes(cityFilterNorm)) return false;
           }
           if (searchNorm) {
-            const haystack = `${r.name || ''} ${r.tipoInmuebleDeseado || ''} ${r.tipoNegocioDeseado || ''} ${r.ciudadDeseada || ''} ${r.addressCity || ''} ${r.addressLocality || ''} ${r.addressNeighborhood || ''} ${r.zonaDeseada || ''} ${r._searchRawText || ''} ${JSON.stringify(r.caracteristicasDeseadas || '')}`
+            const haystack = `${r.name || ''} ${r.tipoInmuebleDeseado || ''} ${r.tipoNegocioDeseado || ''} ${r.ciudadDeseada || ''} ${r.addressCity || ''} ${r.addressLocality || ''} ${r.addressNeighborhood || ''} ${r.zonaDeseada || ''} ${JSON.stringify(r.caracteristicasDeseadas || '')}`
               .toLowerCase()
               .normalize('NFD')
               .replace(/[\u0300-\u036f]/g, '');
             if (!haystack.includes(searchNorm)) return false;
           }
           return true;
-        })
-        .map(({ _searchRawText: _omittedSearchRaw, ...publicReq }: any) => publicReq);
+        });
     }),
 
   // Guardar y persistir permanentemente los datos de un asesor en PostgreSQL (v31.88)

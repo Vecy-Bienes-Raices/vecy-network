@@ -76,6 +76,101 @@ export function sanitizePublicValueDeep(value: unknown, depth = 0): unknown {
   return value;
 }
 
+export const ALLOWED_PUBLIC_REQUIREMENT_CHARACTERISTICS = new Set([
+  "tipoExacto",
+  "subtipo",
+  "departamento",
+  "vereda",
+  "corregimiento",
+  "unidadAreaOriginal",
+  "areaMax",
+  "areaConstruidaMin",
+  "areaLoteMin",
+  "areaTerraza",
+  "areaBalcon",
+  "antiguedadMax",
+  "piso",
+  "pisoMinimo",
+  "pisoAscensor",
+  "interiorExterior",
+  "topografia",
+  "usoSuelo",
+  "tipoGaraje",
+  "deposito",
+  "depositos",
+  "cocina",
+  "kitchenType",
+  "balcon",
+  "balconTerraza",
+  "terraza",
+  "estudio",
+  "cbs",
+  "cuartoBanoServicio",
+  "ascensor",
+  "vigilancia24h",
+  "seguridad",
+  "gimnasio",
+  "piscina",
+  "salonComunal",
+  "zonaInfantil",
+  "mascotas",
+  "amoblado",
+  "carro_electrico",
+  "adminFeeIncluded",
+  "formaPago",
+  "serviciosLicencia",
+  "habilitacionSalud",
+  "salaJuntasRecepcion",
+  "especificacionIndustrial",
+  "gives",
+  "wants",
+  "otrasEspecificaciones",
+]);
+
+/**
+ * Filtra y sanea `caracteristicasDeseadas` mediante lista blanca estricta:
+ * conserva solo características inmobiliarias autorizadas y descarta metadatos privados u objetos anidados.
+ */
+export function sanitizePublicRequirementCharacteristics(
+  raw: unknown,
+): Record<string, string | number | boolean | string[]> | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return null;
+  }
+
+  const out: Record<string, string | number | boolean | string[]> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (!ALLOWED_PUBLIC_REQUIREMENT_CHARACTERISTICS.has(k)) continue;
+    if (v === null || v === undefined) continue;
+
+    if (typeof v === "string") {
+      const cleaned = sanitizePublicFreeText(v);
+      if (cleaned) out[k] = cleaned;
+      continue;
+    }
+
+    if (typeof v === "number") {
+      if (Number.isFinite(v)) out[k] = v;
+      continue;
+    }
+
+    if (typeof v === "boolean") {
+      out[k] = v;
+      continue;
+    }
+
+    if (Array.isArray(v)) {
+      const safeArr = v
+        .filter((item): item is string => typeof item === "string")
+        .map((item) => sanitizePublicFreeText(item))
+        .filter(Boolean);
+      if (safeArr.length > 0) out[k] = safeArr;
+    }
+  }
+
+  return Object.keys(out).length > 0 ? out : null;
+}
+
 function maskAdvisorDisplayName(rawName?: string | null): string {
   const clean = scrubCompetitorAndContactInfo(rawName || "")
     .replace(/\d+/g, "")
@@ -99,7 +194,7 @@ export function shieldRequirementForPublicView<T extends Record<string, any>>(
   idUsuarioWhatsapp: null;
   nombreUsuarioWhatsapp: string;
 } {
-  const extras = sanitizePublicValueDeep(req.caracteristicasDeseadas);
+  const extras = sanitizePublicRequirementCharacteristics(req.caracteristicasDeseadas);
   const cleanName = sanitizePublicFreeText(req.name);
   const fallbackName = `Requerimiento ${req.tipoInmuebleDeseado || "inmueble"}`.trim();
 

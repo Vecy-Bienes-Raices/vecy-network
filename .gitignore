@@ -147,6 +147,7 @@ server/data/*.geojson
 
 # Uploaded files and media cache
 public/uploads/
+private/jania-attachments/
 assets/creative_studio/
 client/public/assets/broadcast/jania_creativo_*.jpg
 client/public/assets/broadcast/editorial_canal_*.jpg

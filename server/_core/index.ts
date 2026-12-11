@@ -883,18 +883,23 @@ async function startServer() {
   // Serve the uploads statically
   app.use("/uploads", express.static(uploadsDir));
 
-  // Configure multer storage for disk saving (solo tipos y extensiones autorizadas)
+  // Configure multer storage in private vault (bóveda fuera de /uploads/ estático)
   const {
     ALLOWED_WEB_UPLOAD_EXTENSIONS,
     MAX_WEB_ATTACHMENT_BYTES,
     isAllowedWebUploadFile,
+    getPrivateAttachmentsDir,
+    writePrivateAttachmentMeta,
+    authorizePrivateAttachmentAccess,
   } = await import("./jania/handlers/webChatService");
 
+  const privateAttachmentsDir = getPrivateAttachmentsDir();
+
   const diskStorage = multer.diskStorage({
-    destination: (req, file, cb) => {
-      cb(null, uploadsDir);
+    destination: (_req, _file, cb) => {
+      cb(null, privateAttachmentsDir);
     },
-    filename: (req, file, cb) => {
+    filename: (_req, file, cb) => {
       const uniqueSuffix = Date.now() + "-" + Math.round(Math.random() * 1e9);
       const rawExt = path.extname(file.originalname || "").toLowerCase();
       const safeExt = ALLOWED_WEB_UPLOAD_EXTENSIONS.has(rawExt) ? rawExt : "";
@@ -917,18 +922,81 @@ async function startServer() {
   });
 
   app.post("/api/janIA/upload", (req: any, res: any) => {
-    uploadDisk.single("file")(req, res, (uploadErr: any) => {
+    uploadDisk.single("file")(req, res, async (uploadErr: any) => {
       if (uploadErr) {
         return res.status(400).json({ error: uploadErr.message || "Archivo rechazado" });
       }
       if (!req.file) {
         return res.status(400).json({ error: "No se subió ningún archivo" });
       }
-      // Retornar ruta relativa para evitar bloqueo de contenido mixto (Mixed Content HTTP vs HTTPS en Vercel)
-      const fileUrl = `/uploads/${req.file.filename}`;
-      console.log(`[UPLOAD-ROUTE] Archivo guardado localmente en: ${req.file.path} ➔ URL: ${fileUrl}`);
-      return res.json({ fileUrl, filename: req.file.filename });
+      try {
+        const { sdk } = await import("./sdk");
+        const user = await sdk.authenticateRequest(req).catch(() => null);
+        const sessionId = typeof req.body?.sessionId === "string" && req.body.sessionId.trim()
+          ? req.body.sessionId.trim()
+          : null;
+
+        if (sessionId) {
+          const { getDb } = await import("../db");
+          const { conversations } = await import("../../drizzle/schema");
+          const { eq } = await import("drizzle-orm");
+          const db = await getDb();
+          if (db) {
+            const conv = await db
+              .select({ id: conversations.id, userId: conversations.userId })
+              .from(conversations)
+              .where(eq(conversations.sessionId, sessionId))
+              .limit(1);
+            if (conv.length > 0 && conv[0].userId) {
+              const isOwner = !!user && String(conv[0].userId) === String(user.id);
+              const isAdminUser = !!user && String(user.role || "").toLowerCase() === "admin";
+              if (!isOwner && !isAdminUser) {
+                try { fs.unlinkSync(req.file.path); } catch {}
+                return res.status(403).json({ error: "No tienes permiso para adjuntar archivos en esta conversación." });
+              }
+            }
+          }
+        }
+
+        writePrivateAttachmentMeta(req.file.filename, {
+          ownerUserId: user ? String(user.id) : null,
+          sessionId,
+          originalName: req.file.originalname,
+          mimeType: req.file.mimetype,
+        });
+
+        const fileUrl = `/api/janIA/attachments/${req.file.filename}`;
+        console.log(`[UPLOAD-ROUTE] Archivo guardado en bóveda privada: ${req.file.path} ➔ URL autorizada: ${fileUrl}`);
+        return res.json({ fileUrl, filename: req.file.filename });
+      } catch (err: any) {
+        try { if (req.file?.path && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path); } catch {}
+        console.error("[UPLOAD-ROUTE] Error al registrar metadatos de adjunto:", err);
+        return res.status(500).json({ error: err.message || "Error al subir el archivo" });
+      }
     });
+  });
+
+  app.get("/api/janIA/attachments/:filename", async (req: any, res: any) => {
+    try {
+      const { sdk } = await import("./sdk");
+      const user = await sdk.authenticateRequest(req).catch(() => null);
+      const sessionId = typeof req.query?.sessionId === "string" && req.query.sessionId.trim()
+        ? req.query.sessionId.trim()
+        : null;
+      const auth = authorizePrivateAttachmentAccess({
+        fileUrl: `/api/janIA/attachments/${req.params.filename || ""}`,
+        user,
+        sessionId,
+      });
+      if (!auth.authorized) {
+        return res.status(auth.statusCode).json({ error: "Acceso no autorizado al adjunto" });
+      }
+      res.setHeader("Cache-Control", "private, no-store");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      return res.sendFile(auth.filePath);
+    } catch (err: any) {
+      return res.status(500).json({ error: err?.message || "Error al servir el adjunto" });
+    }
   });
 
   app.get("/api/find-active-group", async (req, res) => {
