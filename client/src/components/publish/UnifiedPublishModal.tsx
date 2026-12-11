@@ -11,6 +11,8 @@ import {
   FileDown, Paperclip, Link2, Camera, Store, ArrowRight, ArrowLeft
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useLocation } from 'wouter';
+import { useAuth } from '@/_core/hooks/useAuth';
 import UrlImportStep from './UrlImportStep';
 import {
   COLOMBIA_DEPARTMENTS,
@@ -20,6 +22,13 @@ import {
 } from '../../../../shared/colombiaCatalog';
 import { formatCOP, formatCOPFromDb, cleanCOP } from '../../../../shared/currencyFormat';
 import { safeUnicodeSlice } from '../../../../shared/propertyFichaTemplates';
+import {
+  REQ_DRAFT_STORAGE_KEY,
+  REQ_DRAFT_OPEN_FLAG,
+  savePendingRequirementDraft,
+  readPendingRequirementDraft,
+  clearPendingRequirementDraft,
+} from '../../../../shared/requirementDraftStorage';
 
 interface UnifiedPublishModalProps {
   isOpen: boolean;
@@ -340,6 +349,8 @@ export const YEARS_LIST = Array.from({ length: 2026 - 1960 + 1 }, (_, i) => 2026
 // Formateador de moneda COP en vivo (re-exportado desde shared/currencyFormat sin ceros ".00" extra)
 export { formatCOP, formatCOPFromDb, cleanCOP };
 
+export { REQ_DRAFT_STORAGE_KEY, REQ_DRAFT_OPEN_FLAG };
+
 export default function UnifiedPublishModal({
   isOpen,
   onClose,
@@ -348,6 +359,8 @@ export default function UnifiedPublishModal({
   onSuccess,
   editProperty,
 }: UnifiedPublishModalProps) {
+  const { user } = useAuth();
+  const [, navigate] = useLocation();
   const [activeTab, setActiveTab] = useState<'oferta' | 'demanda'>(defaultTab);
   const [propWizardStep, setPropWizardStep] = useState<1 | 2>(1);
 
@@ -1643,6 +1656,9 @@ export default function UnifiedPublishModal({
 
   const createReqMutation = trpc.janIA.createRequirement.useMutation({
     onSuccess: () => {
+      try {
+        clearPendingRequirementDraft(localStorage);
+      } catch (_) {}
       toast.success('¡Requerimiento publicado exitosamente en la Red Vecy!');
       resetReqForm();
       onSuccess?.();
@@ -1652,6 +1668,53 @@ export default function UnifiedPublishModal({
       toast.error(`Error al publicar requerimiento: ${err.message}`);
     },
   });
+
+  useEffect(() => {
+    if (!isOpen || activeTab !== 'demanda' || typeof window === 'undefined') return;
+    try {
+      const d = readPendingRequirementDraft(localStorage);
+      if (!d) return;
+      if (d.reqRawText !== undefined) setReqRawText(d.reqRawText);
+      if (d.reqName !== undefined) setReqName(d.reqName);
+      if (d.reqTypeExact !== undefined) setReqTypeExact(d.reqTypeExact);
+      if (d.reqSubtype !== undefined) setReqSubtype(d.reqSubtype);
+      if (d.reqType !== undefined) setReqType(d.reqType);
+      if (d.reqTxType !== undefined) setReqTxType(d.reqTxType);
+      if (d.reqDepartment !== undefined) setReqDepartment(d.reqDepartment);
+      if (d.reqCity !== undefined) setReqCity(d.reqCity);
+      if (d.reqLocality !== undefined) setReqLocality(d.reqLocality);
+      if (d.reqNeighborhood !== undefined) setReqNeighborhood(d.reqNeighborhood);
+      if (d.reqVereda !== undefined) setReqVereda(d.reqVereda);
+      if (d.reqPresupuestoMax !== undefined) setReqPresupuestoMax(d.reqPresupuestoMax);
+      if (d.reqPresupuestoMin !== undefined) setReqPresupuestoMin(d.reqPresupuestoMin);
+      if (d.reqAreaUnit !== undefined) setReqAreaUnit(d.reqAreaUnit);
+      if (d.reqAreaMin !== undefined) setReqAreaMin(d.reqAreaMin);
+      if (d.reqAreaMax !== undefined) setReqAreaMax(d.reqAreaMax);
+      if (d.reqBedroomsMin !== undefined) setReqBedroomsMin(d.reqBedroomsMin);
+      if (d.reqBathroomsMin !== undefined) setReqBathroomsMin(d.reqBathroomsMin);
+      if (d.reqGaragesMin !== undefined) setReqGaragesMin(d.reqGaragesMin);
+      if (d.reqGarageType !== undefined) setReqGarageType(d.reqGarageType);
+      if (d.reqAdminFeeMax !== undefined) setReqAdminFeeMax(d.reqAdminFeeMax);
+      if (d.reqStratum !== undefined) setReqStratum(d.reqStratum);
+      if (d.reqAmoblado !== undefined) setReqAmoblado(Boolean(d.reqAmoblado));
+      if (d.reqDeposito !== undefined) setReqDeposito(d.reqDeposito);
+      if (d.reqCocina !== undefined) setReqCocina(d.reqCocina);
+      if (d.reqBalconTerraza !== undefined) setReqBalconTerraza(d.reqBalconTerraza);
+      if (d.reqPisoAscensor !== undefined) setReqPisoAscensor(d.reqPisoAscensor);
+      if (d.reqFormaPago !== undefined) setReqFormaPago(d.reqFormaPago);
+      if (d.reqUsoSuelo !== undefined) setReqUsoSuelo(d.reqUsoSuelo);
+      if (d.reqTopografia !== undefined) setReqTopografia(d.reqTopografia);
+      if (d.reqServiciosLicencia !== undefined) setReqServiciosLicencia(d.reqServiciosLicencia);
+      if (d.reqHabilitacionSalud !== undefined) setReqHabilitacionSalud(Boolean(d.reqHabilitacionSalud));
+      if (d.reqSalaJuntasRecepcion !== undefined) setReqSalaJuntasRecepcion(Boolean(d.reqSalaJuntasRecepcion));
+      if (d.reqAlturaCargaTrifasica !== undefined) setReqAlturaCargaTrifasica(d.reqAlturaCargaTrifasica);
+      if (d.reqOtrasEspecificaciones !== undefined) setReqOtrasEspecificaciones(d.reqOtrasEspecificaciones);
+      if (d.reqContactName !== undefined) setReqContactName(d.reqContactName);
+      if (d.reqContactPhone !== undefined) setReqContactPhone(d.reqContactPhone);
+      if (d.reqFlyerUrl !== undefined) setReqFlyerUrl(d.reqFlyerUrl);
+      toast.info('Recuperamos tu borrador de demanda. Revisa y pulsa Publicar.');
+    } catch (_) {}
+  }, [isOpen, activeTab]);
 
   const applyReqData = (extracted: any) => {
     if (!extracted) return;
@@ -1770,6 +1833,56 @@ export default function UnifiedPublishModal({
     }
     if (!reqNeighborhood.trim() && !reqVereda.trim() && !reqLocality.trim()) {
       toast.error('Por favor indica al menos el barrio, vereda o localidad/comuna de interés');
+      return;
+    }
+
+    if (!user) {
+      try {
+        const draftPayload = {
+          reqRawText,
+          reqName,
+          reqTypeExact,
+          reqSubtype,
+          reqType,
+          reqTxType,
+          reqDepartment,
+          reqCity,
+          reqLocality,
+          reqNeighborhood,
+          reqVereda,
+          reqPresupuestoMax,
+          reqPresupuestoMin,
+          reqAreaUnit,
+          reqAreaMin,
+          reqAreaMax,
+          reqBedroomsMin,
+          reqBathroomsMin,
+          reqGaragesMin,
+          reqGarageType,
+          reqAdminFeeMax,
+          reqStratum,
+          reqAmoblado,
+          reqDeposito,
+          reqCocina,
+          reqBalconTerraza,
+          reqPisoAscensor,
+          reqFormaPago,
+          reqUsoSuelo,
+          reqTopografia,
+          reqServiciosLicencia,
+          reqHabilitacionSalud,
+          reqSalaJuntasRecepcion,
+          reqAlturaCargaTrifasica,
+          reqOtrasEspecificaciones,
+          reqContactName,
+          reqContactPhone,
+          reqFlyerUrl,
+        };
+        savePendingRequirementDraft(localStorage, draftPayload);
+      } catch (_) {}
+      toast.info('Guardamos tu borrador. Inicia sesión para publicar la demanda a tu nombre.');
+      onClose();
+      navigate('/login?redirect=/demandas');
       return;
     }
 

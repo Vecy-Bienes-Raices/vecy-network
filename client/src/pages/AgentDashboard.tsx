@@ -23,6 +23,11 @@ import {
 } from "../../../shared/agentAiPresets";
 import { isAdminUser } from "../../../shared/authRouting";
 import { VECY_CONTACT_EMAIL } from "../../../shared/const";
+import {
+  normalizeTemplateStyle,
+  VECY_TEMPLATE_OPTIONS,
+  type CanonicalVecyTemplateStyle,
+} from "../../../shared/propertyFichaTemplates";
 
 type DashboardTab = "properties" | "crm" | "email_automation" | "links" | "branding" | "pro_tools" | "legal_suite" | "analytics" | "claim" | "publish";
 type PersonalityOption = "normal" | "audaz" | "profesional" | "extrovertida" | "seria" | "cordial";
@@ -86,7 +91,7 @@ export default function AgentDashboard() {
   const [formAreaTotal, setFormAreaTotal] = useState("");
   const [formIsAmoblado, setFormIsAmoblado] = useState(false);
 
-  // Estados de Marca & Micro-Sitio (Estilo Wasi Mejorado)
+  // Estados de Marca & Micro-Sitio (Identidad Propia VECY)
   const [agencyName, setAgencyName] = useState("");
   const [slogan, setSlogan] = useState("");
   const [subdomain, setSubdomain] = useState("");
@@ -94,7 +99,7 @@ export default function AgentDashboard() {
   const [uploadingBrandLogo, setUploadingBrandLogo] = useState(false);
   const [primaryColor, setPrimaryColor] = useState("#d4af37");
   const [secondaryColor, setSecondaryColor] = useState("#0a0a0a");
-  const [templateStyle, setTemplateStyle] = useState<"wasi-classic" | "luxury-editorial" | "modern-minimal">("wasi-classic");
+  const [templateStyle, setTemplateStyle] = useState<CanonicalVecyTemplateStyle>("vecy-executive");
   const [contactPhone, setContactPhone] = useState("");
   const [contactEmail, setContactEmail] = useState("");
   const [nit, setNit] = useState("");
@@ -114,7 +119,7 @@ export default function AgentDashboard() {
   const [aiCustomPrompt, setAiCustomPrompt] = useState("");
   const [aiWelcomeMessage, setAiWelcomeMessage] = useState("");
   const [roiCalculatorEnabled, setRoiCalculatorEnabled] = useState(true);
-  const [qradorSearchEnabled, setQradorSearchEnabled] = useState(true);
+  const [janiaSearchEnabled, setJaniaSearchEnabled] = useState(true);
   const [instantValuatorEnabled, setInstantValuatorEnabled] = useState(true);
   const [virtualStagingEnabled, setVirtualStagingEnabled] = useState(true);
   const [contractGeneratorEnabled, setContractGeneratorEnabled] = useState(true);
@@ -136,7 +141,7 @@ export default function AgentDashboard() {
       setCustomLogoUrl(myBrand.customLogoUrl || "");
       if (th.primaryColor) setPrimaryColor(th.primaryColor);
       if (th.secondaryColor) setSecondaryColor(th.secondaryColor);
-      if (th.templateStyle) setTemplateStyle(th.templateStyle);
+      if (th.templateStyle) setTemplateStyle(normalizeTemplateStyle(th.templateStyle));
       const rawBrandEmail = th.contactEmail || myBrand.email || "";
       const defaultBrandEmail =
         isAdminUser(myBrand as any) &&
@@ -171,8 +176,8 @@ export default function AgentDashboard() {
       if (tl.roiCalculator) {
         setRoiCalculatorEnabled(tl.roiCalculator.enabled ?? true);
       }
-      if (tl.qradorSmartSearch) {
-        setQradorSearchEnabled(tl.qradorSmartSearch.enabled ?? true);
+      if (tl.janiaSemanticSearch || tl.qradorSmartSearch) {
+        setJaniaSearchEnabled((tl.janiaSemanticSearch ?? tl.qradorSmartSearch)?.enabled ?? true);
       }
       if (tl.instantValuator) {
         setInstantValuatorEnabled(tl.instantValuator.enabled ?? true);
@@ -264,8 +269,8 @@ export default function AgentDashboard() {
           enabled: roiCalculatorEnabled,
           defaultInterestRateEA: 11.5,
         },
-        qradorSmartSearch: {
-          enabled: qradorSearchEnabled,
+        janiaSemanticSearch: {
+          enabled: janiaSearchEnabled,
           allowCollaborativeNetwork: true,
         },
         instantValuator: {
@@ -656,7 +661,7 @@ export default function AgentDashboard() {
           )}
 
           {/* ══════════════════════════════════════════════════════════════════ */}
-          {/* TAB 2: MI SITIO & MARCA (INFRAESTRUCTURA ESTILO WASI MEJORADA)     */}
+          {/* TAB 2: MI SITIO & MARCA (INFRAESTRUCTURA MARCA BLANCA VECY)         */}
           {/* ══════════════════════════════════════════════════════════════════ */}
           {activeTab === "branding" && (
             <form onSubmit={handleSaveBrandAndTools} className="panel-card p-8 space-y-8 animate-fade-in">
@@ -734,12 +739,12 @@ export default function AgentDashboard() {
                   </label>
                   <select
                     value={templateStyle}
-                    onChange={(e) => setTemplateStyle(e.target.value as any)}
+                    onChange={(e) => setTemplateStyle(normalizeTemplateStyle(e.target.value))}
                     className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm text-foreground outline-none focus:border-primary"
                   >
-                    <option value="wasi-classic">Ejecutiva Corporativa</option>
-                    <option value="luxury-editorial">Luxury Editorial Magazine</option>
-                    <option value="modern-minimal">Minimalista Arquitectónica</option>
+                    {VECY_TEMPLATE_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>{opt.label}</option>
+                    ))}
                   </select>
                 </div>
 
@@ -1229,7 +1234,7 @@ export default function AgentDashboard() {
                 </label>
               </div>
 
-              {/* HERRAMIENTAS PRO 4, 5, 6 Y 7: SUITE PROPTECH IA (QRADOR, HABI/CASACOL, MATTERPORT, DOCUSIGN) */}
+              {/* HERRAMIENTAS PRO 4, 5, 6 Y 7: SUITE PROPTECH IA VECY */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="panel-card p-5 border border-amber-500/30 flex items-center justify-between gap-4">
                   <div className="flex items-center gap-3">
@@ -1238,7 +1243,7 @@ export default function AgentDashboard() {
                     </div>
                     <div>
                       <h4 className="text-sm font-black text-foreground">
-                        4. Buscador Semántico & Curador de Colecciones IA
+                        4. Buscador Inteligente JanIA & Curador de Colecciones
                       </h4>
                       <p className="text-[11px] text-muted-foreground">
                         Búsqueda en lenguaje natural con porcentaje de afinidad (85%-99%) y colecciones curadas para compartir por WhatsApp.
@@ -1248,8 +1253,8 @@ export default function AgentDashboard() {
                   <label className="flex items-center gap-2 cursor-pointer bg-secondary px-3 py-1.5 rounded-xl border border-border shrink-0">
                     <input
                       type="checkbox"
-                      checked={qradorSearchEnabled}
-                      onChange={(e) => setQradorSearchEnabled(e.target.checked)}
+                      checked={janiaSearchEnabled}
+                      onChange={(e) => setJaniaSearchEnabled(e.target.checked)}
                       className="w-4 h-4 accent-amber-500"
                     />
                     <span className="text-[11px] font-black uppercase">Activo</span>

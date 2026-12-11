@@ -28,6 +28,8 @@ function TabLoadingSkeleton() {
   );
 }
 
+const ADMIN_ONLY_TABS = new Set(['requirements', 'matches', 'whatsapp_inbox', 'telemetry']);
+
 const tabs = [
   { id: 'properties', label: 'Inmuebles', icon: Building2 },
   { id: 'requirements', label: 'Requerimientos', icon: ClipboardList },
@@ -130,7 +132,26 @@ export default function Admin() {
     };
   }, []);
 
+  const isStrictAdmin = Boolean(user && user.role === 'admin');
+  const visibleTabs = isStrictAdmin
+    ? tabs
+    : tabs.filter((t) => !ADMIN_ONLY_TABS.has(t.id));
+  const effectiveActiveTab =
+    !isStrictAdmin && ADMIN_ONLY_TABS.has(activeTab) ? 'properties' : activeTab;
+
+  useEffect(() => {
+    if (user && !isStrictAdmin && ADMIN_ONLY_TABS.has(activeTab)) {
+      setActiveTab('properties');
+      try {
+        localStorage.setItem('vecy_admin_active_tab', 'properties');
+      } catch (e) {}
+    }
+  }, [user, isStrictAdmin, activeTab]);
+
   const handleSelectTab = (tabId: string) => {
+    if (!isStrictAdmin && ADMIN_ONLY_TABS.has(tabId)) {
+      return;
+    }
     setActiveTab(tabId);
     setMobileDrawerOpen(false);
     try {
@@ -232,14 +253,14 @@ export default function Admin() {
 
   const renderContent = () => {
     let Component;
-    switch (activeTab) {
+    switch (effectiveActiveTab) {
       case 'properties':     Component = <AdminProperties />; break;
-      case 'requirements':   Component = <AdminRequirements />; break;
-      case 'matches':        Component = <AdminMatches />; break;
-      case 'whatsapp_inbox': Component = <AdminWhatsAppInbox />; break;
+      case 'requirements':   Component = isStrictAdmin ? <AdminRequirements /> : <AdminProperties />; break;
+      case 'matches':        Component = isStrictAdmin ? <AdminMatches /> : <AdminProperties />; break;
+      case 'whatsapp_inbox': Component = isStrictAdmin ? <AdminWhatsAppInbox /> : <AdminProperties />; break;
       case 'agenda':         Component = <AdminAgenda />; break;
       case 'emails':         Component = <div className="pt-6"><EmailAutomationPanel /></div>; break;
-      case 'telemetry':      Component = <AdminTelemetry />; break;
+      case 'telemetry':      Component = isStrictAdmin ? <AdminTelemetry /> : <AdminProperties />; break;
       default:               Component = <AdminProperties />; break;
     }
 
@@ -351,9 +372,9 @@ export default function Admin() {
 
         {/* Navigation Tabs */}
         <nav className={`flex-1 overflow-y-auto scrollbar-hide space-y-2 ${sidebarExpanded ? 'p-3' : 'p-2 flex flex-col items-center'}`}>
-          {tabs.map((tab) => {
+          {visibleTabs.map((tab) => {
             const Icon = tab.icon;
-            const isActive = activeTab === tab.id;
+            const isActive = effectiveActiveTab === tab.id;
             return (
               <button
                 key={tab.id}
@@ -436,7 +457,7 @@ export default function Admin() {
               </button>
               <div>
                 <h1 className="text-xl sm:text-2xl font-black text-foreground tracking-tight flex items-center gap-2">
-                  {tabs.find(t => t.id === activeTab)?.label ?? 'Panel'}
+                  {visibleTabs.find(t => t.id === effectiveActiveTab)?.label ?? 'Panel'}
                 </h1>
                 <div className="flex items-center gap-2 mt-0.5 sm:mt-1">
                   <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
@@ -456,7 +477,7 @@ export default function Admin() {
 
           <div className="flex items-center justify-between sm:justify-end gap-3 sm:gap-6 w-full sm:w-auto">
             {/* BOT STATUS INDICATOR */}
-            <BotStatusWidget onOpenInbox={() => handleSelectTab('whatsapp_inbox')} />
+            <BotStatusWidget onOpenInbox={isStrictAdmin ? () => handleSelectTab('whatsapp_inbox') : undefined} />
             
             <div className="hidden lg:block text-right border-l border-border pl-6">
               <p className="text-xs font-bold uppercase tracking-widest text-primary">Sistema Activo</p>
@@ -469,9 +490,9 @@ export default function Admin() {
 
         {/* MOBILE SLIDING TABS BAR — Estilo Pill Deslizable 100% Responsivo */}
         <div className="flex md:hidden items-center gap-2 px-3 py-2.5 bg-[#0a0a0a] border-b border-white/10 overflow-x-auto scrollbar-none z-20 shrink-0 w-full">
-          {tabs.map((tab) => {
+          {visibleTabs.map((tab) => {
             const Icon = tab.icon;
-            const isActive = activeTab === tab.id;
+            const isActive = effectiveActiveTab === tab.id;
             return (
               <button
                 key={tab.id}

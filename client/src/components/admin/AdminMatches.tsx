@@ -3156,7 +3156,7 @@ function checkTxCompatFrontend(reqTypeRaw: string, propTypeRaw: string, propAcce
 
 export default function AdminMatches() {
   const [searchTerm, setSearchTerm] = React.useState('');
-  const [minScore, setMinScore] = React.useState('80');
+  const [minScore, setMinScore] = React.useState('85');
   const [transactionFilter, setTransactionFilter] = React.useState<'all' | 'venta' | 'arriendo' | 'permuta' | 'opcion_compra' | 'standby'>('venta');
   const [ageFilter, setAgeFilter] = React.useState<'active_smart' | 'active_10' | 'dormant' | 'all'>('active_smart');
   const [activeTab, setActiveTab] = React.useState<'calificados' | 'incompletos'>('calificados');
@@ -3194,13 +3194,17 @@ export default function AdminMatches() {
       const res = await quickMatchAdHocMutation.mutateAsync({
         rawText: q,
         channel: mode,
-        secretKey: 'vecy-admin-secret-2026'
       });
       setJaniaFinderResults(res);
       if (res.matches && res.matches.length > 0) {
-        toast.success(`⚡ Match Rápido encontró ${res.matches.length} coincidencia(s)`);
+        const directCount = res.matches.filter((m: any) => (m.score || 0) >= 85).length;
+        if (res.hasDirectMatch || directCount > 0) {
+          toast.success(`⚡ Match Rápido encontró ${directCount || res.matches.length} coincidencia(s) ≥ 85%`);
+        } else {
+          toast.info(`Sin matches ≥ 85%. Mostrando ${res.matches.length} alternativa(s) cercana(s) (< 85%) para revisión.`);
+        }
       } else if (res.closestCandidate) {
-        toast.info(`Sin matches ≥ 75%. Opción más cercana: #${res.closestCandidate.id} (${res.closestCandidate.score.toFixed(0)}%)`);
+        toast.info(`Sin matches ≥ 85%. Opción más cercana: #${res.closestCandidate.id} (${res.closestCandidate.score.toFixed(0)}%)`);
       } else {
         toast.info("No se encontraron coincidencias en el catálogo de los últimos 15 días.");
       }
@@ -5149,8 +5153,16 @@ export default function AdminMatches() {
                         <div>
                           {/* Header de la tarjeta */}
                           <div className="flex items-center justify-between gap-2 mb-2">
-                            <span className="text-[11px] font-black px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/40">
-                              🏅 {item.score?.toFixed(1)}% AFINIDAD
+                            <span
+                              className={`text-[11px] font-black px-2 py-0.5 rounded-md border ${
+                                (item.score || 0) >= 85 && item.matchCategory !== 'alternative'
+                                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                                  : 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                              }`}
+                            >
+                              {(item.score || 0) >= 85 && item.matchCategory !== 'alternative'
+                                ? `🏅 MATCH ${item.score?.toFixed(1)}%`
+                                : `🔎 ALTERNATIVA ${item.score?.toFixed(1)}%`}
                             </span>
                             <span className="text-[10px] font-mono font-bold text-white bg-white/10 px-2 py-0.5 rounded-md">
                               {item.isRecent15Days ? '🟢 15 Días' : '🟡 Activo'} • #{item.id}
@@ -5233,7 +5245,7 @@ export default function AdminMatches() {
                 ) : (
                   <div className="p-4 bg-black/60 rounded-xl border border-white/10 text-center space-y-2">
                     <p className="text-xs text-zinc-400">
-                      No se encontraron coincidencias directas con afinidad ≥ 75% en los últimos 15 días.
+                      No se encontraron coincidencias directas con afinidad ≥ 85% en los últimos 15 días.
                     </p>
                     {janiaFinderResults.closestCandidate && (
                       <div className="mt-2 p-2.5 bg-amber-500/10 border border-amber-500/20 rounded-lg inline-block text-left text-xs">

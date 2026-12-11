@@ -1,0 +1,682 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+import { TRPCError } from "@trpc/server";
+
+import { getTableName } from "drizzle-orm";
+
+// Base de datos in-memory aislada para probar comportamiento real de routers sin tocar Postgres ni producción
+const memDbState = vi.hoisted(() => ({
+  properties: [] as any[],
+  requirements: [] as any[],
+  propertyMatches: [] as any[],
+  users: [] as any[],
+  propertyImages: [] as any[],
+  requirementProposals: [] as any[],
+  nextReqId: 500,
+}));
+
+function buildSelectBuilder(tableObj: any) {
+  const resolveName = (tbl: any) => {
+    try {
+      return tbl ? getTableName(tbl) : "";
+    } catch {
+      return tbl?.[Symbol.for("drizzle:Name")] || tbl?._?.name || "";
+    }
+  };
+
+  const getRows = () => {
+    const tableName = resolveName(tableObj);
+    if (tableName === "properties") return [...memDbState.properties];
+    if (tableName === "requirements") return [...memDbState.requirements];
+    if (tableName === "propertyMatches") return [...memDbState.propertyMatches];
+    if (tableName === "users") return [...memDbState.users];
+    if (tableName === "propertyImages") return [...memDbState.propertyImages];
+    if (tableName === "requirementProposals") return [...memDbState.requirementProposals];
+    return [];
+  };
+
+  let joinedTables: string[] = [];
+
+  const execRows = () => {
+    const baseRows = getRows();
+    const tableName = resolveName(tableObj);
+    if (joinedTables.includes("properties") && joinedTables.includes("requirements")) {
+      return memDbState.propertyMatches.map((pm) => ({
+        ...pm,
+        property: memDbState.properties.find((p) => p.id === pm.propertyId) || memDbState.properties[0] || {},
+        requirement: memDbState.requirements.find((r) => r.id === pm.requirementId) || memDbState.requirements[0] || {},
+      }));
+    }
+    if (tableName === "propertyMatches" && joinedTables.length === 0) {
+      return memDbState.propertyMatches.filter(
+        (m) => m.status === "rejected" || m.status === "rechazado",
+      );
+    }
+    return baseRows;
+  };
+
+  const chain: any = {
+    from(tbl: any) {
+      tableObj = tbl;
+      return chain;
+    },
+    innerJoin(tbl: any) {
+      const name = resolveName(tbl);
+      if (name) joinedTables.push(name);
+      return chain;
+    },
+    where() {
+      return chain;
+    },
+    orderBy() {
+      return chain;
+    },
+    groupBy() {
+      return chain;
+    },
+    limit(n: number) {
+      return Promise.resolve(execRows().slice(0, n));
+    },
+    then(resolve: any, reject: any) {
+      return Promise.resolve(execRows()).then(resolve, reject);
+    },
+  };
+  return chain;
+}
+
+const mockDb = vi.hoisted(() => ({
+  select(_cols?: any) {
+    return buildSelectBuilder(null);
+  },
+  insert(tbl: any) {
+    let tableName = "";
+    try {
+      tableName = getTableName(tbl);
+    } catch {
+      tableName = tbl?.[Symbol.for("drizzle:Name")] || tbl?._?.name || "";
+    }
+    return {
+      values(vals: any) {
+        const record = {
+          id: tableName === "requirements" ? memDbState.nextReqId++ : Date.now(),
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          ...vals,
+        };
+        if (tableName === "requirements") {
+          memDbState.requirements.push(record);
+        } else if (tableName === "properties") {
+          memDbState.properties.push(record);
+        }
+        return {
+          returning() {
+            return Promise.resolve([record]);
+          },
+          onConflictDoNothing() {
+            return Promise.resolve([record]);
+          },
+          onConflictDoUpdate() {
+            return Promise.resolve([record]);
+          },
+          then(resolve: any, reject: any) {
+            return Promise.resolve([record]).then(resolve, reject);
+          },
+        };
+      },
+    };
+  },
+  update(tbl: any) {
+    let tableName = "";
+    try {
+      tableName = getTableName(tbl);
+    } catch {
+      tableName = tbl?.[Symbol.for("drizzle:Name")] || tbl?._?.name || "";
+    }
+    return {
+      set(vals: any) {
+        return {
+          where() {
+            if (tableName === "users" && memDbState.users[0]) {
+              Object.assign(memDbState.users[0], vals);
+            }
+            return {
+              returning() {
+                return Promise.resolve(
+                  tableName === "users" && memDbState.users[0] ? [memDbState.users[0]] : [vals],
+                );
+              },
+              then(resolve: any, reject: any) {
+                return Promise.resolve([vals]).then(resolve, reject);
+              },
+            };
+          },
+        };
+      },
+    };
+  },
+  delete(_tbl: any) {
+    return {
+      where() {
+        return Promise.resolve([]);
+      },
+    };
+  },
+}));
+
+vi.mock("../db", () => ({
+  getDb: vi.fn(async () => mockDb),
+  getRawSql: vi.fn(() => null),
+}));
+
+import { appRouter } from "../routers";
+import { ADMIN_EMAILS_LIST } from "../../shared/authRouting";
+import { VECY_OFFICIAL_GROUPS } from "../../shared/const";
+import { dispatchPostSaveMatchAndAlert } from "../_core/jania/handlers/propertiesHandler";
+import { buildGroup1MatchAlertPayload } from "../_core/jania/group1CommunityService";
+import {
+  savePendingRequirementDraft,
+  consumeReopenRequirementModalFlag,
+  readPendingRequirementDraft,
+  clearPendingRequirementDraft,
+  type StorageLike,
+} from "../../shared/requirementDraftStorage";
+import { normalizeTemplateStyle } from "../../shared/propertyFichaTemplates";
+
+const fakeReqRes = { req: {} as any, res: {} as any };
+
+function makeMemoryStorage(): StorageLike {
+  const map = new Map<string, string>();
+  return {
+    getItem: (k) => (map.has(k) ? map.get(k)! : null),
+    setItem: (k, v) => {
+      map.set(k, v);
+    },
+    removeItem: (k) => {
+      map.delete(k);
+    },
+  };
+}
+
+function callerFor(opts: {
+  id?: number;
+  role?: "user" | "agent" | "admin";
+  email?: string;
+  phone?: string | null;
+} | null) {
+  if (!opts) {
+    return appRouter.createCaller({ ...fakeReqRes, user: null });
+  }
+  return appRouter.createCaller({
+    ...fakeReqRes,
+    user: {
+      id: opts.id ?? 303,
+      openId: `oid-${opts.id ?? 303}`,
+      name: `Ficticio ${opts.role ?? "user"}`,
+      email: opts.email ?? "ficticio@ejemplo.co",
+      phone: opts.phone === undefined ? "573001112233" : opts.phone,
+      role: opts.role ?? "user",
+    } as any,
+  });
+}
+
+async function expectTrpcErrorCode(promise: Promise<unknown>, expectedCode: string) {
+  try {
+    await promise;
+    throw new Error(`Se esperaba TRPCError(${expectedCode}) pero la llamada tuvo éxito`);
+  } catch (err: any) {
+    expect(err).toBeInstanceOf(TRPCError);
+    expect(err.code).toBe(expectedCode);
+  }
+}
+
+describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simulada y emisor simulado)", () => {
+  beforeEach(() => {
+    memDbState.nextReqId = 500;
+    memDbState.users = [
+      {
+        id: 202,
+        name: "Agente Ficticio",
+        email: "agente@ficticio.co",
+        phone: "573001112233",
+        role: "agent",
+        subdomain: "inmo-ficticia",
+        customLogoUrl: null,
+        themeConfig: {},
+        activeTools: { qradorSmartSearch: { enabled: true, allowCollaborativeNetwork: true } },
+      },
+    ];
+    memDbState.properties = [
+      {
+        id: 101,
+        name: "Apartamento Cedritos Contacto 573109998877",
+        description: "Escribir a contacto-secreto@ficticio.co",
+        propertyType: "apartment",
+        transactionType: "venta",
+        city: "Bogotá, D.C.",
+        zone: "Cedritos",
+        addressCity: "Bogotá, D.C.",
+        addressNeighborhood: "Cedritos",
+        price: "480000000",
+        rentPrice: null,
+        areaTotal: "85",
+        bedrooms: 3,
+        bathrooms: 2,
+        garages: 1,
+        available: true,
+        idUsuarioWhatsapp: "573109998877",
+        nombreUsuarioWhatsapp: "Captador Secreto",
+        rawText: "Vendo apto en Cedritos 85 m2 3 hab 2 baños $480M tel 573109998877",
+        createdAt: new Date(),
+        fechaUltimaPublicacion: new Date(),
+      },
+    ];
+    memDbState.requirements = [
+      {
+        id: 201,
+        userId: 777,
+        name: "Busco Apto Cedritos llamar 573109998877",
+        tipoInmuebleDeseado: "apartment",
+        tipoNegocioDeseado: "venta",
+        ciudadDeseada: "Bogotá, D.C.",
+        zonaDeseada: "Cedritos",
+        addressCity: "Bogotá, D.C.",
+        addressLocality: "Usaquén",
+        addressNeighborhood: "Cedritos",
+        presupuestoMin: "0",
+        presupuestoMax: "500000000",
+        areaMin: "80",
+        habitacionesMin: 3,
+        banosMin: 2,
+        parqueaderosMin: 1,
+        adminFeeMax: null,
+        estratoDeseado: null,
+        amobladoDeseado: false,
+        caracteristicasDeseadas: {
+          otrasEspecificaciones: "WhatsApp https://wa.me/573109998877 o contacto-secreto@ficticio.co",
+          privateFlyerUrls: ["https://ejemplo.co/flyer-secreto.jpg"],
+        },
+        rawText: "Busco apto Cedritos contacto-secreto@ficticio.co tel +57 310 999 8877",
+        calificacion: "oro",
+        status: "active",
+        publishToReqStore: true,
+        idUsuarioWhatsapp: "573109998877",
+        nombreUsuarioWhatsapp: "Carlos Secreto",
+        origenNombre: "Grupo Ficticio",
+        anonymizedPublicSummary: "Contacto 573109998877",
+        createdAt: new Date(),
+        fechaUltimaPublicacion: new Date(),
+      },
+    ];
+    memDbState.propertyMatches = [
+      {
+        id: 301,
+        propertyId: 101,
+        requirementId: 201,
+        matchScore: "96.00",
+        matchReason: "Coincidencia exacta",
+        matchExplanation: { positives: ["Cumple zona, área y presupuesto"], blockers: [] },
+        status: "suggested",
+        ownerConfirmed: false,
+        seekerConfirmed: false,
+        createdAt: new Date(),
+      },
+    ];
+    memDbState.propertyImages = [];
+    memDbState.requirementProposals = [];
+  });
+
+  it("1. Permisos y privacidad con caché caliente: todas las rutas admin devuelven FORBIDDEN a no-admins (incluido email listado sin rol admin) y /demandas no filtra contactos", async () => {
+    const admin = callerFor({ id: 1, role: "admin", email: ADMIN_EMAILS_LIST[0] || "admin@vecygroup.com" });
+    // Calentar cachés en RAM de getAllMatches y getAllRequirements
+    const warmMatches = await admin.janIA.getAllMatches();
+    const warmReqs = await admin.janIA.getAllRequirements();
+    expect(warmMatches.length).toBeGreaterThan(0);
+    expect(warmReqs.length).toBeGreaterThan(0);
+
+    const forbiddenCallers = [
+      callerFor(null), // visitante
+      callerFor({ id: 303, role: "user", email: "comprador@ejemplo.co" }),
+      callerFor({ id: 202, role: "agent", email: "agente@ejemplo.co" }),
+      // Cuenta en lista de correos pero cuyo rol real de servidor NO es admin
+      callerFor({ id: 404, role: "user", email: ADMIN_EMAILS_LIST[0] || "eddu@vecy.co" }),
+    ];
+
+    for (const caller of forbiddenCallers) {
+      await expectTrpcErrorCode(caller.janIA.getAllMatches(), "FORBIDDEN");
+      await expectTrpcErrorCode(caller.janIA.getAllRequirements(), "FORBIDDEN");
+      await expectTrpcErrorCode(caller.janIA.getAllConversations(), "FORBIDDEN");
+      await expectTrpcErrorCode(caller.janIA.getQrCode(), "FORBIDDEN");
+      await expectTrpcErrorCode(caller.janIA.updatePropertyDetails({ propertyId: 101, name: "Hack" }), "FORBIDDEN");
+      await expectTrpcErrorCode(caller.janIA.updateRequirementDetails({ requirementId: 201, name: "Hack" }), "FORBIDDEN");
+      await expectTrpcErrorCode(caller.janIA.recalculateMatchForPair({ propertyId: 101, requirementId: 201 }), "FORBIDDEN");
+      await expectTrpcErrorCode(
+        caller.janIA.recordMatchFeedback({ matchId: 301, propertyId: 101, requirementId: 201, action: "rechazado" }),
+        "FORBIDDEN",
+      );
+      await expectTrpcErrorCode(
+        caller.janIA.updatePropertyCommercialStatus({ propertyId: 101, status: "VENDIDO" }),
+        "FORBIDDEN",
+      );
+      await expectTrpcErrorCode(caller.janIA.saveAdvisorContact({ phone: "573001112233", name: "X" }), "FORBIDDEN");
+      await expectTrpcErrorCode(caller.janIA.adminMatchSearch({ query: "#M301" }), "FORBIDDEN");
+      await expectTrpcErrorCode(caller.janIA.triggerDailyTip(), "FORBIDDEN");
+      await expectTrpcErrorCode(caller.janIA.triggerWeeklyReport(), "FORBIDDEN");
+      await expectTrpcErrorCode(caller.janIA.triggerIdentityAndPredialAnnouncement({}), "FORBIDDEN");
+      await expectTrpcErrorCode(
+        caller.janIA.learnNewLexiconTerm({ terminoColoquial: "x", categoria: "y", conceptoCanonico: "z" }),
+        "FORBIDDEN",
+      );
+      await expectTrpcErrorCode(
+        caller.matching.quickMatchAdHoc({ rawText: "Busco apto en Cedritos", channel: "admin" }),
+        "FORBIDDEN",
+      );
+    }
+
+    // Verificar respuesta completa JSON de la consulta pública /demandas (listActiveRequirements)
+    const visitor = callerFor(null);
+    const publicReqs = await visitor.janIA.listActiveRequirements({ limit: 50 });
+    expect(publicReqs.length).toBe(1);
+    const serialized = JSON.stringify(publicReqs);
+    expect(serialized).not.toContain("573109998877");
+    expect(serialized).not.toContain("310 999 8877");
+    expect(serialized).not.toContain("contacto-secreto@ficticio.co");
+    expect(serialized).not.toContain("wa.me");
+    expect(serialized).not.toContain("flyer-secreto.jpg");
+    expect(publicReqs[0].contactShielded).toBe(true);
+    expect(publicReqs[0].idUsuarioWhatsapp).toBeNull();
+    expect(publicReqs[0].userId).toBeNull();
+  });
+
+  it("2. Titularidad real persistida en ambos createRequirement (sin suplantar teléfono) y ciclo completo del borrador de login", async () => {
+    const visitor = callerFor(null);
+    await expectTrpcErrorCode(
+      visitor.janIA.createRequirement({
+        name: "Sin sesión",
+        tipoInmuebleDeseado: "apartment",
+        tipoNegocioDeseado: "venta",
+        ciudadDeseada: "Bogotá, D.C.",
+        presupuestoMax: "500000000",
+      }),
+      "UNAUTHORIZED",
+    );
+    await expectTrpcErrorCode(
+      visitor.matching.createRequirement({
+        tipoInmuebleDeseado: "apartment",
+        tipoNegocioDeseado: "venta",
+        ciudadDeseada: "Bogotá, D.C.",
+        presupuestoMax: "500000000",
+      }),
+      "UNAUTHORIZED",
+    );
+    expect(memDbState.requirements.length).toBe(1); // 0 inserciones de visitante
+
+    // Usuario común SIN teléfono en su perfil intentando inyectar teléfono del formulario
+    const userNoPhone = callerFor({ id: 303, role: "user", phone: null });
+    const reqNoPhone = await userNoPhone.janIA.createRequirement({
+      name: "Busco casa Cedritos usuario sin tel",
+      tipoInmuebleDeseado: "house",
+      tipoNegocioDeseado: "venta",
+      ciudadDeseada: "Bogotá, D.C.",
+      presupuestoMax: "650000000",
+      idUsuarioWhatsapp: "573999888777",
+    });
+    expect(reqNoPhone.userId).toBe(303);
+    expect(reqNoPhone.idUsuarioWhatsapp).toBeNull();
+
+    // Usuario común CON teléfono intentando inyectar otro teléfono vía matching.createRequirement
+    const userWithPhone = callerFor({ id: 304, role: "user", phone: "573001112233" });
+    const reqMatchingRes = await userWithPhone.matching.createRequirement({
+      tipoInmuebleDeseado: "apartment",
+      tipoNegocioDeseado: "venta",
+      ciudadDeseada: "Bogotá, D.C.",
+      presupuestoMax: "520000000",
+      idUsuarioWhatsapp: "573999888777",
+    });
+    const insertedMatchingReq = memDbState.requirements.find((r) => r.id === reqMatchingRes.requirementId);
+    expect(insertedMatchingReq.userId).toBe(304);
+    expect(insertedMatchingReq.idUsuarioWhatsapp).toBe("573001112233");
+
+    // Admin radicando demanda asistida sí puede registrar teléfono del solicitante
+    const admin = callerFor({ id: 1, role: "admin", phone: "573166569719" });
+    const reqAdmin = await admin.janIA.createRequirement({
+      name: "Demanda asistida por admin",
+      tipoInmuebleDeseado: "apartment",
+      tipoNegocioDeseado: "venta",
+      ciudadDeseada: "Bogotá, D.C.",
+      presupuestoMax: "700000000",
+      idUsuarioWhatsapp: "573154443322",
+    });
+    expect(reqAdmin.userId).toBe(1);
+    expect(reqAdmin.idUsuarioWhatsapp).toBe("573154443322");
+
+    // Ciclo completo del borrador de login: guardar -> reabrir al volver -> restaurar -> publicar 1 vez y limpiar
+    const storage = makeMemoryStorage();
+    savePendingRequirementDraft(storage, {
+      reqName: "Busco apto Chicó 90m2",
+      reqPresupuestoMax: "650000000",
+      reqCity: "Bogotá, D.C.",
+      reqNeighborhood: "Chicó",
+    });
+    expect(consumeReopenRequirementModalFlag(storage)).toBe(true);
+    expect(consumeReopenRequirementModalFlag(storage)).toBe(false);
+    const restored = readPendingRequirementDraft(storage);
+    expect(restored?.reqName).toBe("Busco apto Chicó 90m2");
+    expect(restored?.reqPresupuestoMax).toBe("650000000");
+
+    clearPendingRequirementDraft(storage);
+    expect(readPendingRequirementDraft(storage)).toBeNull();
+    expect(consumeReopenRequirementModalFlag(storage)).toBe(false);
+  });
+
+  it("3. Alertas de Grupo 1 con emisor simulado: 1 solo cruce, 1 sola alerta #M sin teléfonos, fallback y manejo de fallo", async () => {
+    const mockMatches = [
+      {
+        id: 201,
+        matchId: 888,
+        score: 92,
+        tipoInmuebleDeseado: "apartment",
+        tipoNegocioDeseado: "venta",
+        ciudadDeseada: "Bogotá, D.C.",
+        zonaDeseada: "Cedritos",
+        presupuestoMax: "500000000",
+        idUsuarioWhatsapp: "573109998877",
+      },
+    ];
+
+    const findPropSpy = vi.fn(async () => mockMatches);
+    const findReqSpy = vi.fn(async () => [
+      { ...mockMatches[0], id: 101, matchId: 889, score: 88, propertyType: "apartment", transactionType: "venta", price: "480000000" },
+    ]);
+    const alertSpy = vi.fn(async () => true);
+
+    // 3.1 Ruta oferta (normal / fallback unificados) -> 1 cruce, 1 alerta
+    const propRes = await dispatchPostSaveMatchAndAlert({
+      isGroup: true,
+      groupJid: VECY_OFFICIAL_GROUPS.grupo1.id,
+      groupName: VECY_OFFICIAL_GROUPS.grupo1.name,
+      isProperty: true,
+      savedRecord: memDbState.properties[0],
+      publisherJid: "573005556677@s.whatsapp.net",
+      publisherName: "María Agente",
+      deps: {
+        findMatchesForProperty: findPropSpy,
+        findMatchesForRequirement: findReqSpy,
+        dispatchGroup1MatchAlert: alertSpy,
+      },
+    });
+    expect(propRes).toEqual({ mode: "group1", matchesCount: 1, alertAttempted: true });
+    expect(findPropSpy).toHaveBeenCalledTimes(1);
+    expect(alertSpy).toHaveBeenCalledTimes(1);
+
+    // Verificar payload real de Grupo 1: incluye código #M888 y NO expone teléfono externo
+    const payload = buildGroup1MatchAlertPayload({
+      isProperty: true,
+      savedRecord: memDbState.properties[0],
+      matches: mockMatches,
+      publisherJid: "573005556677@s.whatsapp.net",
+      publisherName: "María Agente",
+    });
+    expect(payload).not.toBeNull();
+    expect(payload!.text).toContain("#M888");
+    expect(payload!.text).not.toContain("573109998877");
+    expect(payload!.text).toContain("+57 316 656 9719");
+
+    // 3.2 Ruta demanda -> 1 cruce, 1 alerta
+    findReqSpy.mockClear();
+    alertSpy.mockClear();
+    const reqRes = await dispatchPostSaveMatchAndAlert({
+      isGroup: true,
+      groupJid: VECY_OFFICIAL_GROUPS.grupo1.id,
+      groupName: VECY_OFFICIAL_GROUPS.grupo1.name,
+      isProperty: false,
+      savedRecord: memDbState.requirements[0],
+      publisherJid: "573005556677@s.whatsapp.net",
+      publisherName: "Carlos Comprador",
+      deps: {
+        findMatchesForProperty: findPropSpy,
+        findMatchesForRequirement: findReqSpy,
+        dispatchGroup1MatchAlert: alertSpy,
+      },
+    });
+    expect(reqRes).toEqual({ mode: "group1", matchesCount: 1, alertAttempted: true });
+    expect(findReqSpy).toHaveBeenCalledTimes(1);
+    expect(alertSpy).toHaveBeenCalledTimes(1);
+
+    // 3.3 Frontera exacta 84.99% / 85.00% / 85.01% en alertas Grupo 1
+    const belowThresholdRes = await dispatchPostSaveMatchAndAlert({
+      isGroup: true,
+      groupJid: VECY_OFFICIAL_GROUPS.grupo1.id,
+      groupName: VECY_OFFICIAL_GROUPS.grupo1.name,
+      isProperty: true,
+      savedRecord: memDbState.properties[0],
+      publisherJid: "573005556677@s.whatsapp.net",
+      publisherName: "María Agente",
+      deps: {
+        findMatchesForProperty: vi.fn(async () => [{ id: 201, matchId: 890, score: 84.99 }]),
+        findMatchesForRequirement: findReqSpy,
+        dispatchGroup1MatchAlert: vi.fn(async () => true),
+      },
+    });
+    expect(belowThresholdRes).toEqual({ mode: "group1", matchesCount: 0, alertAttempted: false });
+
+    const exactThresholdAlertSpy = vi.fn(async () => true);
+    const exactThresholdRes = await dispatchPostSaveMatchAndAlert({
+      isGroup: true,
+      groupJid: VECY_OFFICIAL_GROUPS.grupo1.id,
+      groupName: VECY_OFFICIAL_GROUPS.grupo1.name,
+      isProperty: true,
+      savedRecord: memDbState.properties[0],
+      publisherJid: "573005556677@s.whatsapp.net",
+      publisherName: "María Agente",
+      deps: {
+        findMatchesForProperty: vi.fn(async () => [{ id: 201, matchId: 891, score: 85.0 }]),
+        findMatchesForRequirement: findReqSpy,
+        dispatchGroup1MatchAlert: exactThresholdAlertSpy,
+      },
+    });
+    expect(exactThresholdRes).toEqual({ mode: "group1", matchesCount: 1, alertAttempted: true });
+    expect(exactThresholdAlertSpy).toHaveBeenCalledTimes(1);
+
+    const aboveThresholdAlertSpy = vi.fn(async () => true);
+    const aboveThresholdRes = await dispatchPostSaveMatchAndAlert({
+      isGroup: true,
+      groupJid: VECY_OFFICIAL_GROUPS.grupo1.id,
+      groupName: VECY_OFFICIAL_GROUPS.grupo1.name,
+      isProperty: true,
+      savedRecord: memDbState.properties[0],
+      publisherJid: "573005556677@s.whatsapp.net",
+      publisherName: "María Agente",
+      deps: {
+        findMatchesForProperty: vi.fn(async () => [{ id: 201, matchId: 892, score: 85.01 }]),
+        findMatchesForRequirement: findReqSpy,
+        dispatchGroup1MatchAlert: aboveThresholdAlertSpy,
+      },
+    });
+    expect(aboveThresholdRes).toEqual({ mode: "group1", matchesCount: 1, alertAttempted: true });
+    expect(aboveThresholdAlertSpy).toHaveBeenCalledTimes(1);
+
+    // 3.4 Fallo del emisor capturado sin romper ingesta
+    const failedAlertRes = await dispatchPostSaveMatchAndAlert({
+      isGroup: true,
+      groupJid: VECY_OFFICIAL_GROUPS.grupo1.id,
+      groupName: VECY_OFFICIAL_GROUPS.grupo1.name,
+      isProperty: true,
+      savedRecord: memDbState.properties[0],
+      publisherJid: "573005556677@s.whatsapp.net",
+      publisherName: "María Agente",
+      deps: {
+        findMatchesForProperty: findPropSpy,
+        findMatchesForRequirement: findReqSpy,
+        dispatchGroup1MatchAlert: vi.fn(async () => {
+          throw new Error("Socket simulado caído");
+        }),
+      },
+    });
+    expect(failedAlertRes.alertAttempted).toBe(true);
+    expect(failedAlertRes.alertError).toContain("Socket simulado caído");
+  });
+
+  it("4. Frontera 84.99% / 85.00% / 85.01% en buscador rápido y consistencia de plantillas entre panel, guardado y ficha", async () => {
+    const { executeAdHocMatch } = await import("../_core/matchAdHocService");
+
+    // Caso A: score exacto >= 85% en mockDb -> hasDirectMatch = true, etiqueta directa >= 85%
+    const directRes = await executeAdHocMatch(
+      "Busco apartamento en venta en Cedritos Bogotá mínimo 80 m2 3 habitaciones 2 baños 1 garaje hasta $500 millones",
+      "admin",
+    );
+    expect(directRes.minMatchThreshold).toBe(85);
+    expect(directRes.hasDirectMatch).toBe(true);
+    expect(directRes.matches[0].score).toBeGreaterThanOrEqual(85);
+    expect(directRes.matches[0].matchCategory).toBe("direct_match");
+    expect(directRes.formattedText).toContain("Score ≥ 85%");
+
+    // Caso B: ajustar oferta simulada para que su score caiga bajo 85% (ej. sin habitaciones ni área que coincida exacto, o precio ligeramente superior/zona cercana) -> alternativa < 85%
+    memDbState.properties = [
+      {
+        ...memDbState.properties[0],
+        id: 199,
+        areaTotal: "60", // diferente al mínimo 80m2 => bloquea / baja puntaje
+        bedrooms: 2,
+        price: "550000000",
+      },
+    ];
+    const altRes = await executeAdHocMatch(
+      "Busco apartamento en venta en Cedritos Bogotá mínimo 80 m2 3 habitaciones 2 baños 1 garaje hasta $500 millones",
+      "admin",
+    );
+    expect(altRes.hasDirectMatch).toBe(false);
+    expect(altRes.formattedText).toContain("Opciones Alternativas (< 85%)");
+    if (altRes.matches.length > 0) {
+      expect(altRes.matches[0].matchCategory).toBe("alternative");
+    }
+
+    // Consistencia de plantillas: guardar alias heredados con updateBrandConfig normaliza al valor VECY canónico
+    const agent = callerFor({ id: 202, role: "agent" });
+    await agent.agent.updateBrandConfig({
+      themeConfig: { templateStyle: "wasi-classic" },
+      activeTools: { qradorSmartSearch: { enabled: true, allowCollaborativeNetwork: true } },
+    });
+    expect(memDbState.users[0].themeConfig.templateStyle).toBe("vecy-executive");
+    expect(memDbState.users[0].activeTools.janiaSemanticSearch).toEqual({
+      enabled: true,
+      allowCollaborativeNetwork: true,
+    });
+    expect(memDbState.users[0].activeTools.qradorSmartSearch).toBeUndefined();
+
+    await agent.agent.updateBrandConfig({
+      themeConfig: { templateStyle: "netlify-glass" },
+    });
+    expect(memDbState.users[0].themeConfig.templateStyle).toBe("vecy-crystal");
+
+    // Verificar que UnbrandedFicha usa normalizeTemplateStyle y VECY_TEMPLATE_OPTIONS sin dark-luxury en selector
+    const fichaSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "client/src/pages/UnbrandedFicha.tsx"),
+      "utf8",
+    );
+    expect(fichaSrc).toContain("normalizeTemplateStyle");
+    expect(fichaSrc).toContain("VECY_TEMPLATE_OPTIONS");
+    expect(fichaSrc).not.toContain('<option value="dark-luxury">');
+    expect(normalizeTemplateStyle("dark-luxury")).toBe("vecy-editorial");
+  });
+});

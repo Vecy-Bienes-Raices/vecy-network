@@ -3,6 +3,22 @@ import { and, eq, desc, sql, inArray } from "drizzle-orm";
 import { properties, requirements, propertyMatches } from "../../drizzle/schema";
 import { explicarMatch, extractRealPhone, findMatchesForProperty, findMatchesForRequirement } from "./matching";
 import { extractFallbackDataFromText } from "./janIA";
+import { stripExternalBrokerContactsFromText } from "../../shared/antiBypassSanitizer";
+
+/**
+ * Proyecta únicamente campos públicos seguros cuando el consultante NO es administrador.
+ */
+export function sanitizeMatchItemsForRole(items: AdminMatchItem[], isAdmin: boolean): AdminMatchItem[] {
+  if (isAdmin) return items;
+  return items.map((item) => ({
+    ...item,
+    title: stripExternalBrokerContactsFromText(item.title) || `${item.propertyType} en ${item.neighborhood || item.city}`,
+    matchSummary: stripExternalBrokerContactsFromText(item.matchSummary) || `Afinidad ${item.score.toFixed(1)}%`,
+    contactName: "Colega Inmobiliario Verificado (Red VECY)",
+    contactPhone: null,
+    contactWhatsAppLink: null,
+  }));
+}
 
 export interface AdminMatchItem {
   matchId: number | null;
@@ -178,7 +194,7 @@ export function formatMatchReport(
         `${header}\n\n` +
         `${criteriaSummary}\n\n` +
         `🔍 *Diagnóstico en Base de Datos:*\n` +
-        `⛔ *No se encontraron coincidencias compatibles (Score ≥ 80%) en los últimos 15 días.*\n\n` +
+        `⛔ *No se encontraron coincidencias compatibles (Score ≥ 85%) en los últimos 15 días.*\n\n` +
         `${emptyDiagnosis}\n\n` +
         `👉 *Verificar en Mesa de Coincidencias:*\n${adminDashboardUrl}`
       );
@@ -187,7 +203,7 @@ export function formatMatchReport(
         `🎯 *MESA DE COINCIDENCIAS VECY BIENES RAÍCES*\n\n` +
         `${criteriaSummary}\n\n` +
         `🔍 *Diagnóstico de Búsqueda:*\n` +
-        `No encontramos una coincidencia activa inmediata (Score ≥ 80%) para este criterio en este momento.\n\n` +
+        `No encontramos una coincidencia activa inmediata (Score ≥ 85%) para este criterio en este momento.\n\n` +
         `💡 Tu consulta permanece en monitoreo permanente 24/7 en nuestro sistema. Apenas ingrese una opción compatible, te notificaremos de inmediato.\n\n` +
         `Para asesoría directa, peritajes o acuerdos entre colegas, comunícate con nuestros directores Eduardo A. Rivera y Jani Alves al WhatsApp oficial: *+57 316 656 9719* 🤝✨.`
       );
@@ -379,7 +395,7 @@ export async function executeAdminMatchSearch(
           queryType: 'match_id',
           querySummary: `Match #${pm.id} (Inmueble #P${prop.id} ↔ Demanda #R${req.id})`,
           totalFound: 1,
-          matches: [item],
+          matches: sanitizeMatchItemsForRole([item], isAdmin),
           formattedReport: report,
           adminDashboardUrl: `${adminDashboardUrl}?search=${pm.id}`
         };
@@ -426,7 +442,7 @@ export async function executeAdminMatchSearch(
       if (existingMatches.length > 0) {
         for (const pm of existingMatches) {
           const scoreNum = parseFloat(String(pm.matchScore || "0"));
-          if (scoreNum < 80) continue;
+          if (scoreNum < 85) continue;
 
           const [req] = await db.select().from(requirements).where(eq(requirements.id, pm.requirementId)).limit(1);
           if (!req) continue;
@@ -465,7 +481,7 @@ export async function executeAdminMatchSearch(
         const freshMatches = await findMatchesForProperty(propIdNum);
         for (const fm of freshMatches) {
           const scoreNum = Number(fm.score || 0);
-          if (scoreNum < 80) continue;
+          if (scoreNum < 85) continue;
 
           const reqPhone = extractRealPhone(fm);
           const reqWaLink = reqPhone ? `https://wa.me/${reqPhone}` : null;
@@ -498,9 +514,11 @@ export async function executeAdminMatchSearch(
 
       const propPhone = extractRealPhone(prop);
       const header = `🎯 *VECY MATCH ENGINE — DEMANDAS COMPATIBLES PARA INMUEBLE #P${prop.id}*`;
-      const criteria = `🏠 *Inmueble Consultado:* ${prop.propertyType} en ${prop.transactionType} • ${getPropNeighborhood(prop) || prop.city} • ${formatCOP(prop.price || prop.rentPrice)}\n` +
-        `👤 *Captador:* ${prop.nombreUsuarioWhatsapp || 'Asesor'} (${propPhone ? '+' + propPhone : 'Sin tel'})`;
-      const emptyDiag = `Actualmente no hay demandas activas que alcancen el 80% de compatibilidad para este inmueble.\n💡 El inmueble permanece activo en el catálogo y te notificaré automáticamente cuando ingrese un cliente compatible.`;
+      const criteria = isAdmin
+        ? `🏠 *Inmueble Consultado:* ${prop.propertyType} en ${prop.transactionType} • ${getPropNeighborhood(prop) || prop.city} • ${formatCOP(prop.price || prop.rentPrice)}\n` +
+          `👤 *Captador:* ${prop.nombreUsuarioWhatsapp || 'Asesor'} (${propPhone ? '+' + propPhone : 'Sin tel'})`
+        : `🏠 *Inmueble Consultado:* ${prop.propertyType} en ${prop.transactionType} • ${getPropNeighborhood(prop) || prop.city} • ${formatCOP(prop.price || prop.rentPrice)}`;
+      const emptyDiag = `Actualmente no hay demandas activas que alcancen el 85% de compatibilidad para este inmueble.\n💡 El inmueble permanece activo en el catálogo y te notificaré automáticamente cuando ingrese un cliente compatible.`;
       const reportText = formatMatchReport(header, criteria, matchItems, isAdmin, adminDashboardUrl, emptyDiag);
 
       return {
@@ -509,7 +527,7 @@ export async function executeAdminMatchSearch(
         queryType: 'property_id',
         querySummary: `Inmueble #P${prop.id} (${prop.propertyType} en ${getPropNeighborhood(prop) || prop.city})`,
         totalFound: matchItems.length,
-        matches: matchItems,
+        matches: sanitizeMatchItemsForRole(matchItems, isAdmin),
         formattedReport: reportText,
         adminDashboardUrl: `${adminDashboardUrl}?search=${prop.id}`
       };
@@ -535,7 +553,7 @@ export async function executeAdminMatchSearch(
       if (existingMatches.length > 0) {
         for (const pm of existingMatches) {
           const scoreNum = parseFloat(String(pm.matchScore || "0"));
-          if (scoreNum < 80) continue;
+          if (scoreNum < 85) continue;
 
           const [prop] = await db.select().from(properties).where(eq(properties.id, pm.propertyId)).limit(1);
           if (!prop || !prop.available) continue;
@@ -573,7 +591,7 @@ export async function executeAdminMatchSearch(
         const freshMatches = await findMatchesForRequirement(reqIdNum);
         for (const fm of freshMatches) {
           const scoreNum = Number(fm.score || 0);
-          if (scoreNum < 80) continue;
+          if (scoreNum < 85) continue;
 
           const propPhone = extractRealPhone(fm);
           const propWaLink = propPhone ? `https://wa.me/${propPhone}` : null;
@@ -606,9 +624,11 @@ export async function executeAdminMatchSearch(
 
       const reqPhone = extractRealPhone(req);
       const header = `🎯 *VECY MATCH ENGINE — INMUEBLES COMPATIBLES PARA DEMANDA #R${req.id}*`;
-      const criteria = `📋 *Demanda Consultada:* ${req.tipoInmuebleDeseado} en ${req.tipoNegocioDeseado} • ${req.zonaDeseada || req.ciudadDeseada} • Presupuesto máx: ${formatCOP(req.presupuestoMax)}\n` +
-        `👤 *Asesor Solicitante:* ${req.nombreUsuarioWhatsapp || 'Asesor'} (${reqPhone ? '+' + reqPhone : 'Sin tel'})`;
-      const emptyDiag = `Actualmente no hay inmuebles en catálogo que alcancen el 80% de compatibilidad para esta demanda.\n💡 Te avisaré tan pronto un captador ingrese una propiedad compatible a la red.`;
+      const criteria = isAdmin
+        ? `📋 *Demanda Consultada:* ${req.tipoInmuebleDeseado} en ${req.tipoNegocioDeseado} • ${req.zonaDeseada || req.ciudadDeseada} • Presupuesto máx: ${formatCOP(req.presupuestoMax)}\n` +
+          `👤 *Asesor Solicitante:* ${req.nombreUsuarioWhatsapp || 'Asesor'} (${reqPhone ? '+' + reqPhone : 'Sin tel'})`
+        : `📋 *Demanda Consultada:* ${req.tipoInmuebleDeseado} en ${req.tipoNegocioDeseado} • ${req.zonaDeseada || req.ciudadDeseada} • Presupuesto máx: ${formatCOP(req.presupuestoMax)}`;
+      const emptyDiag = `Actualmente no hay inmuebles en catálogo que alcancen el 85% de compatibilidad para esta demanda.\n💡 Te avisaré tan pronto un captador ingrese una propiedad compatible a la red.`;
       const reportText = formatMatchReport(header, criteria, matchItems, isAdmin, adminDashboardUrl, emptyDiag);
 
       return {
@@ -617,7 +637,7 @@ export async function executeAdminMatchSearch(
         queryType: 'requirement_id',
         querySummary: `Demanda #R${req.id} (${req.tipoInmuebleDeseado} en ${req.zonaDeseada || req.ciudadDeseada})`,
         totalFound: matchItems.length,
-        matches: matchItems,
+        matches: sanitizeMatchItemsForRole(matchItems, isAdmin),
         formattedReport: reportText,
         adminDashboardUrl: `${adminDashboardUrl}?search=${req.id}`
       };
@@ -695,7 +715,7 @@ export async function executeAdminMatchSearch(
       if (propAgeDays > 15) continue;
 
       const explanation = explicarMatch(candidateReq, prop, fb, undefined, extractedBarrios);
-      if (explanation.score >= 80) {
+      if (explanation.score >= 85) {
         const propPhone = extractRealPhone(prop);
         const propWaLink = propPhone ? `https://wa.me/${propPhone}` : null;
 
@@ -747,7 +767,7 @@ export async function executeAdminMatchSearch(
       `• *Metraje Mínimo:* ${candidateReq.areaMin ? `${candidateReq.areaMin} m²` : 'No especificado'}\n` +
       `• *Habitaciones Mínimas:* ${candidateReq.habitacionesMin ? `${candidateReq.habitacionesMin} Hab` : 'No especificadas'}\n` +
       `• *Zonas / Sectores:* ${sectoresLabel}`;
-    const emptyDiag = `⛔ *No se encontraron ofertas compatibles (Score ≥ 80%) captadas en los últimos 15 días.* \n\nVerifiqué todos los inmuebles activos captados en la red durante los últimos 15 días y actualmente ninguno alcanza el umbral mínimo del 80% con estos requisitos específicos.`;
+    const emptyDiag = `⛔ *No se encontraron ofertas compatibles (Score ≥ 85%) captadas en los últimos 15 días.* \n\nVerifiqué todos los inmuebles activos captados en la red durante los últimos 15 días y actualmente ninguno alcanza el umbral mínimo del 85% con estos requisitos específicos.`;
     const reportText = formatMatchReport(header, criteria, matchedItems, isAdmin, adminDashboardUrl, emptyDiag);
 
     return {
@@ -756,7 +776,7 @@ export async function executeAdminMatchSearch(
       queryType: 'demand_search',
       querySummary: `Demanda: ${candidateReq.tipoInmuebleDeseado} en ${sectoresLabel} (${formatCOP(candidateReq.presupuestoMax)})`,
       totalFound: matchedItems.length,
-      matches: matchedItems,
+      matches: sanitizeMatchItemsForRole(matchedItems, isAdmin),
       formattedReport: reportText,
       adminDashboardUrl
     };
@@ -843,7 +863,7 @@ export async function executeAdminMatchSearch(
       `• *Precio:* ${formatCOP(candidateProp.price || candidateProp.rentPrice)}\n` +
       `• *Metraje:* ${candidateProp.area ? `${candidateProp.area} m²` : 'No especificado'}\n` +
       `• *Habitaciones:* ${candidateProp.bedrooms ? `${candidateProp.bedrooms} Hab` : 'No especificadas'}`;
-    const emptyDiag = `⛔ *No se encontraron demandas compatibles (Score ≥ 80%) captadas en los últimos 15 días.* \n\nVerifiqué las demandas activas de la red durante los últimos 15 días y actualmente ningún cliente comprador o arrendatario coincide con las características de este inmueble.`;
+    const emptyDiag = `⛔ *No se encontraron demandas compatibles (Score ≥ 85%) captadas en los últimos 15 días.* \n\nVerifiqué las demandas activas de la red durante los últimos 15 días y actualmente ningún cliente comprador o arrendatario coincide con las características de este inmueble.`;
     const reportText = formatMatchReport(header, criteria, matchedItems, isAdmin, adminDashboardUrl, emptyDiag);
 
     return {
@@ -852,7 +872,7 @@ export async function executeAdminMatchSearch(
       queryType: 'offer_search',
       querySummary: `Oferta: ${candidateProp.propertyType} en ${candidateProp.neighborhood || candidateProp.city} (${formatCOP(candidateProp.price || candidateProp.rentPrice)})`,
       totalFound: matchedItems.length,
-      matches: matchedItems,
+      matches: sanitizeMatchItemsForRole(matchedItems, isAdmin),
       formattedReport: reportText,
       adminDashboardUrl
     };

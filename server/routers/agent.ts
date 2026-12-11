@@ -13,6 +13,7 @@ import {
 import { extractTenantSlugFromHost, isCustomWhiteLabelHost, normalizeHostname } from "../../shared/whitelabel";
 import { TRPCError } from "@trpc/server";
 import { invokeLLM } from "../_core/llm";
+import { normalizeTemplateStyle } from "../../shared/propertyFichaTemplates";
 import crypto from "crypto";
 import {
   decryptChannelSecret,
@@ -328,7 +329,7 @@ export const agentRouter = router({
     return rows[0];
   }),
 
-  // Protected: Actualizar marca, plantilla tipo Wasi, colores, subdominio y herramientas Pro (Agenda Pro, Widget IA, etc.)
+  // Protected: Actualizar marca, plantilla web VECY, colores, subdominio y herramientas Pro
   updateBrandConfig: protectedProcedure
     .input(z.object({
       name: z.string().optional(),
@@ -342,7 +343,16 @@ export const agentRouter = router({
         primaryColor: z.string().optional(),
         secondaryColor: z.string().optional(),
         accentColor: z.string().optional(),
-        templateStyle: z.enum(["wasi-classic", "luxury-editorial", "modern-minimal"]).optional(),
+        templateStyle: z.enum([
+          "vecy-executive",
+          "vecy-editorial",
+          "vecy-minimal",
+          "vecy-crystal",
+          "wasi-classic",
+          "luxury-editorial",
+          "modern-minimal",
+          "netlify-glass",
+        ]).optional(),
         contactPhone: z.string().optional(),
         contactEmail: z.string().optional(),
         websiteUrl: z.string().optional(),
@@ -373,6 +383,10 @@ export const agentRouter = router({
         roiCalculator: z.object({
           enabled: z.boolean().default(true),
           defaultInterestRateEA: z.number().default(11.5),
+        }).optional(),
+        janiaSemanticSearch: z.object({
+          enabled: z.boolean().default(true),
+          allowCollaborativeNetwork: z.boolean().default(true),
         }).optional(),
         qradorSmartSearch: z.object({
           enabled: z.boolean().default(true),
@@ -423,15 +437,22 @@ export const agentRouter = router({
         }
       }
 
-      const mergedTheme = {
+      const mergedTheme: Record<string, any> = {
         ...((current.themeConfig as Record<string, any>) || {}),
         ...(input.themeConfig || {}),
       };
+      if (mergedTheme.templateStyle) {
+        mergedTheme.templateStyle = normalizeTemplateStyle(mergedTheme.templateStyle);
+      }
 
-      const mergedTools = {
+      const mergedTools: Record<string, any> = {
         ...((current.activeTools as Record<string, any>) || {}),
         ...(input.activeTools || {}),
       };
+      if (input.activeTools?.janiaSemanticSearch || input.activeTools?.qradorSmartSearch) {
+        mergedTools.janiaSemanticSearch = input.activeTools.janiaSemanticSearch || input.activeTools.qradorSmartSearch;
+        delete mergedTools.qradorSmartSearch;
+      }
 
       const updated = await db.update(users)
         .set({

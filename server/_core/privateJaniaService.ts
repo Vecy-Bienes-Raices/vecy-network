@@ -729,6 +729,7 @@ export async function executePrivateJaniaTurn(
   const includeNetworkInventory =
     input.includeNetworkOverride ??
     channelRow?.includeNetworkInventory ??
+    tools.janiaSemanticSearch?.allowCollaborativeNetwork ??
     tools.qradorSmartSearch?.allowCollaborativeNetwork ??
     true;
   const allowCrmCapture = channelRow?.allowCrmCapture ?? true;

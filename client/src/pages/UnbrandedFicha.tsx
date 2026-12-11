@@ -42,9 +42,12 @@ import {
   buildPropertyShareUrl,
   formatTransactionLabel,
   getFichaCategoryConfig,
+  normalizeTemplateStyle,
   resolveFichaCategory,
   safeEncodeURIComponent,
   sanitizeTextForWhiteLabel,
+  VECY_TEMPLATE_OPTIONS,
+  type CanonicalVecyTemplateStyle,
   type FichaBrandMode,
   type FichaTemplateStyle,
 } from '../../../shared/propertyFichaTemplates';
@@ -95,11 +98,10 @@ function normalizeMediaUrl(u: string | null | undefined): string {
   return trimmed;
 }
 
-function resolveTemplateStyle(raw: string | null | undefined): FichaTemplateStyle {
-  if (raw === 'wasi-classic') return 'wasi-classic';
-  if (raw === 'luxury-editorial' || raw === 'netlify-glass') return 'netlify-glass';
-  if (raw === 'modern-minimal') return 'modern-minimal';
-  return 'dark-luxury';
+function resolveTemplateStyle(raw: string | null | undefined): CanonicalVecyTemplateStyle {
+  const val = String(raw || '').trim().toLowerCase();
+  if (!val || val === 'dark-luxury') return 'vecy-editorial';
+  return normalizeTemplateStyle(val);
 }
 
 function getBrandInitials(label: string): string {
@@ -191,10 +193,10 @@ export default function UnbrandedFicha({
     return 'neutral';
   });
 
-  const [templateStyle, setTemplateStyle] = useState<FichaTemplateStyle>(() => {
+  const [templateStyle, setTemplateStyle] = useState<CanonicalVecyTemplateStyle>(() => {
     const tpl = searchParams.get('tpl');
     if (tpl) return resolveTemplateStyle(tpl);
-    return 'dark-luxury';
+    return 'vecy-editorial';
   });
   const [customPrimaryColor, setCustomPrimaryColor] = useState<string>('#d4af37');
   const [customSecondaryColor, setCustomSecondaryColor] = useState<string>('#0a0a0a');
@@ -425,7 +427,9 @@ export default function UnbrandedFicha({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [lightboxOpen, property?.images?.length]);
 
-  const isDarkSkin = templateStyle === 'dark-luxury' || templateStyle === 'netlify-glass';
+  const isDarkSkin =
+    templateStyle === 'vecy-crystal' ||
+    templateStyle === 'vecy-editorial';
 
   const palette = useMemo(() => {
     if (brandMode === 'neutral') {
@@ -434,7 +438,7 @@ export default function UnbrandedFicha({
           primary: '#d4af37',
           secondary: '#0a0a0a',
           pageBg:
-            templateStyle === 'netlify-glass'
+            templateStyle === 'vecy-crystal'
               ? 'radial-gradient(ellipse at top, #1a1408 0%, #050505 65%, #000000 100%)'
               : 'linear-gradient(180deg, #050505 0%, #000000 100%)',
           cardClass: 'bg-[#0a0a0a]/95 border border-[#bf953f]/25 text-white shadow-2xl',
@@ -725,14 +729,13 @@ export default function UnbrandedFicha({
             <div className="flex flex-wrap items-center gap-2">
               <select
                 value={templateStyle}
-                onChange={(e) => setTemplateStyle(e.target.value as FichaTemplateStyle)}
+                onChange={(e) => setTemplateStyle(resolveTemplateStyle(e.target.value))}
                 className="bg-zinc-800 border border-white/15 rounded-xl px-3 py-2 text-xs font-bold text-white cursor-pointer"
                 aria-label="Estilo visual de ficha"
               >
-                <option value="dark-luxury">Dark Luxury Gold</option>
-                <option value="wasi-classic">Ejecutivo Claro</option>
-                <option value="netlify-glass">Editorial Glass</option>
-                <option value="modern-minimal">Minimalista Claro</option>
+                {VECY_TEMPLATE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                ))}
               </select>
 
               {brandMode === 'branded' && (
@@ -958,7 +961,7 @@ export default function UnbrandedFicha({
       ) : (
         <>
           {/* ══════════════════════════════════════════════════════════════════ */}
-          {/* LIENZO PRINCIPAL LIMPIO (ESTÉTICA DARK LUXURY GOLD / WASI)        */}
+          {/* LIENZO PRINCIPAL LIMPIO (ESTÉTICA DARK LUXURY GOLD VECY)           */}
           {/* ══════════════════════════════════════════════════════════════════ */}
           <main id="export-container" className="w-full max-w-6xl min-w-0 mx-auto space-y-4 sm:space-y-6 print:hidden">
         {/* 1. ENCABEZADO DE MARCA (SOLO EN MODO CON MARCA O VECY — NUNCA EN NEUTRAL) */}

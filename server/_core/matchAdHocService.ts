@@ -10,6 +10,7 @@ import { sql, eq, and, desc, gte } from "drizzle-orm";
 import { properties, requirements } from "../../drizzle/schema";
 import { calcularScoreMatch, extractRealPhone } from "./matching";
 import { parseDemandText, ParsedDemand } from "./demandParserService";
+import { stripExternalBrokerContactsFromText } from "../../shared/antiBypassSanitizer";
 
 export interface AdHocMatchItem {
   id: number;
@@ -30,6 +31,7 @@ export interface AdHocMatchItem {
   contactPhone: string | null;
   contactWhatsAppLink: string | null;
   isRecent15Days: boolean;
+  matchCategory?: 'direct_match' | 'alternative';
   createdAt?: Date | string | null;
   rawTextPreview?: string;
 }
@@ -39,6 +41,8 @@ export interface AdHocMatchResult {
   channel: 'admin' | 'public';
   inputSummary: string;
   totalFound: number;
+  hasDirectMatch?: boolean;
+  minMatchThreshold?: number;
   matches: AdHocMatchItem[];
   closestCandidate?: {
     id: number;
@@ -247,7 +251,7 @@ export async function executeAdHocMatch(
         id: prop.id,
         type: 'inmueble',
         score,
-        title: prop.name || `Inmueble #${prop.id}`,
+        title: channel === 'admin' ? (prop.name || `Inmueble #${prop.id}`) : (stripExternalBrokerContactsFromText(prop.name || '') || `Inmueble #${prop.id}`),
         transactionType: prop.transactionType || "venta",
         propertyType: prop.propertyType || "apartment",
         city: prop.city || "Bogotá",
@@ -262,7 +266,7 @@ export async function executeAdHocMatch(
         contactWhatsAppLink: channel === 'admin' && realPhone ? `https://wa.me/${realPhone}` : null,
         isRecent15Days,
         createdAt: prop.createdAt,
-        rawTextPreview: prop.rawText?.slice(0, 140)
+        rawTextPreview: channel === 'admin' ? prop.rawText?.slice(0, 140) : undefined
       });
     }
 
@@ -299,7 +303,7 @@ export async function executeAdHocMatch(
         id: req.id,
         type: 'demanda',
         score,
-        title: req.name || `Demanda #${req.id}`,
+        title: channel === 'admin' ? (req.name || `Demanda #${req.id}`) : (stripExternalBrokerContactsFromText(req.name || '') || `Demanda #${req.id}`),
         transactionType: req.tipoNegocioDeseado || "venta",
         propertyType: req.tipoInmuebleDeseado || "apartment",
         city: req.ciudadDeseada || "Bogotá",
@@ -314,7 +318,7 @@ export async function executeAdHocMatch(
         contactWhatsAppLink: channel === 'admin' && realPhone ? `https://wa.me/${realPhone}` : null,
         isRecent15Days,
         createdAt: req.createdAt,
-        rawTextPreview: req.rawText?.slice(0, 140)
+        rawTextPreview: channel === 'admin' ? req.rawText?.slice(0, 140) : undefined
       });
     }
   }
@@ -322,22 +326,29 @@ export async function executeAdHocMatch(
   // Ordenar por afinidad descendente
   allScoredItems.sort((a, b) => b.score - a.score);
 
-  // 1. Filtrar matches que superan el 80% en los últimos 15 días
-  const eightyThreshold = 80;
-  const highMatches = allScoredItems.filter(item => item.score >= eightyThreshold && item.isRecent15Days).slice(0, limit);
-  const hasEightyMatch = highMatches.length > 0;
+  // 1. Filtrar matches que alcanzan el umbral doctrinal del 85% en los últimos 15 días
+  const MIN_MATCH_THRESHOLD = 85;
+  const highMatches = allScoredItems
+    .filter(item => item.score >= MIN_MATCH_THRESHOLD && item.isRecent15Days)
+    .slice(0, limit)
+    .map(item => ({ ...item, matchCategory: 'direct_match' as const }));
+  const hasDirectMatch = highMatches.length > 0;
 
-  // 2. Fallback si no hay matches >= 80%: Confina estrictamente a los últimos 15 días (CERO 45 días)
-  let fallbackCandidates = allScoredItems.filter(item => item.score >= 50 && item.isRecent15Days).slice(0, 3);
+  // 2. Alternativas cercanas si no hay matches >= 85%: Confina estrictamente a los últimos 15 días
+  let fallbackCandidatesRaw = allScoredItems.filter(item => item.score >= 50 && item.isRecent15Days).slice(0, 3);
 
   // Si no hay candidatos con score >= 50% en 15 días, tomar los candidatos dentro de 15 días disponibles
-  if (fallbackCandidates.length === 0) {
-    fallbackCandidates = allScoredItems.filter(item => item.isRecent15Days).slice(0, 3);
+  if (fallbackCandidatesRaw.length === 0) {
+    fallbackCandidatesRaw = allScoredItems.filter(item => item.isRecent15Days).slice(0, 3);
   }
+  const fallbackCandidates = fallbackCandidatesRaw.map(item => ({
+    ...item,
+    matchCategory: 'alternative' as const,
+  }));
 
-  const activeDisplayMatches = hasEightyMatch ? highMatches : fallbackCandidates;
+  const activeDisplayMatches = hasDirectMatch ? highMatches : fallbackCandidates;
 
-  // Obtener el candidato más cercano en caso de no haber match >= 80%
+  // Obtener el candidato más cercano en caso de no haber match >= 85%
   let closestCandidate: AdHocMatchResult['closestCandidate'] = null;
   if (fallbackCandidates.length > 0) {
     const top = fallbackCandidates[0];
@@ -361,8 +372,8 @@ export async function executeAdHocMatch(
     formattedText = `⚡ *VECY MATCH AD-HOC (PANEL ADMINISTRADOR)*\n`;
     formattedText += `🔍 *Consulta:* ${inputSummary}\n\n`;
 
-    if (hasEightyMatch) {
-      formattedText += `🎉 *¡Se encontraron ${highMatches.length} coincidencia(s) directa(s) (Score ≥ 80%)!*\n\n`;
+    if (hasDirectMatch) {
+      formattedText += `🎉 *¡Se encontraron ${highMatches.length} coincidencia(s) directa(s) (Score ≥ 85%)!*\n\n`;
       highMatches.forEach((m, idx) => {
         formattedText += `━━━━━━━━━━━━━━━━━━━━━━━━━━\n`;
         formattedText += `🏅 *OPCIÓN #${idx + 1} — AFINIDAD: ${m.score.toFixed(1)}%* ${m.score >= 90 ? '🔥' : '✅'}\n`;
@@ -377,10 +388,10 @@ export async function executeAdHocMatch(
         }
       });
     } else {
-      formattedText += `🔍 *Opciones Aproximadas para Revisión Manual en Admin:*\n`;
+      formattedText += `🔍 *Opciones Alternativas (< 85%) para Revisión Manual en Admin:*\n`;
       fallbackCandidates.forEach((m) => {
         const itemTypeLabel = m.type === 'inmueble' ? 'Inmueble' : 'Demanda';
-        formattedText += `• ${itemTypeLabel} #${m.id} (Afinidad: ${m.score.toFixed(0)}%) — ${m.neighborhood || m.city} — ${m.priceOrBudgetFormatted} — ${m.bedroomsFormatted} / ${m.areaFormatted}\n`;
+        formattedText += `• [Alternativa] ${itemTypeLabel} #${m.id} (Afinidad: ${m.score.toFixed(0)}%) — ${m.neighborhood || m.city} — ${m.priceOrBudgetFormatted} — ${m.bedroomsFormatted} / ${m.areaFormatted}\n`;
         formattedText += `  🆔 *Radicado #${m.id}*\n`;
         formattedText += `  👤 *Colega / Contacto:* ${m.contactName}\n`;
         formattedText += `  📱 *Teléfono:* ${m.contactPhone ? '+' + m.contactPhone : 'Sin registrar'}\n`;
@@ -398,8 +409,8 @@ export async function executeAdHocMatch(
     // 🌐 REPORTE PARA COLEGA EXTERNO / USUARIO PÚBLICO (Anonimizado + Alianza 40/20/40)
     formattedText = `⚡ *RESULTADO DE COINCIDENCIAS VECY NETWORK*\n\n`;
 
-    if (hasEightyMatch) {
-      formattedText += `🎉 *¡Encontramos opciones altamente compatibles para tu búsqueda!*\n\n`;
+    if (hasDirectMatch) {
+      formattedText += `🎉 *¡Encontramos opciones altamente compatibles (≥ 85%) para tu búsqueda!*\n\n`;
       highMatches.forEach((topMatch) => {
         formattedText += `🏷️ *Radicado:* Ref-${topMatch.type === 'inmueble' ? 'P' : 'R'}${topMatch.id}\n`;
         formattedText += `📍 *Zona:* ${topMatch.neighborhood || topMatch.city}\n`;
@@ -408,10 +419,10 @@ export async function executeAdHocMatch(
         formattedText += `⭐ *Afinidad Técnica:* ${topMatch.score.toFixed(0)}%\n\n`;
       });
     } else {
-      formattedText += `🔍 *Opciones Aproximadas para Revisión:*\n`;
+      formattedText += `🔍 *Opciones Alternativas (< 85%) para Revisión:*\n`;
       fallbackCandidates.forEach((m) => {
         const itemTypeLabel = m.type === 'inmueble' ? 'Inmueble' : 'Demanda';
-        formattedText += `• ${itemTypeLabel} #${m.id} (Afinidad: ${m.score.toFixed(0)}%) — ${m.neighborhood || m.city} — ${m.priceOrBudgetFormatted} — ${m.bedroomsFormatted} / ${m.areaFormatted} (Radicado: Ref-${m.type === 'inmueble' ? 'P' : 'R'}${m.id})\n`;
+        formattedText += `• [Alternativa] ${itemTypeLabel} #${m.id} (Afinidad: ${m.score.toFixed(0)}%) — ${m.neighborhood || m.city} — ${m.priceOrBudgetFormatted} — ${m.bedroomsFormatted} / ${m.areaFormatted} (Radicado: Ref-${m.type === 'inmueble' ? 'P' : 'R'}${m.id})\n`;
       });
       formattedText += `\n`;
     }
@@ -425,6 +436,8 @@ export async function executeAdHocMatch(
     channel,
     inputSummary,
     totalFound: activeDisplayMatches.length,
+    hasDirectMatch,
+    minMatchThreshold: MIN_MATCH_THRESHOLD,
     matches: activeDisplayMatches,
     closestCandidate,
     formattedText,

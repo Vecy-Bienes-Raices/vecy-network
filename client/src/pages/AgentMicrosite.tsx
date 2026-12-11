@@ -13,7 +13,7 @@ import {
 import ShareModal from '@/components/ShareModal';
 import PropertyShareSheetModal from '@/components/PropertyShareSheetModal';
 import { extractTenantSlugFromHost } from '../../../shared/whitelabel';
-import { buildCardSummaryMetrics, safeEncodeURIComponent } from '../../../shared/propertyFichaTemplates';
+import { buildCardSummaryMetrics, normalizeTemplateStyle, safeEncodeURIComponent } from '../../../shared/propertyFichaTemplates';
 import { toast } from 'sonner';
 
 interface AgentMicrositeProps {
@@ -68,7 +68,7 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
 
   const theme = (agent?.themeConfig as any) || {};
   const tools = (agent?.activeTools as any) || {};
-  const templateStyle = (theme.templateStyle as 'wasi-classic' | 'luxury-editorial' | 'modern-minimal') || 'wasi-classic';
+  const templateStyle = normalizeTemplateStyle(theme.templateStyle);
   const primaryColor = theme.primaryColor || '#d4af37';
   const secondaryColor = theme.secondaryColor || '#0a0a0a';
   const accentColor = theme.accentColor || primaryColor;
@@ -81,8 +81,8 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
     (!theme.contactEmail || rawContactEmail.toLowerCase() === 'vecybienesraices@gmail.com')
       ? VECY_CONTACT_EMAIL
       : rawContactEmail;
-  const isMinimalLight = templateStyle === 'modern-minimal';
-  const isEditorial = templateStyle === 'luxury-editorial';
+  const isMinimalLight = templateStyle === 'vecy-minimal';
+  const isEditorial = templateStyle === 'vecy-editorial';
   const resolvedMicrositeLogo = agent?.customLogoUrl || (isAdminUser(agent as any) ? '/logo-vecy.png' : '');
 
   useEffect(() => {
@@ -271,7 +271,7 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
       {/* CATÁLOGO DE INMUEBLES CON DESCARGA DE FICHAS CON MARCA Y NEUTRAS   */}
       {/* ══════════════════════════════════════════════════════════════════ */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-12">
-        {/* Suite Proptech IA (Qrador Search, Habi Valuator, Matterport Staging, DocuSign Contracts) */}
+        {/* Suite Proptech IA VECY (Buscador Inteligente JanIA, Avalúos ACM, Estudio Visual y Contratos Ley 527) */}
         <AgentProptechSuite
           agentUserId={agent.id}
           agencyName={agencyName}

@@ -30,6 +30,7 @@ import { trpc } from '@/lib/trpc';
 import { useAuth } from '@/_core/hooks/useAuth';
 import UnifiedPublishModal from '@/components/publish/UnifiedPublishModal';
 import { getPropertyCategoryGroup } from '../../../shared/colombiaCatalog';
+import { consumeReopenRequirementModalFlag } from '../../../shared/requirementDraftStorage';
 import { toast } from 'sonner';
 
 const DEMAND_TYPE_LABELS: Record<string, string> = {
@@ -81,6 +82,16 @@ export default function RequirementsMarketplace() {
     const t = setTimeout(() => setDebouncedFilter(filter.trim()), 250);
     return () => clearTimeout(t);
   }, [filter]);
+
+  useEffect(() => {
+    if (!user || typeof window === 'undefined') return;
+    try {
+      if (consumeReopenRequirementModalFlag(localStorage)) {
+        setPublishDefaultTab('demanda');
+        setIsPublishOpen(true);
+      }
+    } catch (_) {}
+  }, [user]);
 
   const { data: requirementsData, isLoading: loading, refetch } = trpc.janIA.listActiveRequirements.useQuery({
     search: debouncedFilter || undefined,

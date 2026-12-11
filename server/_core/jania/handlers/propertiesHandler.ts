@@ -138,6 +138,75 @@ import {
 import { VECY_OFFICIAL_GROUPS, resolveOfficialVecyGroupKey } from "../../../../shared/const";
 import { dispatchGroup1MatchAlertIfEligible } from "../group1CommunityService";
 
+export interface PostSaveMatchDispatchDeps {
+  findMatchesForProperty?: (propertyId: number) => Promise<any[]>;
+  findMatchesForRequirement?: (requirementId: number) => Promise<any[]>;
+  executeMatchEngine?: (propertyId: number | null, requirementId: number | null) => Promise<any>;
+  dispatchGroup1MatchAlert?: typeof dispatchGroup1MatchAlertIfEligible;
+}
+
+/**
+ * Unifica el disparo único de matching y alerta consolidada de Grupo 1
+ * tanto en la ruta normal como en la ruta de respaldo (fallback determinista).
+ */
+export async function dispatchPostSaveMatchAndAlert(params: {
+  isGroup: boolean;
+  groupJid?: string | null;
+  groupName?: string | null;
+  isProperty: boolean;
+  savedRecord: any;
+  publisherJid: string;
+  publisherName: string;
+  deps?: PostSaveMatchDispatchDeps;
+}): Promise<{ mode: "group1" | "standard"; matchesCount: number; alertAttempted: boolean; alertError?: string }> {
+  const { isGroup, groupJid, groupName, isProperty, savedRecord, publisherJid, publisherName, deps } = params;
+  if (!savedRecord?.id) {
+    return { mode: "standard", matchesCount: 0, alertAttempted: false };
+  }
+
+  const isGroup1Official = isGroup && resolveOfficialVecyGroupKey(groupJid || undefined, groupName || undefined) === "grupo1";
+
+  if (isGroup1Official) {
+    const matchingMod = (!deps?.findMatchesForProperty || !deps?.findMatchesForRequirement)
+      ? await import("../../matching")
+      : null;
+    const findProp = deps?.findMatchesForProperty || matchingMod!.findMatchesForProperty;
+    const findReq = deps?.findMatchesForRequirement || matchingMod!.findMatchesForRequirement;
+    const dispatchAlert = deps?.dispatchGroup1MatchAlert || dispatchGroup1MatchAlertIfEligible;
+
+    const rawMatches = isProperty
+      ? await findProp(savedRecord.id)
+      : await findReq(savedRecord.id);
+    const eligibleMatches = Array.isArray(rawMatches)
+      ? rawMatches.filter((m: any) => m?.score === undefined || Number(m.score) >= 85)
+      : [];
+
+    if (eligibleMatches.length === 0) {
+      return { mode: "group1", matchesCount: 0, alertAttempted: false };
+    }
+
+    try {
+      await dispatchAlert({
+        groupId: groupJid || VECY_OFFICIAL_GROUPS.grupo1.id,
+        isProperty,
+        savedRecord,
+        matches: eligibleMatches,
+        publisherJid,
+        publisherName,
+      });
+      return { mode: "group1", matchesCount: eligibleMatches.length, alertAttempted: true };
+    } catch (err: any) {
+      const msg = err?.message || String(err);
+      console.error("[dispatchPostSaveMatchAndAlert] Error en alerta Grupo 1:", msg);
+      return { mode: "group1", matchesCount: eligibleMatches.length, alertAttempted: true, alertError: msg };
+    }
+  }
+
+  const execEngine = deps?.executeMatchEngine || (await import("../../matching")).executeMatchEngine;
+  await execEngine(isProperty ? savedRecord.id : null, isProperty ? null : savedRecord.id);
+  return { mode: "standard", matchesCount: 0, alertAttempted: false };
+}
+
 
 export async function handleDetectedMatches(
   matches: any[],
@@ -547,7 +616,15 @@ export async function handleAmendmentUpdate(userId: string, text: string): Promi
   return false;
 }
 
-async function saveProperty(data: any, userId: string, realName: string, imageBuffer?: string, pdfBuffer?: string, pdfMimeType?: string) {
+async function saveProperty(
+  data: any,
+  userId: string,
+  realName: string,
+  imageBuffer?: string,
+  pdfBuffer?: string,
+  pdfMimeType?: string,
+  options?: { skipBackgroundMatchTrigger?: boolean },
+) {
   const db = await getDb();
   if (!db) return null;
 
@@ -1087,7 +1164,9 @@ async function saveProperty(data: any, userId: string, realName: string, imageBu
     }
 
     // Disparar motor de matching instantáneo para propiedad actualizada
-    findMatchesForProperty(updated.id).catch((mErr: any) => console.error("[JanIA-MatchingTrigger] Error recalculando matches para propiedad:", mErr));
+    if (!options?.skipBackgroundMatchTrigger) {
+      findMatchesForProperty(updated.id).catch((mErr: any) => console.error("[JanIA-MatchingTrigger] Error recalculando matches para propiedad:", mErr));
+    }
 
     return updated;
   }
@@ -1096,7 +1175,9 @@ async function saveProperty(data: any, userId: string, realName: string, imageBu
   const [result] = await db.insert(properties).values(insertDataWithCalif).returning();
 
   // Disparar motor de matching instantáneo para propiedad nueva
-  findMatchesForProperty(result.id).catch((mErr: any) => console.error("[JanIA-MatchingTrigger] Error calculando matches para propiedad:", mErr));
+  if (!options?.skipBackgroundMatchTrigger) {
+    findMatchesForProperty(result.id).catch((mErr: any) => console.error("[JanIA-MatchingTrigger] Error calculando matches para propiedad:", mErr));
+  }
 
   // Insertar auditoría histórica inicial
   try {
@@ -1135,7 +1216,15 @@ async function saveProperty(data: any, userId: string, realName: string, imageBu
   return result;
 }
 
-async function saveRequirement(data: any, userId: string, realName: string, imageBuffer?: string, pdfBuffer?: string, pdfMimeType?: string) {
+async function saveRequirement(
+  data: any,
+  userId: string,
+  realName: string,
+  imageBuffer?: string,
+  pdfBuffer?: string,
+  pdfMimeType?: string,
+  options?: { skipBackgroundMatchTrigger?: boolean },
+) {
   const db = await getDb();
   if (!db) return null;
 
@@ -1461,12 +1550,12 @@ async function saveRequirement(data: any, userId: string, realName: string, imag
     city: insertData.ciudadDeseada,
     zone: insertData.zonaDeseada,
     presupuestoMax: insertData.presupuestoMax,
-    adminFee: insertData.cuotaAdministracion,
+    adminFee: insertData.adminFeeMax,
     rawText: insertData.rawText,
     areaMin: insertData.areaMin,
     habitacionesMin: insertData.habitacionesMin,
     banosMin: insertData.banosMin,
-    garajesMin: insertData.garajesMin
+    garajesMin: insertData.parqueaderosMin
   });
 
   if (completeness.isIncomplete) {
@@ -1542,7 +1631,9 @@ async function saveRequirement(data: any, userId: string, realName: string, imag
       .where(eq(requirements.id, existing[0].id))
       .returning();
     console.log(`[Deduplication] Requerimiento existente detectado y reactivado (ID: ${updated.id}, Republicaciones: ${repCount}, Asesor: ${updated.nombreUsuarioWhatsapp || 'N/A'} - Tel: ${updated.idUsuarioWhatsapp || 'N/A'})`);
-    findMatchesForRequirement(updated.id).catch((mErr: any) => console.error("[JanIA-MatchingTrigger] Error recalculando matches para requerimiento:", mErr));
+    if (!options?.skipBackgroundMatchTrigger) {
+      findMatchesForRequirement(updated.id).catch((mErr: any) => console.error("[JanIA-MatchingTrigger] Error recalculando matches para requerimiento:", mErr));
+    }
     return updated;
   }
 
@@ -1554,7 +1645,9 @@ async function saveRequirement(data: any, userId: string, realName: string, imag
     status: 'active' as const
   };
   const [result] = await db.insert(requirements).values(insertDataFinal).returning();
-  findMatchesForRequirement(result.id).catch((mErr: any) => console.error("[JanIA-MatchingTrigger] Error calculando matches para requerimiento:", mErr));
+  if (!options?.skipBackgroundMatchTrigger) {
+    findMatchesForRequirement(result.id).catch((mErr: any) => console.error("[JanIA-MatchingTrigger] Error calculando matches para requerimiento:", mErr));
+  }
   return result;
 }
 
@@ -2916,7 +3009,7 @@ Por lo tanto, DEBES hacer lo siguiente:
         externalUrl,
         enlaceOrigen: sourceUrl,
         fechaExtraccion: new Date()
-      }, userId, realName, flyerBufferToSave, pdfBuffer, pdfMimeType);
+      }, userId, realName, flyerBufferToSave, pdfBuffer, pdfMimeType, { skipBackgroundMatchTrigger: true });
 
       if (saved) {
         result.inserted = true;
@@ -2934,27 +3027,16 @@ Por lo tanto, DEBES hacer lo siguiente:
         const _isRentProp = _txProp.includes('arriendo') || _txProp === 'arriendo_temporal' || _txProp === 'arriendo_con_opcion_de_compra' || _txProp === 'venta_o_arriendo' || isGroupRent || hasRentSignals;
         result.reactionEmoji = _isPermutaProp ? '🔀' : _isRentProp ? '👌' : '👍';
 
-        const { executeMatchEngine, findMatchesForProperty } = await import("../../matching");
-        const isGroup1Official = isGroup && resolveOfficialVecyGroupKey(groupJid || undefined, groupName) === "grupo1";
         setImmediate(() => {
-          if (isGroup1Official) {
-            findMatchesForProperty(saved.id)
-              .then(async (matches) => {
-                if (Array.isArray(matches) && matches.length > 0) {
-                  await dispatchGroup1MatchAlertIfEligible({
-                    groupId: groupJid || VECY_OFFICIAL_GROUPS.grupo1.id,
-                    isProperty: true,
-                    savedRecord: saved,
-                    matches,
-                    publisherJid: userId,
-                    publisherName: realName,
-                  });
-                }
-              })
-              .catch((err: any) => console.error("Error executing Grupo 1 match & alert (property):", err));
-          } else {
-            executeMatchEngine(saved.id, null).catch((err: any) => console.error("Error executing match engine:", err));
-          }
+          dispatchPostSaveMatchAndAlert({
+            isGroup,
+            groupJid,
+            groupName,
+            isProperty: true,
+            savedRecord: saved,
+            publisherJid: userId,
+            publisherName: realName,
+          }).catch((err: any) => console.error("Error executing match & alert (property):", err));
         });
       }
     } else if (isRequirement) {
@@ -3048,7 +3130,7 @@ Por lo tanto, DEBES hacer lo siguiente:
         origenNombre,
         enlaceOrigen: sourceUrlReq,
         fechaExtraccion: new Date()
-      }, userId, realName, flyerBufferToSaveReq, pdfBuffer, pdfMimeType);
+      }, userId, realName, flyerBufferToSaveReq, pdfBuffer, pdfMimeType, { skipBackgroundMatchTrigger: true });
 
       if (saved) {
         if ((saved as any).calificacion === 'incompleto' || (saved as any).status === 'incompleto') {
@@ -3088,27 +3170,16 @@ Por lo tanto, DEBES hacer lo siguiente:
         const _isRentReq = _txReq.includes('arriendo') || _txReq === 'arriendo_temporal' || _txReq === 'arriendo_con_opcion_de_compra' || _txReq === 'venta_o_arriendo' || isGroupReqRent || hasRentReqSignals;
         result.reactionEmoji = _isPermutaReq ? '🔄' : _isRentReq ? '✏️' : '📝';
 
-        const { executeMatchEngine, findMatchesForRequirement } = await import("../../matching");
-        const isGroup1OfficialReq = isGroup && resolveOfficialVecyGroupKey(groupJid || undefined, groupName) === "grupo1";
         setImmediate(() => {
-          if (isGroup1OfficialReq) {
-            findMatchesForRequirement(saved.id)
-              .then(async (matches) => {
-                if (Array.isArray(matches) && matches.length > 0) {
-                  await dispatchGroup1MatchAlertIfEligible({
-                    groupId: groupJid || VECY_OFFICIAL_GROUPS.grupo1.id,
-                    isProperty: false,
-                    savedRecord: saved,
-                    matches,
-                    publisherJid: userId,
-                    publisherName: realName,
-                  });
-                }
-              })
-              .catch((err: any) => console.error("Error executing Grupo 1 match & alert (requirement):", err));
-          } else {
-            executeMatchEngine(null, saved.id).catch((err: any) => console.error("Error executing match engine:", err));
-          }
+          dispatchPostSaveMatchAndAlert({
+            isGroup,
+            groupJid,
+            groupName,
+            isProperty: false,
+            savedRecord: saved,
+            publisherJid: userId,
+            publisherName: realName,
+          }).catch((err: any) => console.error("Error executing match & alert (requirement):", err));
         });
       }
     }
@@ -3287,12 +3358,19 @@ Por lo tanto, DEBES hacer lo siguiente:
           origenId,
           origenNombre,
           fechaExtraccion: new Date()
-        }, userId, realName);
+        }, userId, realName, undefined, undefined, undefined, { skipBackgroundMatchTrigger: true });
 
         if (savedReq) {
-          const { executeMatchEngine } = await import("../../matching");
           setImmediate(() => {
-            executeMatchEngine(null, savedReq.id).catch(() => { });
+            dispatchPostSaveMatchAndAlert({
+              isGroup,
+              groupJid,
+              groupName,
+              isProperty: false,
+              savedRecord: savedReq,
+              publisherJid: userId,
+              publisherName: realName,
+            }).catch(() => { });
           });
         }
 
@@ -3301,7 +3379,9 @@ Por lo tanto, DEBES hacer lo siguiente:
           classification: "REQUERIMIENTO",
           response: "",
           reactionEmoji: emoji,
-          inserted: true
+          inserted: true,
+          savedId: savedReq?.id,
+          savedType: "requirement",
         };
       } else if (isExplicitOffer || fbData.price > 0 || fbData.rentPrice > 0 || cleanLower.includes("arriendo") || cleanLower.includes("renta") || cleanLower.includes("alquiler") || cleanLower.includes("venta") || cleanLower.includes("permuta") || cleanLower.includes("permuto") || cleanLower.includes("apto") || cleanLower.includes("casa") || cleanLower.includes("bodega") || cleanLower.includes("lote") || cleanLower.includes("finca") || cleanLower.includes("oficina") || /\blocal(?:es)?\b/i.test(cleanLower) || cleanLower.includes("consultorio") || cleanLower.includes("cabaña") || cleanLower.includes("cabana") || cleanLower.includes("villa") || cleanLower.includes("hotel") || cleanLower.includes("edificio")) {
         // Fallback para OFERTA (INMUEBLE)
@@ -3328,12 +3408,19 @@ Por lo tanto, DEBES hacer lo siguiente:
           origenId,
           origenNombre,
           fechaExtraccion: new Date()
-        }, userId, realName);
+        }, userId, realName, undefined, undefined, undefined, { skipBackgroundMatchTrigger: true });
 
         if (savedProp) {
-          const { executeMatchEngine } = await import("../../matching");
           setImmediate(() => {
-            executeMatchEngine(savedProp.id, null).catch(() => { });
+            dispatchPostSaveMatchAndAlert({
+              isGroup,
+              groupJid,
+              groupName,
+              isProperty: true,
+              savedRecord: savedProp,
+              publisherJid: userId,
+              publisherName: realName,
+            }).catch(() => { });
           });
         }
 
@@ -3342,7 +3429,9 @@ Por lo tanto, DEBES hacer lo siguiente:
           classification: "INMUEBLE",
           response: "",
           reactionEmoji: emoji,
-          inserted: true
+          inserted: true,
+          savedId: savedProp?.id,
+          savedType: "property",
         };
       }
     } catch (fbErr: any) {

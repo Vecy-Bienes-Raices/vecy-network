@@ -3832,7 +3832,7 @@ export function calcularScoreMatch(requirement: any, property: any): number {
 }
 
 export function evaluarMatch(requirement: any, property: any): boolean {
-  return calcularScoreMatch(requirement, property) >= 80;
+  return calcularScoreMatch(requirement, property) >= 85;
 }
 
 // ── Concurrencia y Debounce de Matching (v31.77) ──────────────────────────

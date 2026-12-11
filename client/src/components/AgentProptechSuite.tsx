@@ -16,6 +16,7 @@ interface AgentProptechSuiteProps {
   secondaryColor?: string;
   contactPhone?: string;
   activeTools?: {
+    janiaSemanticSearch?: { enabled?: boolean; allowCollaborativeNetwork?: boolean };
     qradorSmartSearch?: { enabled?: boolean; allowCollaborativeNetwork?: boolean };
     instantValuator?: { enabled?: boolean; captureOwnerLeads?: boolean };
     virtualStaging?: { enabled?: boolean; defaultStyle?: string };
@@ -34,14 +35,15 @@ export default function AgentProptechSuite({
   activeTools,
   isDashboardPreview = false,
 }: AgentProptechSuiteProps) {
-  const showQrador = isDashboardPreview || activeTools?.qradorSmartSearch?.enabled !== false;
+  const semanticConfig = activeTools?.janiaSemanticSearch ?? activeTools?.qradorSmartSearch;
+  const showSemanticSearch = isDashboardPreview || semanticConfig?.enabled !== false;
   const showValuator = isDashboardPreview || activeTools?.instantValuator?.enabled !== false;
   const showStaging = isDashboardPreview || activeTools?.virtualStaging?.enabled !== false;
   const showContracts = isDashboardPreview || activeTools?.contractGenerator?.enabled !== false;
 
-  const [activeTab, setActiveTab] = useState<'qrador' | 'valuator' | 'staging' | 'contracts' | 'legal_suite'>('qrador');
+  const [activeTab, setActiveTab] = useState<'semantic_search' | 'valuator' | 'staging' | 'contracts' | 'legal_suite'>('semantic_search');
 
-  // ── 1. Estado Buscador Semántico & Curador IA (Estilo Qrador) ──
+  // ── 1. Estado Buscador Inteligente JanIA & Curador Semántico ──
   const [searchQuery, setSearchQuery] = useState(
     'Busco apartamento iluminado de 3 alcobas hasta 850 millones o que reciba permuta'
   );
@@ -53,11 +55,11 @@ export default function AgentProptechSuite({
     curatorMutation.mutate({
       query: q,
       agentUserId,
-      includeNetwork: activeTools?.qradorSmartSearch?.allowCollaborativeNetwork !== false,
+      includeNetwork: semanticConfig?.allowCollaborativeNetwork !== false,
     });
   };
 
-  // ── 2. Estado Avalúo Instantáneo ACM (Estilo Habi / Casacol) ──
+  // ── 2. Estado Avalúo Instantáneo ACM con JanIA ──
   const [valCity, setValCity] = useState('Bogotá');
   const [valZone, setValZone] = useState('Cedritos / Usaquén');
   const [valType, setValType] = useState('Apartamento');
@@ -77,7 +79,7 @@ export default function AgentProptechSuite({
     },
   });
 
-  // ── 3. Estado Home Staging Virtual IA (Estilo Matterport / Giraffe360 / Qrador Photo AI) ──
+  // ── 3. Estado Estudio Visual & Home Staging IA ──
   const [stagingStyle, setStagingStyle] = useState(
     activeTools?.virtualStaging?.defaultStyle || 'modern-scandinavian'
   );
@@ -119,7 +121,7 @@ export default function AgentProptechSuite({
     });
   };
 
-  // ── 4. Estado Generador de Contratos Ley 527 (Estilo DocuSign / Autentic) ──
+  // ── 4. Estado Generador de Contratos Ley 527 (Firma Digital VECY) ──
   const [contractType, setContractType] = useState<
     'arrendamiento_vivienda' | 'promesa_compraventa' | 'mandato_consignacion' | 'presentacion_cliente'
   >('arrendamiento_vivienda');
@@ -147,7 +149,7 @@ export default function AgentProptechSuite({
       maximumFractionDigits: 0,
     }).format(val);
 
-  if (!showQrador && !showValuator && !showStaging && !showContracts) return null;
+  if (!showSemanticSearch && !showValuator && !showStaging && !showContracts) return null;
 
   return (
     <div className="bg-[#121215] border border-white/10 rounded-3xl p-6 md:p-8 shadow-2xl space-y-6">
@@ -183,23 +185,23 @@ export default function AgentProptechSuite({
 
         {/* Navegador de las 4 Herramientas */}
         <div className="flex flex-wrap gap-2">
-          {showQrador && (
+          {showSemanticSearch && (
             <button
               type="button"
-              onClick={() => setActiveTab('qrador')}
+              onClick={() => setActiveTab('semantic_search')}
               className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all border ${
-                activeTab === 'qrador'
+                activeTab === 'semantic_search'
                   ? 'text-black shadow-lg'
                   : 'bg-white/5 text-white/70 border-white/10 hover:text-white'
               }`}
               style={
-                activeTab === 'qrador'
+                activeTab === 'semantic_search'
                   ? { backgroundColor: primaryColor, borderColor: primaryColor }
                   : undefined
               }
             >
               <Search className="w-3.5 h-3.5" />
-              Curador IA Semántico
+              Buscador Inteligente JanIA
             </button>
           )}
           {showValuator && (
@@ -282,16 +284,16 @@ export default function AgentProptechSuite({
       </div>
 
       {/* ═══════════════════════════════════════════════════════════════════════════
-          HERRAMIENTA 1: CURADOR DE INMUEBLES & BUSCADOR SEMÁNTICO IA (ESTILO QRADOR)
+          HERRAMIENTA 1: BUSCADOR INTELIGENTE JANIA & CURADOR SEMÁNTICO
       ═══════════════════════════════════════════════════════════════════════════ */}
-      {activeTab === 'qrador' && (
+      {activeTab === 'semantic_search' && (
         <div className="space-y-6">
           <div className="bg-black/40 border border-white/10 rounded-2xl p-5 space-y-4">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-2">
               <div>
                 <h4 className="text-base font-bold text-white flex items-center gap-2">
                   <Sparkles className="w-4 h-4" style={{ color: primaryColor }} />
-                  Buscador Conversacional & Curador de Colecciones IA
+                  Buscador Inteligente JanIA · Curador IA Semántico
                 </h4>
                 <p className="text-xs text-white/60">
                   Describe con tus propias palabras qué busca tu cliente; nuestra IA filtra, puntúa la afinidad (85%-99%) y arma una colección lista para compartir con sensor de puntos.
@@ -453,7 +455,7 @@ export default function AgentProptechSuite({
       )}
 
       {/* ═══════════════════════════════════════════════════════════════════════════
-          HERRAMIENTA 2: AVALÚO INSTANTÁNEO ACM CON IA (ESTILO HABI / CASACOL)
+          HERRAMIENTA 2: AVALÚO INSTANTÁNEO ACM CON JANIA
       ═══════════════════════════════════════════════════════════════════════════ */}
       {activeTab === 'valuator' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -704,7 +706,7 @@ export default function AgentProptechSuite({
       )}
 
       {/* ═══════════════════════════════════════════════════════════════════════════
-          HERRAMIENTA 3: HOME STAGING VIRTUAL & REMODELACIÓN IA (ESTILO MATTERPORT / QRADOR PHOTO AI)
+          HERRAMIENTA 3: HOME STAGING VIRTUAL & REMODELACIÓN IA VECY
       ═══════════════════════════════════════════════════════════════════════════ */}
       {activeTab === 'staging' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -829,7 +831,7 @@ export default function AgentProptechSuite({
       )}
 
       {/* ═══════════════════════════════════════════════════════════════════════════
-          HERRAMIENTA 4: GENERADOR DE CONTRATOS Y PROMESAS CON FIRMA DIGITAL LEY 527 (ESTILO DOCUSIGN / AUTENTIC)
+          HERRAMIENTA 4: GENERADOR DE CONTRATOS Y PROMESAS CON FIRMA DIGITAL LEY 527 VECY
       ═══════════════════════════════════════════════════════════════════════════ */}
       {activeTab === 'contracts' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

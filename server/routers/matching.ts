@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { protectedProcedure, publicProcedure, router } from "../_core/trpc";
+import { adminProcedure, protectedProcedure, publicProcedure, router } from "../_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "../db";
 import { properties, requirements, propertyMatches, requirementProposals } from "../../drizzle/schema";
@@ -147,9 +147,9 @@ export const matchingRouter = router({
     }),
 
   /**
-   * Registrar un requerimiento y buscar matches inmediatos
+   * Registrar un requerimiento y buscar matches inmediatos (requiere sesión verificada)
    */
-  createRequirement: publicProcedure
+  createRequirement: protectedProcedure
     .input(z.object({
       tipoInmuebleDeseado: z.enum([
         "apartment", "house", "building", "warehouse", "farm", "hotel", 
@@ -169,11 +169,17 @@ export const matchingRouter = router({
       pisoDeseado: z.number().optional(),
       idUsuarioWhatsapp: z.string().optional(),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new Error("Database unavailable");
 
+      const effectivePhone =
+        ctx.user.role === 'admin'
+          ? (input.idUsuarioWhatsapp?.trim() || (ctx.user as any).phone?.trim() || null)
+          : ((ctx.user as any).phone?.trim() || null);
+
       const newReq = await db.insert(requirements).values({
+        userId: ctx.user.id,
         tipoInmuebleDeseado: input.tipoInmuebleDeseado,
         tipoNegocioDeseado: input.tipoNegocioDeseado,
         ciudadDeseada: input.ciudadDeseada,
@@ -184,7 +190,8 @@ export const matchingRouter = router({
         banosMin: input.banosMin || null,
         parqueaderosMin: input.garajes || null,
         status: "active",
-        idUsuarioWhatsapp: input.idUsuarioWhatsapp || null,
+        nombreUsuarioWhatsapp: ctx.user.name || null,
+        idUsuarioWhatsapp: effectivePhone,
         caracteristicasDeseadas: {
           ...(input.interiorExterior ? { interiorExterior: input.interiorExterior } : {}),
           ...(input.pisoDeseado !== undefined ? { pisoDeseado: input.pisoDeseado } : {})
@@ -219,20 +226,16 @@ export const matchingRouter = router({
     }),
 
   /**
-   * Cruce Ad-Hoc instantáneo de requerimiento u oferta en texto crudo (v33.02)
+   * Cruce Ad-Hoc instantáneo de requerimiento u oferta en texto crudo (solo administradores)
    */
-  quickMatchAdHoc: publicProcedure
+  quickMatchAdHoc: adminProcedure
     .input(z.object({
       rawText: z.string(),
       channel: z.enum(['admin', 'public']).default('admin'),
-      secretKey: z.string().optional()
     }))
-    .mutation(async ({ input, ctx }) => {
-      const isAdmin = (!!ctx.user && (ctx.user.role === 'admin' || (ctx.user as any).isAdmin === true)) ||
-                      (input.secretKey === 'vecy-admin-secret-2026') ||
-                      (input.channel === 'admin');
+    .mutation(async ({ input }) => {
       const { executeAdHocMatch } = await import("../_core/matchAdHocService");
-      return await executeAdHocMatch(input.rawText, isAdmin ? input.channel : 'public');
+      return await executeAdHocMatch(input.rawText, input.channel);
     }),
 
   /**

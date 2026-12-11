@@ -11,7 +11,39 @@ export type FichaCategoryKey =
   | "building_hotel";
 
 export type FichaBrandMode = "neutral" | "branded" | "vecy";
-export type FichaTemplateStyle = "dark-luxury" | "wasi-classic" | "netlify-glass" | "modern-minimal";
+export type CanonicalVecyTemplateStyle =
+  | "vecy-executive"
+  | "vecy-editorial"
+  | "vecy-minimal"
+  | "vecy-crystal";
+export type FichaTemplateStyle =
+  | CanonicalVecyTemplateStyle
+  | "dark-luxury"
+  | "wasi-classic"
+  | "netlify-glass"
+  | "luxury-editorial"
+  | "modern-minimal";
+
+export const VECY_TEMPLATE_OPTIONS: Array<{ value: CanonicalVecyTemplateStyle; label: string }> = [
+  { value: "vecy-executive", label: "VECY Ejecutiva" },
+  { value: "vecy-editorial", label: "VECY Autor" },
+  { value: "vecy-minimal", label: "VECY Minimal" },
+  { value: "vecy-crystal", label: "VECY Cristal" },
+];
+
+export function normalizeTemplateStyle(raw?: string | null): CanonicalVecyTemplateStyle {
+  const val = String(raw || "").trim().toLowerCase();
+  if (val === "vecy-editorial" || val === "luxury-editorial" || val === "dark-luxury") {
+    return "vecy-editorial";
+  }
+  if (val === "vecy-minimal" || val === "modern-minimal") {
+    return "vecy-minimal";
+  }
+  if (val === "vecy-crystal" || val === "netlify-glass") {
+    return "vecy-crystal";
+  }
+  return "vecy-executive";
+}
 
 export interface FichaSpecItem {
   key: string;

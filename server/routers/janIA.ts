@@ -8,7 +8,7 @@ import { eq, and, desc, sql, inArray, gte } from 'drizzle-orm';
 import { scrapePropertyLink } from '../_core/scraper';
 import { importPropertyFromUrl, validateAndAssertSafeUrl } from '../_core/urlImportService';
 import { assertCanImportByUrl, getUserEffectiveEntitlements, incrementUsageQuota } from '../_core/planEntitlements';
-import { shieldRequirementForPublicView } from './matching';
+import { shieldRequirementForPublicView, VECY_MIN_MATCH_SCORE } from './matching';
 import { stripExternalBrokerContactsFromText } from '../../shared/antiBypassSanitizer';
 import {
   JANIA_PROMPT,
@@ -638,7 +638,7 @@ export const janIARouter = router({
     }),
 
   // Admin: Get all conversations in the system
-  getAllConversations: publicProcedure
+  getAllConversations: adminProcedure
     .query(async () => {
       const db = await getDb();
       if (!db) return [];
@@ -869,8 +869,8 @@ export const janIARouter = router({
       }
     }),
 
-  // Get all matches in the network
-  getAllMatches: publicProcedure
+  // Get all matches in the network (admin only)
+  getAllMatches: adminProcedure
     .query(async () => {
       const now = Date.now();
       if (cachedAllMatchesData && (now - cachedAllMatchesTime) < 45000) {
@@ -983,7 +983,7 @@ export const janIARouter = router({
           .from(propertyMatches)
           .innerJoin(properties, eq(propertyMatches.propertyId, properties.id))
           .innerJoin(requirements, eq(propertyMatches.requirementId, requirements.id))
-          .where(sql`CAST(${propertyMatches.matchScore} AS NUMERIC) >= 75 
+          .where(sql`CAST(${propertyMatches.matchScore} AS NUMERIC) >= ${VECY_MIN_MATCH_SCORE} 
             AND (${propertyMatches.status} IS NULL OR CAST(${propertyMatches.status} AS TEXT) NOT IN ('rejected', 'rechazado')) 
             AND (${properties.available} IS NULL OR ${properties.available} = true)
             AND (${requirements.status} IS NULL OR CAST(${requirements.status} AS TEXT) != 'expired')
@@ -1046,8 +1046,8 @@ export const janIARouter = router({
             }
           }
 
-          // Si el score es menor a 75% o falla cualquier filtro duro -> Descartar
-          if (evaluation.score < 75 || (evaluation.blockers && evaluation.blockers.length > 0)) {
+          // Si el score es menor al umbral doctrinal (85%) o falla cualquier filtro duro -> Descartar
+          if (evaluation.score < VECY_MIN_MATCH_SCORE || (evaluation.blockers && evaluation.blockers.length > 0)) {
             continue;
           }
 
@@ -1149,7 +1149,7 @@ export const janIARouter = router({
     }),
 
   // Actualizar datos prediales de un inmueble oferta directamente desde la Mesa de Cotejo
-  updatePropertyDetails: publicProcedure
+  updatePropertyDetails: adminProcedure
     .input(z.object({
       propertyId: z.number(),
       name: z.string().optional(),
@@ -1360,7 +1360,7 @@ export const janIARouter = router({
     }),
 
   // Actualizar datos prediales de un requerimiento demanda directamente desde la Mesa de Cotejo
-  updateRequirementDetails: publicProcedure
+  updateRequirementDetails: adminProcedure
     .input(z.object({
       requirementId: z.number(),
       name: z.string().optional(),
@@ -1536,7 +1536,7 @@ export const janIARouter = router({
     }),
 
   // Recalcular cruces y afinidad predial para Oferta y/o Demanda tras edición en Mesa de Cotejo
-  recalculateMatchForPair: publicProcedure
+  recalculateMatchForPair: adminProcedure
     .input(z.object({
       propertyId: z.number().optional().nullable(),
       requirementId: z.number().optional().nullable(),
@@ -1574,7 +1574,7 @@ export const janIARouter = router({
     }),
 
   // Registrar Retroalimentación de Match (Capa C - Feedback Loop)
-  recordMatchFeedback: publicProcedure
+  recordMatchFeedback: adminProcedure
     .input(z.object({
       matchId: z.number().optional().nullable(),
       propertyId: z.number().optional().nullable(),
@@ -1728,7 +1728,7 @@ export const janIARouter = router({
     }),
 
   // Menú Rápido de Estado Comercial (Vendido, Arrendado, Inactivo / Ya No Disponible) - v31.16
-  updatePropertyCommercialStatus: publicProcedure
+  updatePropertyCommercialStatus: adminProcedure
     .input(z.object({
       propertyId: z.number(),
       status: z.enum(['VENDIDO', 'ARRENDADO', 'INACTIVO']),
@@ -1799,7 +1799,7 @@ export const janIARouter = router({
     }),
 
   // Aprender o Registrar Nuevo Término Inmobiliario (Capa B)
-  learnNewLexiconTerm: publicProcedure
+  learnNewLexiconTerm: adminProcedure
     .input(z.object({
       terminoColoquial: z.string(),
       categoria: z.string(),
@@ -1955,22 +1955,22 @@ export const janIARouter = router({
             (SELECT count(*)::int FROM requirements) as total_reqs,
             (SELECT count(*)::int FROM properties WHERE DATE("createdAt" AT TIME ZONE 'America/Bogota') = CURRENT_DATE) as prop_today,
             (SELECT count(*)::int FROM requirements WHERE DATE("createdAt" AT TIME ZONE 'America/Bogota') = CURRENT_DATE) as req_today,
-            (SELECT count(DISTINCT ("propertyId", "requirementId"))::int FROM "propertyMatches" WHERE CAST("matchScore" AS NUMERIC) >= 80) as total_matches,
+            (SELECT count(DISTINCT ("propertyId", "requirementId"))::int FROM "propertyMatches" WHERE CAST("matchScore" AS NUMERIC) >= 85) as total_matches,
             (SELECT count(DISTINCT ("propertyId", "requirementId"))::int FROM "propertyMatches" WHERE CAST("matchScore" AS NUMERIC) >= 95) as perfect_matches,
-            (SELECT count(DISTINCT (pm."propertyId", pm."requirementId"))::int FROM "propertyMatches" pm JOIN properties p ON pm."propertyId" = p.id JOIN requirements r ON pm."requirementId" = r.id WHERE CAST(pm."matchScore" AS NUMERIC) >= 80 AND (r."tipoNegocioDeseado"::text ILIKE '%venta%' OR p."transactionType"::text ILIKE '%venta%')) as venta_matches,
-            (SELECT count(DISTINCT (pm."propertyId", pm."requirementId"))::int FROM "propertyMatches" pm JOIN properties p ON pm."propertyId" = p.id JOIN requirements r ON pm."requirementId" = r.id WHERE CAST(pm."matchScore" AS NUMERIC) >= 80 AND (r."tipoNegocioDeseado"::text ILIKE '%arriendo%' OR p."transactionType"::text ILIKE '%arriendo%')) as arriendo_matches,
-            (SELECT count(DISTINCT (pm."propertyId", pm."requirementId"))::int FROM "propertyMatches" pm JOIN properties p ON pm."propertyId" = p.id JOIN requirements r ON pm."requirementId" = r.id WHERE CAST(pm."matchScore" AS NUMERIC) >= 80 AND (r."tipoNegocioDeseado"::text ILIKE '%permuta%' OR p."transactionType"::text ILIKE '%permuta%' OR p."rawText"::text ILIKE '%permuta%' OR r."rawText"::text ILIKE '%permuta%')) as permuta_matches,
-            (SELECT count(DISTINCT (pm."propertyId", pm."requirementId"))::int FROM "propertyMatches" pm JOIN properties p ON pm."propertyId" = p.id JOIN requirements r ON pm."requirementId" = r.id WHERE CAST(pm."matchScore" AS NUMERIC) >= 80 AND (r."tipoNegocioDeseado"::text ILIKE '%opcion%' OR p."transactionType"::text ILIKE '%opcion%' OR p."rawText"::text ILIKE '%opcion%compra%' OR r."rawText"::text ILIKE '%opcion%compra%')) as opcion_compra_matches,
-            (SELECT count(DISTINCT (pm."propertyId", pm."requirementId"))::int FROM "propertyMatches" pm JOIN properties p ON pm."propertyId" = p.id JOIN requirements r ON pm."requirementId" = r.id WHERE CAST(pm."matchScore" AS NUMERIC) >= 80 AND (
+            (SELECT count(DISTINCT (pm."propertyId", pm."requirementId"))::int FROM "propertyMatches" pm JOIN properties p ON pm."propertyId" = p.id JOIN requirements r ON pm."requirementId" = r.id WHERE CAST(pm."matchScore" AS NUMERIC) >= 85 AND (r."tipoNegocioDeseado"::text ILIKE '%venta%' OR p."transactionType"::text ILIKE '%venta%')) as venta_matches,
+            (SELECT count(DISTINCT (pm."propertyId", pm."requirementId"))::int FROM "propertyMatches" pm JOIN properties p ON pm."propertyId" = p.id JOIN requirements r ON pm."requirementId" = r.id WHERE CAST(pm."matchScore" AS NUMERIC) >= 85 AND (r."tipoNegocioDeseado"::text ILIKE '%arriendo%' OR p."transactionType"::text ILIKE '%arriendo%')) as arriendo_matches,
+            (SELECT count(DISTINCT (pm."propertyId", pm."requirementId"))::int FROM "propertyMatches" pm JOIN properties p ON pm."propertyId" = p.id JOIN requirements r ON pm."requirementId" = r.id WHERE CAST(pm."matchScore" AS NUMERIC) >= 85 AND (r."tipoNegocioDeseado"::text ILIKE '%permuta%' OR p."transactionType"::text ILIKE '%permuta%' OR p."rawText"::text ILIKE '%permuta%' OR r."rawText"::text ILIKE '%permuta%')) as permuta_matches,
+            (SELECT count(DISTINCT (pm."propertyId", pm."requirementId"))::int FROM "propertyMatches" pm JOIN properties p ON pm."propertyId" = p.id JOIN requirements r ON pm."requirementId" = r.id WHERE CAST(pm."matchScore" AS NUMERIC) >= 85 AND (r."tipoNegocioDeseado"::text ILIKE '%opcion%' OR p."transactionType"::text ILIKE '%opcion%' OR p."rawText"::text ILIKE '%opcion%compra%' OR r."rawText"::text ILIKE '%opcion%compra%')) as opcion_compra_matches,
+            (SELECT count(DISTINCT (pm."propertyId", pm."requirementId"))::int FROM "propertyMatches" pm JOIN properties p ON pm."propertyId" = p.id JOIN requirements r ON pm."requirementId" = r.id WHERE CAST(pm."matchScore" AS NUMERIC) >= 85 AND (
               COALESCE(p."fecha_ultima_publicacion", p."createdAt") >= NOW() - INTERVAL '15 days' AND COALESCE(r."fecha_ultima_publicacion", r."createdAt") >= NOW() - INTERVAL '15 days'
             )) as total_matches_active_10,
             (SELECT count(DISTINCT (pm."propertyId", pm."requirementId"))::int FROM "propertyMatches" pm JOIN properties p ON pm."propertyId" = p.id JOIN requirements r ON pm."requirementId" = r.id WHERE CAST(pm."matchScore" AS NUMERIC) >= 95 AND (
               COALESCE(p."fecha_ultima_publicacion", p."createdAt") >= NOW() - INTERVAL '15 days' AND COALESCE(r."fecha_ultima_publicacion", r."createdAt") >= NOW() - INTERVAL '15 days'
             )) as perfect_matches_active_10,
-            (SELECT count(DISTINCT (pm."propertyId", pm."requirementId"))::int FROM "propertyMatches" pm JOIN properties p ON pm."propertyId" = p.id JOIN requirements r ON pm."requirementId" = r.id WHERE CAST(pm."matchScore" AS NUMERIC) >= 80 AND (
+            (SELECT count(DISTINCT (pm."propertyId", pm."requirementId"))::int FROM "propertyMatches" pm JOIN properties p ON pm."propertyId" = p.id JOIN requirements r ON pm."requirementId" = r.id WHERE CAST(pm."matchScore" AS NUMERIC) >= 85 AND (
               COALESCE(p."fecha_ultima_publicacion", p."createdAt") >= NOW() - INTERVAL '15 days' AND COALESCE(r."fecha_ultima_publicacion", r."createdAt") >= NOW() - INTERVAL '15 days'
             ) AND (r."tipoNegocioDeseado"::text ILIKE '%venta%' OR p."transactionType"::text ILIKE '%venta%')) as venta_matches_active_10,
-            (SELECT count(DISTINCT (pm."propertyId", pm."requirementId"))::int FROM "propertyMatches" pm JOIN properties p ON pm."propertyId" = p.id JOIN requirements r ON pm."requirementId" = r.id WHERE CAST(pm."matchScore" AS NUMERIC) >= 80 AND (
+            (SELECT count(DISTINCT (pm."propertyId", pm."requirementId"))::int FROM "propertyMatches" pm JOIN properties p ON pm."propertyId" = p.id JOIN requirements r ON pm."requirementId" = r.id WHERE CAST(pm."matchScore" AS NUMERIC) >= 85 AND (
               COALESCE(p."fecha_ultima_publicacion", p."createdAt") >= NOW() - INTERVAL '15 days' AND COALESCE(r."fecha_ultima_publicacion", r."createdAt") >= NOW() - INTERVAL '15 days'
             ) AND (r."tipoNegocioDeseado"::text ILIKE '%arriendo%' OR p."transactionType"::text ILIKE '%arriendo%')) as arriendo_matches_active_10
         `;
@@ -2006,7 +2006,7 @@ export const janIARouter = router({
           if (sessionData?.phone) phone = sessionData.phone;
           const [tp] = await db.select({ count: sql<number>`count(*)::int` }).from(properties);
           const [tr] = await db.select({ count: sql<number>`count(*)::int` }).from(requirements);
-          const [tm] = await db.select({ count: sql<number>`count(DISTINCT ("propertyId", "requirementId"))::int` }).from(propertyMatches).where(sql`CAST("matchScore" AS NUMERIC) >= 80`);
+          const [tm] = await db.select({ count: sql<number>`count(DISTINCT ("propertyId", "requirementId"))::int` }).from(propertyMatches).where(sql`CAST("matchScore" AS NUMERIC) >= 85`);
           const [pm] = await db.select({ count: sql<number>`count(DISTINCT ("propertyId", "requirementId"))::int` }).from(propertyMatches).where(sql`CAST("matchScore" AS NUMERIC) >= 95`);
           totalProps = tp?.count || 0;
           totalReqs = tr?.count || 0;
@@ -2052,7 +2052,7 @@ export const janIARouter = router({
     }
   }),
 
-  getQrCode: publicProcedure.query(async () => {
+  getQrCode: adminProcedure.query(async () => {
     try {
       const qrPath = path.join(process.cwd(), "qr-captador.png");
       const qrMatchPath = path.join(process.cwd(), "qr-match.png");
@@ -2069,8 +2069,8 @@ export const janIARouter = router({
     }
   }),
 
-  // Get all requirements registered in the database (con micro-caché para proteger Supabase Egress)
-  getAllRequirements: publicProcedure.query(async () => {
+  // Get all requirements registered in the database (admin only — incluye contactos de captación)
+  getAllRequirements: adminProcedure.query(async () => {
     const now = Date.now();
     if (cachedRequirementsData && (now - cachedRequirementsTime) < 180000) {
       return cachedRequirementsData;
@@ -2242,6 +2242,7 @@ export const janIARouter = router({
           }
           return {
             ...shielded,
+            userId: null,
             name: stripExternalBrokerContactsFromText(shielded.name) || shielded.name,
             rawText: typeof shielded.rawText === 'string' ? stripExternalBrokerContactsFromText(shielded.rawText) : shielded.rawText,
             anonymizedPublicSummary:
@@ -2274,7 +2275,7 @@ export const janIARouter = router({
     }),
 
   // Guardar y persistir permanentemente los datos de un asesor en PostgreSQL (v31.88)
-  saveAdvisorContact: publicProcedure
+  saveAdvisorContact: adminProcedure
     .input(z.object({
       phone: z.string(),
       name: z.string().optional().nullable(),
@@ -2369,21 +2370,21 @@ export const janIARouter = router({
     }),
 
   // Disparo manual/inmediato del tip del día a Grupo 2 y Canal oficial
-  triggerDailyTip: publicProcedure
+  triggerDailyTip: adminProcedure
     .mutation(async () => {
       const { publishTodayTipNow } = await import('../_core/cronService');
       return await publishTodayTipNow();
     }),
 
   // Disparo manual/inmediato del Reporte Semanal de la Bolsa Inmobiliaria (Lunes 7:00 PM)
-  triggerWeeklyReport: publicProcedure
+  triggerWeeklyReport: adminProcedure
     .mutation(async () => {
       const { publishWeeklyReportNow } = await import('../_core/cronService');
       return await publishWeeklyReportNow();
     }),
 
   // Disparo manual/inmediato del Anuncio de Verificación de Cédula y Predial Bogotá
-  triggerIdentityAndPredialAnnouncement: publicProcedure
+  triggerIdentityAndPredialAnnouncement: adminProcedure
     .input(z.object({ force: z.boolean().optional().default(false) }))
     .mutation(async ({ input }) => {
       const { publishIdentityAndPredialServiceAnnouncement } = await import('../_core/cronService');
@@ -2563,7 +2564,7 @@ Devuelve ÚNICAMENTE el objeto JSON sin bloques de código ni comentarios.`;
     }),
 
   // Crear Requerimiento (Demanda) directamente en Base de Datos y ejecutar matching inmediato
-  createRequirement: publicProcedure
+  createRequirement: protectedProcedure
     .input(z.object({
       name: z.string().min(2),
       tipoInmuebleDeseado: z.enum([
@@ -2630,16 +2631,25 @@ Devuelve ÚNICAMENTE el objeto JSON sin bloques de código ni comentarios.`;
       ].filter(Boolean);
       const consolidatedRawText = summaryParts.join("\n");
 
+      const effectiveContactPhone =
+        ctx.user.role === 'admin'
+          ? (input.idUsuarioWhatsapp?.trim() || (ctx.user as any).phone?.trim() || null)
+          : ((ctx.user as any).phone?.trim() || null);
+      const effectiveContactName =
+        ctx.user.role === 'admin'
+          ? (input.nombreUsuarioWhatsapp?.trim() || ctx.user.name || "Asesor Vecy")
+          : (ctx.user.name || input.nombreUsuarioWhatsapp?.trim() || "Usuario Vecy");
+
       const { label: calificacion } = calcularCalificacionCompletitud({
         ...input,
         ciudadDeseada: effectiveCity,
         zonaDeseada: effectiveZone,
         addressNeighborhood: effectiveNeighborhood,
-        idUsuarioWhatsapp: input.idUsuarioWhatsapp || "573192919978",
+        idUsuarioWhatsapp: effectiveContactPhone || "",
       }, false);
 
       const inserted = await db.insert(requirements).values({
-        userId: ctx?.user?.id ?? 1,
+        userId: ctx.user.id,
         name: input.name,
         tipoInmuebleDeseado: input.tipoInmuebleDeseado as any,
         tipoNegocioDeseado: input.tipoNegocioDeseado as any,
@@ -2660,9 +2670,9 @@ Devuelve ÚNICAMENTE el objeto JSON sin bloques de código ni comentarios.`;
         caracteristicasDeseadas: mergedFeatures,
         rawText: consolidatedRawText,
         enlaceOrigen: input.enlaceOrigen,
-        nombreUsuarioWhatsapp: input.nombreUsuarioWhatsapp || ctx?.user?.name || "Asesor Vecy",
-        idUsuarioWhatsapp: input.idUsuarioWhatsapp || "573192919978",
-        origenTipo: "web_admin_unified",
+        nombreUsuarioWhatsapp: effectiveContactName,
+        idUsuarioWhatsapp: effectiveContactPhone,
+        origenTipo: ctx.user.role === 'admin' ? "web_admin_unified" : "web_portal_user",
         origenNombre: "Centro de Publicación Vecy",
         calificacion,
         status: "active",
@@ -2681,16 +2691,13 @@ Devuelve ÚNICAMENTE el objeto JSON sin bloques de código ni comentarios.`;
   /**
    * Búsqueda inteligente de MATCHES exclusiva para administradores (Web & API) (v32.93)
    */
-  adminMatchSearch: publicProcedure
+  adminMatchSearch: adminProcedure
     .input(z.object({
       query: z.string(),
-      secretKey: z.string().optional()
     }))
-    .mutation(async ({ input, ctx }) => {
-      const isAdmin = (!!ctx.user && (ctx.user.role === 'admin' || (ctx.user as any).isAdmin === true)) || 
-                      (input.secretKey === 'vecy-admin-secret-2026');
+    .mutation(async ({ input }) => {
       const { executeAdminMatchSearch } = await import("../_core/adminMatchAssistantService");
-      return await executeAdminMatchSearch(input.query, isAdmin);
+      return await executeAdminMatchSearch(input.query, true);
     }),
 
   /**
