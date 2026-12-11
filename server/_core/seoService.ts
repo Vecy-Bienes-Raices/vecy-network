@@ -1,6 +1,10 @@
 import { and, desc, eq } from "drizzle-orm";
 import { properties } from "../../drizzle/schema";
 import { getDb } from "../db";
+import {
+  isPropertyPubliclyVisible,
+  loadPublicVisibilityContext,
+} from "./publicVisibilityPolicy";
 
 export const CANONICAL_SEO_ORIGIN = "https://vecygroup.com";
 
@@ -114,16 +118,30 @@ export async function getDynamicSitemapXml(origin: string = CANONICAL_SEO_ORIGIN
     const queryDb = async (): Promise<Array<{ id: number; updatedAt: Date | null }>> => {
       const db = await getDb();
       if (!db) return [];
-      const rows = await db
-        .select({
-          id: properties.id,
-          updatedAt: properties.updatedAt,
-        })
-        .from(properties)
-        .where(and(eq(properties.available, true), eq(properties.republishToVecyStore, true)))
-        .orderBy(desc(properties.updatedAt), desc(properties.id))
-        .limit(200);
-      return rows;
+      const [visibilityCtx, rows] = await Promise.all([
+        loadPublicVisibilityContext(db),
+        db
+          .select({
+            id: properties.id,
+            updatedAt: properties.updatedAt,
+            available: properties.available,
+            republishToVecyStore: properties.republishToVecyStore,
+            visibilityScope: properties.visibilityScope,
+            agentId: properties.agentId,
+            origenTipo: properties.origenTipo,
+            origenId: properties.origenId,
+            origenNombre: properties.origenNombre,
+            canonicalExternalId: properties.canonicalExternalId,
+            standByDirectoVecy: properties.standByDirectoVecy,
+          })
+          .from(properties)
+          .where(and(eq(properties.available, true), eq(properties.republishToVecyStore, true)))
+          .orderBy(desc(properties.updatedAt), desc(properties.id)),
+      ]);
+      return rows
+        .filter((p) => isPropertyPubliclyVisible(p, visibilityCtx))
+        .slice(0, 200)
+        .map((p) => ({ id: p.id, updatedAt: p.updatedAt }));
     };
 
     const propertyEntries = await Promise.race([

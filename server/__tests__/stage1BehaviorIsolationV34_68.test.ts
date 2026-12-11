@@ -49,6 +49,7 @@ const memDbState = vi.hoisted(() => ({
   requirements: [] as any[],
   propertyMatches: [] as any[],
   users: [] as any[],
+  userSubscriptions: [] as any[],
   propertyImages: [] as any[],
   requirementProposals: [] as any[],
   conversations: [] as any[],
@@ -75,6 +76,7 @@ function buildSelectBuilder(tableObj: any, selectedCols?: Record<string, any>) {
     if (tableName === "requirements") return [...memDbState.requirements];
     if (tableName === "propertyMatches") return [...memDbState.propertyMatches];
     if (tableName === "users") return [...memDbState.users];
+    if (tableName === "user_subscriptions" || tableName === "userSubscriptions") return [...memDbState.userSubscriptions];
     if (tableName === "propertyImages") return [...memDbState.propertyImages];
     if (tableName === "requirementProposals") return [...memDbState.requirementProposals];
     if (tableName === "conversations") return [...memDbState.conversations];
@@ -309,6 +311,14 @@ import {
   type StorageLike,
 } from "../../shared/requirementDraftStorage";
 import { normalizeTemplateStyle } from "../../shared/propertyFichaTemplates";
+import { invalidatePropertyGetByIdCache } from "../routers/properties";
+import { invalidateAdminMatchesCache } from "../routers/janIA";
+import { resolveOpenGraphMeta } from "../_core/ogMetaService";
+import { getDynamicSitemapXml } from "../_core/seoService";
+import {
+  formatUserMatchCodesMessage,
+  lookupUserMatchesAndFormatReply,
+} from "../_core/jania/dmListingAndMatchService";
 
 const fakeReqRes = { req: {} as any, res: {} as any };
 
@@ -398,15 +408,31 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
         email: "agente@ficticio.co",
         phone: "573001112233",
         role: "agent",
+        planCode: "inmobiliaria_growth",
+        subscriptionStatus: "active",
         subdomain: "inmo-ficticia",
         customLogoUrl: null,
         themeConfig: {},
         activeTools: { qradorSmartSearch: { enabled: true, allowCollaborativeNetwork: true } },
       },
+      {
+        id: 777,
+        name: "Titular Demanda 201",
+        email: "titular777@ficticio.co",
+        phone: "573009997777",
+        role: "user",
+        planCode: "inmobiliaria_growth",
+        subscriptionStatus: "active",
+      },
     ];
+    memDbState.userSubscriptions = [];
+    invalidatePropertyGetByIdCache();
+    invalidateAdminMatchesCache();
     memDbState.properties = [
       {
         id: 101,
+        agentId: 202,
+        origenTipo: "web_portal_user",
         name: "Apartamento Cedritos Contacto 573109998877",
         description: "Escribir a contacto-secreto@ficticio.co",
         propertyType: "apartment",
@@ -470,9 +496,9 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
         publishToReqStore: true,
         idUsuarioWhatsapp: "573109998877",
         nombreUsuarioWhatsapp: "Carlos Secreto",
-        origenTipo: "grupo",
-        origenId: "120363260108880069@g.us",
-        origenNombre: "Grupo Ficticio",
+        origenTipo: "web_portal_user",
+        origenId: "portal-web-201",
+        origenNombre: "Portal Web Ficticio",
         enlaceOrigen: "https://ejemplo.co/enlace-privado",
         anonymizedPublicSummary: "Contacto 573109998877",
         createdAt: new Date(),
@@ -1370,5 +1396,456 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
       fileType: "image/png",
     });
     expect(typeof anonOk.analysis).toBe("string");
+  });
+
+  it("9. Regla de visibilidad pública VECY + Plan Recomendado (inmobiliaria_growth) y modo solo códigos #M... de JanIA con 4 tipos ficticios", async () => {
+    const now = new Date();
+    const futureDate = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+    const pastDate = new Date(now.getTime() - 10 * 24 * 60 * 60 * 1000);
+
+    // 4 cuentas ficticias:
+    // - 900: Administrador / Oficial VECY
+    // - 901: Agente con plan Recomendado (inmobiliaria_growth) ACTIVO
+    // - 902: Agente con plan básico (agente_pro), SIN Recomendado
+    // - 903: Agente con suscripción Recomendado VENCIDA
+    memDbState.users = [
+      {
+        id: 900,
+        name: "Admin VECY Ficticio",
+        email: ADMIN_EMAILS_LIST[0] || "admin-ficticio@vecy.co",
+        phone: "573166569719",
+        role: "admin",
+        planCode: "inmobiliaria_growth",
+        subscriptionStatus: "active",
+      },
+      {
+        id: 901,
+        name: "Agente Recomendado Ficticio",
+        email: "recomendado@ficticio.co",
+        phone: "573001009901",
+        role: "agent",
+        planCode: "inmobiliaria_growth",
+        subscriptionStatus: "active",
+        subdomain: "aliado-recomendado",
+        themeConfig: {},
+        activeTools: { qradorSmartSearch: { enabled: true, allowCollaborativeNetwork: true } },
+      },
+      {
+        id: 902,
+        name: "Agente Pro Sin Recomendado",
+        email: "sinrecomendado@ficticio.co",
+        phone: "573001009902",
+        role: "agent",
+        planCode: "agente_pro",
+        subscriptionStatus: "active",
+        subdomain: "aliado-sin-rec",
+        themeConfig: {},
+      },
+      {
+        id: 903,
+        name: "Propietario Recomendado Vencido",
+        email: "vencido@ficticio.co",
+        phone: "573001009903",
+        role: "user",
+        planCode: "inmobiliaria_growth",
+        subscriptionStatus: "expired",
+      },
+    ];
+
+    memDbState.userSubscriptions = [
+      {
+        id: 1,
+        userId: 901,
+        planCode: "inmobiliaria_growth",
+        status: "active",
+        currentPeriodEnd: futureDate,
+      },
+      {
+        id: 2,
+        userId: 902,
+        planCode: "agente_pro",
+        status: "active",
+        currentPeriodEnd: futureDate,
+      },
+      {
+        id: 3,
+        userId: 903,
+        planCode: "inmobiliaria_growth",
+        status: "expired",
+        currentPeriodEnd: pastDate,
+      },
+    ];
+
+    // 4 tipos de oferta ficticios (+ 1 vencida):
+    // 9101: De Grupo 1 / externo (aunque el autor 901 tenga Recomendado, SIEMPRE oculta al público)
+    // 9102: Propia de VECY (admin 900 / VECY:)
+    // 9103: Directa de agente 901 con Recomendado activo
+    // 9104: Directa de agente 902 con agente_pro (SIN Recomendado)
+    // 9105: Directa de usuario 903 con Recomendado vencido
+    memDbState.properties = [
+      {
+        id: 9101,
+        agentId: 901,
+        name: "Apartamento Grupo Privado Chicó",
+        description: "Captado de grupo externo Tel 573119991101",
+        propertyType: "apartment",
+        transactionType: "venta",
+        city: "Bogotá, D.C.",
+        zone: "Chicó",
+        addressCity: "Bogotá, D.C.",
+        addressNeighborhood: "Chicó",
+        price: "620000000",
+        areaTotal: "92",
+        bedrooms: 3,
+        bathrooms: 2,
+        garages: 1,
+        available: true,
+        republishToVecyStore: true,
+        aceptaTerceria: true,
+        visibilityScope: null,
+        origenTipo: "grupo",
+        origenId: "120363260108880069@g.us",
+        origenNombre: "Grupo Inmobiliario Ficticio",
+        idUsuarioWhatsapp: "573119991101@s.whatsapp.net",
+        createdAt: now,
+        fechaUltimaPublicacion: now,
+      },
+      {
+        id: 9102,
+        agentId: 900,
+        name: "Casa Oficial VECY Rosales",
+        description: "Comercializada directamente por VECY",
+        propertyType: "house",
+        transactionType: "venta",
+        city: "Bogotá, D.C.",
+        zone: "Rosales",
+        addressCity: "Bogotá, D.C.",
+        addressNeighborhood: "Rosales",
+        price: "980000000",
+        areaTotal: "180",
+        bedrooms: 3,
+        bathrooms: 3,
+        garages: 2,
+        available: true,
+        republishToVecyStore: true,
+        aceptaTerceria: true,
+        visibilityScope: null,
+        origenTipo: "web_admin_unified",
+        canonicalExternalId: "VECY:PROP-9102",
+        standByDirectoVecy: true,
+        createdAt: now,
+        fechaUltimaPublicacion: now,
+      },
+      {
+        id: 9103,
+        agentId: 901,
+        name: "Apartamento Recomendado Growth Cedritos",
+        description: "Publicación directa de aliado con plan Recomendado activo",
+        propertyType: "apartment",
+        transactionType: "venta",
+        city: "Bogotá, D.C.",
+        zone: "Cedritos",
+        addressCity: "Bogotá, D.C.",
+        addressNeighborhood: "Cedritos",
+        price: "540000000",
+        areaTotal: "88",
+        bedrooms: 3,
+        bathrooms: 2,
+        garages: 1,
+        available: true,
+        republishToVecyStore: true,
+        aceptaTerceria: true,
+        visibilityScope: null,
+        origenTipo: "web_portal_user",
+        idUsuarioWhatsapp: "573001009901",
+        createdAt: now,
+        fechaUltimaPublicacion: now,
+      },
+      {
+        id: 9104,
+        agentId: 902,
+        name: "Apartamento Plan Pro Sin Recomendado",
+        description: "Publicación directa sin plan inmobiliaria_growth",
+        propertyType: "apartment",
+        transactionType: "venta",
+        city: "Bogotá, D.C.",
+        zone: "Santa Bárbara",
+        addressCity: "Bogotá, D.C.",
+        addressNeighborhood: "Santa Bárbara",
+        price: "590000000",
+        areaTotal: "90",
+        bedrooms: 3,
+        bathrooms: 2,
+        garages: 1,
+        available: true,
+        republishToVecyStore: true,
+        aceptaTerceria: true,
+        visibilityScope: null,
+        origenTipo: "web_admin_unified",
+        idUsuarioWhatsapp: "573001009902",
+        createdAt: now,
+        fechaUltimaPublicacion: now,
+      },
+      {
+        id: 9105,
+        agentId: 903,
+        name: "Casa Recomendado Vencido Usaquén",
+        description: "Suscripción expirada",
+        propertyType: "house",
+        transactionType: "venta",
+        city: "Bogotá, D.C.",
+        zone: "Usaquén",
+        addressCity: "Bogotá, D.C.",
+        addressNeighborhood: "Usaquén",
+        price: "720000000",
+        areaTotal: "140",
+        bedrooms: 3,
+        bathrooms: 3,
+        garages: 2,
+        available: true,
+        republishToVecyStore: true,
+        aceptaTerceria: true,
+        visibilityScope: null,
+        origenTipo: "web_portal_user",
+        idUsuarioWhatsapp: "573001009903",
+        createdAt: now,
+        fechaUltimaPublicacion: now,
+      },
+    ];
+
+    // 4 tipos de demanda ficticios:
+    // 9201: De grupo WhatsApp (oculta en /demandas)
+    // 9202: Propia de VECY (visible en /demandas)
+    // 9203: Directa de agente 901 con Recomendado activo (visible en /demandas)
+    // 9204: Directa de usuario 902 sin plan Recomendado (oculta en /demandas)
+    memDbState.requirements = [
+      {
+        id: 9201,
+        userId: 901,
+        name: "Demanda de Grupo Chicó",
+        tipoInmuebleDeseado: "apartment",
+        tipoNegocioDeseado: "venta",
+        ciudadDeseada: "Bogotá, D.C.",
+        zonaDeseada: "Chicó",
+        presupuestoMax: "650000000",
+        areaMin: "85",
+        habitacionesMin: 3,
+        status: "active",
+        publishToReqStore: true,
+        origenTipo: "whatsapp_group",
+        origenId: "120363260108880069@g.us",
+        idUsuarioWhatsapp: "573128889201",
+        createdAt: now,
+        fechaUltimaPublicacion: now,
+      },
+      {
+        id: 9202,
+        userId: 900,
+        name: "Demanda Directa VECY Chicó",
+        tipoInmuebleDeseado: "apartment",
+        tipoNegocioDeseado: "venta",
+        ciudadDeseada: "Bogotá, D.C.",
+        zonaDeseada: "Chicó",
+        presupuestoMax: "650000000",
+        areaMin: "85",
+        habitacionesMin: 3,
+        status: "active",
+        publishToReqStore: true,
+        origenTipo: "web_admin_unified",
+        canonicalExternalId: "VECY:REQ-9202",
+        idUsuarioWhatsapp: "573166569719",
+        createdAt: now,
+        fechaUltimaPublicacion: now,
+      },
+      {
+        id: 9203,
+        userId: 901,
+        name: "Demanda Aliado Recomendado Cedritos",
+        tipoInmuebleDeseado: "apartment",
+        tipoNegocioDeseado: "venta",
+        ciudadDeseada: "Bogotá, D.C.",
+        zonaDeseada: "Cedritos",
+        presupuestoMax: "580000000",
+        areaMin: "80",
+        habitacionesMin: 3,
+        status: "active",
+        publishToReqStore: true,
+        origenTipo: "web_portal_user",
+        idUsuarioWhatsapp: "573001009901",
+        createdAt: now,
+        fechaUltimaPublicacion: now,
+      },
+      {
+        id: 9204,
+        userId: 902,
+        name: "Demanda Sin Plan Recomendado",
+        tipoInmuebleDeseado: "apartment",
+        tipoNegocioDeseado: "venta",
+        ciudadDeseada: "Bogotá, D.C.",
+        zonaDeseada: "Santa Bárbara",
+        presupuestoMax: "600000000",
+        areaMin: "85",
+        habitacionesMin: 3,
+        status: "active",
+        publishToReqStore: true,
+        origenTipo: "web_portal_user",
+        idUsuarioWhatsapp: "573001009902",
+        createdAt: now,
+        fechaUltimaPublicacion: now,
+      },
+    ];
+
+    // Match verificado entre oferta PRIVADA de grupo (9101) y demanda VECY (9202)
+    memDbState.propertyMatches = [
+      {
+        id: 9301,
+        propertyId: 9101,
+        requirementId: 9202,
+        matchScore: "93",
+        status: "pending",
+        createdAt: now,
+      },
+    ];
+
+    invalidatePropertyGetByIdCache();
+    const visitor = callerFor(null);
+    const agentWithoutPlan = callerFor({ id: 902, role: "agent", email: "sinrecomendado@ficticio.co" });
+    const agentWithPlan = callerFor({ id: 901, role: "agent", email: "recomendado@ficticio.co" });
+    const adminCaller = callerFor({
+      id: 900,
+      role: "admin",
+      email: ADMIN_EMAILS_LIST[0] || "admin-ficticio@vecy.co",
+    });
+
+    // A. Qué ve el VISITANTE en /ofertas, fichas, micrositios, OG y sitemap
+    const publicList = await visitor.properties.list({ limit: 50 });
+    expect(publicList.map((p: any) => p.id).sort()).toEqual([9102, 9103]);
+
+    const publicCatalog = await visitor.properties.listCatalog({ page: 1, pageSize: 12 });
+    expect(publicCatalog.total).toBe(2);
+    expect(publicCatalog.items.map((p: any) => p.id).sort()).toEqual([9102, 9103]);
+
+    // Fichas individuales (getById): públicas solo VECY (9102) y Recomendado activo (9103);
+    // grupo (9101), sin plan (9104) y vencido (9105) devuelven NOT_FOUND al visitante
+    await expectTrpcErrorCode(visitor.properties.getById({ id: 9101 }), "NOT_FOUND");
+    await expectTrpcErrorCode(visitor.properties.getById({ id: 9104 }), "NOT_FOUND");
+    await expectTrpcErrorCode(visitor.properties.getById({ id: 9105 }), "NOT_FOUND");
+    const pubVecyDetail = await visitor.properties.getById({ id: 9102 });
+    expect(pubVecyDetail.id).toBe(9102);
+    const pubRecDetail = await visitor.properties.getById({ id: 9103 });
+    expect(pubRecDetail.id).toBe(9103);
+
+    // Dueño sin plan NO ve publicación de grupo de otro ni propia si vino de grupo;
+    // pero sí ve su ficha directa propia (9104), mientras otro agente (901) no la ve
+    await expectTrpcErrorCode(agentWithPlan.properties.getById({ id: 9101 }), "NOT_FOUND");
+    await expectTrpcErrorCode(agentWithPlan.properties.getById({ id: 9104 }), "NOT_FOUND");
+    const ownNoPlan = await agentWithoutPlan.properties.getById({ id: 9104 });
+    expect(ownNoPlan.id).toBe(9104);
+
+    // Enlaces públicos OpenGraph y Sitemap solo exponen 9102 y 9103 (9101/9104/9105 caen al meta genérico sin filtrar datos del inmueble)
+    const og9101 = await resolveOpenGraphMeta({ pathname: "/property/9101", origin: "https://vecygroup.com" });
+    const og9104 = await resolveOpenGraphMeta({ pathname: "/ficha/9104", origin: "https://vecygroup.com" });
+    const og9105 = await resolveOpenGraphMeta({ pathname: "/property/9105", origin: "https://vecygroup.com" });
+    expect(og9101.title).toBe("Vecy Bienes Raíces | Primer Portal Inmobiliario con IA en Colombia");
+    expect(og9101.title).not.toContain("Grupo Privado");
+    expect(og9104.title).toBe("Vecy Bienes Raíces | Primer Portal Inmobiliario con IA en Colombia");
+    expect(og9104.title).not.toContain("Plan Pro");
+    expect(og9105.title).toBe("Vecy Bienes Raíces | Primer Portal Inmobiliario con IA en Colombia");
+    expect(og9105.title).not.toContain("Vencido");
+
+    const og9102 = await resolveOpenGraphMeta({ pathname: "/property/9102", origin: "https://vecygroup.com" });
+    const og9103 = await resolveOpenGraphMeta({ pathname: "/ficha/9103", origin: "https://vecygroup.com" });
+    expect(og9102.title).toContain("Casa Oficial VECY Rosales");
+    expect(og9103.title).toContain("Apartamento Recomendado Growth Cedritos");
+
+    const sitemapXml = await getDynamicSitemapXml("https://vecygroup.com");
+    expect(sitemapXml).toContain("/property/9102");
+    expect(sitemapXml).toContain("/property/9103");
+    expect(sitemapXml).not.toContain("/property/9101");
+    expect(sitemapXml).not.toContain("/property/9104");
+    expect(sitemapXml).not.toContain("/property/9105");
+
+    // Micrositio y curador de agente respetan la política de visibilidad
+    const storeRes = await visitor.agent.getStoreBySubdomain({ slug: "aliado-recomendado" });
+    const storePropIds = storeRes.properties.map((p: any) => p.id);
+    expect(storePropIds).toContain(9102);
+    expect(storePropIds).toContain(9103);
+    expect(storePropIds).not.toContain(9101);
+    expect(storePropIds).not.toContain(9104);
+    expect(storePropIds).not.toContain(9105);
+
+    const curatorRes = await visitor.agent.semanticCuratorSearch({
+      query: "apartamento en bogota 3 habitaciones",
+      includeNetwork: true,
+    });
+    const curatedIds = curatorRes.curatedProperties.map((c: any) => c.property.id);
+    expect(curatedIds).not.toContain(9101);
+    expect(curatedIds).not.toContain(9104);
+    expect(curatedIds).not.toContain(9105);
+
+    // Tienda de demandas (/demandas): solo propia VECY (9202) y Recomendado activo (9203)
+    const publicReqs = await visitor.janIA.listActiveRequirements({ limit: 50 });
+    expect(publicReqs.map((r: any) => r.id).sort()).toEqual([9202, 9203]);
+
+    // Endpoint matching.findMatchesForProperty restringido a admin
+    await expectTrpcErrorCode(visitor.matching.findMatchesForProperty({ propertyId: 9101 }), "FORBIDDEN");
+    await expectTrpcErrorCode(agentWithPlan.matching.findMatchesForProperty({ propertyId: 9101 }), "FORBIDDEN");
+
+    // B. Qué ve el ADMINISTRADOR: accede completo incluso a publicaciones de grupo y sin plan
+    invalidateAdminMatchesCache();
+    const adminGroupDetail = await adminCaller.properties.getById({ id: 9101 });
+    expect(adminGroupDetail.id).toBe(9101);
+    expect(adminGroupDetail.origenTipo).toBe("grupo");
+    const adminReqs = await adminCaller.janIA.getAllRequirements();
+    expect(adminReqs.map((r: any) => r.id).sort()).toEqual([9201, 9202, 9203, 9204]);
+    const adminMatches = await adminCaller.janIA.getAllMatches();
+    expect(
+      adminMatches.some((m: any) => m.id === 9301 && m.property?.id === 9101 && m.requirement?.id === 9202),
+    ).toBe(true);
+
+    // C. Qué devuelve JanIA: cruza inventario público + privado (9101 grupo <-> 9202 VECY),
+    // pero entrega SOLO código #M... y teléfono oficial +57 316 656 9719 (sin detalle, zona, precio ni %)
+    const janiaWithMatch = await lookupUserMatchesAndFormatReply({
+      userId: "573119991101@s.whatsapp.net",
+      userText: "¿Tengo algún match para mi apartamento?",
+      displayName: "Sofía",
+    });
+    expect(janiaWithMatch.totalFound).toBe(1);
+    expect(janiaWithMatch.reply).toContain("*#M9301*");
+    expect(janiaWithMatch.reply).toContain("316 656 9719");
+    expect(janiaWithMatch.reply).toContain("Jani Alves o Eduardo Rivera");
+    expect(janiaWithMatch.reply).not.toContain("93%");
+    expect(janiaWithMatch.reply).not.toContain("Chicó");
+    expect(janiaWithMatch.reply).not.toContain("620");
+    expect(janiaWithMatch.reply).not.toContain("650");
+    expect(janiaWithMatch.reply).not.toContain("Apartamento");
+    expect(janiaWithMatch.reply).not.toContain("PROP-");
+    expect(janiaWithMatch.reply).not.toContain("REQ-");
+
+    // Y si NO hay coincidencias, lo informa claramente sin fabricar códigos PROP-/REQ- ni #M...
+    memDbState.propertyMatches = [];
+    vi.spyOn(matchingModule, "findMatchesForProperty").mockResolvedValue([]);
+    vi.spyOn(matchingModule, "findMatchesForRequirement").mockResolvedValue([]);
+    const janiaWithoutMatch = await lookupUserMatchesAndFormatReply({
+      userId: "web-user-902",
+      userText: "¿Hay coincidencias para mi apartamento?",
+      displayName: "Carlos",
+    });
+    expect(janiaWithoutMatch.totalFound).toBe(0);
+    expect(janiaWithoutMatch.reply.toLowerCase()).toContain("no encontré coincidencias");
+    expect(janiaWithoutMatch.reply).toContain("316 656 9719");
+    expect(janiaWithoutMatch.reply).not.toContain("#M");
+    expect(janiaWithoutMatch.reply).not.toContain("PROP-");
+    expect(janiaWithoutMatch.reply).not.toContain("REQ-");
+
+    const zeroMatchSavedReply = formatUserMatchCodesMessage({
+      matches: [],
+      displayName: "Carlos",
+      savedRecordCode: "REQ-9204",
+      savedKind: "demand",
+    });
+    expect(zeroMatchSavedReply).toContain("REQ-9204");
+    expect(zeroMatchSavedReply).toContain("no hay coincidencias disponibles");
+    expect(zeroMatchSavedReply).toContain("316 656 9719");
   });
 });

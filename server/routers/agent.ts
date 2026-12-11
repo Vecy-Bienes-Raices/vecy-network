@@ -14,6 +14,11 @@ import { extractTenantSlugFromHost, isCustomWhiteLabelHost, normalizeHostname } 
 import { TRPCError } from "@trpc/server";
 import { invokeLLM } from "../_core/llm";
 import { normalizeTemplateStyle } from "../../shared/propertyFichaTemplates";
+import { sanitizePropertyForPublicResponse } from "../../shared/antiBypassSanitizer";
+import {
+  isPropertyPubliclyVisible,
+  loadPublicVisibilityContext,
+} from "../_core/publicVisibilityPolicy";
 import crypto from "crypto";
 import {
   decryptChannelSecret,
@@ -265,44 +270,50 @@ export const agentRouter = router({
 
       const showNetworkCatalog = mergedTheme.showNetworkCatalog !== false;
 
-      // Inmuebles propios del agente (excluye privados)
-      const ownProperties = await db.select()
-        .from(properties)
-        .where(
-          and(
-            eq(properties.agentId, agent.id),
-            eq(properties.available, true),
-            or(ne(properties.visibilityScope, "private"), isNull(properties.visibilityScope))
-          )
-        )
-        .orderBy(desc(properties.featured), desc(properties.createdAt))
-        .limit(80);
+      const visibilityCtx = await loadPublicVisibilityContext(db);
 
-      // Inmuebles de la red colaborativa (solo si showNetworkCatalog está activo)
+      // Inmuebles propios del agente (excluye privados y aplica política pública VECY + Recomendado)
+      const ownProperties = (
+        await db.select()
+          .from(properties)
+          .where(
+            and(
+              eq(properties.agentId, agent.id),
+              eq(properties.available, true),
+              or(ne(properties.visibilityScope, "private"), isNull(properties.visibilityScope))
+            )
+          )
+          .orderBy(desc(properties.featured), desc(properties.createdAt))
+          .limit(80)
+      ).filter((p) => isPropertyPubliclyVisible(p, visibilityCtx));
+
+      // Inmuebles de la red colaborativa (solo si showNetworkCatalog está activo y cumple visibilidad pública)
       const networkProperties = showNetworkCatalog
-        ? await db.select()
-            .from(properties)
-            .where(
-              and(
-                eq(properties.available, true),
-                eq(properties.aceptaTerceria, true),
-                or(eq(properties.republishToVecyStore, true), isNull(properties.republishToVecyStore)),
-                or(
-                  and(ne(properties.visibilityScope, "agent_only"), ne(properties.visibilityScope, "private")),
-                  isNull(properties.visibilityScope)
+        ? (
+            await db.select()
+              .from(properties)
+              .where(
+                and(
+                  eq(properties.available, true),
+                  eq(properties.aceptaTerceria, true),
+                  or(eq(properties.republishToVecyStore, true), isNull(properties.republishToVecyStore)),
+                  or(
+                    and(ne(properties.visibilityScope, "agent_only"), ne(properties.visibilityScope, "private")),
+                    isNull(properties.visibilityScope)
+                  )
                 )
               )
-            )
-            .orderBy(desc(properties.featured), desc(properties.createdAt))
-            .limit(40)
+              .orderBy(desc(properties.featured), desc(properties.createdAt))
+              .limit(80)
+          ).filter((p) => isPropertyPubliclyVisible(p, visibilityCtx))
         : [];
 
       const seenIds = new Set(ownProperties.map(p => p.id));
       const combinedProperties = [
-        ...ownProperties.map(p => ({ ...p, isOwnProperty: true })),
+        ...ownProperties.map(p => ({ ...sanitizePropertyForPublicResponse(p, { isAdmin: false }), isOwnProperty: true })),
         ...networkProperties
           .filter(p => !seenIds.has(p.id))
-          .map(p => ({ ...p, isOwnProperty: false })),
+          .map(p => ({ ...sanitizePropertyForPublicResponse(p, { isAdmin: false }), isOwnProperty: false })),
       ];
 
       return {
@@ -680,11 +691,15 @@ export const agentRouter = router({
         .split(/\s+/)
         .filter((w) => w.length >= 4 && !stopWords.has(w) && !/^\d+$/.test(w));
 
-      // 2. Consultar catálogo de PostgreSQL
-      const allProps = await db.select()
-        .from(properties)
-        .orderBy(desc(properties.createdAt))
-        .limit(80);
+      // 2. Consultar catálogo de PostgreSQL con regla pública VECY + Recomendado activo
+      const [visibilityCtx, rawProps] = await Promise.all([
+        loadPublicVisibilityContext(db),
+        db.select()
+          .from(properties)
+          .orderBy(desc(properties.createdAt))
+          .limit(200),
+      ]);
+      const allProps = rawProps.filter((prop) => isPropertyPubliclyVisible(prop, visibilityCtx));
 
       // 3. Puntuación inteligente de afinidad estilo Curador IA (Qrador + Vecy Match)
       const scored = allProps.map((prop) => {
@@ -763,7 +778,7 @@ export const agentRouter = router({
 
         const clampedScore = Math.max(65, Math.min(99, score));
         return {
-          property: prop,
+          property: sanitizePropertyForPublicResponse(prop, { isAdmin: false }),
           affinityScore: clampedScore,
           isOwnProperty,
           curatorReason: reasons.length > 0

@@ -16,6 +16,12 @@ import { parseArea } from "../../shared/colombianRealEstateParser";
 import { buscarLugarColombia } from "../_core/colombia-geography";
 import { extractFallbackDataFromText } from "../_core/janIA";
 import { sanitizePropertyForPublicResponse } from "../../shared/antiBypassSanitizer";
+import {
+  isGroupOrWhatsAppExtractedRecord,
+  isPropertyPubliclyVisible,
+  isPropertyPubliclyVisibleInDb,
+  loadPublicVisibilityContext,
+} from "../_core/publicVisibilityPolicy";
 
 const propertyInputSchema = z.object({
   name: z.string().min(2),
@@ -144,8 +150,17 @@ const propertyFields = {
   sourcePortal: properties.sourcePortal,
   agentId: properties.agentId,
   agencyId: properties.agencyId,
+  origenTipo: properties.origenTipo,
+  origenId: properties.origenId,
+  origenNombre: properties.origenNombre,
+  canonicalExternalId: properties.canonicalExternalId,
   createdAt: properties.createdAt,
 };
+
+function stripInternalVisibilityFields<T extends Record<string, any>>(item: T): T {
+  const { origenTipo: _ot, origenId: _oi, origenNombre: _on, canonicalExternalId: _ce, ...rest } = item;
+  return rest as T;
+}
 
 /**
  * Puntaje determinista de completitud y calidad visual para priorizar en VECY TIENDA
@@ -671,16 +686,23 @@ export const propertiesRouter = router({
 
       const whereConditions = buildStoreWhereConditions(input);
       const orderClauses = getStoreOrderBy(input?.sortBy || "recommended");
+      const visibilityCtx = await loadPublicVisibilityContext(db);
 
-      const items = await db
+      const rawItems = await db
         .select(propertyFields)
         .from(properties)
         .where(whereConditions.length > 0 ? and(...whereConditions) : undefined)
-        .orderBy(...orderClauses)
-        .limit(input?.limit || 100)
-        .offset(input?.offset || 0);
+        .orderBy(...orderClauses);
 
-      return items.map((item) => sanitizePropertyForPublicResponse(item, { isAdmin: false }));
+      const offset = input?.offset || 0;
+      const limit = input?.limit || 100;
+      const visibleItems = rawItems
+        .filter((item) => isPropertyPubliclyVisible(item, visibilityCtx))
+        .slice(offset, offset + limit);
+
+      return visibleItems.map((item) =>
+        sanitizePropertyForPublicResponse(stripInternalVisibilityFields(item), { isAdmin: false })
+      );
     }),
 
   listCatalog: publicProcedure
@@ -706,26 +728,26 @@ export const propertiesRouter = router({
       );
       const whereExpr = whereConditions.length > 0 ? and(...whereConditions) : undefined;
       const orderClauses = getStoreOrderBy(input?.sortBy || "recommended");
-
-      const [[countRow], items] = await Promise.all([
-        db
-          .select({ count: sql<number>`count(*)::int` })
-          .from(properties)
-          .where(whereExpr),
+      const [visibilityCtx, rawItems] = await Promise.all([
+        loadPublicVisibilityContext(db),
         db
           .select(propertyFields)
           .from(properties)
           .where(whereExpr)
-          .orderBy(...orderClauses)
-          .limit(pageSize)
-          .offset(offset),
+          .orderBy(...orderClauses),
       ]);
 
-      const total = countRow?.count ?? items.length;
+      const visibleItems = rawItems.filter((item) =>
+        isPropertyPubliclyVisible(item, visibilityCtx)
+      );
+      const total = visibleItems.length;
       const totalPages = Math.max(1, Math.ceil(total / pageSize));
+      const pagedItems = visibleItems.slice(offset, offset + pageSize);
 
       return {
-        items: items.map((item) => sanitizePropertyForPublicResponse(item, { isAdmin: false })),
+        items: pagedItems.map((item) =>
+          sanitizePropertyForPublicResponse(stripInternalVisibilityFields(item), { isAdmin: false })
+        ),
         total,
         page,
         pageSize,
@@ -736,30 +758,48 @@ export const propertiesRouter = router({
     .input(z.object({ id: z.number() }))
     .query(async ({ ctx, input }) => {
       const isAdmin = ctx.user?.role === "admin";
-      const now = Date.now();
-      const cached = propertyGetByIdCache.get(input.id);
-      if (cached && cached.expiresAt > now) {
-        return sanitizePropertyForPublicResponse(cached.data, { isAdmin });
-      }
-
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
 
-      const item = await db.select().from(properties).where(eq(properties.id, input.id)).limit(1);
-      if (item.length === 0) throw new TRPCError({ code: "NOT_FOUND" });
+      const now = Date.now();
+      const cached = propertyGetByIdCache.get(input.id);
+      let result: any;
+      if (cached && cached.expiresAt > now) {
+        result = cached.data;
+      } else {
+        const item = await db.select().from(properties).where(eq(properties.id, input.id)).limit(1);
+        if (item.length === 0) throw new TRPCError({ code: "NOT_FOUND" });
 
-      const images = await db
-        .select()
-        .from(propertyImages)
-        .where(eq(propertyImages.propertyId, input.id))
-        .orderBy(propertyImages.displayOrder);
+        const images = await db
+          .select()
+          .from(propertyImages)
+          .where(eq(propertyImages.propertyId, input.id))
+          .orderBy(propertyImages.displayOrder);
 
-      const result = {
-        ...item[0],
-        imagesList: images,
-      };
+        result = {
+          ...item[0],
+          imagesList: images,
+        };
 
-      propertyGetByIdCache.set(input.id, { data: result, expiresAt: now + 60000 });
+        propertyGetByIdCache.set(input.id, { data: result, expiresAt: now + 60000 });
+      }
+
+      if (!isAdmin) {
+        if (isGroupOrWhatsAppExtractedRecord(result)) {
+          throw new TRPCError({ code: "NOT_FOUND" });
+        }
+        const isOwnDirectOwner =
+          Boolean(ctx.user?.id) &&
+          result.agentId != null &&
+          Number(ctx.user!.id) === Number(result.agentId);
+        if (!isOwnDirectOwner) {
+          const publiclyVisible = await isPropertyPubliclyVisibleInDb(db, result);
+          if (!publiclyVisible) {
+            throw new TRPCError({ code: "NOT_FOUND" });
+          }
+        }
+      }
+
       return sanitizePropertyForPublicResponse(result, { isAdmin });
     }),
 

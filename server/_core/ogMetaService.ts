@@ -11,6 +11,7 @@ import {
 import { extractTenantSlugFromHost, isCustomWhiteLabelHost, normalizeHostname } from "../../shared/whitelabel";
 import { resolveAgendaServiceFromQuery } from "../../shared/agendaServices";
 import { getDb } from "../db";
+import { isPropertyPubliclyVisibleInDb } from "./publicVisibilityPolicy";
 
 export interface OpenGraphMeta {
   title: string;
@@ -369,6 +370,10 @@ export async function resolveOpenGraphMeta(params: {
         if (db && propId > 0) {
           const [prop] = await db.select().from(properties).where(eq(properties.id, propId)).limit(1);
           if (prop) {
+            const publiclyVisible = await isPropertyPubliclyVisibleInDb(db, prop);
+            if (!publiclyVisible) {
+              return null;
+            }
             const imgs = filterPublicSafePropertyImages(prop.images);
             let firstImg = imgs[0];
             if (!firstImg) {

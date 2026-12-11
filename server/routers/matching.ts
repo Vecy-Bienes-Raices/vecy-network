@@ -286,7 +286,7 @@ export const matchingRouter = router({
   /**
    * Buscar matches para un inmueble específico (Oferta -> Demanda)
    */
-  findMatchesForProperty: publicProcedure
+  findMatchesForProperty: adminProcedure
     .input(z.object({ propertyId: z.number() }))
     .query(async ({ input }) => {
       const db = await getDb();

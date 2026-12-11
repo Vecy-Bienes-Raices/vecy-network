@@ -50,8 +50,9 @@ describe("VECY v34.57 — Paridad WhatsApp ↔ Chat Web, Blindaje MATCH (#M...) 
     });
 
     expect(reply).toContain("*#M404*");
-    expect(reply).toContain("*94%*");
-    expect(reply).toContain("$450.000.000 COP");
+    expect(reply).not.toContain("*94%*");
+    expect(reply).not.toContain("$450.000.000 COP");
+    expect(reply).not.toContain("Cedritos");
     expect(reply).not.toContain("3124567890");
     expect(reply).not.toContain("broker@externo.co");
     expect(reply).toContain("¿Para qué sirven estos códigos del MATCH?");

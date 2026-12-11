@@ -774,7 +774,7 @@ export async function executeJaniaDmTool(
             solicitud: "consulta_matches",
             consulta: query,
             reporteOficial: sanitizeMatchPublicText(publicMatchRes.reply) || publicMatchRes.reply,
-            matchesEncontrados: publicMatchRes.matches,
+            matchesEncontrados: publicMatchRes.matches.map((m) => ({ matchCode: m.matchCode })),
             totalFound: publicMatchRes.totalFound,
             contactoMesaCoincidencias: "+57 316 656 9719 (Eduardo Rivera / Jani Alves)",
           }
@@ -886,19 +886,20 @@ export async function executeJaniaDmTool(
       const signatureUrl: string | undefined = undefined;
       const signatureRequiredBeforeCodes = false;
 
-      const matchesForLlm = matchesSummary;
+      const validMatchesForCodes = matchesSummary.filter((m) =>
+        /^#M\d+$/i.test(String(m.matchCode || "")),
+      );
+      const matchesForLlm = validMatchesForCodes.map((m) => ({ matchCode: m.matchCode }));
       const savedOfficialCode = res.savedId ? `${res.savedType === 'requirement' ? 'REQ-' : 'PROP-'}${res.savedId}` : undefined;
       const savedKindForReport: "offer" | "demand" =
         res.savedType === "requirement" || res.classification === "REQUERIMIENTO" ? "demand" : "offer";
       const reporteOficialRegistro =
-        res.inserted && res.savedId && matchesSummary.length > 0
+        res.inserted && res.savedId && validMatchesForCodes.length > 0
           ? formatUserMatchCodesMessage({
-              matches: matchesSummary.map((m) => ({
+              matches: validMatchesForCodes.map((m) => ({
                 matchCode: m.matchCode,
                 score: m.score,
-                summary: `${m.tipoInmueble}${m.area ? ` (${m.area})` : ""}`,
-                zone: m.zona,
-                priceLabel: m.precioOCanon,
+                summary: "Coincidencia confidencial VECY",
               })),
               displayName: _userName,
               savedRecordCode: savedOfficialCode,
@@ -918,7 +919,7 @@ export async function executeJaniaDmTool(
           comisionEsquema: args.comisionEsquema || (args.acepta402040 === true ? "40/20/40" : args.acepta402040 === false ? "plan_pago" : "pendiente"),
           correoPropietario: args.correoPropietario || undefined,
           aceptaTerminosCorretaje: Boolean(args.aceptaTerminosCorretaje),
-          totalMatchesFound: matchesSummary.length,
+          totalMatchesFound: validMatchesForCodes.length,
           signatureRequiredBeforeCodes,
           signatureUrl,
           matchesEncontrados: matchesForLlm,
@@ -930,9 +931,9 @@ export async function executeJaniaDmTool(
                 : (args.acepta402040 === false
                   ? "AGENTE QUE RECHAZA EL MODELO 40/20/40: Confírmale que queda registrado en el sistema con su radicado oficial, pero adviértele que la gratuidad de MATCHES aplica únicamente bajo el esquema 40/20/40 y que será contactado por la dirección comercial para adquirir un plan de pago mensual o anual. "
                   : "")) +
-              (matchesSummary.length > 0
-                ? `Se encontraron ${matchesSummary.length} cruces de alta afinidad (Match). ENTREGA ÚNICAMENTE los códigos de MATCH (#M...) y características sanitizadas (JAMÁS reveles teléfonos, correos ni nombres de contrapartes externas) y explica con claridad para qué sirven esos códigos y cómo gestionarlos paso a paso contactando a Eduardo Rivera o Jani Alves al +57 316 656 9719 para ubicarlos en nuestra Bandeja de Coincidencias y conectar a las partes.`
-                : "No se encontraron coincidencias inmediatas con el umbral 85%-100%, pero el registro quedó 100% activo en el radar 24/7 de VECY Network.")
+              (validMatchesForCodes.length > 0
+                ? `Se encontraron ${validMatchesForCodes.length} cruces verificados. ENTREGA ÚNICAMENTE los códigos de MATCH (#M...) y el número oficial +57 316 656 9719 (JAMÁS reveles resumen, zona, precio, puntaje, teléfonos, correos ni nombres de contrapartes externas) para que Jani Alves o Eduardo Rivera los ubiquen en la Bandeja de Coincidencias y gestionen la presentación.`
+                : "No se encontraron coincidencias inmediatas disponibles, pero el registro quedó 100% activo en el radar 24/7 de VECY Network.")
             : "No se pudo insertar el registro (datos incompletos o faltantes)."
         }
       };

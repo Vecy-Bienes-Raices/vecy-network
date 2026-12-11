@@ -17,6 +17,10 @@ import {
 } from './matching';
 import { stripExternalBrokerContactsFromText } from '../../shared/antiBypassSanitizer';
 import {
+  isRequirementPubliclyVisible,
+  loadPublicVisibilityContext,
+} from '../_core/publicVisibilityPolicy';
+import {
   JANIA_PROMPT,
   processWhatsAppMessage,
   propagateBrokerPhoneAcrossAllListings,
@@ -2284,48 +2288,53 @@ export const janIARouter = router({
       const db = await getDb();
       if (!db) throw new Error('Database not available');
 
-      const rows = await db
-        .select({
-          id: requirements.id,
-          name: requirements.name,
-          tipoInmuebleDeseado: requirements.tipoInmuebleDeseado,
-          tipoNegocioDeseado: requirements.tipoNegocioDeseado,
-          ciudadDeseada: requirements.ciudadDeseada,
-          zonaDeseada: requirements.zonaDeseada,
-          addressCity: requirements.addressCity,
-          addressLocality: requirements.addressLocality,
-          addressNeighborhood: requirements.addressNeighborhood,
-          presupuestoMin: requirements.presupuestoMin,
-          presupuestoMax: requirements.presupuestoMax,
-          areaMin: requirements.areaMin,
-          habitacionesMin: requirements.habitacionesMin,
-          banosMin: requirements.banosMin,
-          parqueaderosMin: requirements.parqueaderosMin,
-          adminFeeMax: requirements.adminFeeMax,
-          estratoDeseado: requirements.estratoDeseado,
-          amobladoDeseado: requirements.amobladoDeseado,
-          caracteristicasDeseadas: requirements.caracteristicasDeseadas,
-          rawText: requirements.rawText,
-          calificacion: requirements.calificacion,
-          status: requirements.status,
-          createdAt: requirements.createdAt,
-          fechaUltimaPublicacion: requirements.fechaUltimaPublicacion,
-          userId: requirements.userId,
-          idUsuarioWhatsapp: requirements.idUsuarioWhatsapp,
-          nombreUsuarioWhatsapp: requirements.nombreUsuarioWhatsapp,
-          publishToReqStore: requirements.publishToReqStore,
-          anonymizedPublicSummary: requirements.anonymizedPublicSummary,
-        })
-        .from(requirements)
-        .where(
-          and(
-            eq(requirements.status, 'active'),
-            // Regla Doctrinal v32.58: Demandas vigentes máximo 15 días con sus actualizaciones/republicaciones
-            sql`COALESCE(${requirements.fechaUltimaPublicacion}, ${requirements.updatedAt}, ${requirements.createdAt}) >= NOW() - INTERVAL '15 days'`
+      const [visibilityCtx, rows] = await Promise.all([
+        loadPublicVisibilityContext(db),
+        db
+          .select({
+            id: requirements.id,
+            name: requirements.name,
+            tipoInmuebleDeseado: requirements.tipoInmuebleDeseado,
+            tipoNegocioDeseado: requirements.tipoNegocioDeseado,
+            ciudadDeseada: requirements.ciudadDeseada,
+            zonaDeseada: requirements.zonaDeseada,
+            addressCity: requirements.addressCity,
+            addressLocality: requirements.addressLocality,
+            addressNeighborhood: requirements.addressNeighborhood,
+            presupuestoMin: requirements.presupuestoMin,
+            presupuestoMax: requirements.presupuestoMax,
+            areaMin: requirements.areaMin,
+            habitacionesMin: requirements.habitacionesMin,
+            banosMin: requirements.banosMin,
+            parqueaderosMin: requirements.parqueaderosMin,
+            adminFeeMax: requirements.adminFeeMax,
+            estratoDeseado: requirements.estratoDeseado,
+            amobladoDeseado: requirements.amobladoDeseado,
+            caracteristicasDeseadas: requirements.caracteristicasDeseadas,
+            rawText: requirements.rawText,
+            calificacion: requirements.calificacion,
+            status: requirements.status,
+            createdAt: requirements.createdAt,
+            fechaUltimaPublicacion: requirements.fechaUltimaPublicacion,
+            userId: requirements.userId,
+            idUsuarioWhatsapp: requirements.idUsuarioWhatsapp,
+            nombreUsuarioWhatsapp: requirements.nombreUsuarioWhatsapp,
+            publishToReqStore: requirements.publishToReqStore,
+            anonymizedPublicSummary: requirements.anonymizedPublicSummary,
+            origenTipo: requirements.origenTipo,
+            origenId: requirements.origenId,
+            origenNombre: requirements.origenNombre,
+          })
+          .from(requirements)
+          .where(
+            and(
+              eq(requirements.status, 'active'),
+              // Regla Doctrinal v32.58: Demandas vigentes máximo 15 días con sus actualizaciones/republicaciones
+              sql`COALESCE(${requirements.fechaUltimaPublicacion}, ${requirements.updatedAt}, ${requirements.createdAt}) >= NOW() - INTERVAL '15 days'`
+            )
           )
-        )
-        .orderBy(desc(sql`COALESCE(${requirements.fechaUltimaPublicacion}, ${requirements.updatedAt}, ${requirements.createdAt})`), desc(requirements.id))
-        .limit(input?.limit || 150);
+          .orderBy(desc(sql`COALESCE(${requirements.fechaUltimaPublicacion}, ${requirements.updatedAt}, ${requirements.createdAt})`), desc(requirements.id)),
+      ]);
 
       let proposalCountsMap = new Map<number, number>();
       try {
@@ -2350,7 +2359,7 @@ export const janIARouter = router({
 
       return rows
         .filter((r: any) => {
-          if (r.publishToReqStore === false) return false;
+          if (!isRequirementPubliclyVisible(r, visibilityCtx)) return false;
           if (r.calificacion === 'incompleto' && !r.presupuestoMax && !r.areaMin && !r.zonaDeseada && !r.addressNeighborhood) {
             return false;
           }
@@ -2414,7 +2423,8 @@ export const janIARouter = router({
             if (!haystack.includes(searchNorm)) return false;
           }
           return true;
-        });
+        })
+        .slice(0, input?.limit || 150);
     }),
 
   // Guardar y persistir permanentemente los datos de un asesor en PostgreSQL (v31.88)

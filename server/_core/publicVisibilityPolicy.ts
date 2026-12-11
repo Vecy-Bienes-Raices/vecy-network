@@ -1,0 +1,245 @@
+import { users, userSubscriptions } from "../../drizzle/schema";
+
+export const RECOMMENDED_PUBLIC_PLAN_CODE = "inmobiliaria_growth" as const;
+export const PUBLIC_STORE_ELIGIBLE_PLAN_CODES = new Set<string>([
+  RECOMMENDED_PUBLIC_PLAN_CODE,
+]);
+
+export interface PublicVisibilityUserRecord {
+  id: number;
+  role: string | null;
+  planCode: string | null;
+  subscriptionStatus: string | null;
+}
+
+export interface PublicVisibilityContext {
+  usersById: Map<number, PublicVisibilityUserRecord>;
+  activeRecommendedUserIds: Set<number>;
+  usersWithSubHistory: Set<number>;
+  now: Date;
+}
+
+export interface GroupOriginLike {
+  origenTipo?: string | null;
+  origenId?: string | null;
+  origenNombre?: string | null;
+}
+
+export interface PublicPropertyCandidate extends GroupOriginLike {
+  agentId?: number | null;
+  canonicalExternalId?: string | null;
+  standByDirectoVecy?: boolean | null;
+  available?: boolean | null;
+  republishToVecyStore?: boolean | null;
+  visibilityScope?: string | null;
+}
+
+export interface PublicRequirementCandidate extends GroupOriginLike {
+  userId?: number | null;
+  canonicalExternalId?: string | null;
+  status?: string | null;
+  publishToReqStore?: boolean | null;
+}
+
+export function isGroupOrWhatsAppExtractedRecord(record: GroupOriginLike): boolean {
+  const origenTipo = String(record.origenTipo || "").trim().toLowerCase();
+  const origenId = String(record.origenId || "").trim().toLowerCase();
+
+  if (origenId.endsWith("@g.us") || origenId.includes("@g.us")) {
+    return true;
+  }
+
+  if (
+    origenTipo === "grupo" ||
+    origenTipo === "grupo_externo" ||
+    origenTipo === "whatsapp_group" ||
+    origenTipo === "whatsapp_grupo" ||
+    origenTipo.startsWith("grupo_") ||
+    origenTipo.startsWith("group") ||
+    origenTipo.includes("_group") ||
+    origenTipo.includes("grupo")
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+export function isVecyDirectCommercialRecord(
+  record: {
+    agentId?: number | null;
+    userId?: number | null;
+    origenTipo?: string | null;
+    origenId?: string | null;
+    origenNombre?: string | null;
+    canonicalExternalId?: string | null;
+    standByDirectoVecy?: boolean | null;
+  },
+  ctx: PublicVisibilityContext,
+): boolean {
+  if (isGroupOrWhatsAppExtractedRecord(record)) {
+    return false;
+  }
+
+  if (record.standByDirectoVecy === true) {
+    return true;
+  }
+
+  const canonical = String(record.canonicalExternalId || "").trim().toUpperCase();
+  if (canonical.startsWith("VECY:")) {
+    return true;
+  }
+
+  const ownerId = record.agentId ?? record.userId ?? null;
+  if (typeof ownerId === "number" && ownerId > 0) {
+    const owner = ctx.usersById.get(ownerId);
+    if (owner && String(owner.role || "").toLowerCase() === "admin") {
+      return true;
+    }
+    return false;
+  }
+
+  const origenTipo = String(record.origenTipo || "").trim().toLowerCase();
+  if (origenTipo === "web_admin_unified") {
+    return true;
+  }
+
+  return false;
+}
+
+export function hasRecommendedActivePlan(
+  userId: number | null | undefined,
+  ctx: PublicVisibilityContext,
+): boolean {
+  if (typeof userId !== "number" || !Number.isFinite(userId) || userId <= 0) {
+    return false;
+  }
+
+  if (ctx.activeRecommendedUserIds.has(userId)) {
+    return true;
+  }
+
+  // Si existen registros formales en userSubscriptions para este usuario y ninguno está activo/vigente,
+  // no respaldar con el campo cached de users.
+  if (ctx.usersWithSubHistory.has(userId)) {
+    return false;
+  }
+
+  const user = ctx.usersById.get(userId);
+  if (!user) return false;
+
+  const planCode = String(user.planCode || "").trim().toLowerCase();
+  const subStatus = String(user.subscriptionStatus || "").trim().toLowerCase();
+  return PUBLIC_STORE_ELIGIBLE_PLAN_CODES.has(planCode) && subStatus === "active";
+}
+
+export function isPropertyPubliclyVisible(
+  prop: PublicPropertyCandidate,
+  ctx: PublicVisibilityContext,
+): boolean {
+  if (prop.available === false) return false;
+  if (prop.republishToVecyStore === false) return false;
+  if (prop.visibilityScope === "private" || prop.visibilityScope === "agent_only") return false;
+  if (isGroupOrWhatsAppExtractedRecord(prop)) return false;
+
+  if (isVecyDirectCommercialRecord(prop, ctx)) return true;
+  if (hasRecommendedActivePlan(prop.agentId ?? null, ctx)) return true;
+
+  return false;
+}
+
+export function isRequirementPubliclyVisible(
+  req: PublicRequirementCandidate,
+  ctx: PublicVisibilityContext,
+): boolean {
+  if (req.status && req.status !== "active") return false;
+  if (req.publishToReqStore === false) return false;
+  if (isGroupOrWhatsAppExtractedRecord(req)) return false;
+
+  if (isVecyDirectCommercialRecord(req, ctx)) return true;
+  if (hasRecommendedActivePlan(req.userId ?? null, ctx)) return true;
+
+  return false;
+}
+
+export async function loadPublicVisibilityContext(
+  db: any,
+  now: Date = new Date(),
+): Promise<PublicVisibilityContext> {
+  const usersById = new Map<number, PublicVisibilityUserRecord>();
+  const activeRecommendedUserIds = new Set<number>();
+  const usersWithSubHistory = new Set<number>();
+
+  if (!db) {
+    return { usersById, activeRecommendedUserIds, usersWithSubHistory, now };
+  }
+
+  try {
+    const userRows = await db
+      .select({
+        id: users.id,
+        role: users.role,
+        planCode: users.planCode,
+        subscriptionStatus: users.subscriptionStatus,
+      })
+      .from(users);
+
+    for (const u of Array.isArray(userRows) ? userRows : []) {
+      const id = Number(u?.id);
+      if (!Number.isFinite(id) || id <= 0) continue;
+      usersById.set(id, {
+        id,
+        role: u.role ?? null,
+        planCode: u.planCode ?? null,
+        subscriptionStatus: u.subscriptionStatus ?? null,
+      });
+    }
+  } catch {
+    // Fail-closed: mapa vacío
+  }
+
+  try {
+    const subRows = await db
+      .select({
+        userId: userSubscriptions.userId,
+        planCode: userSubscriptions.planCode,
+        status: userSubscriptions.status,
+        currentPeriodEnd: userSubscriptions.currentPeriodEnd,
+      })
+      .from(userSubscriptions);
+
+    for (const sub of Array.isArray(subRows) ? subRows : []) {
+      const uid = Number(sub?.userId);
+      if (!Number.isFinite(uid) || uid <= 0) continue;
+      usersWithSubHistory.add(uid);
+
+      const status = String(sub.status || "").trim().toLowerCase();
+      const planCode = String(sub.planCode || "").trim().toLowerCase();
+      if (status !== "active" || !PUBLIC_STORE_ELIGIBLE_PLAN_CODES.has(planCode)) {
+        continue;
+      }
+
+      if (sub.currentPeriodEnd) {
+        const endDate = new Date(sub.currentPeriodEnd);
+        if (!Number.isNaN(endDate.getTime()) && endDate.getTime() < now.getTime()) {
+          continue;
+        }
+      }
+
+      activeRecommendedUserIds.add(uid);
+    }
+  } catch {
+    // Fail-closed: set vacío
+  }
+
+  return { usersById, activeRecommendedUserIds, usersWithSubHistory, now };
+}
+
+export async function isPropertyPubliclyVisibleInDb(
+  db: any,
+  prop: PublicPropertyCandidate,
+  now: Date = new Date(),
+): Promise<boolean> {
+  const ctx = await loadPublicVisibilityContext(db, now);
+  return isPropertyPubliclyVisible(prop, ctx);
+}
