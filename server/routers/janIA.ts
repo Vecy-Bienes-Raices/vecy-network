@@ -33,7 +33,6 @@ import { parseArea } from '../../shared/colombianRealEstateParser';
 import { buscarLugarColombia } from '../_core/colombia-geography';
 import { liquidarImpuestosVenta } from '../_core/taxEngine';
 import { explicarMatch, findMatchesForProperty, findMatchesForRequirement, getRejectedPairsSet, invalidateRejectedPairsCache } from '../_core/matching';
-import axios from 'axios';
 import fs from 'fs';
 import path from 'path';
 import { transcribeAudioBuffer } from '../_core/voiceTranscription';
@@ -743,13 +742,13 @@ export const janIARouter = router({
       }
     }),
 
-  // Analyze file endpoint
+  // Analyze file endpoint (verifica titularidad de conversación y ruta local autorizada antes de procesar)
   analyzeFile: publicProcedure
     .input(
       z.object({
-        sessionId: z.string(),
-        fileUrl: z.string(),
-        fileType: z.string(),
+        sessionId: z.string().min(1).max(200),
+        fileUrl: z.string().min(1).max(500),
+        fileType: z.string().max(120),
         propertyId: z.number().optional(),
         leadId: z.number().optional(),
       })
@@ -758,51 +757,84 @@ export const janIARouter = router({
       const db = await getDb();
       if (!db) throw new Error('Database not available');
 
+      // 1. Verificar autorización sobre la sesión antes de leer, analizar o guardar
+      const conversation = await db
+        .select()
+        .from(conversations)
+        .where(eq(conversations.sessionId, input.sessionId))
+        .limit(1);
+
+      if (conversation.length > 0 && conversation[0].userId) {
+        const isOwner = !!ctx.user && String(conversation[0].userId) === String(ctx.user.id);
+        const isAdminCaller = !!ctx.user && ctx.user.role === 'admin';
+        if (!isOwner && !isAdminCaller) {
+          throw new TRPCError({
+            code: 'FORBIDDEN',
+            message: 'No tienes permiso para adjuntar archivos en esta conversación.',
+          });
+        }
+      }
+
+      // 2. Validar que el archivo sea una carga local autorizada en /uploads/ (sin URL externas ni path-traversal)
+      const { resolveSafeUploadedAttachmentPath, addUserRealPropertyPhoto } = await (async () => {
+        const webChat = await import('../_core/jania/handlers/webChatService');
+        const creative = await import('../_core/jania/creativeStudioImageService');
+        return {
+          resolveSafeUploadedAttachmentPath: webChat.resolveSafeUploadedAttachmentPath,
+          addUserRealPropertyPhoto: creative.addUserRealPropertyPhoto,
+        };
+      })();
+
+      const safeAttachment = resolveSafeUploadedAttachmentPath(input.fileUrl);
+      if (!safeAttachment) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'Archivo no autorizado o no disponible. Sube un formato válido desde el chat de VECY.',
+        });
+      }
+
       try {
         let imageBuffer: string | undefined;
         let pdfBuffer: string | undefined;
         let pdfMimeType: string | undefined;
         let audioTranscriptionText: string | undefined;
 
-        try {
-          console.log(`[JanIA-Router] Descargando archivo desde URL para análisis: ${input.fileUrl}`);
-          const fileRes = await axios.get(input.fileUrl, { responseType: 'arraybuffer' });
-          const rawBuffer = Buffer.from(fileRes.data);
-          const base64Data = rawBuffer.toString('base64');
-          const contentTypeHeader = fileRes.headers['content-type'];
-          const contentType = typeof contentTypeHeader === 'string' ? contentTypeHeader : (input.fileType || '');
+        const rawBuffer = fs.readFileSync(safeAttachment.filePath);
+        const base64Data = rawBuffer.toString('base64');
+        const ext = safeAttachment.ext;
+        const declaredType = String(input.fileType || '').toLowerCase();
 
-          if (contentType.includes('pdf') || input.fileUrl.toLowerCase().endsWith('.pdf')) {
-            pdfBuffer = base64Data;
-            pdfMimeType = contentType || 'application/pdf';
-            console.log('[JanIA-Router] Archivo detectado como PDF.');
-          } else if (contentType.includes('image') || input.fileUrl.toLowerCase().match(/\.(jpe?g|png|gif|webp)$/i)) {
-            imageBuffer = base64Data;
-            console.log('[JanIA-Router] Archivo detectado como Imagen.');
-          } else if (contentType.includes('audio') || input.fileUrl.toLowerCase().match(/\.(ogg|mp3|wav|m4a|aac|webm)$/i)) {
-            console.log('[JanIA-Router] Archivo detectado como Audio / Nota de voz. Transcribiendo...');
-            const mime = contentType.includes('audio') ? contentType : (input.fileUrl.endsWith('.ogg') ? 'audio/ogg' : 'audio/mp3');
-            try {
-              const transcribed = await transcribeAudioBuffer(rawBuffer, mime);
-              if (transcribed && transcribed.trim()) {
-                audioTranscriptionText = transcribed.trim();
-                console.log(`[JanIA-Router] Audio transcrito exitosamente: "${audioTranscriptionText.substring(0, 80)}..."`);
-              }
-            } catch (sttErr: any) {
-              console.warn('[JanIA-Router] Error en transcripción de audio:', sttErr?.message || sttErr);
+        if (ext === '.pdf' || declaredType.includes('pdf')) {
+          pdfBuffer = base64Data;
+          pdfMimeType = 'application/pdf';
+        } else if (['.jpg', '.jpeg', '.png', '.gif', '.webp'].includes(ext) || declaredType.startsWith('image/')) {
+          imageBuffer = base64Data;
+        } else if (['.ogg', '.mp3', '.wav', '.m4a', '.aac', '.webm'].includes(ext) || declaredType.startsWith('audio/')) {
+          const mime = declaredType.startsWith('audio/')
+            ? declaredType
+            : ext === '.ogg'
+              ? 'audio/ogg'
+              : ext === '.wav'
+                ? 'audio/wav'
+                : ext === '.m4a'
+                  ? 'audio/mp4'
+                  : 'audio/mpeg';
+          try {
+            const transcribed = await transcribeAudioBuffer(rawBuffer, mime);
+            if (transcribed && transcribed.trim()) {
+              audioTranscriptionText = transcribed.trim();
             }
+          } catch (sttErr: any) {
+            console.warn('[JanIA-Router] Error en transcripción de audio:', sttErr?.message || sttErr);
           }
-        } catch (downloadError: any) {
-          console.error('[JanIA-Router] Error descargando archivo de análisis:', downloadError.message || downloadError);
         }
 
         const mockUserId = ctx.user ? `web-user-${ctx.user.id}` : `web-session-${input.sessionId}`;
-        const mockUserName = ctx.user ? (ctx.user.name ?? undefined) : "Usuario Web";
+        const mockUserName = ctx.user ? (ctx.user.name ?? undefined) : 'Usuario Web';
 
-        let creativeTrayHint = "";
+        let creativeTrayHint = '';
         if (imageBuffer) {
           try {
-            const { addUserRealPropertyPhoto } = await import("../_core/jania/creativeStudioImageService");
             const tray = addUserRealPropertyPhoto(mockUserId, imageBuffer);
             if (tray.count > 0) {
               creativeTrayHint = `\n\n📸 *Bandeja Creativa (${tray.count}/4 fotos listas):* Puedes subir hasta 4 fotos del inmueble y escribirme *"Hazme un flyer con estas fotos..."* (estilo Negro/Oro VECY o Marca Blanca).`;
@@ -827,39 +859,35 @@ export const janIARouter = router({
           pdfMimeType
         );
 
-        const baseAnalysis = result.response && result.response.trim() !== ""
-          ? (result.dmResponse ? result.dmResponse + "\n\n" : "") + result.response
+        const baseAnalysis = result.response && result.response.trim() !== ''
+          ? (result.dmResponse ? result.dmResponse + '\n\n' : '') + result.response
           : (result.dmResponse || result.response);
         const analysis = baseAnalysis ? `${baseAnalysis}${creativeTrayHint}` : creativeTrayHint.trim();
 
-        // Save conversation history in DB if it exists
-        const conversation = await db
-          .select()
-          .from(conversations)
-          .where(eq(conversations.sessionId, input.sessionId))
-          .limit(1);
-
         if (conversation.length > 0) {
           const conversationId = conversation[0].id;
+          if (ctx.user && !conversation[0].userId) {
+            await db
+              .update(conversations)
+              .set({ userId: String(ctx.user.id) })
+              .where(eq(conversations.id, conversationId));
+          }
 
-          // Save user message with attachment URL
           await db.insert(messages).values({
-            conversationId: conversationId,
+            conversationId,
             role: 'user',
             content: `[Archivo: ${input.fileType}]`,
             messageType: imageBuffer ? 'image' : 'file',
-            metadata: { attachments: [input.fileUrl] },
+            metadata: { attachments: [safeAttachment.normalizedUrl] },
           });
 
-          // Save JanIA response
           await db.insert(messages).values({
-            conversationId: conversationId,
+            conversationId,
             role: 'janIA',
             content: analysis,
             messageType: 'text',
           });
 
-          // Update conversation last message
           await db
             .update(conversations)
             .set({
@@ -873,6 +901,7 @@ export const janIARouter = router({
           analysis,
         };
       } catch (error) {
+        if (error instanceof TRPCError) throw error;
         console.error('Error analyzing file:', error);
         throw error;
       }
@@ -2306,6 +2335,7 @@ export const janIARouter = router({
             nombreUsuarioWhatsapp: advisorName,
           });
           return {
+            _searchRawText: shielded.rawText || '',
             id: shielded.id,
             name: shielded.name,
             tipoInmuebleDeseado: shielded.tipoInmuebleDeseado,
@@ -2325,17 +2355,10 @@ export const janIARouter = router({
             estratoDeseado: shielded.estratoDeseado,
             amobladoDeseado: shielded.amobladoDeseado,
             caracteristicasDeseadas: shielded.caracteristicasDeseadas,
-            rawText: shielded.rawText,
-            calificacion: shielded.calificacion,
             status: shielded.status,
             createdAt: shielded.createdAt,
             fechaUltimaPublicacion: shielded.fechaUltimaPublicacion,
-            userId: null,
-            idUsuarioWhatsapp: null,
-            enlaceOrigen: null,
             nombreUsuarioWhatsapp: shielded.nombreUsuarioWhatsapp,
-            publishToReqStore: shielded.publishToReqStore,
-            anonymizedPublicSummary: shielded.anonymizedPublicSummary,
             contactShielded: true as const,
             proposalsCount: proposalCountsMap.get(r.id) ?? 0,
           };
@@ -2352,14 +2375,15 @@ export const janIARouter = router({
             if (!rCity.includes(cityFilterNorm)) return false;
           }
           if (searchNorm) {
-            const haystack = `${r.name || ''} ${r.tipoInmuebleDeseado || ''} ${r.tipoNegocioDeseado || ''} ${r.ciudadDeseada || ''} ${r.addressCity || ''} ${r.addressLocality || ''} ${r.addressNeighborhood || ''} ${r.zonaDeseada || ''} ${r.rawText || ''} ${JSON.stringify(r.caracteristicasDeseadas || '')}`
+            const haystack = `${r.name || ''} ${r.tipoInmuebleDeseado || ''} ${r.tipoNegocioDeseado || ''} ${r.ciudadDeseada || ''} ${r.addressCity || ''} ${r.addressLocality || ''} ${r.addressNeighborhood || ''} ${r.zonaDeseada || ''} ${r._searchRawText || ''} ${JSON.stringify(r.caracteristicasDeseadas || '')}`
               .toLowerCase()
               .normalize('NFD')
               .replace(/[\u0300-\u036f]/g, '');
             if (!haystack.includes(searchNorm)) return false;
           }
           return true;
-        });
+        })
+        .map(({ _searchRawText: _omittedSearchRaw, ...publicReq }: any) => publicReq);
     }),
 
   // Guardar y persistir permanentemente los datos de un asesor en PostgreSQL (v31.88)

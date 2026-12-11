@@ -35,13 +35,20 @@ const PRIVATE_EXTRA_KEY_RE =
 
 export function sanitizePublicFreeText(raw?: string | null): string {
   if (!raw || typeof raw !== "string") return "";
-  // Limpiar enlaces directos wa.me / t.me / chat.whatsapp.com antes y después para evitar residuos "wa.me/"
-  let cleaned = raw.replace(/\b(?:wa\.me|t\.me|chat\.whatsapp\.com)(?:\/[^\s)]*)?/gi, " ");
+  // Limpiar enlaces directos wa.me / t.me / chat.whatsapp.com e identificadores JID/LID antes y después
+  let cleaned = raw
+    .replace(/\b\d{6,18}@(?:s\.whatsapp\.net|lid|g\.us)\b/gi, " ")
+    .replace(/\b(?:lid|jid)\s*[:#-]?\s*\d{8,18}\b/gi, " ")
+    .replace(/\b(?:wa\.me|t\.me|chat\.whatsapp\.com)(?:\/[^\s)]*)?/gi, " ");
   cleaned = scrubCompetitorAndContactInfo(cleaned);
   cleaned = stripExternalBrokerContactsFromText(cleaned);
   cleaned = cleaned
+    .replace(/\b\d{6,18}@(?:s\.whatsapp\.net|lid|g\.us)\b/gi, " ")
+    .replace(/\b(?:lid|jid)\s*[:#-]?\s*\d{8,18}\b/gi, " ")
     .replace(/\b(?:wa\.me|t\.me|chat\.whatsapp\.com)(?:\/[^\s)]*)?/gi, " ")
     .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, " ")
+    .replace(/(?<!\$)\+\d{1,3}[\s.-]?(?:\(?\d{1,4}\)?[\s.-]?){2,4}\d{2,4}\b/g, " ")
+    .replace(/\b(?:tel(?:[eé]fono)?(?:\s*fijo)?|fijo|pbx|llamar|contacto)\s*[:.#-]?\s*\d{3}[\s.-]?\d{4}\b/gi, " ")
     .replace(/(?<!\$)\b(?:\+?57[\s.-]?)?3\d{2}[\s.-]?\d{3}[\s.-]?\d{4}\b(?!(?:\s*(?:m2|m²|cop|millones|mm)\b))/gi, " ")
     .replace(/\s{2,}/g, " ")
     .replace(/\s+([,.;:!?])/g, "$1")

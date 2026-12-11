@@ -883,37 +883,52 @@ async function startServer() {
   // Serve the uploads statically
   app.use("/uploads", express.static(uploadsDir));
 
-  // Configure multer storage for disk saving
+  // Configure multer storage for disk saving (solo tipos y extensiones autorizadas)
+  const {
+    ALLOWED_WEB_UPLOAD_EXTENSIONS,
+    MAX_WEB_ATTACHMENT_BYTES,
+    isAllowedWebUploadFile,
+  } = await import("./jania/handlers/webChatService");
+
   const diskStorage = multer.diskStorage({
     destination: (req, file, cb) => {
       cb(null, uploadsDir);
     },
     filename: (req, file, cb) => {
       const uniqueSuffix = Date.now() + "-" + Math.round(Math.random() * 1e9);
-      cb(null, uniqueSuffix + path.extname(file.originalname));
+      const rawExt = path.extname(file.originalname || "").toLowerCase();
+      const safeExt = ALLOWED_WEB_UPLOAD_EXTENSIONS.has(rawExt) ? rawExt : "";
+      cb(null, uniqueSuffix + safeExt);
     }
   });
 
   const uploadDisk = multer({
     storage: diskStorage,
     limits: {
-      fileSize: 50 * 1024 * 1024 // 50MB limit
+      fileSize: MAX_WEB_ATTACHMENT_BYTES // 25MB limit
+    },
+    fileFilter: (_req, file, cb) => {
+      if (!isAllowedWebUploadFile(file.originalname, file.mimetype)) {
+        cb(new Error("Tipo de archivo no permitido. Solo imágenes (JPG/PNG/WEBP/GIF), PDF o audio."));
+        return;
+      }
+      cb(null, true);
     }
   });
 
-  app.post("/api/janIA/upload", uploadDisk.single("file"), async (req: any, res: any) => {
-    try {
+  app.post("/api/janIA/upload", (req: any, res: any) => {
+    uploadDisk.single("file")(req, res, (uploadErr: any) => {
+      if (uploadErr) {
+        return res.status(400).json({ error: uploadErr.message || "Archivo rechazado" });
+      }
       if (!req.file) {
         return res.status(400).json({ error: "No se subió ningún archivo" });
       }
       // Retornar ruta relativa para evitar bloqueo de contenido mixto (Mixed Content HTTP vs HTTPS en Vercel)
       const fileUrl = `/uploads/${req.file.filename}`;
       console.log(`[UPLOAD-ROUTE] Archivo guardado localmente en: ${req.file.path} ➔ URL: ${fileUrl}`);
-      res.json({ fileUrl, filename: req.file.filename });
-    } catch (err: any) {
-      console.error("[UPLOAD-ROUTE] Error al guardar archivo:", err);
-      res.status(500).json({ error: err.message || "Error al subir el archivo" });
-    }
+      return res.json({ fileUrl, filename: req.file.filename });
+    });
   });
 
   app.get("/api/find-active-group", async (req, res) => {

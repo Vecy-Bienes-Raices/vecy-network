@@ -97,6 +97,97 @@ export interface WebSkillEvaluationResult {
   wantsVoice?: boolean;
 }
 
+export const ALLOWED_WEB_UPLOAD_EXTENSIONS = new Set([
+  ".jpg",
+  ".jpeg",
+  ".png",
+  ".webp",
+  ".gif",
+  ".pdf",
+  ".ogg",
+  ".mp3",
+  ".wav",
+  ".m4a",
+  ".aac",
+  ".webm",
+]);
+
+const ALLOWED_WEB_UPLOAD_MIMES = new Set([
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "application/pdf",
+  "audio/ogg",
+  "audio/mpeg",
+  "audio/mp3",
+  "audio/wav",
+  "audio/x-wav",
+  "audio/mp4",
+  "audio/m4a",
+  "audio/x-m4a",
+  "audio/aac",
+  "audio/webm",
+  "video/webm",
+  "application/octet-stream",
+]);
+
+export const MAX_WEB_ATTACHMENT_BYTES = 25 * 1024 * 1024;
+
+/**
+ * Valida extensión y MIME permitidos para cargas desde el chat web de JanIA.
+ */
+export function isAllowedWebUploadFile(filename: string, mimetype?: string): boolean {
+  const ext = path.extname(String(filename || "")).toLowerCase();
+  if (!ALLOWED_WEB_UPLOAD_EXTENSIONS.has(ext)) return false;
+  const mime = String(mimetype || "").toLowerCase().split(";")[0].trim();
+  if (!mime) return true;
+  return ALLOWED_WEB_UPLOAD_MIMES.has(mime);
+}
+
+/**
+ * Resuelve de forma segura un adjunto subido a /uploads/... verificando ruta local,
+ * ausencia de path-traversal/URLs externas, extensión permitida y tamaño ≤ 25 MB.
+ */
+export function resolveSafeUploadedAttachmentPath(fileUrl: string): {
+  filePath: string;
+  ext: string;
+  normalizedUrl: string;
+  sizeBytes: number;
+} | null {
+  const raw = String(fileUrl || "").trim();
+  if (!raw || !raw.startsWith("/uploads/")) return null;
+  if (/^(?:https?:)?\/\//i.test(raw) || raw.includes("://") || raw.includes("\\") || raw.includes("\0")) {
+    return null;
+  }
+  const relRaw = raw.replace(/^\/+uploads\/+/, "");
+  if (!relRaw || relRaw.includes("..")) return null;
+
+  const uploadsRoot = path.resolve(process.cwd(), "public/uploads");
+  const resolved = path.resolve(uploadsRoot, relRaw);
+  if (!resolved.startsWith(uploadsRoot + path.sep)) return null;
+
+  const ext = path.extname(resolved).toLowerCase();
+  if (!ALLOWED_WEB_UPLOAD_EXTENSIONS.has(ext)) return null;
+  if (!fs.existsSync(resolved)) return null;
+
+  try {
+    const stat = fs.statSync(resolved);
+    if (!stat.isFile()) return null;
+    if (stat.size <= 0 || stat.size > MAX_WEB_ATTACHMENT_BYTES) return null;
+    const relNormalized = path.relative(uploadsRoot, resolved).split(path.sep).join("/");
+    return {
+      filePath: resolved,
+      ext,
+      normalizedUrl: `/uploads/${relNormalized}`,
+      sizeBytes: stat.size,
+    };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Resuelve de forma segura una ruta local subida al servidor (/uploads/...) evitando path-traversal.
  */

@@ -300,6 +300,7 @@ import {
 } from "../_core/jania/group1CommunityService";
 import * as llmModule from "../_core/llm";
 import * as matchingModule from "../_core/matching";
+import * as visionModule from "../_core/jania/vision";
 import {
   savePendingRequirementDraft,
   consumeReopenRequirementModalFlag,
@@ -441,20 +442,23 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
         estratoDeseado: null,
         amobladoDeseado: false,
         caracteristicasDeseadas: {
-          otrasEspecificaciones: "WhatsApp https://wa.me/573109998877 o contacto-secreto@ficticio.co",
-          notasLibres: "Llamar a 311 222 3344 o escribir a secreto@broker.co",
+          otrasEspecificaciones: "WhatsApp https://wa.me/573109998877 o contacto-secreto@ficticio.co intl +1 305 555 0199",
+          notasLibres: "Llamar a 311 222 3344 o tel fijo 601 234 5678 / PBX 456 7890 o escribir a secreto@broker.co",
           contacto: "573109998877",
-          anidado: { observaciones: "Directo al +57 310 999 8877 o t.me/brokersecreto" },
+          anidado: { observaciones: "Directo al +57 310 999 8877 o t.me/brokersecreto jid 167108705018103@lid 573109998877@s.whatsapp.net" },
           lista: ["Info con 573112223344", "Piso alto con balcón"],
           privateFlyerUrls: ["https://ejemplo.co/flyer-secreto.jpg"],
         },
-        rawText: "Busco apto Cedritos contacto-secreto@ficticio.co tel +57 310 999 8877",
+        rawText: "Busco apto Cedritos contacto-secreto@ficticio.co tel +57 310 999 8877 lid 167108705018103",
         calificacion: "oro",
         status: "active",
         publishToReqStore: true,
         idUsuarioWhatsapp: "573109998877",
         nombreUsuarioWhatsapp: "Carlos Secreto",
+        origenTipo: "grupo",
+        origenId: "120363260108880069@g.us",
         origenNombre: "Grupo Ficticio",
+        enlaceOrigen: "https://ejemplo.co/enlace-privado",
         anonymizedPublicSummary: "Contacto 573109998877",
         createdAt: new Date(),
         fechaUltimaPublicacion: new Date(),
@@ -486,6 +490,10 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
     registerGroup1MatchAlertSender(null);
     resetGroup1CommunityStateForTests();
     vi.restoreAllMocks();
+    try {
+      const testUploadPath = path.resolve(process.cwd(), "public/uploads/_test_stage1_safe.png");
+      if (fs.existsSync(testUploadPath)) fs.unlinkSync(testUploadPath);
+    } catch {}
   });
 
   it("1. Permisos y privacidad con caché caliente: todas las rutas admin devuelven FORBIDDEN a no-admins (incluido email listado sin rol admin) y /demandas no filtra contactos", async () => {
@@ -544,17 +552,33 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
     expect(serialized).not.toContain("310 999 8877");
     expect(serialized).not.toContain("311 222 3344");
     expect(serialized).not.toContain("573112223344");
+    expect(serialized).not.toContain("305 555 0199");
+    expect(serialized).not.toContain("234 5678");
+    expect(serialized).not.toContain("456 7890");
+    expect(serialized).not.toContain("167108705018103");
+    expect(serialized).not.toContain("@lid");
+    expect(serialized).not.toContain("@s.whatsapp.net");
     expect(serialized).not.toContain("contacto-secreto@ficticio.co");
     expect(serialized).not.toContain("secreto@broker.co");
     expect(serialized).not.toContain("wa.me");
     expect(serialized).not.toContain("t.me/");
     expect(serialized).not.toContain("flyer-secreto.jpg");
     expect(serialized).not.toContain("privateFlyerUrls");
+    expect(serialized).not.toContain("enlace-privado");
+    // Solo campos inmobiliarios públicos necesarios (sin claves internas ni rawText)
+    expect("userId" in publicReqs[0]).toBe(false);
+    expect("idUsuarioWhatsapp" in publicReqs[0]).toBe(false);
+    expect("enlaceOrigen" in publicReqs[0]).toBe(false);
+    expect("origenNombre" in publicReqs[0]).toBe(false);
+    expect("origenTipo" in publicReqs[0]).toBe(false);
+    expect("origenId" in publicReqs[0]).toBe(false);
+    expect("rawText" in publicReqs[0]).toBe(false);
+    expect("publishToReqStore" in publicReqs[0]).toBe(false);
+    expect("anonymizedPublicSummary" in publicReqs[0]).toBe(false);
+    expect("calificacion" in publicReqs[0]).toBe(false);
     expect(publicReqs[0].presupuestoMax).toBe("500000000");
     expect((publicReqs[0].caracteristicasDeseadas as any)?.lista?.[1]).toContain("Piso alto");
     expect(publicReqs[0].contactShielded).toBe(true);
-    expect(publicReqs[0].idUsuarioWhatsapp).toBeNull();
-    expect(publicReqs[0].userId).toBeNull();
   });
 
   it("2. Titularidad real persistida en ambos createRequirement (sin suplantar teléfono) y ciclo completo del borrador de login", async () => {
@@ -1055,14 +1079,24 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
     expect(rFallbackOffer.inserted).toBe(true);
     expect(invokeLlmSpy).toHaveBeenCalledTimes(1);
 
-    // Ruta 4: Demanda respaldo (salta Fast-Path -> LLM falla -> bloque catch guarda en BD y dispara dispatchPostSaveMatchAndAlert)
+    // Ruta 4: Demanda elegible por vía de respaldo (punta a punta desde entrada hasta emisor simulado, SIN activar manualmente ni llamar despachador aparte)
     resetGroup1CommunityStateForTests();
     bindSender();
     memDbState.properties = [{ ...matchingPartnerProp }];
     memDbState.requirements = [];
     memDbState.propertyMatches = [];
+    const debounceLogMessages: string[] = [];
+    const origConsoleLog = console.log;
+    const logSpy = vi.spyOn(console, "log").mockImplementation((...args: any[]) => {
+      const line = args.map((a) => String(a)).join(" ");
+      if (line.includes("[MATCHING-DEBOUNCE]")) {
+        debounceLogMessages.push(line);
+      }
+      return origConsoleLog.apply(console, args);
+    });
+
     const rFallbackDemand = await processWhatsAppMessage(
-      "Busco duplex en Cedritos Bogotá 90 m2 3 alcobas 2 baños 1 garaje",
+      "Me piden duplex para adquirir en Cedritos Bogotá 90 m2 3 alcobas 2 baños 1 garaje presupuesto $500 millones",
       "573005556677@s.whatsapp.net",
       "María Agente",
       false,
@@ -1076,43 +1110,16 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
       VECY_OFFICIAL_GROUPS.grupo1.name,
     );
     await flushSetImmediate();
+    logSpy.mockRestore();
+
     expect(rFallbackDemand.inserted).toBe(true);
     expect(invokeLlmSpy).toHaveBeenCalledTimes(2);
     expect(memDbState.requirements.length).toBe(1);
-
-    // Verificar también que el bloque catch de demanda respaldo llama saveRequirement con skipBackgroundMatchTrigger y dispatchPostSaveMatchAndAlert
-    const propsHandlerSrc = fs.readFileSync(
-      path.resolve(process.cwd(), "server/_core/jania/handlers/propertiesHandler.ts"),
-      "utf8",
-    );
-    const fallbackDemandIdx = propsHandlerSrc.indexOf("if (isExplicitDemand)");
-    expect(fallbackDemandIdx).toBeGreaterThan(-1);
-    const fallbackDemandSlice = propsHandlerSrc.slice(fallbackDemandIdx, fallbackDemandIdx + 2500);
-    expect(fallbackDemandSlice).toContain("skipBackgroundMatchTrigger: true");
-    expect(fallbackDemandSlice).toContain("dispatchPostSaveMatchAndAlert");
-
-    // Completar verificación de alerta de Ruta 4 (demanda respaldo con estado activo) sobre el emisor simulado real usando ID fresco fuera del debounce de 20s
-    const activeFallbackReqId = memDbState.nextReqId++;
-    const activeFallbackReq = {
-      ...memDbState.requirements[0],
-      id: activeFallbackReqId,
-      status: "active",
-      calificacion: "oro",
-      presupuestoMax: "500000000",
-    };
-    memDbState.requirements = [activeFallbackReq];
-    const alertRoute4Res = await dispatchPostSaveMatchAndAlert({
-      isGroup: true,
-      groupJid: VECY_OFFICIAL_GROUPS.grupo1.id,
-      groupName: VECY_OFFICIAL_GROUPS.grupo1.name,
-      isProperty: false,
-      savedRecord: activeFallbackReq,
-      publisherJid: "573005556677@s.whatsapp.net",
-      publisherName: "María Agente",
-    });
-    expect(alertRoute4Res.mode).toBe("group1");
-    expect(alertRoute4Res.matchesCount).toBeGreaterThanOrEqual(1);
-    expect(alertRoute4Res.alertAttempted).toBe(true);
+    expect(memDbState.requirements[0].status).toBe("active");
+    expect(memDbState.requirements[0].presupuestoMax).toBe("500000000");
+    expect(memDbState.propertyMatches.length).toBe(1);
+    expect(Number(memDbState.propertyMatches[0].matchScore)).toBeGreaterThanOrEqual(85);
+    expect(debounceLogMessages).toHaveLength(0);
 
     // Las 4 rutas deben haber emitido 4 alertas consolidadas #M... con mención azul solo al publicador y cero teléfonos de contraparte
     expect(sentPayloads).toHaveLength(4);
@@ -1126,5 +1133,92 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
       expect(sent.text).toContain("+57 316 656 9719");
       expect(sent.mentions).toEqual(["573005556677@s.whatsapp.net"]);
     }
+  });
+
+  it("8. Adjuntos de JanIA (analyzeFile): bloquea conversaciones ajenas y URLs/SSRF/extensiones prohibidas antes de procesar y preserva el flujo legítimo", async () => {
+    const uploadsDir = path.resolve(process.cwd(), "public/uploads");
+    if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
+    const safeImgPath = path.join(uploadsDir, "_test_stage1_safe.png");
+    const png1x1 = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      "base64",
+    );
+    fs.writeFileSync(safeImgPath, png1x1);
+
+    const { resolveSafeUploadedAttachmentPath, isAllowedWebUploadFile } = await import(
+      "../_core/jania/handlers/webChatService"
+    );
+    expect(isAllowedWebUploadFile("foto.png", "image/png")).toBe(true);
+    expect(isAllowedWebUploadFile("ficha.pdf", "application/pdf")).toBe(true);
+    expect(isAllowedWebUploadFile("payload.html", "text/html")).toBe(false);
+    expect(isAllowedWebUploadFile("malware.sh", "application/x-sh")).toBe(false);
+    expect(resolveSafeUploadedAttachmentPath("https://evil.example/foto.png")).toBeNull();
+    expect(resolveSafeUploadedAttachmentPath("http://127.0.0.1:5000/api/health")).toBeNull();
+    expect(resolveSafeUploadedAttachmentPath("/uploads/../../package.json")).toBeNull();
+    expect(resolveSafeUploadedAttachmentPath("/uploads/_test_stage1_safe.png")?.normalizedUrl).toBe(
+      "/uploads/_test_stage1_safe.png",
+    );
+
+    const visitor = callerFor(null);
+    const intruder = callerFor({ id: 999, role: "user", email: "intruso@ejemplo.co" });
+    const owner = callerFor({ id: 303, role: "user", email: "titular303@ejemplo.co" });
+
+    // 1. Visitante y tercero NO pueden adjuntar a la conversación de 303 (FORBIDDEN antes de analizar/guardar)
+    await expectTrpcErrorCode(
+      visitor.janIA.analyzeFile({
+        sessionId: "sess-user-303",
+        fileUrl: "/uploads/_test_stage1_safe.png",
+        fileType: "image/png",
+      }),
+      "FORBIDDEN",
+    );
+    await expectTrpcErrorCode(
+      intruder.janIA.analyzeFile({
+        sessionId: "sess-user-303",
+        fileUrl: "/uploads/_test_stage1_safe.png",
+        fileType: "image/png",
+      }),
+      "FORBIDDEN",
+    );
+    expect(memDbState.messages.length).toBe(1);
+
+    // 2. Titular intentando SSRF, URL externa o path traversal es rechazado con BAD_REQUEST sin guardar mensajes
+    await expectTrpcErrorCode(
+      owner.janIA.analyzeFile({
+        sessionId: "sess-user-303",
+        fileUrl: "http://169.254.169.254/latest/meta-data/",
+        fileType: "image/png",
+      }),
+      "BAD_REQUEST",
+    );
+    await expectTrpcErrorCode(
+      owner.janIA.analyzeFile({
+        sessionId: "sess-user-303",
+        fileUrl: "/uploads/../../package.json",
+        fileType: "application/json",
+      }),
+      "BAD_REQUEST",
+    );
+    expect(memDbState.messages.length).toBe(1);
+
+    // 3. Flujo legítimo del titular con archivo local permitido en /uploads/ (mockeando Vision y LLM offline -> 0ms red)
+    vi.spyOn(visionModule, "extractFlyerVisionSafely").mockResolvedValue(null);
+    vi.spyOn(llmModule, "invokeLLM").mockRejectedValue(new Error("LLM offline simulado"));
+    const ownerOk = await owner.janIA.analyzeFile({
+      sessionId: "sess-user-303",
+      fileUrl: "/uploads/_test_stage1_safe.png",
+      fileType: "image/png",
+    });
+    expect(typeof ownerOk.analysis).toBe("string");
+    expect(memDbState.messages.length).toBe(3); // 1 inicial + mensaje user con adjunto + respuesta janIA
+    expect(memDbState.messages[1].metadata?.attachments).toEqual(["/uploads/_test_stage1_safe.png"]);
+
+    // 4. Flujo legítimo de visitante en su propia sesión nueva sin dueño
+    const anonOk = await visitor.janIA.analyzeFile({
+      sessionId: "sess-anon-nueva-sin-dueno",
+      fileUrl: "/uploads/_test_stage1_safe.png",
+      fileType: "image/png",
+    });
+    expect(typeof anonOk.analysis).toBe("string");
   });
 });

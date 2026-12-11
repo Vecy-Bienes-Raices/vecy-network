@@ -3324,7 +3324,7 @@ Por lo tanto, DEBES hacer lo siguiente:
       }
 
       const fbData = extractFallbackDataFromText(rawMsg);
-      const isExplicitDemand = /\b(?:busco|buscamos|se busca|se requiere|requiero|requerimiento|necesito|necesitamos|solicito|solicitamos|solicitud(?:\s+de)?\s+(?:casa|apto|apartamento|bodega|oficina|lote|finca|local|edificio|consultorio|inmueble)|negocio\s*:?\s*compra|compro|comprador|comprar|para cliente|cliente busca|en búsqueda|en busqueda)\b/i.test(cleanLower);
+      const isExplicitDemand = /\b(?:busco|buscamos|se busca|se requiere|requiero|requerimiento|necesito|necesitamos|necesidad|solicito|solicitamos|solicitud(?:\s+de)?\s+(?:casa|apto|apartamento|bodega|oficina|lote|finca|local|edificio|consultorio|inmueble)|demanda|ubicando|me\s+piden|nos\s+piden|negocio\s*:?\s*compra|compro|comprador|comprar|para cliente|cliente\s+(?:busca|quiere|necesita|requiere)|en búsqueda|en busqueda)\b/i.test(cleanLower);
       const isExplicitOffer = /\b(?:ofrezco|ofrecemos|vendo|se vende|se arrienda|se renta|se alquila|en venta|en arriendo|en renta|en alquiler|vr renta|vr vta|canon|alquilo|alquilamos|alquiler|disponible|apto familiar|venta directa|arriendo directo)\b/i.test(cleanLower);
 
       const origenTipo = (isGroup || groupJid) ? "grupo" : "contacto_directo";
@@ -3350,6 +3350,10 @@ Por lo tanto, DEBES hacer lo siguiente:
           presupuestoMax: String(fbData.presupuestoMax || 0),
           presupuestoMin: String(fbData.presupuestoMin || 0),
           adminFeeMax: fbData.adminFee ? String(fbData.adminFee) : undefined,
+          areaMin: fbData.areaMin || fbData.area ? String(fbData.areaMin || fbData.area) : undefined,
+          habitacionesMin: fbData.bedroomsMin || fbData.bedrooms || undefined,
+          banosMin: fbData.bathrooms || undefined,
+          parqueaderosMin: fbData.garages || undefined,
           city: fbReqCity,
           zonaDeseada: fbReqZone,
           idUsuarioWhatsapp: rawPhone,
