@@ -32,6 +32,8 @@ export interface CleanlinessInspectionResult {
   findings: string[];
 }
 
+export type CleanOfferIntakeChannel = "directo" | "mesa_coincidencias" | "grupo_enlace";
+
 export interface CleanOfferPhotoInput {
   url: string;
   mediaId?: string;
@@ -39,6 +41,20 @@ export interface CleanOfferPhotoInput {
   hasQrCode?: boolean;
   hasThirdPartyLogo?: boolean;
   hasWhatsappWidget?: boolean;
+  hasContactInImage?: boolean;
+}
+
+export function isGroupOrDeskCleanLinkOfferEligible(params: {
+  intakeChannel?: CleanOfferIntakeChannel | null;
+  diffusionAuthorized?: boolean | null;
+  sourceUrl?: string | null;
+}): boolean {
+  const ch = params.intakeChannel || "directo";
+  return (
+    (ch === "grupo_enlace" || ch === "mesa_coincidencias") &&
+    params.diffusionAuthorized === true &&
+    Boolean(String(params.sourceUrl || "").trim())
+  );
 }
 
 export interface OfferCleanlinessInput {
@@ -113,6 +129,11 @@ export interface CleanOfferPublicView {
 }
 
 export interface CleanOfferInternalRecord extends CleanOfferPublicView {
+  intakeChannel?: CleanOfferIntakeChannel;
+  diffusionAuthorized?: boolean;
+  galleryComplete?: boolean;
+  recoveredPhotosCount?: number;
+  declaredGalleryCount?: number | null;
   mediaIds: string[];
   sourceRevisionHash: string;
   findings: string[];
@@ -265,6 +286,7 @@ export function inspectOfferForCleanliness(input: OfferCleanlinessInput): Cleanl
       if (ph.hasQrCode) findings.push("foto con código QR");
       if (ph.hasThirdPartyLogo) findings.push("foto con logo o marca ajena");
       if (ph.hasWhatsappWidget) findings.push("foto con widget de WhatsApp");
+      if (ph.hasContactInImage) findings.push("foto contiene teléfono, enlace o contacto incrustado");
       if (isWhatsAppFlyerImageUrl(ph.url)) findings.push("foto corresponde a flyer de WhatsApp");
       if (!ph.mediaId && /^https?:\/\//i.test(String(ph.url || ""))) {
         findings.push("foto externa sin copia aprobada en bóveda VECY");
@@ -488,6 +510,11 @@ export async function submitOfferForCleanReview(params: {
   approvedMedia?: SavedCleanMediaResult[];
   privateExpediente: PrivateOfferExpediente;
   inventoryOrigin?: "propio_vecy" | "aliado";
+  intakeChannel?: CleanOfferIntakeChannel;
+  diffusionAuthorized?: boolean;
+  galleryComplete?: boolean;
+  recoveredPhotosCount?: number;
+  declaredGalleryCount?: number | null;
   autoApproveIfCleanByAdmin?: string;
   bolsaEnabled?: boolean;
 }): Promise<CleanOfferInternalRecord> {
@@ -498,6 +525,15 @@ export async function submitOfferForCleanReview(params: {
     origenTipo: params.privateExpediente.origenTipo,
     origenId: params.privateExpediente.origenId,
     origenNombre: params.privateExpediente.origenNombre,
+  });
+
+  const cleanLinkEligible = isGroupOrDeskCleanLinkOfferEligible({
+    intakeChannel: params.intakeChannel,
+    diffusionAuthorized: params.diffusionAuthorized,
+    sourceUrl:
+      params.privateExpediente.sourceUrl ||
+      params.privateExpediente.externalUrl ||
+      params.inspectionInput.sourceUrl,
   });
 
   const eligibleCommercial = isPropertyPubliclyVisible(
@@ -516,9 +552,9 @@ export async function submitOfferForCleanReview(params: {
   const inspection = inspectOfferForCleanliness(params.inspectionInput);
   const findings = [...inspection.findings];
 
-  if (isGroup) {
+  if (isGroup && !cleanLinkEligible) {
     findings.push("origen de Grupo 1 o grupo externo reservado exclusivamente para Administración");
-  } else if (!eligibleCommercial) {
+  } else if (!isGroup && !eligibleCommercial && !cleanLinkEligible) {
     findings.push("publicación no pertenece a inventario propio VECY ni a cuenta con plan Recomendado activo");
   }
 
@@ -539,11 +575,24 @@ export async function submitOfferForCleanReview(params: {
     findings.push("Faltan fotos aprobadas");
   }
 
+  const galleryComplete = params.galleryComplete !== false;
+  if (!galleryComplete && !missingPhotos) {
+    findings.push("Galería parcial recuperada del enlace: completa las fotos antes de publicar");
+  }
+
+  const isOnlyPartialGallery =
+    !missingPhotos &&
+    !galleryComplete &&
+    findings.length === 1 &&
+    findings[0].startsWith("Galería parcial recuperada");
+
   let status: CleanRecordStatus =
     findings.length > 0
       ? missingPhotos && findings.length === 1 && findings[0] === "Faltan fotos aprobadas"
         ? "missing_photos"
-        : "blocked_contaminated"
+        : isOnlyPartialGallery
+          ? "pending_review"
+          : "blocked_contaminated"
       : params.autoApproveIfCleanByAdmin
         ? "approved"
         : "pending_review";
@@ -584,6 +633,11 @@ export async function submitOfferForCleanReview(params: {
     approvedPhotos: mediaList.map((m) => m.photoUrl),
     approvedThumbnails: mediaList.map((m) => m.thumbUrl),
     mediaIds: mediaList.map((m) => m.mediaId),
+    intakeChannel: params.intakeChannel || "directo",
+    diffusionAuthorized: params.diffusionAuthorized === true,
+    galleryComplete,
+    recoveredPhotosCount: params.recoveredPhotosCount ?? mediaList.length,
+    declaredGalleryCount: params.declaredGalleryCount ?? null,
     pdfUrl: `/api/bolsa/ficha/${encodeURIComponent(publicRef)}/pdf`,
     contactChannel: VECY_PUBLIC_ONLY_CONTACT,
     inventoryOrigin: inferredInventoryOrigin,
@@ -612,21 +666,30 @@ export async function approveCleanOfferVersion(params: {
   cleanDescription?: string;
   cleanFeatures?: string[];
   cleanGeneralZone?: string;
+  cleanPrice?: string | null;
+  cleanRentPrice?: string | null;
   approvedMedia?: SavedCleanMediaResult[];
   bolsaEnabled?: boolean;
+  confirmGalleryCompleted?: boolean;
 }): Promise<CleanOfferInternalRecord> {
   const current = CLEAN_OFFERS_BY_PROP.get(params.propertyId);
   if (!current) {
     throw new Error(`No existe ficha en revisión para la propiedad #${params.propertyId}`);
   }
 
-  if (
-    isGroupOrWhatsAppExtractedRecord({
-      origenTipo: current.privateExpediente.origenTipo,
-      origenId: current.privateExpediente.origenId,
-      origenNombre: current.privateExpediente.origenNombre,
-    })
-  ) {
+  const isGroup = isGroupOrWhatsAppExtractedRecord({
+    origenTipo: current.privateExpediente.origenTipo,
+    origenId: current.privateExpediente.origenId,
+    origenNombre: current.privateExpediente.origenNombre,
+  });
+
+  const cleanLinkEligible = isGroupOrDeskCleanLinkOfferEligible({
+    intakeChannel: current.intakeChannel,
+    diffusionAuthorized: current.diffusionAuthorized,
+    sourceUrl: current.privateExpediente.sourceUrl || current.privateExpediente.externalUrl,
+  });
+
+  if (isGroup && !cleanLinkEligible) {
     throw new Error("Las publicaciones extraídas de grupos permanecen reservadas para Administración.");
   }
 
@@ -644,14 +707,26 @@ export async function approveCleanOfferVersion(params: {
     },
     visCtx,
   );
-  if (!eligibleCommercial) {
+  if (!eligibleCommercial && !cleanLinkEligible) {
     throw new Error("Solo se aprueban fichas de inventario VECY o cuentas con plan Recomendado activo.");
+  }
+
+  if (
+    current.galleryComplete === false &&
+    !params.confirmGalleryCompleted &&
+    !(params.approvedMedia && params.approvedMedia.length > 0)
+  ) {
+    throw new Error(
+      "GALLERY_INCOMPLETE: El enlace entregó una galería parcial; completa o confirma las fotos limpias antes de aprobar.",
+    );
   }
 
   const nextTitle = params.cleanTitle ?? current.title;
   const nextDescription = params.cleanDescription ?? current.description;
   const nextFeatures = params.cleanFeatures ?? current.features;
   const nextZone = params.cleanGeneralZone ?? current.generalZone;
+  const nextPrice = params.cleanPrice !== undefined ? params.cleanPrice : current.price;
+  const nextRentPrice = params.cleanRentPrice !== undefined ? params.cleanRentPrice : current.rentPrice;
   const nextMediaIds = params.approvedMedia
     ? params.approvedMedia.map((m) => m.mediaId)
     : current.mediaIds;
@@ -706,6 +781,9 @@ export async function approveCleanOfferVersion(params: {
     description: nextDescription,
     features: [...nextFeatures],
     generalZone: nextZone,
+    price: nextPrice,
+    rentPrice: nextRentPrice,
+    galleryComplete: true,
     approvedPhotos: params.approvedMedia
       ? params.approvedMedia.map((m) => m.photoUrl)
       : current.approvedPhotos,
@@ -719,8 +797,8 @@ export async function approveCleanOfferVersion(params: {
     sourceRevisionHash: computeListingRevisionHash({
       title: nextTitle,
       description: nextDescription,
-      price: current.price,
-      rentPrice: current.rentPrice,
+      price: nextPrice,
+      rentPrice: nextRentPrice,
       generalZone: nextZone,
       features: nextFeatures,
       mediaIds: nextMediaIds,
@@ -1036,6 +1114,12 @@ export function listApprovedCleanDemands(): CleanDemandPublicView[] {
   return Array.from(CLEAN_DEMANDS_BY_REQ.values())
     .filter((rec) => rec.status === "approved")
     .map(toPublicCleanDemandPayload);
+}
+
+export function getApprovedCleanDemandByRequirementId(requirementId: number): CleanDemandPublicView | null {
+  const rec = CLEAN_DEMANDS_BY_REQ.get(Number(requirementId));
+  if (!rec || rec.status !== "approved") return null;
+  return toPublicCleanDemandPayload(rec);
 }
 
 export function listAllCleanOffersForAdmin(): CleanOfferInternalRecord[] {

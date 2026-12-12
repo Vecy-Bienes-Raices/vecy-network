@@ -20,7 +20,11 @@ import {
   isRequirementPubliclyVisible,
   loadPublicVisibilityContext,
 } from '../_core/publicVisibilityPolicy';
-import { isDemandBlockedOrRevokedByCleanGate } from '../_core/cleanListingPilotService';
+import {
+  getApprovedCleanDemandByRequirementId,
+  isDemandBlockedOrRevokedByCleanGate,
+  listApprovedCleanDemands,
+} from '../_core/cleanListingPilotService';
 import {
   JANIA_PROMPT,
   processWhatsAppMessage,
@@ -2358,25 +2362,54 @@ export const janIARouter = router({
       const searchNorm = (input?.search || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
       const cityFilterNorm = (input?.city || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 
-      return rows
+      const seenReqIds = new Set<number>();
+      const mappedDbReqs = rows
         .filter((r: any) => {
           if (!isRequirementPubliclyVisible(r, visibilityCtx)) return false;
           if (isDemandBlockedOrRevokedByCleanGate(r.id)) return false;
           if (r.calificacion === 'incompleto' && !r.presupuestoMax && !r.areaMin && !r.zonaDeseada && !r.addressNeighborhood) {
             return false;
           }
+          seenReqIds.add(Number(r.id));
           return true;
         })
         .map((r: any) => {
-          let phone = r.idUsuarioWhatsapp;
-          let advisorName = r.nombreUsuarioWhatsapp;
-          if (!phone || isLidIdentifier(phone) || !normalizeAdvisorPhone(phone)) {
-            const known = lookupAdvisorSync(phone, advisorName);
-            if (known?.name && (!advisorName || isGenericName(advisorName))) advisorName = known.name;
+          const approvedClean = getApprovedCleanDemandByRequirementId(r.id);
+          if (approvedClean) {
+            return {
+              id: approvedClean.requirementId,
+              name: approvedClean.summary,
+              tipoInmuebleDeseado: approvedClean.propertyType,
+              tipoNegocioDeseado: approvedClean.transactionType,
+              ciudadDeseada: approvedClean.city,
+              zonaDeseada: approvedClean.generalZone,
+              addressCity: approvedClean.city,
+              addressLocality: null,
+              addressNeighborhood: approvedClean.generalZone,
+              presupuestoMin: approvedClean.budgetMin,
+              presupuestoMax: approvedClean.budgetMax,
+              areaMin: approvedClean.areaMin,
+              habitacionesMin: approvedClean.bedroomsMin,
+              banosMin: approvedClean.bathroomsMin,
+              parqueaderosMin: approvedClean.garagesMin,
+              adminFeeMax: null,
+              estratoDeseado: null,
+              amobladoDeseado: null,
+              caracteristicasDeseadas: {
+                otrasEspecificaciones: approvedClean.features.join(' · '),
+              },
+              status: 'active',
+              createdAt: r.createdAt || new Date(),
+              fechaUltimaPublicacion: r.fechaUltimaPublicacion || r.createdAt || new Date(),
+              nombreUsuarioWhatsapp: 'Asesor Verificado VECY',
+              contactShielded: true as const,
+              proposalsCount: proposalCountsMap.get(r.id) ?? 0,
+            };
           }
+
           const shielded = shieldRequirementForPublicView({
             ...r,
-            nombreUsuarioWhatsapp: advisorName,
+            nombreUsuarioWhatsapp: 'Asesor Verificado VECY',
           });
           return {
             id: shielded.id,
@@ -2401,11 +2434,45 @@ export const janIARouter = router({
             status: shielded.status,
             createdAt: shielded.createdAt,
             fechaUltimaPublicacion: shielded.fechaUltimaPublicacion,
-            nombreUsuarioWhatsapp: shielded.nombreUsuarioWhatsapp,
+            nombreUsuarioWhatsapp: 'Asesor Verificado VECY',
             contactShielded: true as const,
             proposalsCount: proposalCountsMap.get(r.id) ?? 0,
           };
-        })
+        });
+
+      const extraCleanDemands = listApprovedCleanDemands()
+        .filter((d) => !seenReqIds.has(d.requirementId))
+        .map((d) => ({
+          id: d.requirementId,
+          name: d.summary,
+          tipoInmuebleDeseado: d.propertyType,
+          tipoNegocioDeseado: d.transactionType,
+          ciudadDeseada: d.city,
+          zonaDeseada: d.generalZone,
+          addressCity: d.city,
+          addressLocality: null,
+          addressNeighborhood: d.generalZone,
+          presupuestoMin: d.budgetMin,
+          presupuestoMax: d.budgetMax,
+          areaMin: d.areaMin,
+          habitacionesMin: d.bedroomsMin,
+          banosMin: d.bathroomsMin,
+          parqueaderosMin: d.garagesMin,
+          adminFeeMax: null,
+          estratoDeseado: null,
+          amobladoDeseado: null,
+          caracteristicasDeseadas: {
+            otrasEspecificaciones: d.features.join(' · '),
+          },
+          status: 'active',
+          createdAt: new Date(),
+          fechaUltimaPublicacion: new Date(),
+          nombreUsuarioWhatsapp: 'Asesor Verificado VECY',
+          contactShielded: true as const,
+          proposalsCount: 0,
+        }));
+
+      return [...mappedDbReqs, ...extraCleanDemands]
         .filter((r: any) => {
           if (input?.propertyType && input.propertyType !== 'all' && r.tipoInmuebleDeseado !== input.propertyType) {
             return false;

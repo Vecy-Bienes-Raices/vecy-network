@@ -31,7 +31,7 @@ import {
   submitPrivateOfferProposalForDemand,
   submitPublicInquiryFromShareLink,
 } from "../_core/bolsaPilotService";
-import { prepareAuthorizedOfferDraft } from "../_core/authorizedDraftImportService";
+import { completeOfferDraftPhotos, prepareAuthorizedOfferDraft } from "../_core/authorizedDraftImportService";
 
 export const bolsaPilotRouter = router({
   listCleanOffers: publicProcedure.query(() => {
@@ -176,19 +176,38 @@ export const bolsaPilotRouter = router({
         sourceType: z.enum(["compatible_url", "pdf", "direct_upload"]),
         propertyId: z.number().int().positive().optional(),
         inventoryOrigin: z.enum(["propio_vecy", "aliado"]).optional(),
+        intakeChannel: z.enum(["directo", "mesa_coincidencias", "grupo_enlace"]).optional(),
+        diffusionAuthorized: z.boolean().optional(),
         photosAuthorized: z.boolean(),
         photos: z
           .array(
             z.object({
               base64: z.string().min(8),
               mimeType: z.string().optional(),
+              sourceImageUrl: z.string().max(1000).optional(),
               hasWatermark: z.boolean().optional(),
               hasQrCode: z.boolean().optional(),
               hasThirdPartyLogo: z.boolean().optional(),
+              hasContactInImage: z.boolean().optional(),
             }),
           )
           .max(12)
           .optional(),
+        prefetchedLinkPhotos: z
+          .array(
+            z.object({
+              base64: z.string().min(8),
+              mimeType: z.string().optional(),
+              sourceImageUrl: z.string().max(1000).optional(),
+              hasWatermark: z.boolean().optional(),
+              hasQrCode: z.boolean().optional(),
+              hasThirdPartyLogo: z.boolean().optional(),
+              hasContactInImage: z.boolean().optional(),
+            }),
+          )
+          .max(12)
+          .optional(),
+        galleryTotalDeclared: z.number().int().positive().max(100).nullable().optional(),
         sourceUrl: z.string().max(600).optional(),
         prefetchedHtml: z.string().max(300_000).optional(),
         pdfBase64: z.string().max(5_000_000).optional(),
@@ -210,6 +229,11 @@ export const bolsaPilotRouter = router({
         privateOwnerPhone: z.string().max(60).nullable().optional(),
         privateOwnerEmail: z.string().max(160).nullable().optional(),
         privateExactAddress: z.string().max(300).nullable().optional(),
+        privateGroupId: z.string().max(120).nullable().optional(),
+        privateGroupName: z.string().max(160).nullable().optional(),
+        privateOriginalMessage: z.string().max(4000).nullable().optional(),
+        privateAuthorName: z.string().max(160).nullable().optional(),
+        privateAuthorPhone: z.string().max(60).nullable().optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -224,6 +248,46 @@ export const bolsaPilotRouter = router({
         throw new TRPCError({
           code: "BAD_REQUEST",
           message: err?.message || "No fue posible preparar el borrador autorizado.",
+        });
+      }
+    }),
+
+  completeOfferPhotos: protectedProcedure
+    .input(
+      z.object({
+        propertyId: z.number().int().positive(),
+        photosAuthorized: z.boolean(),
+        replaceExisting: z.boolean().optional(),
+        photos: z
+          .array(
+            z.object({
+              base64: z.string().min(8),
+              mimeType: z.string().optional(),
+              hasWatermark: z.boolean().optional(),
+              hasQrCode: z.boolean().optional(),
+              hasThirdPartyLogo: z.boolean().optional(),
+              hasContactInImage: z.boolean().optional(),
+            }),
+          )
+          .min(1)
+          .max(12),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      try {
+        return await completeOfferDraftPhotos({
+          ...input,
+          actorUserId: ctx.user.id,
+          actorRole: ctx.user.role,
+        });
+      } catch (err: any) {
+        const msg = String(err?.message || "");
+        if (msg.startsWith("FORBIDDEN_PHOTO_COMPLETION:")) {
+          throw new TRPCError({ code: "FORBIDDEN", message: msg });
+        }
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: msg || "No fue posible completar las fotos del borrador.",
         });
       }
     }),
@@ -290,7 +354,10 @@ export const bolsaPilotRouter = router({
         cleanDescription: z.string().optional(),
         cleanFeatures: z.array(z.string()).optional(),
         cleanGeneralZone: z.string().optional(),
+        cleanPrice: z.string().nullable().optional(),
+        cleanRentPrice: z.string().nullable().optional(),
         bolsaEnabled: z.boolean().optional(),
+        confirmGalleryCompleted: z.boolean().optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -301,7 +368,7 @@ export const bolsaPilotRouter = router({
         });
       } catch (err: any) {
         const msg = String(err?.message || "");
-        if (msg.startsWith("MISSING_PHOTOS:")) {
+        if (msg.startsWith("MISSING_PHOTOS:") || msg.startsWith("GALLERY_INCOMPLETE:")) {
           throw new TRPCError({ code: "PRECONDITION_FAILED", message: msg });
         }
         throw new TRPCError({ code: "BAD_REQUEST", message: msg });

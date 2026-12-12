@@ -1,18 +1,23 @@
 import crypto from "crypto";
+import axios from "axios";
 import { extractTextSnippetsFromPdfBuffer } from "./ctlTitleStudyService";
 import {
+  extractLinkMediaCandidatesFromHtml,
   extractPropertyFromHtml,
   importPropertyFromUrl,
   normalizeImportedPropertyType,
   normalizeImportedTransactionType,
   scrubCompetitorAndContactInfo,
+  validateAndAssertSafeUrl,
 } from "./urlImportService";
 import {
   stripImageMetadataAndSaveApprovedCopy,
   type SavedCleanMediaResult,
 } from "./cleanMediaVaultService";
 import {
+  getCleanOfferInternalByPropertyId,
   submitOfferForCleanReview,
+  type CleanOfferIntakeChannel,
   type CleanRecordStatus,
 } from "./cleanListingPilotService";
 
@@ -21,9 +26,11 @@ export type AuthorizedDraftSourceType = "compatible_url" | "pdf" | "direct_uploa
 export interface AuthorizedPhotoUploadInput {
   base64: string;
   mimeType?: string;
+  sourceImageUrl?: string;
   hasWatermark?: boolean;
   hasQrCode?: boolean;
   hasThirdPartyLogo?: boolean;
+  hasContactInImage?: boolean;
 }
 
 export interface PrepareAuthorizedDraftInput {
@@ -33,8 +40,13 @@ export interface PrepareAuthorizedDraftInput {
   actorName?: string | null;
   propertyId?: number;
   inventoryOrigin?: "propio_vecy" | "aliado";
+  intakeChannel?: CleanOfferIntakeChannel;
+  diffusionAuthorized?: boolean;
   photosAuthorized: boolean;
   photos?: AuthorizedPhotoUploadInput[];
+  prefetchedLinkPhotos?: AuthorizedPhotoUploadInput[];
+  galleryTotalDeclared?: number | null;
+  fetchImageBuffer?: (url: string) => Promise<{ buffer: Buffer; mimeType: string } | null>;
   // Entrada compatible_url
   sourceUrl?: string;
   prefetchedHtml?: string;
@@ -60,16 +72,25 @@ export interface PrepareAuthorizedDraftInput {
   privateOwnerPhone?: string | null;
   privateOwnerEmail?: string | null;
   privateExactAddress?: string | null;
+  privateGroupId?: string | null;
+  privateGroupName?: string | null;
+  privateOriginalMessage?: string | null;
+  privateAuthorName?: string | null;
+  privateAuthorPhone?: string | null;
 }
 
 export interface PrepareAuthorizedDraftResult {
   propertyId: number;
   publicRef: string;
   sourceType: AuthorizedDraftSourceType;
+  intakeChannel: CleanOfferIntakeChannel;
   inventoryOrigin: "propio_vecy" | "aliado";
   status: CleanRecordStatus;
   findings: string[];
   mediaCount: number;
+  recoveredPhotosCount: number;
+  declaredGalleryCount: number | null;
+  galleryComplete: boolean;
   exifStrippedAll: boolean;
   readyForAdminApproval: boolean;
   publishedPublicly: false;
@@ -152,11 +173,33 @@ function parsePdfDraftText(rawText: string) {
   };
 }
 
+async function defaultDownloadSafeImage(url: string): Promise<{ buffer: Buffer; mimeType: string } | null> {
+  try {
+    await validateAndAssertSafeUrl(url);
+    const res = await axios.get<ArrayBuffer>(url, {
+      responseType: "arraybuffer",
+      timeout: 8000,
+      maxRedirects: 0,
+      maxContentLength: 5 * 1024 * 1024,
+      validateStatus: () => true,
+    });
+    if (res.status !== 200 || !res.data) return null;
+    const ct = String(res.headers["content-type"] || "image/jpeg").split(";")[0].trim();
+    if (!ct.startsWith("image/")) return null;
+    const buf = Buffer.from(res.data);
+    return buf.length > 0 ? { buffer: buf, mimeType: ct } : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function prepareAuthorizedOfferDraft(
   input: PrepareAuthorizedDraftInput,
 ): Promise<PrepareAuthorizedDraftResult> {
   const photos = Array.isArray(input.photos) ? input.photos : [];
-  if (photos.length > 0 && input.photosAuthorized !== true) {
+  const prefetchedLinkPhotos = Array.isArray(input.prefetchedLinkPhotos) ? input.prefetchedLinkPhotos : [];
+  const hasAnyAuthFlag = input.photosAuthorized === true || input.diffusionAuthorized === true;
+  if ((photos.length > 0 || prefetchedLinkPhotos.length > 0) && !hasAnyAuthFlag) {
     throw new Error(
       "Debes confirmar autorización expresa sobre las fotos antes de preparar el borrador.",
     );
@@ -164,6 +207,9 @@ export async function prepareAuthorizedOfferDraft(
 
   const propertyId = allocateDraftPropertyId(input.propertyId);
   const publicRef = `VCY-OF-${propertyId}`;
+  const intakeChannel: CleanOfferIntakeChannel =
+    input.intakeChannel ||
+    (input.privateGroupId ? "grupo_enlace" : "directo");
 
   let extractedTitle = input.title?.trim() || "";
   let extractedDescription = input.description?.trim() || "";
@@ -183,6 +229,12 @@ export async function prepareAuthorizedOfferDraft(
   let sourcePortal: string | null = null;
   let privateSourceUrl: string | null = input.sourceUrl?.trim() || null;
   let privateRawText = "";
+  let rawOriginalTitle = "";
+  let rawOriginalDescription = "";
+  let capturedHtmlForMedia = input.prefetchedHtml || "";
+  let declaredGalleryCount: number | null = input.galleryTotalDeclared ?? null;
+  let isPartialGallery = false;
+  let recoveredPhotosCount = 0;
 
   if (input.sourceType === "compatible_url") {
     const cleanUrl = String(input.sourceUrl || "").trim();
@@ -191,7 +243,11 @@ export async function prepareAuthorizedOfferDraft(
     }
     const importRes = input.prefetchedHtml
       ? extractPropertyFromHtml(input.prefetchedHtml, cleanUrl, 200)
-      : await importPropertyFromUrl(cleanUrl);
+      : await importPropertyFromUrl(cleanUrl, {
+          onHtmlFetched: (html) => {
+            capturedHtmlForMedia = html;
+          },
+        });
 
     if (!importRes.success || !importRes.data) {
       throw new Error(importRes.message || "No fue posible extraer datos del enlace suministrado.");
@@ -200,7 +256,9 @@ export async function prepareAuthorizedOfferDraft(
     const d = importRes.data;
     sourcePortal = importRes.portal;
     privateSourceUrl = cleanUrl;
-    privateRawText = `${d.name}\n${d.description}`.trim();
+    rawOriginalTitle = d.name;
+    rawOriginalDescription = d.description;
+    privateRawText = input.privateOriginalMessage?.trim() || `${d.name}\n${d.description}`.trim();
 
     extractedTitle = extractedTitle || scrubCompetitorAndContactInfo(d.name);
     extractedDescription = extractedDescription || scrubCompetitorAndContactInfo(d.description);
@@ -217,6 +275,35 @@ export async function prepareAuthorizedOfferDraft(
     if (features.length === 0) {
       features = [...(d.selectedInternas || []), ...(d.selectedExternas || [])].slice(0, 8);
     }
+
+    if (capturedHtmlForMedia) {
+      const linkMedia = extractLinkMediaCandidatesFromHtml(capturedHtmlForMedia, cleanUrl);
+      if (declaredGalleryCount === null && linkMedia.declaredPhotoCount !== null) {
+        declaredGalleryCount = linkMedia.declaredPhotoCount;
+      }
+      if (linkMedia.isPartialGallery) {
+        isPartialGallery = true;
+      }
+      // Si el HTML reportó imágenes candidatas pero no se pasaron por prefetchedLinkPhotos y no hay error de red, recuperar copias limpias
+      if (prefetchedLinkPhotos.length === 0 && photos.length === 0 && hasAnyAuthFlag) {
+        for (const cand of linkMedia.candidates.slice(0, 10)) {
+          if (cand.suspiciousWatermarkOrContact) {
+            isPartialGallery = true;
+            continue;
+          }
+          const dl = input.fetchImageBuffer
+            ? await input.fetchImageBuffer(cand.url)
+            : await defaultDownloadSafeImage(cand.url);
+          if (dl && dl.buffer.length > 0) {
+            prefetchedLinkPhotos.push({
+              base64: dl.buffer.toString("base64"),
+              mimeType: dl.mimeType,
+              sourceImageUrl: cand.url,
+            });
+          }
+        }
+      }
+    }
   } else if (input.sourceType === "pdf") {
     const cleanPdfB64 = String(input.pdfBase64 || "").trim();
     if (!cleanPdfB64) {
@@ -224,7 +311,7 @@ export async function prepareAuthorizedOfferDraft(
     }
     const snippetText = extractTextSnippetsFromPdfBuffer(cleanPdfB64);
     const fallbackUtf8 = Buffer.from(cleanPdfB64, "base64").toString("utf8").replace(/[^\x20-\x7EÁÉÍÓÚáéíóúÑñ\n]/g, " ");
-    privateRawText = (snippetText || fallbackUtf8).trim();
+    privateRawText = input.privateOriginalMessage?.trim() || (snippetText || fallbackUtf8).trim();
     const parsed = parsePdfDraftText(privateRawText);
 
     extractedTitle = extractedTitle || parsed.title;
@@ -243,7 +330,7 @@ export async function prepareAuthorizedOfferDraft(
     if (!extractedTitle || !extractedDescription) {
       throw new Error("Para carga directa debes indicar título y descripción del borrador.");
     }
-    privateRawText = `${extractedTitle}\n${extractedDescription}`.trim();
+    privateRawText = input.privateOriginalMessage?.trim() || `${extractedTitle}\n${extractedDescription}`.trim();
   }
 
   // Procesar copias limpias en bóveda controlada por VECY (eliminando EXIF/GPS)
@@ -254,9 +341,11 @@ export async function prepareAuthorizedOfferDraft(
     hasWatermark?: boolean;
     hasQrCode?: boolean;
     hasThirdPartyLogo?: boolean;
+    hasContactInImage?: boolean;
   }> = [];
 
-  for (const photo of photos) {
+  const combinedInputPhotos = [...prefetchedLinkPhotos, ...photos];
+  for (const photo of combinedInputPhotos) {
     const buf = Buffer.from(String(photo.base64 || "").replace(/^data:image\/[a-zA-Z+]+;base64,/, ""), "base64");
     if (buf.length === 0) continue;
     const saved = await stripImageMetadataAndSaveApprovedCopy({
@@ -266,14 +355,23 @@ export async function prepareAuthorizedOfferDraft(
       publicRef,
     });
     approvedMedia.push(saved);
+    if (photo.sourceImageUrl || prefetchedLinkPhotos.includes(photo)) {
+      recoveredPhotosCount += 1;
+    }
     inspectionPhotos.push({
       url: saved.photoUrl,
       mediaId: saved.mediaId,
       hasWatermark: photo.hasWatermark,
       hasQrCode: photo.hasQrCode,
       hasThirdPartyLogo: photo.hasThirdPartyLogo,
+      hasContactInImage: photo.hasContactInImage,
     });
   }
+
+  if (declaredGalleryCount !== null && approvedMedia.length < declaredGalleryCount) {
+    isPartialGallery = true;
+  }
+  const galleryComplete = !isPartialGallery;
 
   const scrubbedTitle = scrubCompetitorAndContactInfo(extractedTitle || `Inmueble ${publicRef}`);
   const scrubbedDescription = scrubCompetitorAndContactInfo(
@@ -290,7 +388,12 @@ export async function prepareAuthorizedOfferDraft(
   const inventoryOrigin: "propio_vecy" | "aliado" = isActorAdmin
     ? input.inventoryOrigin || "propio_vecy"
     : "aliado";
-  const origenTipo = inventoryOrigin === "propio_vecy" ? "web_admin_unified" : "web_portal_user";
+  const isGroupOrigin = intakeChannel === "grupo_enlace" || Boolean(input.privateGroupId);
+  const origenTipo = isGroupOrigin
+    ? "grupo"
+    : inventoryOrigin === "propio_vecy"
+      ? "web_admin_unified"
+      : "web_portal_user";
 
   const cleanFeatures = features
     .map((f) => scrubCompetitorAndContactInfo(f))
@@ -326,18 +429,29 @@ export async function prepareAuthorizedOfferDraft(
       features: cleanFeatures,
       photos: inspectionPhotos,
       knownOwnerNames: input.privateOwnerName ? [input.privateOwnerName] : [],
+      knownAgentNames: input.privateAuthorName ? [input.privateAuthorName] : [],
     },
     approvedMedia,
     inventoryOrigin,
+    intakeChannel,
+    diffusionAuthorized: input.diffusionAuthorized === true,
+    galleryComplete,
+    recoveredPhotosCount,
+    declaredGalleryCount,
     privateExpediente: {
       propertyId,
+      originalTitle: rawOriginalTitle || undefined,
+      originalDescription: rawOriginalDescription || null,
       capturingAgentId: input.actorUserId,
+      capturingAgentName: input.privateAuthorName ?? null,
+      capturingAgentPhone: input.privateAuthorPhone ?? null,
       ownerName: input.privateOwnerName ?? null,
       ownerPhone: input.privateOwnerPhone ?? null,
       ownerEmail: input.privateOwnerEmail ?? null,
       exactAddress: input.privateExactAddress ?? null,
       origenTipo,
-      origenNombre: sourcePortal || input.actorName || null,
+      origenId: input.privateGroupId ?? null,
+      origenNombre: input.privateGroupName || sourcePortal || input.actorName || null,
       externalUrl: null,
       sourceUrl: privateSourceUrl,
       rawText: privateRawText || null,
@@ -349,16 +463,146 @@ export async function prepareAuthorizedOfferDraft(
     propertyId: record.propertyId,
     publicRef: record.publicRef,
     sourceType: input.sourceType,
+    intakeChannel,
     inventoryOrigin: record.inventoryOrigin,
     status: record.status,
     findings: [...record.findings],
     mediaCount: approvedMedia.length,
+    recoveredPhotosCount,
+    declaredGalleryCount,
+    galleryComplete,
     exifStrippedAll: approvedMedia.every((m) => m.exifStripped),
     readyForAdminApproval: record.status === "pending_review",
     publishedPublicly: false,
     title: record.title,
     generalZone: record.generalZone,
     city: record.city,
+  };
+}
+
+export async function completeOfferDraftPhotos(params: {
+  propertyId: number;
+  actorUserId: number;
+  actorRole?: string | null;
+  photosAuthorized: boolean;
+  photos: AuthorizedPhotoUploadInput[];
+  replaceExisting?: boolean;
+}): Promise<{
+  propertyId: number;
+  publicRef: string;
+  status: CleanRecordStatus;
+  findings: string[];
+  mediaCount: number;
+  galleryComplete: boolean;
+}> {
+  const current = getCleanOfferInternalByPropertyId(params.propertyId);
+  if (!current) {
+    throw new Error(`No existe borrador o ficha en revisión para la propiedad #${params.propertyId}`);
+  }
+  const isAdmin = String(params.actorRole || "").toLowerCase() === "admin";
+  if (!isAdmin && current.privateExpediente.capturingAgentId !== params.actorUserId) {
+    throw new Error("FORBIDDEN_PHOTO_COMPLETION: Solo Administración o el titular del borrador puede completar fotos.");
+  }
+  if (!Array.isArray(params.photos) || params.photos.length === 0) {
+    throw new Error("Debes suministrar al menos una foto limpia autorizada.");
+  }
+  if (params.photosAuthorized !== true) {
+    throw new Error("Debes confirmar autorización expresa sobre las fotos agregadas.");
+  }
+
+  const savedNew: SavedCleanMediaResult[] = [];
+  const newInspectionPhotos: Array<{
+    url: string;
+    mediaId: string;
+    hasWatermark?: boolean;
+    hasQrCode?: boolean;
+    hasThirdPartyLogo?: boolean;
+    hasContactInImage?: boolean;
+  }> = [];
+
+  for (const photo of params.photos) {
+    const buf = Buffer.from(String(photo.base64 || "").replace(/^data:image\/[a-zA-Z+]+;base64,/, ""), "base64");
+    if (buf.length === 0) continue;
+    const saved = await stripImageMetadataAndSaveApprovedCopy({
+      sourceBuffer: buf,
+      mimeType: photo.mimeType || "image/jpeg",
+      propertyId: current.propertyId,
+      publicRef: current.publicRef,
+    });
+    savedNew.push(saved);
+    newInspectionPhotos.push({
+      url: saved.photoUrl,
+      mediaId: saved.mediaId,
+      hasWatermark: photo.hasWatermark,
+      hasQrCode: photo.hasQrCode,
+      hasThirdPartyLogo: photo.hasThirdPartyLogo,
+      hasContactInImage: photo.hasContactInImage,
+    });
+  }
+
+  const keepExisting =
+    !params.replaceExisting && current.status !== "blocked_contaminated"
+      ? current.mediaIds.map((mediaId, idx) => ({
+          mediaId,
+          photoUrl: current.approvedPhotos[idx],
+          thumbUrl: current.approvedThumbnails[idx] || current.approvedPhotos[idx],
+          exifStripped: true,
+          mimeType: "image/jpeg",
+          bytes: 0,
+        }))
+      : [];
+
+  const mergedMedia = [...keepExisting, ...savedNew];
+  const mergedInspectionPhotos = [
+    ...keepExisting.map((m) => ({ url: m.photoUrl, mediaId: m.mediaId })),
+    ...newInspectionPhotos,
+  ];
+
+  const updated = await submitOfferForCleanReview({
+    propertyId: current.propertyId,
+    publicRef: current.publicRef,
+    propertyType: current.propertyType,
+    transactionType: current.transactionType,
+    city: current.city,
+    generalZone: current.generalZone,
+    title: current.title,
+    description: current.description,
+    price: current.price,
+    rentPrice: current.rentPrice,
+    areaTotal: current.areaTotal,
+    bedrooms: current.bedrooms,
+    bathrooms: current.bathrooms,
+    garages: current.garages,
+    stratum: current.stratum,
+    features: current.features,
+    inspectionInput: {
+      title: current.title,
+      description: current.description,
+      features: current.features,
+      photos: mergedInspectionPhotos,
+      knownOwnerNames: current.privateExpediente.ownerName ? [current.privateExpediente.ownerName] : [],
+      knownAgentNames: current.privateExpediente.capturingAgentName
+        ? [current.privateExpediente.capturingAgentName]
+        : [],
+    },
+    approvedMedia: mergedMedia,
+    inventoryOrigin: current.inventoryOrigin,
+    intakeChannel: current.intakeChannel,
+    diffusionAuthorized: current.diffusionAuthorized,
+    galleryComplete: mergedMedia.length > 0,
+    recoveredPhotosCount: mergedMedia.length,
+    declaredGalleryCount: current.declaredGalleryCount ?? mergedMedia.length,
+    privateExpediente: current.privateExpediente,
+    bolsaEnabled: true,
+  });
+
+  return {
+    propertyId: updated.propertyId,
+    publicRef: updated.publicRef,
+    status: updated.status,
+    findings: [...updated.findings],
+    mediaCount: mergedMedia.length,
+    galleryComplete: Boolean(updated.galleryComplete),
   };
 }
 

@@ -25,6 +25,8 @@ import {
 import {
   getApprovedCleanOfferByPropertyId,
   isOfferBlockedOrRevokedByCleanGate,
+  listApprovedCleanOffers,
+  type CleanOfferPublicView,
 } from "../_core/cleanListingPilotService";
 
 const propertyInputSchema = z.object({
@@ -162,25 +164,143 @@ const propertyFields = {
 };
 
 function stripInternalVisibilityFields<T extends Record<string, any>>(item: T): T {
-  const { origenTipo: _ot, origenId: _oi, origenNombre: _on, canonicalExternalId: _ce, ...rest } = item;
+  const {
+    origenTipo: _ot,
+    origenId: _oi,
+    origenNombre: _on,
+    canonicalExternalId: _ce,
+    rawImportPayload: _rip,
+    rawText: _rt,
+    idUsuarioWhatsapp: _iw,
+    nombreUsuarioWhatsapp: _nw,
+    ...rest
+  } = item;
   return rest as T;
 }
 
 function applyApprovedCleanOfferProjection<T extends Record<string, any>>(item: T): T {
   const clean = getApprovedCleanOfferByPropertyId(Number(item.id));
   if (!clean) return item;
+  const rawAmenities =
+    item.amenities && typeof item.amenities === "object" ? { ...(item.amenities as Record<string, any>) } : {};
   return {
     ...item,
     name: clean.title,
     description: clean.description,
+    propertyType: clean.propertyType || item.propertyType,
+    transactionType: clean.transactionType || item.transactionType,
+    price: clean.price ?? item.price,
+    rentPrice: clean.rentPrice ?? item.rentPrice,
+    city: clean.city || item.city,
+    addressCity: clean.city || item.addressCity,
     zone: clean.generalZone,
     addressNeighborhood: clean.generalZone,
+    areaTotal: clean.areaTotal ?? item.areaTotal,
+    bedrooms: clean.bedrooms ?? item.bedrooms,
+    bathrooms: clean.bathrooms ?? item.bathrooms,
+    garages: clean.garages ?? item.garages,
+    stratum: clean.stratum ?? item.stratum,
     images: clean.approvedPhotos.length > 0 ? clean.approvedPhotos : item.images,
+    externalUrl: null,
+    sourceUrl: null,
+    sourcePortal: null,
+    agentId: null,
+    amenities: {
+      ...rawAmenities,
+      caracteristicas: clean.features,
+      fichaTecnicaPdfUrl: clean.pdfUrl,
+    },
     cleanPublicRef: clean.publicRef,
     cleanPdfUrl: clean.pdfUrl,
     cleanThumbnails: clean.approvedThumbnails,
     contactChannel: clean.contactChannel,
   };
+}
+
+function mapApprovedCleanOfferToPublicPropertyRow(clean: CleanOfferPublicView) {
+  return {
+    id: clean.propertyId,
+    name: clean.title,
+    price: clean.price || "0",
+    rentPrice: clean.rentPrice || null,
+    city: clean.city,
+    location: clean.generalZone,
+    zone: clean.generalZone,
+    addressCity: clean.city,
+    addressLocality: null,
+    addressNeighborhood: clean.generalZone,
+    propertyType: clean.propertyType,
+    transactionType: clean.transactionType,
+    description: clean.description,
+    bedrooms: clean.bedrooms,
+    bathrooms: clean.bathrooms,
+    garages: clean.garages,
+    stratum: clean.stratum,
+    floorDetail: null,
+    areaTotal: clean.areaTotal,
+    yearBuilt: null,
+    adminFee: null,
+    matriculaInmobiliaria: null,
+    featured: false,
+    available: true,
+    standByDirectoVecy: true,
+    aceptaTerceria: true,
+    estadoComercial: "Disponible",
+    amenities: {
+      caracteristicas: clean.features,
+      fichaTecnicaPdfUrl: clean.pdfUrl,
+    },
+    images: clean.approvedPhotos,
+    videoUrl: null,
+    republishToVecyStore: true,
+    visibilityScope: "public_and_agent",
+    sourcePortal: null,
+    agentId: null,
+    agencyId: null,
+    createdAt: new Date(),
+    cleanPublicRef: clean.publicRef,
+    cleanPdfUrl: clean.pdfUrl,
+    cleanThumbnails: clean.approvedThumbnails,
+    contactChannel: clean.contactChannel,
+  };
+}
+
+function matchesPublicCatalogFilters(
+  item: Record<string, any>,
+  input?: Partial<z.infer<typeof storeListInputSchema>>,
+): boolean {
+  if (!input) return true;
+  if (input.type && item.propertyType !== input.type) return false;
+  if (input.transactionType && item.transactionType !== input.transactionType) return false;
+  if (input.city) {
+    const c = input.city.toLowerCase();
+    const haystack = `${item.city || ""} ${item.addressCity || ""}`.toLowerCase();
+    if (!haystack.includes(c)) return false;
+  }
+  if (input.zone) {
+    const zFilter = input.zone.toLowerCase();
+    const haystack = `${item.zone || ""} ${item.addressNeighborhood || ""} ${item.addressLocality || ""}`.toLowerCase();
+    if (!haystack.includes(zFilter)) return false;
+  }
+  if (input.search) {
+    const s = input.search.toLowerCase();
+    const haystack = `${item.name || ""} ${item.description || ""} ${item.zone || ""} ${item.addressNeighborhood || ""} ${item.city || ""}`.toLowerCase();
+    if (!haystack.includes(s)) return false;
+  }
+  if (input.minPrice && input.minPrice > 0 && Number(item.price || 0) < input.minPrice) return false;
+  if (input.maxPrice && input.maxPrice > 0 && Number(item.price || 0) > input.maxPrice) return false;
+  if (input.minBedrooms !== undefined && input.minBedrooms >= 0 && Number(item.bedrooms || 0) < input.minBedrooms) return false;
+  if (input.onlyWithPhotos && (!Array.isArray(item.images) || item.images.length === 0)) return false;
+  return true;
+}
+
+function isPropertyPubliclyAllowedWithCleanGate(item: Record<string, any>, visibilityCtx: any): boolean {
+  if (isOfferBlockedOrRevokedByCleanGate(Number(item.id))) return false;
+  if (item.available === false) return false;
+  if (item.republishToVecyStore === false) return false;
+  if (item.visibilityScope === "private" || item.visibilityScope === "agent_only") return false;
+  if (Boolean(getApprovedCleanOfferByPropertyId(Number(item.id)))) return true;
+  return isPropertyPubliclyVisible(item as any, visibilityCtx);
 }
 
 /**
@@ -717,19 +837,27 @@ export const propertiesRouter = router({
 
       const offset = input?.offset || 0;
       const limit = input?.limit || 100;
-      const visibleItems = rawItems
-        .filter(
-          (item) =>
-            isPropertyPubliclyVisible(item, visibilityCtx) &&
-            !isOfferBlockedOrRevokedByCleanGate(item.id),
-        )
-        .slice(offset, offset + limit);
+      const seenIds = new Set<number>();
+      const visibleDbItems = rawItems.filter((item) => {
+        const ok = isPropertyPubliclyAllowedWithCleanGate(item, visibilityCtx);
+        if (ok) seenIds.add(Number(item.id));
+        return ok;
+      });
+      const extraApprovedClean = listApprovedCleanOffers()
+        .filter((clean) => !seenIds.has(clean.propertyId))
+        .map(mapApprovedCleanOfferToPublicPropertyRow)
+        .filter((row) => matchesPublicCatalogFilters(row, input));
 
-      return visibleItems.map((item) =>
-        applyApprovedCleanOfferProjection(
-          sanitizePropertyForPublicResponse(stripInternalVisibilityFields(item), { isAdmin: false }),
+      const combinedVisible = [
+        ...visibleDbItems.map((item) =>
+          applyApprovedCleanOfferProjection(
+            sanitizePropertyForPublicResponse(stripInternalVisibilityFields(item), { isAdmin: false }),
+          ),
         ),
-      );
+        ...extraApprovedClean,
+      ];
+
+      return combinedVisible.slice(offset, offset + limit);
     }),
 
   listCatalog: publicProcedure
@@ -764,21 +892,32 @@ export const propertiesRouter = router({
           .orderBy(...orderClauses),
       ]);
 
-      const visibleItems = rawItems.filter(
-        (item) =>
-          isPropertyPubliclyVisible(item, visibilityCtx) &&
-          !isOfferBlockedOrRevokedByCleanGate(item.id),
-      );
-      const total = visibleItems.length;
-      const totalPages = Math.max(1, Math.ceil(total / pageSize));
-      const pagedItems = visibleItems.slice(offset, offset + pageSize);
+      const seenIds = new Set<number>();
+      const visibleDbItems = rawItems.filter((item) => {
+        const ok = isPropertyPubliclyAllowedWithCleanGate(item, visibilityCtx);
+        if (ok) seenIds.add(Number(item.id));
+        return ok;
+      });
+      const extraApprovedClean = listApprovedCleanOffers()
+        .filter((clean) => !seenIds.has(clean.propertyId))
+        .map(mapApprovedCleanOfferToPublicPropertyRow)
+        .filter((row) => matchesPublicCatalogFilters(row, input));
 
-      return {
-        items: pagedItems.map((item) =>
+      const allCombined = [
+        ...visibleDbItems.map((item) =>
           applyApprovedCleanOfferProjection(
             sanitizePropertyForPublicResponse(stripInternalVisibilityFields(item), { isAdmin: false }),
           ),
         ),
+        ...extraApprovedClean,
+      ];
+
+      const total = allCombined.length;
+      const totalPages = Math.max(1, Math.ceil(total / pageSize));
+      const pagedItems = allCombined.slice(offset, offset + pageSize);
+
+      return {
+        items: pagedItems,
         total,
         page,
         pageSize,
@@ -799,7 +938,13 @@ export const propertiesRouter = router({
         result = cached.data;
       } else {
         const item = await db.select().from(properties).where(eq(properties.id, input.id)).limit(1);
-        if (item.length === 0) throw new TRPCError({ code: "NOT_FOUND" });
+        if (item.length === 0) {
+          const cleanOnly = !isAdmin ? getApprovedCleanOfferByPropertyId(input.id) : null;
+          if (cleanOnly && !isOfferBlockedOrRevokedByCleanGate(input.id)) {
+            return mapApprovedCleanOfferToPublicPropertyRow(cleanOnly);
+          }
+          throw new TRPCError({ code: "NOT_FOUND" });
+        }
 
         const images = await db
           .select()
@@ -816,22 +961,29 @@ export const propertiesRouter = router({
       }
 
       if (!isAdmin) {
-        if (isGroupOrWhatsAppExtractedRecord(result)) {
-          throw new TRPCError({ code: "NOT_FOUND" });
-        }
-        const isOwnDirectOwner =
-          Boolean(ctx.user?.id) &&
-          result.agentId != null &&
-          Number(ctx.user!.id) === Number(result.agentId);
-        if (!isOwnDirectOwner) {
-          const publiclyVisible = await isPropertyPubliclyVisibleInDb(db, result);
-          if (!publiclyVisible || isOfferBlockedOrRevokedByCleanGate(result.id)) {
+        const hasApprovedCleanVersion =
+          Boolean(getApprovedCleanOfferByPropertyId(result.id)) &&
+          !isOfferBlockedOrRevokedByCleanGate(result.id);
+
+        if (!hasApprovedCleanVersion) {
+          if (isGroupOrWhatsAppExtractedRecord(result)) {
             throw new TRPCError({ code: "NOT_FOUND" });
+          }
+          const isOwnDirectOwner =
+            Boolean(ctx.user?.id) &&
+            result.agentId != null &&
+            Number(ctx.user!.id) === Number(result.agentId);
+          if (!isOwnDirectOwner) {
+            const publiclyVisible = await isPropertyPubliclyVisibleInDb(db, result);
+            if (!publiclyVisible || isOfferBlockedOrRevokedByCleanGate(result.id)) {
+              throw new TRPCError({ code: "NOT_FOUND" });
+            }
           }
         }
       }
 
-      const sanitized = sanitizePropertyForPublicResponse(result, { isAdmin });
+      const baseItem = isAdmin ? result : stripInternalVisibilityFields(result);
+      const sanitized = sanitizePropertyForPublicResponse(baseItem, { isAdmin });
       return isAdmin ? sanitized : applyApprovedCleanOfferProjection(sanitized);
     }),
 

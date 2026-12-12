@@ -171,16 +171,8 @@ export function sanitizePublicRequirementCharacteristics(
   return Object.keys(out).length > 0 ? out : null;
 }
 
-function maskAdvisorDisplayName(rawName?: string | null): string {
-  const clean = scrubCompetitorAndContactInfo(rawName || "")
-    .replace(/\d+/g, "")
-    .replace(/[~@]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (!clean || clean.length < 2) return "Asesor Verificado VECY";
-  const parts = clean.split(" ").filter(Boolean);
-  if (parts.length === 1) return `${parts[0]} · Red VECY`;
-  return `${parts[0]} ${parts[1].charAt(0).toUpperCase()}. · Red VECY`;
+function maskAdvisorDisplayName(_rawName?: string | null): string {
+  return "Asesor Verificado VECY";
 }
 
 /**

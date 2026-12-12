@@ -120,6 +120,20 @@ export interface ImportPropertyFromUrlOptions {
   resolveHost?: (hostname: string) => Promise<string[]>;
   timeoutMs?: number;
   maxRedirects?: number;
+  onHtmlFetched?: (html: string, finalUrl: string, status: number) => void;
+}
+
+export interface LinkMediaCandidate {
+  url: string;
+  alt?: string;
+  suspiciousWatermarkOrContact: boolean;
+  suspicionReason?: string;
+}
+
+export interface LinkMediaExtractionResult {
+  candidates: LinkMediaCandidate[];
+  declaredPhotoCount: number | null;
+  isPartialGallery: boolean;
 }
 
 const BLOCKED_HOSTNAMES = new Set([
@@ -1235,6 +1249,158 @@ export function extractPropertyFromHtml(
   };
 }
 
+const MEDIA_NON_GALLERY_RE =
+  /(?:favicon|avatar|sprite|emoji|blank\.gif|spacer|1x1|\.svg(?:$|\?)|(?:^|[/_-])(?:icon|logo|badge|banner-app|whatsapp-btn|qr[-_]?code|marca[-_ ]?agua)(?:[._/-]|$))/i;
+const MEDIA_SUSPICIOUS_RE =
+  /(?:watermark|marca[-_ ]?de[-_ ]?agua|marcaagua|whatsapp|wa\.me|qr[-_]?code|qrcode|logo[-_ ]?(?:wasi|remax|century|qrador|fincaraiz|metrocuadrado|ubicapp)|(?:\b3\d{2}[\s.-]?\d{3}[\s.-]?\d{4}\b))/i;
+
+function resolveCandidateMediaUrl(raw: string, baseUrl: string): string | null {
+  const s = String(raw || "").trim();
+  if (!s || s.startsWith("data:") || s.startsWith("javascript:")) return null;
+  try {
+    const resolved = new URL(s, baseUrl);
+    if (resolved.protocol !== "http:" && resolved.protocol !== "https:") return null;
+    return resolved.toString();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Extrae candidatas de fotos de galería desde un HTML autorizado (solo para bóveda limpia VECY),
+ * sin modificar extractPropertyFromHtml (que conserva thirdPartyMediaStripped: true).
+ */
+export function extractLinkMediaCandidatesFromHtml(
+  html: string,
+  sourceUrl: string,
+): LinkMediaExtractionResult {
+  const rawHtml = String(html || "");
+  if (!rawHtml.trim()) {
+    return { candidates: [], declaredPhotoCount: null, isPartialGallery: false };
+  }
+
+  const $ = cheerio.load(rawHtml);
+  const seen = new Map<string, LinkMediaCandidate>();
+  let declaredPhotoCount: number | null = null;
+
+  const pushUrl = (rawUrl: unknown, altText?: unknown) => {
+    if (typeof rawUrl !== "string") return;
+    const resolved = resolveCandidateMediaUrl(rawUrl, sourceUrl);
+    if (!resolved) return;
+    const alt = typeof altText === "string" ? altText.trim() : undefined;
+    const combined = `${resolved} ${alt || ""}`;
+    if (MEDIA_NON_GALLERY_RE.test(resolved) && !MEDIA_SUSPICIOUS_RE.test(combined)) {
+      return;
+    }
+    const isSuspicious = MEDIA_SUSPICIOUS_RE.test(combined);
+    const existing = seen.get(resolved);
+    if (!existing) {
+      seen.set(resolved, {
+        url: resolved,
+        ...(alt ? { alt } : {}),
+        suspiciousWatermarkOrContact: isSuspicious,
+        ...(isSuspicious
+          ? { suspicionReason: "Señal de marca de agua, logo, QR o contacto en la imagen del enlace" }
+          : {}),
+      });
+    } else if (isSuspicious && !existing.suspiciousWatermarkOrContact) {
+      existing.suspiciousWatermarkOrContact = true;
+      existing.suspicionReason = "Señal de marca de agua, logo, QR o contacto en la imagen del enlace";
+    }
+  };
+
+  const inspectJsonObjForImages = (root: unknown) => {
+    const queue: unknown[] = [root];
+    const visited = new Set<unknown>();
+    let steps = 0;
+    while (queue.length > 0 && steps < 400) {
+      steps += 1;
+      const curr = queue.shift();
+      if (!curr || typeof curr !== "object" || visited.has(curr)) continue;
+      visited.add(curr);
+      if (Array.isArray(curr)) {
+        for (const item of curr.slice(0, 40)) queue.push(item);
+        continue;
+      }
+      const rec = curr as Record<string, unknown>;
+      for (const countKey of ["totalPhotos", "photoCount", "photosCount", "mediaCount", "imageCount"]) {
+        const val = Number(rec[countKey]);
+        if (Number.isFinite(val) && val > 0 && val <= 100) {
+          declaredPhotoCount = Math.max(declaredPhotoCount || 0, Math.round(val));
+        }
+      }
+      for (const k of ["images", "photos", "galleries", "gallery", "media", "image"]) {
+        const v = rec[k];
+        if (typeof v === "string") pushUrl(v);
+        else if (Array.isArray(v)) {
+          for (const item of v.slice(0, 24)) {
+            if (typeof item === "string") pushUrl(item);
+            else if (item && typeof item === "object") {
+              const obj = item as Record<string, unknown>;
+              pushUrl(obj.url || obj.src || obj.original || obj.large || obj.full || obj.contentUrl, obj.alt || obj.caption);
+            }
+          }
+        }
+      }
+      for (const val of Object.values(rec)) {
+        if (val && typeof val === "object") queue.push(val);
+      }
+    }
+  };
+
+  const nextDataRaw = $("#__NEXT_DATA__").html();
+  if (nextDataRaw) {
+    try {
+      inspectJsonObjForImages(JSON.parse(nextDataRaw));
+    } catch {
+      // ignore
+    }
+  }
+
+  $('script[type="application/ld+json"]').each((_i, el) => {
+    const raw = $(el).html();
+    if (!raw) return;
+    try {
+      inspectJsonObjForImages(JSON.parse(raw));
+    } catch {
+      // ignore
+    }
+  });
+
+  $("img").each((_i, el) => {
+    const src = $(el).attr("src") || $(el).attr("data-src") || $(el).attr("data-lazy-src") || "";
+    const alt = $(el).attr("alt") || $(el).attr("title") || "";
+    pushUrl(src, alt);
+  });
+
+  $('meta[property="og:image"], meta[name="twitter:image"]').each((_i, el) => {
+    pushUrl($(el).attr("content") || "");
+  });
+
+  const textForCount = `${rawHtml.replace(/<[^>]+>/g, " ")}`;
+  const declaredMatch =
+    textForCount.match(/\b(\d{1,2})\s+fotos?\b/i) ||
+    textForCount.match(/\b1\s*\/\s*(\d{1,2})\b/i);
+  if (declaredMatch) {
+    const parsed = Number(declaredMatch[1]);
+    if (Number.isFinite(parsed) && parsed > 0 && parsed <= 80) {
+      declaredPhotoCount = Math.max(declaredPhotoCount || 0, parsed);
+    }
+  }
+
+  const candidates = Array.from(seen.values()).slice(0, 12);
+  const cleanCount = candidates.filter((c) => !c.suspiciousWatermarkOrContact).length;
+  const hasPartialHint = /ver\s+m[aá]s\s+fotos|galer[ií]a\s+parcial|fotos\s+ocultas/i.test(textForCount);
+  const isPartialGallery =
+    hasPartialHint || (declaredPhotoCount !== null && declaredPhotoCount > cleanCount);
+
+  return {
+    candidates,
+    declaredPhotoCount,
+    isPartialGallery,
+  };
+}
+
 /**
  * Descarga de forma segura (SSRF-safe + validación manual de redirects) y extrae un inmueble desde URL.
  */
@@ -1318,6 +1484,13 @@ export async function importPropertyFromUrl(
         continue;
       }
 
+      if (options.onHtmlFetched) {
+        try {
+          options.onHtmlFetched(response.body, safeUrl.toString(), response.status);
+        } catch {
+          // ignore callback errors
+        }
+      }
       return extractPropertyFromHtml(response.body, safeUrl.toString(), response.status);
     }
 

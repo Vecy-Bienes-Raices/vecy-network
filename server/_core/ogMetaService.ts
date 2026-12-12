@@ -374,11 +374,11 @@ export async function resolveOpenGraphMeta(params: {
         if (db && propId > 0) {
           const [prop] = await db.select().from(properties).where(eq(properties.id, propId)).limit(1);
           if (prop) {
+            const cleanVersion = getApprovedCleanOfferByPropertyId(prop.id);
             const publiclyVisible = await isPropertyPubliclyVisibleInDb(db, prop);
-            if (!publiclyVisible || isOfferBlockedOrRevokedByCleanGate(prop.id)) {
+            if (isOfferBlockedOrRevokedByCleanGate(prop.id) || (!publiclyVisible && !cleanVersion)) {
               return null;
             }
-            const cleanVersion = getApprovedCleanOfferByPropertyId(prop.id);
             const imgs = cleanVersion && cleanVersion.approvedPhotos.length > 0
               ? cleanVersion.approvedPhotos
               : filterPublicSafePropertyImages(prop.images);
@@ -392,19 +392,26 @@ export async function resolveOpenGraphMeta(params: {
                 .limit(10);
               firstImg = filterPublicSafePropertyImages(fallbackImgs.map((r) => r.imageUrl))[0];
             }
+            const effectivePrice = cleanVersion ? Number(cleanVersion.price || cleanVersion.rentPrice || 0) : Number(prop.price || 0);
             const priceFormatted =
-              Number(prop.price || 0) > 0
-                ? `$${Number(prop.price).toLocaleString("es-CO")} COP`
+              effectivePrice > 0
+                ? `$${effectivePrice.toLocaleString("es-CO")} COP`
                 : "Precio a consultar";
-            const sector = [prop.addressNeighborhood || prop.zone, prop.addressCity || prop.city]
-              .filter(Boolean)
-              .join(", ");
-            const areaVal = prop.areaTotal ? `${Math.round(Number(prop.areaTotal))} m²` : "";
+            const sector = cleanVersion
+              ? [cleanVersion.generalZone, cleanVersion.city].filter(Boolean).join(", ")
+              : [prop.addressNeighborhood || prop.zone, prop.addressCity || prop.city]
+                  .filter(Boolean)
+                  .join(", ");
+            const areaRaw = cleanVersion ? cleanVersion.areaTotal : prop.areaTotal;
+            const areaVal = areaRaw ? `${Math.round(Number(areaRaw))} m²` : "";
+            const bedsVal = cleanVersion ? cleanVersion.bedrooms : prop.bedrooms;
+            const bathsVal = cleanVersion ? cleanVersion.bathrooms : prop.bathrooms;
+            const garsVal = cleanVersion ? cleanVersion.garages : prop.garages;
             const specs = [
               areaVal,
-              prop.bedrooms ? `${prop.bedrooms} hab` : "",
-              prop.bathrooms ? `${prop.bathrooms} baños` : "",
-              prop.garages ? `${prop.garages} garajes` : "",
+              bedsVal ? `${bedsVal} hab` : "",
+              bathsVal ? `${bathsVal} baños` : "",
+              garsVal ? `${garsVal} garajes` : "",
             ]
               .filter(Boolean)
               .join(" · ");
@@ -435,8 +442,12 @@ export async function resolveOpenGraphMeta(params: {
             }
 
             const sanitizeMode = isNeutralMode ? "neutral" : isBrandedMode ? "branded" : "vecy";
-            const baseCleanName = stripExternalBrokerContactsFromText(prop.name) || prop.name;
-            const baseCleanDesc = stripExternalBrokerContactsFromText(String(prop.description || ""));
+            const baseCleanName = cleanVersion
+              ? cleanVersion.title
+              : stripExternalBrokerContactsFromText(prop.name) || prop.name;
+            const baseCleanDesc = cleanVersion
+              ? cleanVersion.description
+              : stripExternalBrokerContactsFromText(String(prop.description || ""));
             const cleanName = sanitizeTextForWhiteLabel(baseCleanName, sanitizeMode) || baseCleanName;
             const cleanDesc = sanitizeTextForWhiteLabel(baseCleanDesc, sanitizeMode).slice(0, 140);
             const brandSuffix = isNeutralMode
