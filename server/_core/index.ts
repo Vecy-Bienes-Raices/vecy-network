@@ -999,6 +999,10 @@ async function startServer() {
     }
   });
 
+  // Piloto Bolsa Colaborativa: imágenes limpias sin EXIF, miniaturas y PDF controlado (404 no-store al retirar)
+  const { registerBolsaMediaAndPdfRoutes } = await import("./cleanMediaVaultService");
+  registerBolsaMediaAndPdfRoutes(app);
+
   app.get("/api/find-active-group", async (req, res) => {
     try {
       if (!whatsappBot.isReady) {

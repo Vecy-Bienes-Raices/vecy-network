@@ -20,6 +20,7 @@ import {
   isRequirementPubliclyVisible,
   loadPublicVisibilityContext,
 } from '../_core/publicVisibilityPolicy';
+import { isDemandBlockedOrRevokedByCleanGate } from '../_core/cleanListingPilotService';
 import {
   JANIA_PROMPT,
   processWhatsAppMessage,
@@ -2360,6 +2361,7 @@ export const janIARouter = router({
       return rows
         .filter((r: any) => {
           if (!isRequirementPubliclyVisible(r, visibilityCtx)) return false;
+          if (isDemandBlockedOrRevokedByCleanGate(r.id)) return false;
           if (r.calificacion === 'incompleto' && !r.presupuestoMax && !r.areaMin && !r.zonaDeseada && !r.addressNeighborhood) {
             return false;
           }

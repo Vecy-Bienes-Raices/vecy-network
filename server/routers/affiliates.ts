@@ -4,6 +4,8 @@ import { getDb } from "../db";
 import { referralLinks, users, properties, clientLedger, shares } from "../../drizzle/schema";
 import { eq, and, sql, desc } from "drizzle-orm";
 import { nanoid } from "nanoid";
+import { isPropertyPubliclyVisibleInDb } from "../_core/publicVisibilityPolicy";
+import { isOfferBlockedOrRevokedByCleanGate } from "../_core/cleanListingPilotService";
 
 // Control anti-fraude en memoria para evitar auto-clics repetidos en la misma ventana de 10 min
 const recentTelemetryDedup = new Map<string, number>();
@@ -87,12 +89,16 @@ export const affiliatesRouter = router({
 
       if (linkRows.length === 0) return null;
       const link = linkRows[0];
+      const [prop] = await db.select().from(properties).where(eq(properties.id, link.propertyId)).limit(1);
+      if (!prop) return null;
+      const publiclyVisible = await isPropertyPubliclyVisibleInDb(db, prop);
+      if (!publiclyVisible || isOfferBlockedOrRevokedByCleanGate(prop.id)) {
+        return null;
+      }
 
       const agentRows = await db.select({
         id: users.id,
         name: users.name,
-        email: users.email,
-        phone: users.phone,
         customLogoUrl: users.customLogoUrl,
         themeConfig: users.themeConfig,
         subdomain: users.subdomain,
@@ -104,7 +110,16 @@ export const affiliatesRouter = router({
 
       return {
         link,
-        agent: agentRows[0] || null,
+        agent: agentRows[0]
+          ? {
+              id: agentRows[0].id,
+              name: agentRows[0].name,
+              customLogoUrl: agentRows[0].customLogoUrl,
+              themeConfig: agentRows[0].themeConfig,
+              subdomain: agentRows[0].subdomain,
+              activeTools: agentRows[0].activeTools,
+            }
+          : null,
       };
     }),
 

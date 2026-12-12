@@ -72,10 +72,17 @@ export default function RedColaboracion() {
             {/* PESTAÑAS DE ACCESO DIRECTO A LA BOLSA */}
             <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
               <button 
-                onClick={() => navigate('/ofertas')}
+                onClick={() => navigate('/bolsa')}
                 className="btn-gold px-8 py-4 text-xs font-black tracking-widest uppercase flex items-center gap-2.5 cursor-pointer shadow-lg"
               >
                 <Share2 className="w-4 h-4 text-[#120e03]" />
+                Piloto Bolsa Colaborativa
+              </button>
+              <button 
+                onClick={() => navigate('/ofertas')}
+                className="btn-gold-outline px-8 py-4 text-xs font-black tracking-widest uppercase flex items-center gap-2.5 cursor-pointer shadow-lg"
+              >
+                <Share2 className="w-4 h-4 text-primary" />
                 Explorar Ofertas de la Bolsa
               </button>
               <button 

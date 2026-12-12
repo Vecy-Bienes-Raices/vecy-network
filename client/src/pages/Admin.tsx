@@ -18,6 +18,7 @@ const AdminWhatsAppInbox = lazy(() => import('@/components/admin/AdminWhatsAppIn
 const AdminAgenda = lazy(() => import('@/components/admin/AdminAgenda'));
 const EmailAutomationPanel = lazy(() => import('@/components/crm/EmailAutomationPanel'));
 const AdminTelemetry = lazy(() => import('@/components/admin/AdminTelemetry'));
+const AdminBolsaPilot = lazy(() => import('@/components/admin/AdminBolsaPilot'));
 
 function TabLoadingSkeleton() {
   return (
@@ -28,12 +29,13 @@ function TabLoadingSkeleton() {
   );
 }
 
-const ADMIN_ONLY_TABS = new Set(['requirements', 'matches', 'whatsapp_inbox', 'telemetry']);
+const ADMIN_ONLY_TABS = new Set(['requirements', 'matches', 'whatsapp_inbox', 'telemetry', 'bolsa_pilot']);
 
 const tabs = [
   { id: 'properties', label: 'Inmuebles', icon: Building2 },
   { id: 'requirements', label: 'Requerimientos', icon: ClipboardList },
   { id: 'matches', label: 'Coincidencias', icon: Sparkles },
+  { id: 'bolsa_pilot', label: 'Piloto Bolsa', icon: Shield },
   { id: 'whatsapp_inbox', label: 'Bandeja JanIA', icon: MessageSquare },
   { id: 'agenda', label: 'Citas y Agenda', icon: CalendarCheck },
   { id: 'emails', label: 'Correos Certificados', icon: Mail },
@@ -105,7 +107,7 @@ export default function Admin() {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<string>(() => {
     if (typeof window === 'undefined') return 'matches';
-    const validTabs = ['properties', 'requirements', 'matches', 'whatsapp_inbox', 'agenda', 'emails', 'telemetry'];
+    const validTabs = ['properties', 'requirements', 'matches', 'bolsa_pilot', 'whatsapp_inbox', 'agenda', 'emails', 'telemetry'];
     const urlTab = new URLSearchParams(window.location.search).get('tab');
     if (urlTab && validTabs.includes(urlTab)) {
       return urlTab;
@@ -257,6 +259,7 @@ export default function Admin() {
       case 'properties':     Component = <AdminProperties />; break;
       case 'requirements':   Component = isStrictAdmin ? <AdminRequirements /> : <AdminProperties />; break;
       case 'matches':        Component = isStrictAdmin ? <AdminMatches /> : <AdminProperties />; break;
+      case 'bolsa_pilot':    Component = isStrictAdmin ? <AdminBolsaPilot /> : <AdminProperties />; break;
       case 'whatsapp_inbox': Component = isStrictAdmin ? <AdminWhatsAppInbox /> : <AdminProperties />; break;
       case 'agenda':         Component = <AdminAgenda />; break;
       case 'emails':         Component = <div className="pt-6"><EmailAutomationPanel /></div>; break;

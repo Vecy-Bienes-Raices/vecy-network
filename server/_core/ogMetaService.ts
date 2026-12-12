@@ -12,6 +12,10 @@ import { extractTenantSlugFromHost, isCustomWhiteLabelHost, normalizeHostname } 
 import { resolveAgendaServiceFromQuery } from "../../shared/agendaServices";
 import { getDb } from "../db";
 import { isPropertyPubliclyVisibleInDb } from "./publicVisibilityPolicy";
+import {
+  getApprovedCleanOfferByPropertyId,
+  isOfferBlockedOrRevokedByCleanGate,
+} from "./cleanListingPilotService";
 
 export interface OpenGraphMeta {
   title: string;
@@ -371,10 +375,13 @@ export async function resolveOpenGraphMeta(params: {
           const [prop] = await db.select().from(properties).where(eq(properties.id, propId)).limit(1);
           if (prop) {
             const publiclyVisible = await isPropertyPubliclyVisibleInDb(db, prop);
-            if (!publiclyVisible) {
+            if (!publiclyVisible || isOfferBlockedOrRevokedByCleanGate(prop.id)) {
               return null;
             }
-            const imgs = filterPublicSafePropertyImages(prop.images);
+            const cleanVersion = getApprovedCleanOfferByPropertyId(prop.id);
+            const imgs = cleanVersion && cleanVersion.approvedPhotos.length > 0
+              ? cleanVersion.approvedPhotos
+              : filterPublicSafePropertyImages(prop.images);
             let firstImg = imgs[0];
             if (!firstImg) {
               const fallbackImgs = await db

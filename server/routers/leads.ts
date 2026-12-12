@@ -5,6 +5,11 @@ import { getDb } from "../db";
 import { properties, referralLinks, clientLedger } from "../../drizzle/schema";
 import { TRPCError } from "@trpc/server";
 import { captureLeadIntoCrm, resolveAgentAndAgencyForProperty } from "../_core/crmService";
+import { isPropertyPubliclyVisibleInDb } from "../_core/publicVisibilityPolicy";
+import {
+  getApprovedCleanOfferByPropertyId,
+  isOfferBlockedOrRevokedByCleanGate,
+} from "../_core/cleanListingPilotService";
 
 export const leadsRouter = router({
   resolveStealthLink: publicProcedure
@@ -29,27 +34,47 @@ export const leadsRouter = router({
         .set({ clicks: sql`${referralLinks.clicks} + 1` })
         .where(eq(referralLinks.id, link.id));
 
-      // Get safe property data (Blind data)
-      const prop = await db.select({
-        id: properties.id,
-        name: properties.name,
-        price: properties.price,
-        bedrooms: properties.bedrooms,
-        bathrooms: properties.bathrooms,
-        areaSquareMeters: properties.areaTotal,
-        zone: properties.zone,
-        // specifically NOT returning full location/latitude/longitude/matricula
-        images: properties.images
-      }).from(properties)
+      // Get safe property data + validar regla comercial y ficha limpia
+      const prop = await db.select().from(properties)
         .where(eq(properties.id, link.propertyId))
         .limit(1);
 
       if (prop.length === 0) {
         throw new TRPCError({ code: "NOT_FOUND", message: "Inmueble no disponible." });
       }
+      const p = prop[0];
+      const publiclyVisible = await isPropertyPubliclyVisibleInDb(db, p);
+      if (!publiclyVisible || isOfferBlockedOrRevokedByCleanGate(p.id)) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "Enlace retirado o ficha no autorizada." });
+      }
+
+      const cleanOffer = getApprovedCleanOfferByPropertyId(p.id);
+      if (cleanOffer) {
+        return {
+          property: {
+            id: cleanOffer.propertyId,
+            name: cleanOffer.title,
+            price: cleanOffer.price || cleanOffer.rentPrice || "0",
+            bedrooms: cleanOffer.bedrooms,
+            bathrooms: cleanOffer.bathrooms,
+            areaSquareMeters: cleanOffer.areaTotal,
+            zone: cleanOffer.generalZone,
+            images: cleanOffer.approvedPhotos,
+          },
+        };
+      }
 
       return {
-        property: prop[0]
+        property: {
+          id: p.id,
+          name: p.name,
+          price: p.price,
+          bedrooms: p.bedrooms,
+          bathrooms: p.bathrooms,
+          areaSquareMeters: p.areaTotal,
+          zone: p.zone,
+          images: p.images,
+        },
       };
     }),
 
@@ -76,6 +101,14 @@ export const leadsRouter = router({
       }
       
       const link = linkRecord[0];
+      const [prop] = await db.select().from(properties).where(eq(properties.id, link.propertyId)).limit(1);
+      if (!prop) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Inmueble no disponible." });
+      }
+      const publiclyVisible = await isPropertyPubliclyVisibleInDb(db, prop);
+      if (!publiclyVisible || isOfferBlockedOrRevokedByCleanGate(prop.id)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Este enlace o ficha fue retirado." });
+      }
       const propInfo = await resolveAgentAndAgencyForProperty({
         explicitAgentId: link.agentId,
         propertyId: link.propertyId,

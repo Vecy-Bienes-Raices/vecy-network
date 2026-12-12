@@ -1,0 +1,1010 @@
+import crypto from "crypto";
+import fs from "fs";
+import path from "path";
+import { eq } from "drizzle-orm";
+import { pendingSessions } from "../../drizzle/schema";
+import { getDb } from "../db";
+import { isWhatsAppFlyerImageUrl } from "../../shared/antiBypassSanitizer";
+import {
+  isGroupOrWhatsAppExtractedRecord,
+  isPropertyPubliclyVisible,
+  isRequirementPubliclyVisible,
+  loadPublicVisibilityContext,
+} from "./publicVisibilityPolicy";
+import {
+  registerMediaAuthorizationChecker,
+  type SavedCleanMediaResult,
+} from "./cleanMediaVaultService";
+
+export const VECY_PUBLIC_ONLY_CONTACT = "VECY BIENES RAÍCES (+57 316 656 9719)";
+
+export type CleanRecordStatus =
+  | "pending_review"
+  | "blocked_contaminated"
+  | "approved"
+  | "needs_revalidation"
+  | "revoked";
+
+export interface CleanlinessInspectionResult {
+  clean: boolean;
+  findings: string[];
+}
+
+export interface CleanOfferPhotoInput {
+  url: string;
+  mediaId?: string;
+  hasWatermark?: boolean;
+  hasQrCode?: boolean;
+  hasThirdPartyLogo?: boolean;
+  hasWhatsappWidget?: boolean;
+}
+
+export interface OfferCleanlinessInput {
+  title: string;
+  description?: string | null;
+  features?: string[] | null;
+  photos?: Array<string | CleanOfferPhotoInput> | null;
+  externalUrl?: string | null;
+  sourceUrl?: string | null;
+  videoUrl?: string | null;
+  buttons?: Array<{ label?: string; url?: string; type?: string }> | null;
+  hasWatermark?: boolean;
+  hasQrCode?: boolean;
+  hasThirdPartyLogo?: boolean;
+  hasWhatsappWidget?: boolean;
+  knownAgentNames?: string[];
+  knownOwnerNames?: string[];
+}
+
+export interface DemandCleanlinessInput {
+  summary: string;
+  generalZone?: string | null;
+  features?: string[] | null;
+  knownPersonNames?: string[];
+}
+
+export interface PrivateOfferExpediente {
+  propertyId: number;
+  originalTitle?: string;
+  originalDescription?: string | null;
+  ownerName?: string | null;
+  ownerPhone?: string | null;
+  ownerEmail?: string | null;
+  capturingAgentId?: number | null;
+  capturingAgentName?: string | null;
+  capturingAgentPhone?: string | null;
+  exactAddress?: string | null;
+  matriculaInmobiliaria?: string | null;
+  origenTipo?: string | null;
+  origenId?: string | null;
+  origenNombre?: string | null;
+  externalUrl?: string | null;
+  sourceUrl?: string | null;
+  rawText?: string | null;
+}
+
+export interface CleanOfferPublicView {
+  publicRef: string;
+  propertyId: number;
+  propertyType: string;
+  transactionType: string;
+  city: string;
+  generalZone: string;
+  title: string;
+  description: string;
+  price: string | null;
+  rentPrice: string | null;
+  currency: string;
+  areaTotal: string | null;
+  bedrooms: number | null;
+  bathrooms: number | null;
+  garages: number | null;
+  stratum: number | null;
+  features: string[];
+  approvedPhotos: string[];
+  approvedThumbnails: string[];
+  pdfUrl: string;
+  contactChannel: string;
+  bolsaEnabled: boolean;
+  status: CleanRecordStatus;
+}
+
+export interface CleanOfferInternalRecord extends CleanOfferPublicView {
+  mediaIds: string[];
+  sourceRevisionHash: string;
+  findings: string[];
+  privateExpediente: PrivateOfferExpediente;
+  approvedBy?: string;
+  approvedAt?: string;
+  revokedAt?: string;
+  revokeReason?: string;
+  updatedAt: string;
+}
+
+export interface PrivateDemandExpediente {
+  requirementId: number;
+  userId?: number | null;
+  requesterName?: string | null;
+  requesterPhone?: string | null;
+  requesterEmail?: string | null;
+  origenTipo?: string | null;
+  origenId?: string | null;
+  origenNombre?: string | null;
+  rawText?: string | null;
+  privateAttachments?: string[];
+  presentedByDiffuserAgentId?: number | null;
+}
+
+export interface CleanDemandPublicView {
+  publicRef: string;
+  requirementId: number;
+  transactionType: string;
+  propertyType: string;
+  city: string;
+  generalZone: string;
+  budgetMin: string | null;
+  budgetMax: string | null;
+  areaMin: string | null;
+  bedroomsMin: number | null;
+  bathroomsMin: number | null;
+  garagesMin: number | null;
+  summary: string;
+  features: string[];
+  contactChannel: string;
+  ctaLabel: "Tengo un inmueble para esta demanda";
+  contactShielded: true;
+  status: CleanRecordStatus;
+}
+
+export interface CleanDemandInternalRecord extends CleanDemandPublicView {
+  sourceRevisionHash: string;
+  findings: string[];
+  privateExpediente: PrivateDemandExpediente;
+  approvedBy?: string;
+  approvedAt?: string;
+  revokedAt?: string;
+  revokeReason?: string;
+  updatedAt: string;
+}
+
+const CLEAN_LISTINGS_DB_KEY = "bolsa_pilot:clean_listings_v1";
+const CLEAN_OFFERS_BY_PROP = new Map<number, CleanOfferInternalRecord>();
+const CLEAN_DEMANDS_BY_REQ = new Map<number, CleanDemandInternalRecord>();
+const REVOCATION_LISTENERS = new Set<(propertyId: number) => void>();
+
+const PHONE_RE = /(?:\+?\d{1,3}[\s.-]?)?\b3\d{2}[\s.-]?\d{3}[\s.-]?\d{4}\b|\b(?:60\d|tel[eé]fono|fijo|cel|whatsapp)\s*[:.#-]?\s*\d{6,10}\b/i;
+const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i;
+const URL_RE = /(?:https?:\/\/|www\.|wa\.me\/|t\.me\/|chat\.whatsapp\.com\/|bit\.ly\/|instagram\.com\/|facebook\.com\/|tiktok\.com\/)/i;
+const JID_LID_RE = /\b\d{6,18}@(?:s\.whatsapp\.net|lid|g\.us)\b|\b(?:lid|jid)\s*[:#-]?\s*\d{8,18}\b/i;
+const COMPETITOR_RE = /\b(?:wasi|qrador|fincaraiz|finca\s*raiz|metrocuadrado|metro\s*cuadrado|ciencuadras|properati|century\s*21|century21|remax|re\/max|ubicapp|houm|habi)\b/i;
+const HANDLE_RE = /(?:^|\s)@[a-z0-9._]{3,30}\b/i;
+const WHATSAPP_WIDGET_RE = /\b(?:widget\s*(?:de)?\s*whatsapp|bot[oó]n\s*(?:de)?\s*whatsapp|escr[ií]beme\s+al\s+whatsapp|contactar\s+(?:al|con\s+el)\s+(?:agente|propietario|asesor))\b/i;
+
+function scanTextSignals(text: string, label: string, findings: string[]): void {
+  const raw = String(text || "").trim();
+  if (!raw) return;
+  if (PHONE_RE.test(raw)) findings.push(`${label}: contiene número telefónico o de WhatsApp`);
+  if (EMAIL_RE.test(raw)) findings.push(`${label}: contiene correo electrónico`);
+  if (URL_RE.test(raw)) findings.push(`${label}: contiene enlace externo o red social`);
+  if (JID_LID_RE.test(raw)) findings.push(`${label}: contiene identificador JID/LID`);
+  if (COMPETITOR_RE.test(raw)) findings.push(`${label}: menciona marca o portal ajeno`);
+  if (HANDLE_RE.test(raw)) findings.push(`${label}: contiene arroba o usuario externo`);
+  if (WHATSAPP_WIDGET_RE.test(raw)) findings.push(`${label}: contiene llamado o widget externo de WhatsApp`);
+}
+
+function scanPersonalNames(text: string, names: string[] | undefined, label: string, findings: string[]): void {
+  const normText = String(text || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  if (!normText || !Array.isArray(names)) return;
+  for (const name of names) {
+    const clean = String(name || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .trim();
+    if (clean.length < 4) continue;
+    if (normText.includes(clean)) {
+      findings.push(`${label}: expone nombre de agente o propietario (${name.trim()})`);
+    }
+  }
+}
+
+export function inspectOfferForCleanliness(input: OfferCleanlinessInput): CleanlinessInspectionResult {
+  const findings: string[] = [];
+
+  scanTextSignals(input.title, "título", findings);
+  scanTextSignals(input.description || "", "descripción", findings);
+
+  const featuresJoined = Array.isArray(input.features) ? input.features.join(" | ") : "";
+  scanTextSignals(featuresJoined, "características", findings);
+
+  const identifyingNames = [
+    ...(input.knownAgentNames || []),
+    ...(input.knownOwnerNames || []),
+  ];
+  const combinedCopy = `${input.title} ${input.description || ""} ${featuresJoined}`;
+  scanPersonalNames(combinedCopy, identifyingNames, "texto público", findings);
+
+  if (input.hasWatermark) findings.push("material visual con marca de agua");
+  if (input.hasQrCode) findings.push("material visual con código QR");
+  if (input.hasThirdPartyLogo) findings.push("material visual con logo o marca ajena");
+  if (input.hasWhatsappWidget) findings.push("botón o widget externo de WhatsApp");
+
+  if (input.externalUrl && String(input.externalUrl).trim()) {
+    findings.push("enlace externo (externalUrl) presente en ficha candidata");
+  }
+  if (input.sourceUrl && String(input.sourceUrl).trim()) {
+    findings.push("enlace de origen (sourceUrl) presente en ficha candidata");
+  }
+  if (input.videoUrl && URL_RE.test(String(input.videoUrl))) {
+    findings.push("video con enlace externo");
+  }
+
+  for (const btn of input.buttons || []) {
+    const bText = `${btn?.label || ""} ${btn?.url || ""} ${btn?.type || ""}`.trim();
+    if (!bText) continue;
+    if (URL_RE.test(bText) || PHONE_RE.test(bText) || /whatsapp|wa\.me|tel:/i.test(bText)) {
+      findings.push(`botón de contacto externo (${btn?.label || btn?.type || "botón"})`);
+    }
+  }
+
+  for (const ph of input.photos || []) {
+    if (typeof ph === "string") {
+      if (isWhatsAppFlyerImageUrl(ph)) {
+        findings.push("foto corresponde a flyer de WhatsApp");
+      } else if (/^https?:\/\//i.test(ph) && !ph.startsWith("/api/bolsa/media/")) {
+        findings.push("foto externa sin copia aprobada en bóveda VECY");
+      }
+    } else if (ph && typeof ph === "object") {
+      if (ph.hasWatermark) findings.push("foto con marca de agua");
+      if (ph.hasQrCode) findings.push("foto con código QR");
+      if (ph.hasThirdPartyLogo) findings.push("foto con logo o marca ajena");
+      if (ph.hasWhatsappWidget) findings.push("foto con widget de WhatsApp");
+      if (isWhatsAppFlyerImageUrl(ph.url)) findings.push("foto corresponde a flyer de WhatsApp");
+      if (!ph.mediaId && /^https?:\/\//i.test(String(ph.url || ""))) {
+        findings.push("foto externa sin copia aprobada en bóveda VECY");
+      }
+    }
+  }
+
+  return {
+    clean: findings.length === 0,
+    findings: Array.from(new Set(findings)),
+  };
+}
+
+export function inspectDemandForCleanliness(input: DemandCleanlinessInput): CleanlinessInspectionResult {
+  const findings: string[] = [];
+  scanTextSignals(input.summary, "resumen", findings);
+  scanTextSignals(input.generalZone || "", "zona general", findings);
+  const feats = Array.isArray(input.features) ? input.features.join(" | ") : "";
+  scanTextSignals(feats, "características", findings);
+
+  const combined = `${input.summary} ${input.generalZone || ""} ${feats}`;
+  scanPersonalNames(combined, input.knownPersonNames, "resumen público", findings);
+
+  if (!String(input.summary || "").trim()) {
+    findings.push("resumen vacío pendiente de revisión");
+  }
+
+  return {
+    clean: findings.length === 0,
+    findings: Array.from(new Set(findings)),
+  };
+}
+
+export function computeListingRevisionHash(payload: unknown): string {
+  return crypto
+    .createHash("sha256")
+    .update(JSON.stringify(payload ?? {}))
+    .digest("hex")
+    .slice(0, 24);
+}
+
+export function toPublicCleanOfferPayload(rec: CleanOfferInternalRecord): CleanOfferPublicView {
+  return {
+    publicRef: rec.publicRef,
+    propertyId: rec.propertyId,
+    propertyType: rec.propertyType,
+    transactionType: rec.transactionType,
+    city: rec.city,
+    generalZone: rec.generalZone,
+    title: rec.title,
+    description: rec.description,
+    price: rec.price,
+    rentPrice: rec.rentPrice,
+    currency: rec.currency,
+    areaTotal: rec.areaTotal,
+    bedrooms: rec.bedrooms,
+    bathrooms: rec.bathrooms,
+    garages: rec.garages,
+    stratum: rec.stratum,
+    features: [...rec.features],
+    approvedPhotos: [...rec.approvedPhotos],
+    approvedThumbnails: [...rec.approvedThumbnails],
+    pdfUrl: rec.pdfUrl,
+    contactChannel: VECY_PUBLIC_ONLY_CONTACT,
+    bolsaEnabled: rec.bolsaEnabled && rec.status === "approved",
+    status: rec.status,
+  };
+}
+
+export function toPublicCleanDemandPayload(rec: CleanDemandInternalRecord): CleanDemandPublicView {
+  return {
+    publicRef: rec.publicRef,
+    requirementId: rec.requirementId,
+    transactionType: rec.transactionType,
+    propertyType: rec.propertyType,
+    city: rec.city,
+    generalZone: rec.generalZone,
+    budgetMin: rec.budgetMin,
+    budgetMax: rec.budgetMax,
+    areaMin: rec.areaMin,
+    bedroomsMin: rec.bedroomsMin,
+    bathroomsMin: rec.bathroomsMin,
+    garagesMin: rec.garagesMin,
+    summary: rec.summary,
+    features: [...rec.features],
+    contactChannel: VECY_PUBLIC_ONLY_CONTACT,
+    ctaLabel: "Tengo un inmueble para esta demanda",
+    contactShielded: true,
+    status: rec.status,
+  };
+}
+
+export function registerOfferRevocationListener(fn: (propertyId: number) => void): void {
+  REVOCATION_LISTENERS.add(fn);
+}
+
+function notifyPropertyAccessRevoked(propertyId: number): void {
+  for (const fn of REVOCATION_LISTENERS) {
+    try {
+      fn(propertyId);
+    } catch {
+      // ignore listener error
+    }
+  }
+}
+
+function getPersistFilePath(): string | null {
+  const custom = String(process.env.VECY_PILOT_PERSIST_FILE || "").trim();
+  return custom ? path.resolve(custom) : null;
+}
+
+function readLocalPersistEnvelope(): Record<string, any> {
+  const p = getPersistFilePath();
+  if (!p || !fs.existsSync(p)) return {};
+  try {
+    return JSON.parse(fs.readFileSync(p, "utf8")) || {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalPersistEnvelope(patch: Record<string, any>): void {
+  const p = getPersistFilePath();
+  if (!p) return;
+  const dir = path.dirname(p);
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  const prev = readLocalPersistEnvelope();
+  fs.writeFileSync(p, JSON.stringify({ ...prev, ...patch }, null, 2), "utf8");
+}
+
+async function persistCleanListingsState(): Promise<void> {
+  const snapshot = {
+    offers: Array.from(CLEAN_OFFERS_BY_PROP.values()),
+    demands: Array.from(CLEAN_DEMANDS_BY_REQ.values()),
+    updatedAt: new Date().toISOString(),
+  };
+
+  writeLocalPersistEnvelope({ cleanListings: snapshot });
+
+  if (process.env.NODE_ENV === "test") return;
+
+  try {
+    const db = await getDb();
+    if (!db) return;
+    await db
+      .insert(pendingSessions)
+      .values({
+        jid: CLEAN_LISTINGS_DB_KEY,
+        sessionData: snapshot,
+        updatedAt: new Date(),
+      })
+      .onConflictDoUpdate({
+        target: pendingSessions.jid,
+        set: {
+          sessionData: snapshot,
+          updatedAt: new Date(),
+        },
+      });
+  } catch {
+    // non-fatal persistence fallback
+  }
+}
+
+export async function reloadCleanListingsFromPersistence(): Promise<void> {
+  CLEAN_OFFERS_BY_PROP.clear();
+  CLEAN_DEMANDS_BY_REQ.clear();
+
+  const localEnv = readLocalPersistEnvelope();
+  if (localEnv.cleanListings) {
+    for (const o of localEnv.cleanListings.offers || []) {
+      if (o?.propertyId) CLEAN_OFFERS_BY_PROP.set(Number(o.propertyId), o);
+    }
+    for (const d of localEnv.cleanListings.demands || []) {
+      if (d?.requirementId) CLEAN_DEMANDS_BY_REQ.set(Number(d.requirementId), d);
+    }
+    return;
+  }
+
+  try {
+    const db = await getDb();
+    if (!db) return;
+    const rows = await db
+      .select()
+      .from(pendingSessions)
+      .where(eq(pendingSessions.jid, CLEAN_LISTINGS_DB_KEY))
+      .limit(1);
+    const data = rows[0]?.sessionData as any;
+    if (data) {
+      for (const o of data.offers || []) {
+        if (o?.propertyId) CLEAN_OFFERS_BY_PROP.set(Number(o.propertyId), o);
+      }
+      for (const d of data.demands || []) {
+        if (d?.requirementId) CLEAN_DEMANDS_BY_REQ.set(Number(d.requirementId), d);
+      }
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export async function submitOfferForCleanReview(params: {
+  propertyId: number;
+  publicRef?: string;
+  propertyType: string;
+  transactionType: string;
+  city: string;
+  generalZone: string;
+  title: string;
+  description: string;
+  price?: string | null;
+  rentPrice?: string | null;
+  currency?: string;
+  areaTotal?: string | null;
+  bedrooms?: number | null;
+  bathrooms?: number | null;
+  garages?: number | null;
+  stratum?: number | null;
+  features?: string[];
+  inspectionInput: OfferCleanlinessInput;
+  approvedMedia?: SavedCleanMediaResult[];
+  privateExpediente: PrivateOfferExpediente;
+  autoApproveIfCleanByAdmin?: string;
+  bolsaEnabled?: boolean;
+}): Promise<CleanOfferInternalRecord> {
+  const db = await getDb();
+  const visCtx = await loadPublicVisibilityContext(db);
+
+  const isGroup = isGroupOrWhatsAppExtractedRecord({
+    origenTipo: params.privateExpediente.origenTipo,
+    origenId: params.privateExpediente.origenId,
+    origenNombre: params.privateExpediente.origenNombre,
+  });
+
+  const eligibleCommercial = isPropertyPubliclyVisible(
+    {
+      agentId: params.privateExpediente.capturingAgentId ?? null,
+      origenTipo: params.privateExpediente.origenTipo ?? null,
+      origenId: params.privateExpediente.origenId ?? null,
+      origenNombre: params.privateExpediente.origenNombre ?? null,
+      available: true,
+      republishToVecyStore: true,
+      visibilityScope: "public_and_agent",
+    },
+    visCtx,
+  );
+
+  const inspection = inspectOfferForCleanliness(params.inspectionInput);
+  const findings = [...inspection.findings];
+
+  if (isGroup) {
+    findings.push("origen de Grupo 1 o grupo externo reservado exclusivamente para Administración");
+  } else if (!eligibleCommercial) {
+    findings.push("publicación no pertenece a inventario propio VECY ni a cuenta con plan Recomendado activo");
+  }
+
+  const publicRef = params.publicRef || `VCY-OF-${params.propertyId}`;
+  const mediaList = Array.isArray(params.approvedMedia) ? params.approvedMedia : [];
+  const sourceRevisionHash = computeListingRevisionHash({
+    title: params.title,
+    description: params.description,
+    price: params.price,
+    rentPrice: params.rentPrice,
+    generalZone: params.generalZone,
+    features: params.features || [],
+    mediaIds: mediaList.map((m) => m.mediaId),
+  });
+
+  let status: CleanRecordStatus =
+    findings.length > 0
+      ? "blocked_contaminated"
+      : params.autoApproveIfCleanByAdmin
+        ? "approved"
+        : "pending_review";
+
+  const nowIso = new Date().toISOString();
+  const record: CleanOfferInternalRecord = {
+    publicRef,
+    propertyId: params.propertyId,
+    propertyType: params.propertyType,
+    transactionType: params.transactionType,
+    city: params.city,
+    generalZone: params.generalZone,
+    title: params.title,
+    description: params.description,
+    price: params.price ?? null,
+    rentPrice: params.rentPrice ?? null,
+    currency: params.currency || "COP",
+    areaTotal: params.areaTotal ?? null,
+    bedrooms: params.bedrooms ?? null,
+    bathrooms: params.bathrooms ?? null,
+    garages: params.garages ?? null,
+    stratum: params.stratum ?? null,
+    features: [...(params.features || [])],
+    approvedPhotos: mediaList.map((m) => m.photoUrl),
+    approvedThumbnails: mediaList.map((m) => m.thumbUrl),
+    mediaIds: mediaList.map((m) => m.mediaId),
+    pdfUrl: `/api/bolsa/ficha/${encodeURIComponent(publicRef)}/pdf`,
+    contactChannel: VECY_PUBLIC_ONLY_CONTACT,
+    bolsaEnabled: status === "approved" && params.bolsaEnabled !== false,
+    status,
+    sourceRevisionHash,
+    findings,
+    privateExpediente: params.privateExpediente,
+    approvedBy: status === "approved" ? params.autoApproveIfCleanByAdmin : undefined,
+    approvedAt: status === "approved" ? nowIso : undefined,
+    updatedAt: nowIso,
+  };
+
+  CLEAN_OFFERS_BY_PROP.set(params.propertyId, record);
+  if (status !== "approved") {
+    notifyPropertyAccessRevoked(params.propertyId);
+  }
+  await persistCleanListingsState();
+  return record;
+}
+
+export async function approveCleanOfferVersion(params: {
+  propertyId: number;
+  approvedByName: string;
+  cleanTitle?: string;
+  cleanDescription?: string;
+  cleanFeatures?: string[];
+  cleanGeneralZone?: string;
+  approvedMedia?: SavedCleanMediaResult[];
+  bolsaEnabled?: boolean;
+}): Promise<CleanOfferInternalRecord> {
+  const current = CLEAN_OFFERS_BY_PROP.get(params.propertyId);
+  if (!current) {
+    throw new Error(`No existe ficha en revisión para la propiedad #${params.propertyId}`);
+  }
+
+  if (
+    isGroupOrWhatsAppExtractedRecord({
+      origenTipo: current.privateExpediente.origenTipo,
+      origenId: current.privateExpediente.origenId,
+      origenNombre: current.privateExpediente.origenNombre,
+    })
+  ) {
+    throw new Error("Las publicaciones extraídas de grupos permanecen reservadas para Administración.");
+  }
+
+  const db = await getDb();
+  const visCtx = await loadPublicVisibilityContext(db);
+  const eligibleCommercial = isPropertyPubliclyVisible(
+    {
+      agentId: current.privateExpediente.capturingAgentId ?? null,
+      origenTipo: current.privateExpediente.origenTipo ?? null,
+      origenId: current.privateExpediente.origenId ?? null,
+      origenNombre: current.privateExpediente.origenNombre ?? null,
+      available: true,
+      republishToVecyStore: true,
+      visibilityScope: "public_and_agent",
+    },
+    visCtx,
+  );
+  if (!eligibleCommercial) {
+    throw new Error("Solo se aprueban fichas de inventario VECY o cuentas con plan Recomendado activo.");
+  }
+
+  const nextTitle = params.cleanTitle ?? current.title;
+  const nextDescription = params.cleanDescription ?? current.description;
+  const nextFeatures = params.cleanFeatures ?? current.features;
+  const nextZone = params.cleanGeneralZone ?? current.generalZone;
+  const nextMediaIds = params.approvedMedia
+    ? params.approvedMedia.map((m) => m.mediaId)
+    : current.mediaIds;
+
+  const recheck = inspectOfferForCleanliness({
+    title: nextTitle,
+    description: nextDescription,
+    features: nextFeatures,
+    photos: params.approvedMedia
+      ? params.approvedMedia.map((m) => ({ url: m.photoUrl, mediaId: m.mediaId }))
+      : current.approvedPhotos.map((u, idx) => ({ url: u, mediaId: current.mediaIds[idx] })),
+    knownAgentNames: current.privateExpediente.capturingAgentName
+      ? [current.privateExpediente.capturingAgentName]
+      : [],
+    knownOwnerNames: current.privateExpediente.ownerName
+      ? [current.privateExpediente.ownerName]
+      : [],
+  });
+
+  if (!recheck.clean) {
+    const blocked: CleanOfferInternalRecord = {
+      ...current,
+      status: "blocked_contaminated",
+      bolsaEnabled: false,
+      findings: recheck.findings,
+      updatedAt: new Date().toISOString(),
+    };
+    CLEAN_OFFERS_BY_PROP.set(params.propertyId, blocked);
+    notifyPropertyAccessRevoked(params.propertyId);
+    await persistCleanListingsState();
+    throw new Error(`No se puede aprobar la ficha hasta limpiar: ${recheck.findings.join("; ")}`);
+  }
+
+  const nowIso = new Date().toISOString();
+  const nextRecord: CleanOfferInternalRecord = {
+    ...current,
+    title: nextTitle,
+    description: nextDescription,
+    features: [...nextFeatures],
+    generalZone: nextZone,
+    approvedPhotos: params.approvedMedia
+      ? params.approvedMedia.map((m) => m.photoUrl)
+      : current.approvedPhotos,
+    approvedThumbnails: params.approvedMedia
+      ? params.approvedMedia.map((m) => m.thumbUrl)
+      : current.approvedThumbnails,
+    mediaIds: nextMediaIds,
+    status: "approved",
+    bolsaEnabled: params.bolsaEnabled !== false,
+    findings: [],
+    sourceRevisionHash: computeListingRevisionHash({
+      title: nextTitle,
+      description: nextDescription,
+      price: current.price,
+      rentPrice: current.rentPrice,
+      generalZone: nextZone,
+      features: nextFeatures,
+      mediaIds: nextMediaIds,
+    }),
+    approvedBy: params.approvedByName,
+    approvedAt: nowIso,
+    revokedAt: undefined,
+    revokeReason: undefined,
+    updatedAt: nowIso,
+  };
+
+  CLEAN_OFFERS_BY_PROP.set(params.propertyId, nextRecord);
+  await persistCleanListingsState();
+  return nextRecord;
+}
+
+export async function markOfferModifiedNeedsRevalidation(params: {
+  propertyId: number;
+  changedTitle?: string;
+  changedDescription?: string;
+  changedPrice?: string | null;
+}): Promise<CleanOfferInternalRecord | null> {
+  const current = CLEAN_OFFERS_BY_PROP.get(params.propertyId);
+  if (!current) return null;
+
+  const newHash = computeListingRevisionHash({
+    title: params.changedTitle ?? current.title,
+    description: params.changedDescription ?? current.description,
+    price: params.changedPrice !== undefined ? params.changedPrice : current.price,
+    rentPrice: current.rentPrice,
+    generalZone: current.generalZone,
+    features: current.features,
+    mediaIds: current.mediaIds,
+  });
+
+  const nextRecord: CleanOfferInternalRecord = {
+    ...current,
+    title: params.changedTitle ?? current.title,
+    description: params.changedDescription ?? current.description,
+    price: params.changedPrice !== undefined ? params.changedPrice : current.price,
+    sourceRevisionHash: newHash,
+    status: "needs_revalidation",
+    bolsaEnabled: false,
+    findings: ["ficha modificada posterior a su aprobación; requiere revalidación administrativa"],
+    updatedAt: new Date().toISOString(),
+  };
+
+  CLEAN_OFFERS_BY_PROP.set(params.propertyId, nextRecord);
+  notifyPropertyAccessRevoked(params.propertyId);
+  await persistCleanListingsState();
+  return nextRecord;
+}
+
+export async function revokeCleanOfferVersion(params: {
+  propertyId: number;
+  reason: string;
+  revokedByName: string;
+}): Promise<CleanOfferInternalRecord | null> {
+  const current = CLEAN_OFFERS_BY_PROP.get(params.propertyId);
+  if (!current) return null;
+
+  const nowIso = new Date().toISOString();
+  const nextRecord: CleanOfferInternalRecord = {
+    ...current,
+    status: "revoked",
+    bolsaEnabled: false,
+    revokedAt: nowIso,
+    revokeReason: `${params.reason} (por ${params.revokedByName})`,
+    updatedAt: nowIso,
+  };
+
+  CLEAN_OFFERS_BY_PROP.set(params.propertyId, nextRecord);
+  notifyPropertyAccessRevoked(params.propertyId);
+  await persistCleanListingsState();
+  return nextRecord;
+}
+
+export async function submitDemandForCleanReview(params: {
+  requirementId: number;
+  publicRef?: string;
+  transactionType: string;
+  propertyType: string;
+  city: string;
+  generalZone: string;
+  budgetMin?: string | null;
+  budgetMax?: string | null;
+  areaMin?: string | null;
+  bedroomsMin?: number | null;
+  bathroomsMin?: number | null;
+  garagesMin?: number | null;
+  summary: string;
+  features?: string[];
+  knownPersonNames?: string[];
+  privateExpediente: PrivateDemandExpediente;
+  autoApproveIfCleanByAdmin?: string;
+}): Promise<CleanDemandInternalRecord> {
+  const db = await getDb();
+  const visCtx = await loadPublicVisibilityContext(db);
+
+  const isGroup = isGroupOrWhatsAppExtractedRecord({
+    origenTipo: params.privateExpediente.origenTipo,
+    origenId: params.privateExpediente.origenId,
+    origenNombre: params.privateExpediente.origenNombre,
+  });
+
+  const eligibleCommercial = isRequirementPubliclyVisible(
+    {
+      userId: params.privateExpediente.userId ?? null,
+      origenTipo: params.privateExpediente.origenTipo ?? null,
+      origenId: params.privateExpediente.origenId ?? null,
+      origenNombre: params.privateExpediente.origenNombre ?? null,
+      status: "active",
+      publishToReqStore: true,
+    },
+    visCtx,
+  );
+
+  const inspection = inspectDemandForCleanliness({
+    summary: params.summary,
+    generalZone: params.generalZone,
+    features: params.features,
+    knownPersonNames: params.knownPersonNames,
+  });
+
+  const findings = [...inspection.findings];
+  if (isGroup) {
+    findings.push("demanda extraída de grupo WhatsApp reservada exclusivamente para Administración");
+  } else if (!eligibleCommercial) {
+    findings.push("demanda no pertenece a inventario VECY ni a cuenta con plan Recomendado activo");
+  }
+
+  const status: CleanRecordStatus =
+    findings.length > 0
+      ? "blocked_contaminated"
+      : params.autoApproveIfCleanByAdmin
+        ? "approved"
+        : "pending_review";
+
+  const nowIso = new Date().toISOString();
+  const record: CleanDemandInternalRecord = {
+    publicRef: params.publicRef || `VCY-DM-${params.requirementId}`,
+    requirementId: params.requirementId,
+    transactionType: params.transactionType,
+    propertyType: params.propertyType,
+    city: params.city,
+    generalZone: params.generalZone,
+    budgetMin: params.budgetMin ?? null,
+    budgetMax: params.budgetMax ?? null,
+    areaMin: params.areaMin ?? null,
+    bedroomsMin: params.bedroomsMin ?? null,
+    bathroomsMin: params.bathroomsMin ?? null,
+    garagesMin: params.garagesMin ?? null,
+    summary: params.summary,
+    features: [...(params.features || [])],
+    contactChannel: VECY_PUBLIC_ONLY_CONTACT,
+    ctaLabel: "Tengo un inmueble para esta demanda",
+    contactShielded: true,
+    status,
+    sourceRevisionHash: computeListingRevisionHash({
+      summary: params.summary,
+      generalZone: params.generalZone,
+      budgetMax: params.budgetMax,
+      features: params.features || [],
+    }),
+    findings,
+    privateExpediente: params.privateExpediente,
+    approvedBy: status === "approved" ? params.autoApproveIfCleanByAdmin : undefined,
+    approvedAt: status === "approved" ? nowIso : undefined,
+    updatedAt: nowIso,
+  };
+
+  CLEAN_DEMANDS_BY_REQ.set(params.requirementId, record);
+  await persistCleanListingsState();
+  return record;
+}
+
+export async function approveCleanDemandVersion(params: {
+  requirementId: number;
+  approvedByName: string;
+  cleanSummary?: string;
+  cleanGeneralZone?: string;
+  cleanFeatures?: string[];
+}): Promise<CleanDemandInternalRecord> {
+  const current = CLEAN_DEMANDS_BY_REQ.get(params.requirementId);
+  if (!current) {
+    throw new Error(`No existe demanda en revisión #${params.requirementId}`);
+  }
+
+  if (
+    isGroupOrWhatsAppExtractedRecord({
+      origenTipo: current.privateExpediente.origenTipo,
+      origenId: current.privateExpediente.origenId,
+      origenNombre: current.privateExpediente.origenNombre,
+    })
+  ) {
+    throw new Error("Las demandas recolectadas en grupos permanecen reservadas para Administración.");
+  }
+
+  const nextSummary = params.cleanSummary ?? current.summary;
+  const nextZone = params.cleanGeneralZone ?? current.generalZone;
+  const nextFeatures = params.cleanFeatures ?? current.features;
+
+  const recheck = inspectDemandForCleanliness({
+    summary: nextSummary,
+    generalZone: nextZone,
+    features: nextFeatures,
+    knownPersonNames: current.privateExpediente.requesterName
+      ? [current.privateExpediente.requesterName]
+      : [],
+  });
+
+  if (!recheck.clean) {
+    const blocked: CleanDemandInternalRecord = {
+      ...current,
+      status: "blocked_contaminated",
+      findings: recheck.findings,
+      updatedAt: new Date().toISOString(),
+    };
+    CLEAN_DEMANDS_BY_REQ.set(params.requirementId, blocked);
+    await persistCleanListingsState();
+    throw new Error(`Demanda contiene datos sensibles pendientes de limpiar: ${recheck.findings.join("; ")}`);
+  }
+
+  const nowIso = new Date().toISOString();
+  const approved: CleanDemandInternalRecord = {
+    ...current,
+    summary: nextSummary,
+    generalZone: nextZone,
+    features: [...nextFeatures],
+    status: "approved",
+    findings: [],
+    approvedBy: params.approvedByName,
+    approvedAt: nowIso,
+    revokedAt: undefined,
+    revokeReason: undefined,
+    updatedAt: nowIso,
+  };
+
+  CLEAN_DEMANDS_BY_REQ.set(params.requirementId, approved);
+  await persistCleanListingsState();
+  return approved;
+}
+
+export async function revokeCleanDemandVersion(params: {
+  requirementId: number;
+  reason: string;
+  revokedByName: string;
+}): Promise<CleanDemandInternalRecord | null> {
+  const current = CLEAN_DEMANDS_BY_REQ.get(params.requirementId);
+  if (!current) return null;
+  const nowIso = new Date().toISOString();
+  const next: CleanDemandInternalRecord = {
+    ...current,
+    status: "revoked",
+    revokedAt: nowIso,
+    revokeReason: `${params.reason} (por ${params.revokedByName})`,
+    updatedAt: nowIso,
+  };
+  CLEAN_DEMANDS_BY_REQ.set(params.requirementId, next);
+  await persistCleanListingsState();
+  return next;
+}
+
+export function isOfferBlockedOrRevokedByCleanGate(propertyId: number): boolean {
+  const rec = CLEAN_OFFERS_BY_PROP.get(Number(propertyId));
+  if (!rec) return false;
+  return rec.status !== "approved";
+}
+
+export function isDemandBlockedOrRevokedByCleanGate(requirementId: number): boolean {
+  const rec = CLEAN_DEMANDS_BY_REQ.get(Number(requirementId));
+  if (!rec) return false;
+  return rec.status !== "approved";
+}
+
+export function getApprovedCleanOfferByPropertyId(propertyId: number): CleanOfferPublicView | null {
+  const rec = CLEAN_OFFERS_BY_PROP.get(Number(propertyId));
+  if (!rec || rec.status !== "approved") return null;
+  return toPublicCleanOfferPayload(rec);
+}
+
+export function getApprovedCleanOfferByPublicRef(publicRef: string): CleanOfferPublicView | null {
+  const cleanRef = String(publicRef || "").trim();
+  for (const rec of CLEAN_OFFERS_BY_PROP.values()) {
+    if (rec.publicRef === cleanRef && rec.status === "approved") {
+      return toPublicCleanOfferPayload(rec);
+    }
+  }
+  return null;
+}
+
+export function listApprovedCleanOffers(): CleanOfferPublicView[] {
+  return Array.from(CLEAN_OFFERS_BY_PROP.values())
+    .filter((rec) => rec.status === "approved" && rec.bolsaEnabled)
+    .map(toPublicCleanOfferPayload);
+}
+
+export function listApprovedCleanDemands(): CleanDemandPublicView[] {
+  return Array.from(CLEAN_DEMANDS_BY_REQ.values())
+    .filter((rec) => rec.status === "approved")
+    .map(toPublicCleanDemandPayload);
+}
+
+export function listAllCleanOffersForAdmin(): CleanOfferInternalRecord[] {
+  return Array.from(CLEAN_OFFERS_BY_PROP.values());
+}
+
+export function listAllCleanDemandsForAdmin(): CleanDemandInternalRecord[] {
+  return Array.from(CLEAN_DEMANDS_BY_REQ.values());
+}
+
+export function isMediaIdAuthorized(mediaId: string): boolean {
+  const cleanId = String(mediaId || "").trim();
+  if (!cleanId) return false;
+  for (const rec of CLEAN_OFFERS_BY_PROP.values()) {
+    if (rec.status === "approved" && rec.mediaIds.includes(cleanId)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function resetCleanListingPilotStateForTests(): void {
+  CLEAN_OFFERS_BY_PROP.clear();
+  CLEAN_DEMANDS_BY_REQ.clear();
+}
+
+registerMediaAuthorizationChecker(isMediaIdAuthorized);

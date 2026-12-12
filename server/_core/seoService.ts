@@ -5,6 +5,7 @@ import {
   isPropertyPubliclyVisible,
   loadPublicVisibilityContext,
 } from "./publicVisibilityPolicy";
+import { isOfferBlockedOrRevokedByCleanGate } from "./cleanListingPilotService";
 
 export const CANONICAL_SEO_ORIGIN = "https://vecygroup.com";
 
@@ -139,7 +140,7 @@ export async function getDynamicSitemapXml(origin: string = CANONICAL_SEO_ORIGIN
           .orderBy(desc(properties.updatedAt), desc(properties.id)),
       ]);
       return rows
-        .filter((p) => isPropertyPubliclyVisible(p, visibilityCtx))
+        .filter((p) => isPropertyPubliclyVisible(p, visibilityCtx) && !isOfferBlockedOrRevokedByCleanGate(p.id))
         .slice(0, 200)
         .map((p) => ({ id: p.id, updatedAt: p.updatedAt }));
     };

@@ -22,6 +22,10 @@ import {
   isPropertyPubliclyVisibleInDb,
   loadPublicVisibilityContext,
 } from "../_core/publicVisibilityPolicy";
+import {
+  getApprovedCleanOfferByPropertyId,
+  isOfferBlockedOrRevokedByCleanGate,
+} from "../_core/cleanListingPilotService";
 
 const propertyInputSchema = z.object({
   name: z.string().min(2),
@@ -160,6 +164,23 @@ const propertyFields = {
 function stripInternalVisibilityFields<T extends Record<string, any>>(item: T): T {
   const { origenTipo: _ot, origenId: _oi, origenNombre: _on, canonicalExternalId: _ce, ...rest } = item;
   return rest as T;
+}
+
+function applyApprovedCleanOfferProjection<T extends Record<string, any>>(item: T): T {
+  const clean = getApprovedCleanOfferByPropertyId(Number(item.id));
+  if (!clean) return item;
+  return {
+    ...item,
+    name: clean.title,
+    description: clean.description,
+    zone: clean.generalZone,
+    addressNeighborhood: clean.generalZone,
+    images: clean.approvedPhotos.length > 0 ? clean.approvedPhotos : item.images,
+    cleanPublicRef: clean.publicRef,
+    cleanPdfUrl: clean.pdfUrl,
+    cleanThumbnails: clean.approvedThumbnails,
+    contactChannel: clean.contactChannel,
+  };
 }
 
 /**
@@ -697,11 +718,17 @@ export const propertiesRouter = router({
       const offset = input?.offset || 0;
       const limit = input?.limit || 100;
       const visibleItems = rawItems
-        .filter((item) => isPropertyPubliclyVisible(item, visibilityCtx))
+        .filter(
+          (item) =>
+            isPropertyPubliclyVisible(item, visibilityCtx) &&
+            !isOfferBlockedOrRevokedByCleanGate(item.id),
+        )
         .slice(offset, offset + limit);
 
       return visibleItems.map((item) =>
-        sanitizePropertyForPublicResponse(stripInternalVisibilityFields(item), { isAdmin: false })
+        applyApprovedCleanOfferProjection(
+          sanitizePropertyForPublicResponse(stripInternalVisibilityFields(item), { isAdmin: false }),
+        ),
       );
     }),
 
@@ -737,8 +764,10 @@ export const propertiesRouter = router({
           .orderBy(...orderClauses),
       ]);
 
-      const visibleItems = rawItems.filter((item) =>
-        isPropertyPubliclyVisible(item, visibilityCtx)
+      const visibleItems = rawItems.filter(
+        (item) =>
+          isPropertyPubliclyVisible(item, visibilityCtx) &&
+          !isOfferBlockedOrRevokedByCleanGate(item.id),
       );
       const total = visibleItems.length;
       const totalPages = Math.max(1, Math.ceil(total / pageSize));
@@ -746,7 +775,9 @@ export const propertiesRouter = router({
 
       return {
         items: pagedItems.map((item) =>
-          sanitizePropertyForPublicResponse(stripInternalVisibilityFields(item), { isAdmin: false })
+          applyApprovedCleanOfferProjection(
+            sanitizePropertyForPublicResponse(stripInternalVisibilityFields(item), { isAdmin: false }),
+          ),
         ),
         total,
         page,
@@ -794,13 +825,14 @@ export const propertiesRouter = router({
           Number(ctx.user!.id) === Number(result.agentId);
         if (!isOwnDirectOwner) {
           const publiclyVisible = await isPropertyPubliclyVisibleInDb(db, result);
-          if (!publiclyVisible) {
+          if (!publiclyVisible || isOfferBlockedOrRevokedByCleanGate(result.id)) {
             throw new TRPCError({ code: "NOT_FOUND" });
           }
         }
       }
 
-      return sanitizePropertyForPublicResponse(result, { isAdmin });
+      const sanitized = sanitizePropertyForPublicResponse(result, { isAdmin });
+      return isAdmin ? sanitized : applyApprovedCleanOfferProjection(sanitized);
     }),
 
   // --- IMPORTADOR INTELIGENTE POR URL (2 PASOS — SIN COPIA DE MEDIOS EXTERNOS) ---

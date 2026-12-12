@@ -38,6 +38,8 @@ const StealthPropertyView = lazy(() => import("./pages/StealthPropertyView"));
 const UnbrandedFicha = lazy(() => import("./pages/UnbrandedFicha"));
 const Agenda = lazy(() => import("./pages/Agenda"));
 const RedColaboracion = lazy(() => import("./pages/RedColaboracion"));
+const BolsaPilot = lazy(() => import("./pages/BolsaPilot"));
+const BolsaCleanFichaView = lazy(() => import("./pages/BolsaCleanFichaView"));
 const RequirementsMarketplace = lazy(() => import("./pages/RequirementsMarketplace"));
 const NuestraHistoria = lazy(() => import("./pages/NuestraHistoria"));
 const JanIAConsole = lazy(() => import("./pages/JanIAConsole"));
@@ -89,6 +91,8 @@ function Router() {
         <Route path={"/agendar"} component={Agenda} />
         <Route path={"/agenda/:propertyId"} component={Agenda} />
         <Route path={"/red-colaboracion"} component={RedColaboracion} />
+        <Route path={"/bolsa"} component={BolsaPilot} />
+        <Route path={"/bolsa/ficha/:token"} component={BolsaCleanFichaView} />
         <Route path={"/historia"} component={NuestraHistoria} />
         <Route path={"/jania"} component={JanIAConsole} />
         <Route path={"/terminos-y-condiciones"} component={TerminosCondiciones} />
