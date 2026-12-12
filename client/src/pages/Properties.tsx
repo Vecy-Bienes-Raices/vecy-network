@@ -13,6 +13,7 @@ import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import NetworkBackground from '@/components/NetworkBackground';
 import PropertyCard from '@/components/PropertyCard';
+import { VecyPageHeader, VecyStatusBadge } from '@/components/ui/VecyDesignPrimitives';
 import React, { useMemo, useState, useEffect } from 'react';
 import { useLocation } from 'wouter';
 import { trpc } from '@/lib/trpc';
@@ -145,72 +146,48 @@ export default function Properties() {
     <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-background text-foreground selection:bg-primary/30">
       <Navbar />
 
-      {/* ── HERO SECTION GOLD LUXURY ── */}
-      <section className="relative pt-28 sm:pt-36 pb-12 sm:pb-16 overflow-hidden border-b border-white/5 bg-gradient-to-b from-black via-zinc-950 to-background">
-        <NetworkBackground />
-        {/* Glow de fondo */}
-        <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-[650px] h-[320px] bg-primary/10 rounded-full blur-[120px] pointer-events-none" />
+      <main id="main-content" tabIndex={-1}>
+        {/* ── ENCABEZADO UNIFICADO VECY ── */}
+        <section className="relative pt-24 sm:pt-28 pb-6 sm:pb-8 overflow-hidden border-b border-[color:var(--vecy-border-subtle)] bg-gradient-to-b from-[var(--vecy-black)] via-[var(--vecy-graphite)] to-[var(--vecy-black)]">
+          <div className="vecy-page-shell relative z-10">
+            <VecyPageHeader
+              eyebrow="VECY Bienes Raíces"
+              title="Ofertas"
+              subtitle="Inmuebles verificados con visitas coordinadas por VECY."
+              meta={
+                <VecyStatusBadge
+                  status="info"
+                  label={`${totalItems} ofertas disponibles`}
+                  data-testid="ofertas-total-badge"
+                />
+              }
+              actions={
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenPublishOffer('text')}
+                    className="btn-gold text-xs px-5 py-2.5 inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    <PlusCircle className="w-4 h-4 text-black" aria-hidden="true" />
+                    <span>Publicar oferta</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenPublishOffer('url')}
+                    className="btn-gold-outline text-xs px-5 py-2.5 inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    <Link2 className="w-4 h-4 text-[var(--vecy-gold)]" aria-hidden="true" />
+                    <span>Importar enlace</span>
+                  </button>
+                </>
+              }
+            />
+          </div>
+        </section>
 
-        <div className="container relative z-10 text-center max-w-4xl mx-auto px-4">
-          <ScrollReveal delay={0.1}>
-            <div className="flex items-center justify-center gap-3 mb-6">
-              <span className="vecy-accent-tag">Red Colaborativa de Inmuebles Auditados</span>
-              <div className="h-px w-12 bg-primary/40"></div>
-            </div>
-
-            <h1 className="flex flex-col items-center mb-6">
-              <span className="font-['Audiowide'] text-white text-3xl sm:text-5xl md:text-7xl lg:text-8xl tracking-[0.1em] sm:tracking-[0.16em] uppercase leading-none drop-shadow-[0_4px_30px_rgba(255,255,255,0.2)]">
-                TIENDA DE
-              </span>
-              <span className="font-['Audiowide'] text-gradient-gold text-2xl sm:text-3xl md:text-4xl lg:text-5xl tracking-[0.2em] sm:tracking-[0.25em] uppercase leading-tight mt-3">
-                OFERTAS
-              </span>
-            </h1>
-
-            <p className="vecy-subtitle max-w-2xl mx-auto mb-10 text-base sm:text-xl md:text-2xl leading-relaxed text-zinc-300">
-              Explora inventario inmobiliario verificado en tiempo real. Contacta captadores oficiales, coordina visitas y cierra negocios con respaldo legal.
-              <span className="text-white font-bold block mt-3 uppercase tracking-widest text-xs sm:text-sm">
-                Inmuebles Auditados con Respaldo Jurídico
-              </span>
-            </p>
-
-            {/* ── Contador de Ofertas Auditadas y Acción Principal Contextual Única ── */}
-            <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4">
-              <div className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-zinc-900/90 border border-white/10 shadow-lg backdrop-blur-md">
-                <Home className="w-4 h-4 text-primary" />
-                <span className="text-xs font-black uppercase tracking-widest text-zinc-300">
-                  Ofertas Activas:
-                </span>
-                <span className="px-2.5 py-0.5 rounded-full text-xs bg-primary/20 text-primary font-black">
-                  {totalItems}
-                </span>
-              </div>
-
-              <button
-                onClick={() => handleOpenPublishOffer('text')}
-                className="btn-gold w-full sm:w-auto justify-center px-7 py-3.5 text-xs tracking-widest uppercase font-black gap-2.5 inline-flex items-center shadow-[0_0_30px_rgba(212,175,55,0.4)] hover:scale-105 transition-all cursor-pointer"
-                title="Publicar nuevo inmueble u oferta con asistencia instantánea de JanIA"
-              >
-                <PlusCircle className="w-4 h-4 text-black" />
-                <span>+ PUBLICAR OFERTA</span>
-              </button>
-
-              <button
-                onClick={() => handleOpenPublishOffer('url')}
-                className="btn-gold-outline w-full sm:w-auto justify-center px-6 py-3.5 text-xs tracking-widest uppercase font-black gap-2 inline-flex items-center hover:scale-105 transition-all cursor-pointer"
-                title="Importar ficha técnica desde enlaces públicos de portales o CRM externos"
-              >
-                <Link2 className="w-4 h-4 text-primary" />
-                <span>IMPORTAR POR URL</span>
-              </button>
-            </div>
-          </ScrollReveal>
-        </div>
-      </section>
-
-      {/* ── BARRA DE FILTROS, BÚSQUEDA Y CONTROL ── */}
-      <section className="py-4 sm:py-6 bg-zinc-950 border-b border-white/10 sticky top-20 z-30 shadow-2xl transition-all">
-        <div className="container space-y-3 sm:space-y-4">
+        {/* ── BARRA DE FILTROS, BÚSQUEDA Y CONTROL ── */}
+        <section className="py-4 sm:py-5 bg-[var(--vecy-black)] border-b border-[color:var(--vecy-border-subtle)] sticky top-20 z-30 shadow-2xl">
+          <div className="vecy-page-shell space-y-3 sm:space-y-4">
           {/* Fila 1: Filtros de Tipología en Chips con Desplazamiento Táctil Elástico */}
           <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none touch-pan-x overscroll-x-contain select-none">
             {FILTER_CONFIG.map((f) => {
@@ -245,11 +222,12 @@ export default function Properties() {
               />
               {searchQuery && (
                 <button
+                  type="button"
                   onClick={() => setSearchQuery('')}
                   className="absolute right-3 top-3 text-zinc-400 hover:text-white transition-colors cursor-pointer"
-                  title="Borrar búsqueda"
+                  aria-label="Borrar búsqueda"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               )}
             </div>
@@ -352,7 +330,7 @@ export default function Properties() {
         <div className="container">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8 pb-4 border-b border-white/5">
             <div>
-              <h2 className="vecy-title-section text-xl sm:text-2xl font-black uppercase tracking-tight flex items-center gap-3">
+              <h2 className="vecy-title-section font-['Audiowide'] text-xl sm:text-2xl font-black uppercase tracking-tight flex items-center gap-3">
                 <span>{totalItems} {totalItems === 1 ? 'Oferta Disponible' : 'Ofertas Disponibles'}</span>
                 {activeFilter !== 'all' && (
                   <span className="text-xs px-2.5 py-1 rounded-full bg-primary/20 text-primary border border-primary/30 font-bold uppercase">
@@ -447,7 +425,7 @@ export default function Properties() {
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-8">
+              <div className="vecy-grid-cards grid-cols-1 md:grid-cols-2 lg:grid-cols-3" data-testid="ofertas-grid">
                 {paginatedProperties.map((prop, idx) => {
                   const images = prop.images as string[] | null;
                   const area = prop.areaTotal ? Number(prop.areaTotal) : 0;
@@ -472,7 +450,7 @@ export default function Properties() {
                         parking={prop.garages || 0}
                         piso={piso}
                         yearBuilt={prop.yearBuilt || undefined}
-                        image={images?.[0] || 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?q=80&w=2070&auto=format&fit=crop'}
+                        image={images?.[0] || ''}
                         gallery={images || []}
                         featured={prop.featured || false}
                         amenities={prop.amenities}
@@ -567,21 +545,24 @@ export default function Properties() {
             </p>
             <div className="flex flex-wrap items-center justify-center gap-4">
               <button 
+                type="button"
                 onClick={() => handleOpenPublishOffer('text')}
-                className="btn-gold px-8 py-4 text-xs font-black tracking-widest uppercase cursor-pointer"
+                className="btn-gold px-8 py-3.5 text-xs font-black uppercase cursor-pointer"
               >
-                + SUBIR MI INMUEBLE AHORA
+                Publicar oferta
               </button>
               <button 
+                type="button"
                 onClick={() => navigate('/demandas')}
-                className="btn-gold-outline px-8 py-4 text-xs font-black tracking-widest uppercase cursor-pointer"
+                className="btn-gold-outline px-8 py-3.5 text-xs font-bold uppercase cursor-pointer"
               >
-                VER DEMANDAS ACTIVAS
+                Ver demandas
               </button>
             </div>
           </ScrollReveal>
         </div>
       </section>
+      </main>
 
       <Footer />
 

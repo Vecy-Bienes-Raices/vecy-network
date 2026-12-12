@@ -72,13 +72,20 @@ function AuthorizationCheckbox({ formData, handleChange, isAgentView, error }) {
   );
 }
 
-function AgendaForm({ propertyName, propertyCode, propertyAddress, isLocked, bolsaContext, agentId, customLogo, onSuccess }) {
+function AgendaForm({ propertyName, propertyCode, propertyAddress, isLocked, bolsaContext, agentId, customLogo, authUser, onSuccess }) {
   const [, navigate] = useLocation();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [formErrors, setFormErrors] = useState({});
   const [consentGiven, setConsentGiven] = useState(false);
   const [session, setSession] = useState(null);
+  const effectiveSession = session || (authUser ? {
+    user: {
+      id: authUser.id,
+      email: authUser.email || '',
+      user_metadata: { full_name: authUser.name || '' },
+    },
+  } : null);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [copied, setCopied] = useState(false);
   const verifyIdentityMutation = trpc.agenda.verifyIdentity.useMutation();
@@ -1288,10 +1295,10 @@ function AgendaForm({ propertyName, propertyCode, propertyAddress, isLocked, bol
 
   return (
     <>
-      <form noValidate onSubmit={handleSubmit}>
+      <form noValidate onSubmit={handleSubmit} className="vecy-surface-card p-5 sm:p-8">
         <div className="text-center mb-8">
-          <h2 className="text-3xl sm:text-4xl font-bold tracking-tight mt-1 block">
-            <span className="title-gold-gradient">Verificación de Identidad</span>
+          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight mt-1 block">
+            <span className="title-gold-gradient">Verificación y cita</span>
           </h2>
           <Link to="/" className="text-soft-gold text-sm hover:underline mt-2 inline-block opacity-70 hover:opacity-100 transition-opacity">← Volver a Vecy Bienes Raíces</Link>
         </div>
@@ -1350,22 +1357,24 @@ function AgendaForm({ propertyName, propertyCode, propertyAddress, isLocked, bol
         {/* SECCIÓN AUTENTICACIÓN */}
         <fieldset className="border-t-2 border-soft-gold pt-6 mb-10">
           <legend className="text-xl font-semibold section-legend-gold px-2 -ml-2">Identificación</legend>
-          {session ? (
+          {effectiveSession ? (
             <div className="flex items-center justify-between p-4 bg-vecy-card border border-soft-gold/40 rounded-lg">
               <div>
                 <p className="text-xs uppercase tracking-widest text-soft-gold font-semibold">Sesión activa</p>
-                <p className="text-off-white font-medium">{session.user.email}</p>
+                <p className="text-off-white font-medium">{effectiveSession.user.email}</p>
                 {formData.solicitante_nombre && (
                   <p className="text-xs text-vecy-muted mt-0.5">Perfil: {formData.solicitante_nombre}</p>
                 )}
               </div>
-              <button
-                type="button"
-                onClick={() => supabase.auth.signOut()}
-                className="text-xs text-red-400 hover:text-red-300 hover:underline transition-colors"
-              >
-                Cerrar sesión
-              </button>
+              {session && (
+                <button
+                  type="button"
+                  onClick={() => supabase.auth.signOut()}
+                  className="text-xs text-red-400 hover:text-red-300 hover:underline transition-colors"
+                >
+                  Cerrar sesión
+                </button>
+              )}
             </div>
           ) : (
             <div className="text-center p-6 bg-vecy-card border border-vecy-border rounded-lg">
@@ -1385,15 +1394,15 @@ function AgendaForm({ propertyName, propertyCode, propertyAddress, isLocked, bol
 
         {!consentGiven && (
           <fieldset
-            className={`border-t-2 border-soft-gold pt-6 mb-10 transition-all duration-500 ${!session ? 'opacity-50 grayscale pointer-events-none' : 'opacity-100'}`}
+            className={`border-t-2 border-soft-gold pt-6 mb-10 transition-all duration-500 ${!effectiveSession ? 'opacity-50 grayscale pointer-events-none' : 'opacity-100'}`}
           >
             <legend className="text-xl font-semibold section-legend-gold px-2 -ml-2">Consentimiento de Datos</legend>
             <p className="text-off-white/80 mt-2">Para continuar, es necesario tu consentimiento. Al hacer clic en "Sí, autorizo", confirmas que has leído y aceptas nuestra <Link to="/politica-privacidad" target="_blank" rel="noopener noreferrer" className="font-semibold text-soft-gold hover:underline">Política de Privacidad</Link> y nuestros <Link to="/terminos-y-condiciones" target="_blank" rel="noopener noreferrer" className="font-semibold text-soft-gold hover:underline">Términos y Condiciones</Link>.</p>
             <div className="mt-6 flex gap-4">
-              <button type="button" onClick={handleConsent} disabled={!session} className="bg-esmeralda hover:bg-green-500 text-white font-bold py-2 px-6 rounded-lg transition-all duration-300 shadow-lg hover:shadow-2xl hover:shadow-green-500/50 disabled:cursor-not-allowed">Sí, autorizo</button>
-              <button type="button" onClick={handleDecline} disabled={!session} className="bg-red-600 hover:bg-red-500 text-white font-bold py-2 px-6 rounded-lg transition-all duration-300 shadow-lg hover:shadow-2xl hover:shadow-red-500/50 disabled:cursor-not-allowed">NO</button>
+              <button type="button" data-testid="agenda-consent-yes" onClick={handleConsent} disabled={!effectiveSession} className="bg-esmeralda hover:bg-green-500 text-white font-bold py-2 px-6 rounded-lg transition-all duration-300 shadow-lg hover:shadow-2xl hover:shadow-green-500/50 disabled:cursor-not-allowed">Sí, autorizo</button>
+              <button type="button" onClick={handleDecline} disabled={!effectiveSession} className="bg-red-600 hover:bg-red-500 text-white font-bold py-2 px-6 rounded-lg transition-all duration-300 shadow-lg hover:shadow-2xl hover:shadow-red-500/50 disabled:cursor-not-allowed">NO</button>
             </div>
-            {!session && <p className="text-soft-gold text-sm mt-4 font-semibold animate-pulse">🔒 Inicia sesión arriba para habilitar esta opción.</p>}
+            {!effectiveSession && <p className="text-soft-gold text-sm mt-4 font-semibold animate-pulse">🔒 Inicia sesión arriba para habilitar esta opción.</p>}
           </fieldset>
         )}
 
@@ -1615,6 +1624,7 @@ function AgendaForm({ propertyName, propertyCode, propertyAddress, isLocked, bol
               <div className="mt-8 text-center">
                 <button 
                   type="submit" 
+                  data-testid="agenda-submit-btn"
                   disabled={isSubmitting || isValidatingDoc || isValidatingClientDoc || validatingAcompIndex !== null || !!identityError || (showAgentSections && !!clientIdentityError) || Object.values(acompErrors).some(Boolean)}
                   className={`w-full sm:w-auto px-10 py-3.5 font-extrabold uppercase tracking-widest text-xs rounded-xl transition-all transform hover:-translate-y-0.5 disabled:cursor-not-allowed ${
                     (identityError || (showAgentSections && clientIdentityError) || Object.values(acompErrors).some(Boolean))
@@ -1633,7 +1643,7 @@ function AgendaForm({ propertyName, propertyCode, propertyAddress, isLocked, bol
                   ) : (identityError || (showAgentSections && clientIdentityError) || Object.values(acompErrors).some(Boolean)) ? (
                     '⚠️ Bloqueado: Corrige el documento para agendar'
                   ) : (
-                    'Confirmar y Agendar Visita'
+                    'Agendar visita'
                   )}
                 </button>
               </div>

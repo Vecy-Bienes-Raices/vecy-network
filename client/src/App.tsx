@@ -1,5 +1,6 @@
 // @ts-nocheck
 import React, { useEffect, useState, Suspense, lazy } from "react";
+import { MotionConfig } from "framer-motion";
 import { hasStoredSupabaseSession, INITIAL_URL_HAS_OAUTH_SUCCESS, supabase } from "@/lib/supabase";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -322,20 +323,22 @@ function OAuthRedirectRestorer({ children }: { children: React.ReactNode }) {
 function App() {
   return (
     <ErrorBoundary>
-      <ThemeProvider
-        defaultTheme="dark"
-        storageKey="vecy-ui-theme"
-      >
-        <TooltipProvider>
-          <Toaster />
-          <OAuthRedirectRestorer>
-            <ScrollToTop />
-            <Router />
-            <FloatingScrollToTop />
-            <JanIAFloatingButton />
-          </OAuthRedirectRestorer>
-        </TooltipProvider>
-      </ThemeProvider>
+      <MotionConfig reducedMotion="user">
+        <ThemeProvider
+          defaultTheme="dark"
+          storageKey="vecy-ui-theme"
+        >
+          <TooltipProvider>
+            <Toaster />
+            <OAuthRedirectRestorer>
+              <ScrollToTop />
+              <Router />
+              <FloatingScrollToTop />
+              <JanIAFloatingButton />
+            </OAuthRedirectRestorer>
+          </TooltipProvider>
+        </ThemeProvider>
+      </MotionConfig>
     </ErrorBoundary>
   );
 }

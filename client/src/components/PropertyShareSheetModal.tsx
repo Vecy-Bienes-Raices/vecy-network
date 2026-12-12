@@ -202,9 +202,9 @@ export default function PropertyShareSheetModal({
         {/* Cabecera */}
         <div className="flex items-start justify-between gap-4 border-b border-[#bf953f]/20 pb-4">
           <div className="min-w-0">
-            <h1 id={titleId} className="text-base sm:text-lg font-black uppercase tracking-wider text-[#d4af37]">
+            <h2 id={titleId} className="text-base sm:text-lg font-black uppercase tracking-wider text-[#d4af37]">
               Compartir Ficha del Inmueble
-            </h1>
+            </h2>
             <p className="text-xs text-zinc-400 truncate mt-0.5">
               {property?.name || `Inmueble #${propertyId}`}
             </p>

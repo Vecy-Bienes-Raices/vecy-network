@@ -6,6 +6,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import Navbar from "@/components/Navbar";
 import { Loader2, ShieldCheck, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { VecyPageHeader, VecyStatusBadge } from "@/components/ui/VecyDesignPrimitives";
 import AgendaForm from "@/components/agenda-pro/AgendaForm";
 import GraciasScreen from "@/components/agenda-pro/GraciasScreen";
 import {
@@ -255,27 +256,32 @@ export default function Agenda() {
   if (isSubmitted) {
     if (isFromBolsa) {
       return (
-        <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col" style={customStyles}>
-          <Navbar brandName="VECY" brandSubtitle="AGENDA BOLSA" />
-          <main className="flex-1 flex flex-col justify-center items-center text-center p-4 pt-28 pb-16">
+        <div className="min-h-screen bg-[var(--vecy-black)] text-[var(--vecy-ink)] flex flex-col overflow-x-hidden" style={customStyles}>
+          <Navbar brandName="VECY" brandSubtitle="AGENDA" />
+          <main id="main-content" tabIndex={-1} className="vecy-page-shell flex-1 flex flex-col justify-center items-center text-center pt-28 pb-16">
             <div
               data-testid="bolsa-agenda-submitted-card"
-              className="w-full max-w-lg rounded-2xl border border-emerald-500/40 bg-zinc-900 p-6 space-y-4"
+              className="vecy-surface-card w-full max-w-lg p-6 space-y-4"
             >
               <AnimatedCheck />
-              <h1 className="text-xl font-black text-white">Solicitud recibida por VECY</h1>
-              <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
-                Tu cita quedó registrada como una sola solicitud vinculada a{" "}
-                <strong className="text-amber-300">{bolsaContextQuery.data?.publicRef}</strong> (
-                {bolsaContextQuery.data?.propertyTitle}). Jani y Eduardo validarán los documentos y confirmarán el
-                horario desde Administración.
+              <div className="flex justify-center">
+                <VecyStatusBadge
+                  status="pending"
+                  label="Recibida · Pendiente de confirmación"
+                  data-testid="agenda-status-pending"
+                />
+              </div>
+              <h1 className="text-xl font-bold text-[var(--vecy-ink)]">Solicitud recibida por VECY</h1>
+              <p className="text-xs sm:text-sm text-[var(--vecy-ink-muted)] leading-relaxed">
+                Cita vinculada a <strong className="text-[var(--vecy-gold)]">{bolsaContextQuery.data?.publicRef}</strong> (
+                {bolsaContextQuery.data?.propertyTitle}). Administración valida los documentos y confirma el horario final.
               </p>
               <div className="flex flex-col sm:flex-row gap-2 pt-2">
                 <Button
                   type="button"
                   data-testid="go-to-mis-participaciones"
                   onClick={() => navigate('/bolsa?tab=participaciones')}
-                  className="w-full min-h-[44px] bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black cursor-pointer"
+                  className="btn-gold w-full min-h-[44px] text-xs font-black cursor-pointer"
                 >
                   Mis participaciones
                 </Button>
@@ -283,7 +289,7 @@ export default function Agenda() {
                   type="button"
                   variant="outline"
                   onClick={() => navigate('/bolsa')}
-                  className="w-full min-h-[44px] border-zinc-700 text-zinc-200 cursor-pointer"
+                  className="btn-gold-outline w-full min-h-[44px] text-xs cursor-pointer"
                 >
                   Volver a Fichas
                 </Button>
@@ -317,41 +323,47 @@ export default function Agenda() {
   const propCode = bolsaCtx?.publicRef || (property ? generateRefCode(property.zone || '', (property as any).zoneRank ?? 1) : search.get('codigo') || '');
 
   return (
-    <div className="min-h-screen bg-background text-foreground overflow-x-hidden" style={customStyles}>
+    <div className="min-h-screen bg-[var(--vecy-black)] text-[var(--vecy-ink)] overflow-x-hidden" style={customStyles}>
       <Navbar 
         logoUrl={agent?.customLogoUrl || undefined} 
         brandName={agent?.name?.split(' ')[0] || "VECY"}
-        brandSubtitle={isFromBolsa ? "AGENDA BOLSA" : "AGENDA PRO"}
+        brandSubtitle="AGENDA"
       />
 
-      <section className="pt-28 pb-20">
-        <div className="container max-w-4xl px-3 sm:px-6 space-y-6">
+      <main id="main-content" tabIndex={-1} className="pt-24 sm:pt-28 pb-20">
+        <div className="vecy-page-shell max-w-4xl space-y-6">
+          <VecyPageHeader
+            eyebrow="VECY Bienes Raíces"
+            title="VECY Agenda"
+            subtitle="Programa visitas oficiales con validación de identidad."
+          />
+
           {bolsaCtx && (
             <div
               data-testid="bolsa-agenda-server-banner"
-              className="rounded-2xl border border-amber-500/40 bg-zinc-900/95 p-4 sm:p-5 space-y-2"
+              className="vecy-surface-card p-4 sm:p-5 space-y-2.5"
             >
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="inline-flex items-center gap-1.5 font-bold text-amber-400">
-                  <ShieldCheck className="w-4 h-4 shrink-0" />
-                  Papel asignado por el servidor: {bolsaCtx.assignedRole}
+                <span className="inline-flex items-center gap-1.5 font-bold text-[var(--vecy-gold)]">
+                  <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  Papel asignado: {bolsaCtx.assignedRole}
                 </span>
-                <span className="font-mono text-zinc-300">{bolsaCtx.publicRef}</span>
+                <VecyStatusBadge status="info" label={`Ref. ${bolsaCtx.publicRef}`} />
               </div>
-              <p className="text-sm font-bold text-white">{bolsaCtx.propertyTitle}</p>
+              <p className="text-sm font-bold text-[var(--vecy-ink)]">{bolsaCtx.propertyTitle}</p>
               <div className="flex flex-wrap gap-2 text-[11px] text-zinc-300">
-                <span className="px-2 py-0.5 rounded bg-zinc-950 border border-zinc-800">
+                <span className="px-2 py-0.5 rounded bg-[var(--vecy-black)] border border-[color:var(--vecy-border-subtle)]">
                   Negocio: {bolsaCtx.transactionType}
                 </span>
-                <span className="px-2 py-0.5 rounded bg-zinc-950 border border-zinc-800">
+                <span className="px-2 py-0.5 rounded bg-[var(--vecy-black)] border border-[color:var(--vecy-border-subtle)]">
                   Modalidad: {bolsaCtx.operationModality === "colaborativa" ? "Colaborativa (40/10/10/40)" : "Directa"}
                 </span>
-                <span className="px-2 py-0.5 rounded bg-zinc-950 border border-zinc-800">
+                <span className="px-2 py-0.5 rounded bg-[var(--vecy-black)] border border-[color:var(--vecy-border-subtle)]">
                   Origen: {bolsaCtx.inventoryOrigin === "propio_vecy" ? "Inventario propio VECY" : "Aliado"}
                 </span>
               </div>
-              <p className="text-[11px] text-zinc-400">
-                La dirección exacta, datos de la contraparte y confirmación final permanecen reservados para Administración.
+              <p className="text-[11px] text-[var(--vecy-ink-muted)]">
+                La dirección exacta, documentos y confirmación final quedan reservados para Administración.
               </p>
             </div>
           )}
@@ -364,6 +376,7 @@ export default function Agenda() {
             bolsaContext={bolsaCtx}
             agentId={agent?.id}
             customLogo={agent?.customLogoUrl}
+            authUser={user}
             onSuccess={(data) => {
               if (isFromBolsa) {
                 clearPendingBolsaAgendaContext();
@@ -373,7 +386,7 @@ export default function Agenda() {
             }}
           />
         </div>
-      </section>
+      </main>
     </div>
   );
 }

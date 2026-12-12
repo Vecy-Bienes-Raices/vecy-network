@@ -191,8 +191,14 @@ export default function PropertyDetail() {
   const displayType = enrichedAmenities?.tipoExacto || property.propertyType || 'Inmueble';
   const age = property.yearBuilt ? new Date().getFullYear() - property.yearBuilt : null;
   const refCode = generateRefCode(property.zone || '', (property as any).zoneRank ?? 1);
-  const pdfUrl = enrichedAmenities?.fichaTecnicaPdfUrl || 
+  const rawPdfUrl = enrichedAmenities?.fichaTecnicaPdfUrl || 
     (anyProp.externalUrl && typeof anyProp.externalUrl === 'string' && anyProp.externalUrl.toLowerCase().includes('.pdf') ? anyProp.externalUrl : null);
+  const pdfUrl =
+    rawPdfUrl &&
+    typeof rawPdfUrl === 'string' &&
+    (rawPdfUrl.startsWith('/api/bolsa/ficha/') || rawPdfUrl.startsWith('/uploads/'))
+      ? rawPdfUrl
+      : null;
 
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-background text-foreground selection:bg-primary/30 relative">
@@ -219,7 +225,7 @@ export default function PropertyDetail() {
         <NetworkBackground />
       </div>
 
-      <main className={`container relative z-10 py-8 ${isStealth ? 'pt-16' : 'pt-28 sm:pt-32'}`}>
+      <main id="main-content" tabIndex={-1} className={`vecy-page-shell relative z-10 py-8 ${isStealth ? 'pt-16' : 'pt-28 sm:pt-32'}`}>
         
         {/* ══════════════════════════════════════════════════════════════════ */}
         {/* 1. CABECERA DOCTRINAL: TÍTULO, UBICACIÓN & BLOQUE DE PRECIO/NEGOCIO */}
@@ -601,13 +607,15 @@ export default function PropertyDetail() {
 
                 <div className="space-y-3 pt-4 border-t border-white/10">
                   <button
+                    type="button"
+                    data-testid="ficha-agendar-visita"
                     onClick={() => {
                       navigate(`/agenda/${property.id}?nombre=${safeEncodeURIComponent(property.name)}&codigo=${safeEncodeURIComponent(refCode)}${effectiveAgentId ? `&agentId=${effectiveAgentId}` : ''}`);
                     }}
-                    className="w-full btn-gold py-4 text-xs font-black uppercase tracking-widest flex items-center justify-center gap-2 shadow-[0_0_25px_rgba(191,149,63,0.4)] cursor-pointer"
+                    className="w-full btn-gold py-4 text-xs font-black uppercase flex items-center justify-center gap-2 cursor-pointer"
                   >
-                    <CalendarCheck className="w-4 h-4 text-black" />
-                    <span>SOLICITAR VISITA AHORA</span>
+                    <CalendarCheck className="w-4 h-4 text-black" aria-hidden="true" />
+                    <span>Agendar visita</span>
                   </button>
 
                   {pdfUrl && (

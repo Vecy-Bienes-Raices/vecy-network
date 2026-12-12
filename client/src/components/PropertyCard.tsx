@@ -190,9 +190,15 @@ export default function PropertyCard({
   };
 
   const safePool = filterPublicSafePropertyImages(gallery && gallery.length > 0 ? gallery : [image]);
-  const images: string[] = safePool.map(formatImageUrl).filter(Boolean);
-  const hasRealPhotos = images.length > 0 && !imgError;
-  const displayImage = images[currentImageIndex] || '';
+  const rawImageList: string[] = safePool.map(formatImageUrl).filter(Boolean);
+  const [failedImages, setFailedImages] = useState<Record<number, true>>({});
+  const validEntries = rawImageList
+    .map((src, idx) => ({ src, idx }))
+    .filter((item) => !failedImages[item.idx]);
+  const images = validEntries.map((v) => v.src);
+  const hasRealPhotos = validEntries.length > 0 && !imgError;
+  const activeEntry = validEntries[currentImageIndex] || validEntries[0];
+  const displayImage = activeEntry?.src || '';
 
   // ─── Desambiguación Doctrinal de Barrio, Localidad y Ciudad ───────────────────
   const propertyLabel = PROPERTY_TYPE_LABELS[propertyType as PropertyType] || 'Inmueble';
@@ -253,78 +259,67 @@ export default function PropertyCard({
   };
 
   return (
-    <div className="vecy-card-apple group overflow-hidden hover:glow-gold transition-all duration-500 p-0 flex flex-col h-full bg-gradient-to-b from-[#0e0e0e] via-[#080808] to-[#000000] backdrop-blur-2xl border border-[#bf953f]/30 rounded-3xl shadow-[0_0_40px_rgba(191,149,63,0.12)] hover:border-[#d4af37]/65 hover:shadow-[0_0_55px_rgba(212,175,55,0.22)]">
-      {/* ── Imagen / Carousel Táctil en Formato 4:3 Natural (No Panorámico) ── */}
+    <article
+      data-testid={`property-card-${id}`}
+      className="vecy-surface-card group overflow-hidden p-0 flex flex-col h-full bg-gradient-to-b from-[var(--vecy-graphite)] to-[var(--vecy-black)]"
+    >
+      {/* ── Portada 4:3 (con respaldo a otra foto válida si falla; si ninguna carga, oculta el recuadro roto) ── */}
+      {hasRealPhotos && (
       <div 
-        className="relative aspect-[4/3] w-full overflow-hidden bg-white/5 select-none touch-pan-y"
+        className="relative aspect-[4/3] w-full overflow-hidden bg-[var(--vecy-black)] select-none touch-pan-y"
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
       >
-        {hasRealPhotos ? (
-          <img 
-            src={displayImage} 
-            alt={formattedTitle} 
-            className="w-full h-full object-cover object-center group-hover:scale-105 transition-all duration-500" 
-            onError={() => setImgError(true)} 
-          />
-        ) : (
-          <div
-            onClick={() => (onViewDetails ? onViewDetails() : navigate(`/property/${id}`))}
-            className="w-full h-full bg-gradient-to-br from-[#161209] via-[#090909] to-black p-5 flex flex-col justify-between cursor-pointer border-b border-[#bf953f]/25"
-          >
-            <span className="inline-flex self-start items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#bf953f]/15 border border-[#bf953f]/35 text-[#fcf6ba] text-[9px] font-black uppercase tracking-widest">
-              <ShieldCheck className="w-3 h-3 text-primary" />
-              Fotos Bajo Solicitud · VECY
-            </span>
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-2 text-primary text-[10px] font-black uppercase tracking-widest">
-                <Building2 className="w-3.5 h-3.5" />
-                <span>{propertyLabel}</span>
-              </div>
-              <p className="text-sm font-black text-white uppercase leading-snug line-clamp-2">
-                {formattedTitle}
-              </p>
-              <p className="text-[11px] text-zinc-400 font-semibold truncate">
-                {locationText}
-              </p>
-            </div>
-            <span className="text-[9px] font-bold uppercase tracking-widest text-zinc-500">
-              Ficha #P{id} · Solicita galería con asesor oficial
-            </span>
-          </div>
-        )}
+        <img 
+          src={displayImage} 
+          alt={formattedTitle} 
+          className="w-full h-full object-cover object-center transition-opacity duration-200" 
+          onError={() => {
+            if (activeEntry) {
+              setFailedImages((prev) => ({ ...prev, [activeEntry.idx]: true }));
+              setCurrentImageIndex(0);
+            } else {
+              setImgError(true);
+            }
+          }} 
+        />
         
-        {/* 🏷️ Etiqueta de Negocio sobre la Foto (Estilo Wix Eduardo) */}
+        {/* Etiqueta de Negocio */}
         <div className="absolute top-0 right-0 z-10 pointer-events-none">
-          <span className={`px-4 py-1.5 rounded-bl-2xl text-[11px] font-black uppercase tracking-wider ${badge.className}`}>
+          <span className={`px-3.5 py-1.5 rounded-bl-2xl text-[11px] font-black uppercase tracking-wider ${badge.className}`}>
             {badge.label}
           </span>
         </div>
 
         {featured && (
-          <div className="absolute top-3 left-3 bg-accent text-accent-foreground px-2.5 py-1 rounded-md font-bold text-[9px] uppercase tracking-widest z-10 shadow-md">
+          <div className="absolute top-3 left-3 bg-[var(--vecy-gold)] text-[var(--vecy-black)] px-2.5 py-1 rounded-md font-bold text-[10px] uppercase tracking-widest z-10 shadow-md">
             Destacado
           </div>
         )}
 
-        <div className="absolute bottom-3 right-3 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-10">
-          <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); setIsFavorite(!isFavorite); }} className="bg-black/70 backdrop-blur p-2 rounded-lg hover:bg-accent hover:text-accent-foreground transition-all cursor-pointer">
-            <Heart size={16} fill={isFavorite ? 'currentColor' : 'none'} />
+        <div className="absolute bottom-3 right-3 flex gap-2 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200 z-10">
+          <button
+            type="button"
+            onClick={(e) => { e.preventDefault(); e.stopPropagation(); setIsFavorite(!isFavorite); }}
+            aria-label={isFavorite ? "Quitar de favoritos" : "Guardar en favoritos"}
+            aria-pressed={isFavorite}
+            className="bg-black/75 text-white p-2 rounded-lg hover:bg-[var(--vecy-gold)] hover:text-black transition-colors cursor-pointer"
+          >
+            <Heart size={16} fill={isFavorite ? 'currentColor' : 'none'} aria-hidden="true" />
           </button>
         </div>
 
         {images.length > 1 && (
           <>
-            {/* Contador Compacto */}
-            <div className="absolute top-3 left-3 bg-black/70 backdrop-blur-md px-2.5 py-0.5 rounded-full text-[9px] font-black text-zinc-300 border border-white/10 z-10">
+            <div className="absolute top-3 left-3 bg-black/75 px-2.5 py-0.5 rounded-full text-[10px] font-bold text-zinc-200 border border-white/15 z-10">
               {currentImageIndex + 1} / {images.length}
             </div>
 
-            {/* 📱 Indicadores de Fotos Táctiles (Dots Táctiles Estilo Móvil) */}
-            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1.5 z-10 bg-black/60 backdrop-blur-md px-2.5 py-1 rounded-full border border-white/10 pointer-events-auto">
+            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1.5 z-10 bg-black/65 px-2.5 py-1 rounded-full border border-white/15 pointer-events-auto">
               {images.slice(0, 5).map((_, i) => (
                 <button
+                  type="button"
                   key={i}
                   onClick={(e) => {
                     e.preventDefault();
@@ -332,51 +327,64 @@ export default function PropertyCard({
                     setImgError(false);
                     setCurrentImageIndex(i);
                   }}
-                  className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
-                    currentImageIndex === i ? 'w-4 bg-primary' : 'w-1.5 bg-white/40 hover:bg-white/70'
+                  className={`h-1.5 rounded-full transition-all duration-200 cursor-pointer ${
+                    currentImageIndex === i ? 'w-4 bg-[var(--vecy-gold)]' : 'w-1.5 bg-white/40 hover:bg-white/70'
                   }`}
                   aria-label={`Ver foto ${i + 1}`}
                 />
               ))}
               {images.length > 5 && (
-                <span className="text-[8px] font-black text-zinc-400 pl-0.5">+{images.length - 5}</span>
+                <span className="text-[9px] font-bold text-zinc-300 pl-0.5">+{images.length - 5}</span>
               )}
             </div>
 
-            {/* Flechas de Navegación (Visibles en hover desktop y táctiles) */}
             <button 
+              type="button"
               onClick={(e) => { e.preventDefault(); e.stopPropagation(); setImgError(false); setCurrentImageIndex(prev => prev === 0 ? images.length - 1 : prev - 1); }} 
-              className="absolute left-2 top-1/2 -translate-y-1/2 bg-black/70 hover:bg-accent text-white p-2 rounded-full transition-all z-10 opacity-0 group-hover:opacity-100 active:scale-90 cursor-pointer"
+              className="absolute left-2 top-1/2 -translate-y-1/2 bg-black/75 hover:bg-[var(--vecy-gold)] hover:text-black text-white p-2 rounded-full transition-colors z-10 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
               aria-label="Foto anterior"
             >
-              <ChevronLeft size={16} />
+              <ChevronLeft size={16} aria-hidden="true" />
             </button>
             <button 
+              type="button"
               onClick={(e) => { e.preventDefault(); e.stopPropagation(); setImgError(false); setCurrentImageIndex(prev => prev === images.length - 1 ? 0 : prev + 1); }} 
-              className="absolute right-2 top-1/2 -translate-y-1/2 bg-black/70 hover:bg-accent text-white p-2 rounded-full transition-all z-10 opacity-0 group-hover:opacity-100 active:scale-90 cursor-pointer"
+              className="absolute right-2 top-1/2 -translate-y-1/2 bg-black/75 hover:bg-[var(--vecy-gold)] hover:text-black text-white p-2 rounded-full transition-colors z-10 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
               aria-label="Siguiente foto"
             >
-              <ChevronRight size={16} />
+              <ChevronRight size={16} aria-hidden="true" />
             </button>
           </>
         )}
       </div>
+      )}
 
-      {/* ── Contenido Estructurado Fiel a Wix Eduardo ── */}
+      {/* ── Contenido Estructurado ── */}
       <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between min-w-0">
         <div>
-          {/* Precio Gold Luxury Sobrio y Distinguido */}
+          {!hasRealPhotos && (
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <span className={`px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider ${badge.className}`}>
+                {badge.label}
+              </span>
+              <span className="text-[11px] font-mono text-[var(--vecy-ink-muted)]">
+                Fotos Bajo Solicitud · Ref. #P{id}
+              </span>
+            </div>
+          )}
+
+          {/* Precio */}
           <div className="flex flex-wrap items-baseline gap-1.5 mb-2">
             {Number(price) > 0 ? (
               <>
-                <span className="text-xl sm:text-3xl font-black text-primary">$</span>
-                <span className="text-xl sm:text-3xl font-black text-white tracking-tight break-words">
+                <span className="text-xl sm:text-2xl font-black text-[var(--vecy-gold)]">$</span>
+                <span className="text-xl sm:text-2xl font-black text-[var(--vecy-ink)] tracking-tight break-words">
                   {formatPriceNumber(price)}
                 </span>
-                <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider ml-1">COP</span>
+                <span className="text-[10px] text-[var(--vecy-ink-muted)] font-bold uppercase tracking-wider ml-1">COP</span>
               </>
             ) : (
-              <span className="text-lg sm:text-xl font-black text-primary uppercase tracking-wider">
+              <span className="text-lg sm:text-xl font-black text-[var(--vecy-gold)] uppercase tracking-wider">
                 Consultar Precio
               </span>
             )}
@@ -384,13 +392,16 @@ export default function PropertyCard({
 
           <div className="border-b border-white/10 mb-3" />
 
-          {/* Título Concreto: [TIPO DE INMUEBLE] EN [BARRIO] */}
-          <h3 
-            className="text-sm sm:text-base font-black text-white uppercase tracking-tight line-clamp-1 hover:text-primary transition-colors cursor-pointer mb-1.5"
-            onClick={() => navigate(`/property/${id}`)}
-            title={formattedTitle}
-          >
-            {formattedTitle}
+          {/* Título breve */}
+          <h3 className="text-sm sm:text-base font-bold text-[var(--vecy-ink)] uppercase tracking-tight mb-1.5">
+            <button
+              type="button"
+              onClick={() => (onViewDetails ? onViewDetails() : navigate(`/property/${id}`))}
+              className="text-left w-full line-clamp-1 hover:text-[var(--vecy-gold)] transition-colors cursor-pointer"
+              title={formattedTitle}
+            >
+              {formattedTitle}
+            </button>
           </h3>
 
           {/* Símbolo Dorado de Ubicación: [Localidad], [Ciudad] */}
@@ -426,25 +437,29 @@ export default function PropertyCard({
           </div>
         </div>
 
-        {/* Botonera de Tarjeta Ergonómica Táctil + Compartir Ficha Negro/Oro */}
-        <div className="space-y-2 mt-auto pt-3 border-t border-white/5">
+        {/* Botonera unificada de tarjeta */}
+        <div className="space-y-2 mt-auto pt-3 border-t border-white/10">
           <div className="grid grid-cols-2 gap-2">
             <button 
-              className="btn-gold !px-2.5 sm:!px-4 text-[10px] min-h-[42px] py-2 tracking-widest font-black uppercase flex items-center justify-center gap-1.5 shadow-lg shadow-primary/20 hover:scale-[1.02] active:scale-95 touch-manipulation transition-all cursor-pointer"
+              type="button"
+              data-testid={`card-agendar-visita-${id}`}
+              className="btn-gold !px-2.5 sm:!px-3 text-xs min-h-[44px] py-2 font-black flex items-center justify-center gap-1.5 cursor-pointer"
               onClick={(e) => {
                 e.stopPropagation();
                 const code = `ID-BOG-${(zone || locality || 'VECY').slice(0, 3).toUpperCase()}-${id}`;
                 navigate(`/agenda/${id}?nombre=${safeEncodeURIComponent(formattedTitle || name)}&codigo=${safeEncodeURIComponent(code)}`);
               }}
-              title="Agendar visita oficial para este inmueble"
             >
-              <Calendar size={14} className="text-black shrink-0" /> Agendar
+              <Calendar size={14} className="text-black shrink-0" aria-hidden="true" />
+              <span>Agendar visita</span>
             </button>
             <button 
-              className="btn-gold-outline !px-2.5 sm:!px-4 text-[10px] min-h-[42px] py-2 tracking-widest font-black uppercase flex items-center justify-center active:scale-95 touch-manipulation transition-all cursor-pointer" 
+              type="button"
+              data-testid={`card-ver-ficha-${id}`}
+              className="btn-gold-outline !px-2.5 sm:!px-3 text-xs min-h-[44px] py-2 font-bold flex items-center justify-center cursor-pointer" 
               onClick={() => (onViewDetails ? onViewDetails() : navigate(`/property/${id}`))}
             >
-              Ver Detalles
+              Ver ficha
             </button>
           </div>
 
@@ -454,11 +469,10 @@ export default function PropertyCard({
               e.stopPropagation();
               setShareSheetOpen(true);
             }}
-            className="w-full min-h-[38px] py-2 px-3 rounded-xl bg-[#0a0a0a] hover:bg-[#151515] border border-[#bf953f]/35 hover:border-[#d4af37]/75 text-[#d4af37] hover:text-[#fcf6ba] text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-2 transition-all active:scale-[0.99] cursor-pointer"
-            title="Compartir ficha Sin Marca o Con Mi Marca"
+            className="w-full min-h-[40px] py-2 px-3 rounded-xl bg-[var(--vecy-black)] hover:bg-[var(--vecy-graphite-elevated)] border border-[color:var(--vecy-border-gold)] hover:border-[color:var(--vecy-border-gold-strong)] text-[var(--vecy-gold)] text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
           >
-            <Share2 className="w-3.5 h-3.5 shrink-0" />
-            <span>Compartir Ficha</span>
+            <Share2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>Compartir</span>
           </button>
         </div>
       </div>
@@ -487,6 +501,6 @@ export default function PropertyCard({
         agencyName={agentName}
         initialMode="neutral"
       />
-    </div>
+    </article>
   );
 }

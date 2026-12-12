@@ -217,6 +217,7 @@ import {
   readPendingBolsaAgendaContext,
   savePendingBolsaAgendaContext,
 } from "../../shared/bolsaAgendaReturn";
+import { injectOpenGraphMeta, resolveOpenGraphMeta } from "../_core/ogMetaService";
 
 function makeCaller(user: { id: number; role: string; name: string; email: string } | null) {
   return appRouter.createCaller({
@@ -926,5 +927,97 @@ describe("VECY Agenda protegida, conexión Bolsa ↔ Agenda e importador ampliad
       }),
       "PRECONDITION_FAILED",
     );
+  });
+
+  it("Caso 7: Base de diseño unificada VECY, accesibilidad de teclado/movimiento reducido e identidad pública limpia en pantallas, PDF y OpenGraph", async () => {
+    const repoRoot = path.resolve(import.meta.dirname, "../..");
+    const readClientFile = (rel: string) => fs.readFileSync(path.join(repoRoot, rel), "utf8");
+
+    const indexCss = readClientFile("client/src/index.css");
+    for (const token of [
+      "--vecy-black: #050505",
+      "--vecy-graphite: #111214",
+      "--vecy-gold: #d4af37",
+      "--vecy-status-pending-bg",
+      "--vecy-status-confirmed-bg",
+      "--vecy-status-cancelled-bg",
+      ".vecy-grid-cards",
+      ".vecy-surface-card",
+      ".vecy-skip-link",
+      "dialog:modal",
+      "@media (prefers-reduced-motion: reduce)",
+    ]) {
+      expect(indexCss).toContain(token);
+    }
+
+    const appTsx = readClientFile("client/src/App.tsx");
+    expect(appTsx).toContain('<MotionConfig reducedMotion="user">');
+
+    const scrollRevealTsx = readClientFile("client/src/components/ScrollReveal.tsx");
+    expect(scrollRevealTsx).toContain("useReducedMotion");
+
+    const navbarTsx = readClientFile("client/src/components/Navbar.tsx");
+    expect(navbarTsx).toContain("vecy-skip-link");
+    expect(navbarTsx).toContain('href="#main-content"');
+    expect(navbarTsx).toContain("Escape");
+
+    const galleryTsx = readClientFile("client/src/components/PropertyGallery.tsx");
+    expect(galleryTsx).toContain("<dialog");
+    expect(galleryTsx).toContain("showModal()");
+    expect(galleryTsx).toContain('data-testid="gallery-expand-btn"');
+    expect(galleryTsx).toContain("Ampliar foto");
+
+    const propertyCardTsx = readClientFile("client/src/components/PropertyCard.tsx");
+    const propertyDetailTsx = readClientFile("client/src/pages/PropertyDetail.tsx");
+    const bolsaFichaTsx = readClientFile("client/src/pages/BolsaCleanFichaView.tsx");
+    const agendaFormJsx = readClientFile("client/src/components/agenda-pro/AgendaForm.jsx");
+    const agendaPageTsx = readClientFile("client/src/pages/Agenda.tsx");
+
+    expect(propertyCardTsx).toContain("Agendar visita");
+    expect(propertyDetailTsx).toContain("Agendar visita");
+    expect(bolsaFichaTsx).toContain("Agendar visita");
+    expect(agendaFormJsx).toContain("Agendar visita");
+    expect(agendaPageTsx).toContain("VecyStatusBadge");
+
+    const forbiddenBrandsRegex = /\b(?:wasi|qrador|ubicapp|netlify)\b/i;
+    for (const src of [propertyCardTsx, propertyDetailTsx, bolsaFichaTsx, galleryTsx, agendaFormJsx, agendaPageTsx]) {
+      expect(src).not.toMatch(forbiddenBrandsRegex);
+    }
+
+    // Verificar PDF oficial y metadatos OpenGraph públicos limpios
+    const pdfBuf = await generateCleanOfferPdfBuffer({
+      propertyId: 7101,
+      publicRef: "VCY-OF-7101",
+      title: "Apartamento Cedritos 3 Alcobas",
+      transactionType: "venta",
+      city: "Bogotá, D.C.",
+      generalZone: "Cedritos",
+      price: "500000000",
+      rentPrice: "0",
+      areaTotal: "92",
+      bedrooms: 3,
+      bathrooms: 2,
+      garages: 1,
+      features: ["Balcón", "Parqueadero"],
+      description: "Ficha pública oficial VECY sin contactos externos.",
+      coverBuffer: Buffer.from(makeExifDirtyJpegBase64(), "base64"),
+      publicShareUrl: "https://vecybienesraices.com/bolsa/ficha/demo",
+    });
+    const pdfText = extractTextSnippetsFromPdfBuffer(pdfBuf).toLowerCase();
+    expect(pdfText).toContain("vcy-of-7101");
+    expect(pdfText).not.toMatch(/\b(?:wasi|qrador|ubicapp)\b/i);
+    expect(pdfText).not.toContain("3001112233");
+
+    const ogMeta = await resolveOpenGraphMeta({
+      host: "vecybienesraices.com",
+      pathname: "/ofertas",
+      protocol: "https",
+    });
+    const htmlWithOg = injectOpenGraphMeta(
+      `<html><head><title>x</title><meta name="description" content="" /><link rel="canonical" href="" /><meta property="og:url" content="" /><meta property="og:site_name" content="" /><meta property="og:title" content="" /><meta property="og:description" content="" /><meta property="og:image" content="" /></head><body></body></html>`,
+      ogMeta,
+    );
+    expect(htmlWithOg).toContain("VECY BIENES RAÍCES");
+    expect(htmlWithOg).not.toMatch(/\b(?:wasi|qrador|ubicapp)\b/i);
   });
 });

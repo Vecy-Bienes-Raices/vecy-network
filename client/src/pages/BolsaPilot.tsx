@@ -7,6 +7,7 @@ import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { Share2, CalendarCheck, Building2, Target, Copy, ExternalLink, ShieldCheck } from "lucide-react";
 import BolsaOfferMedia from "@/components/bolsa/BolsaOfferMedia";
+import { VecyStatusBadge } from "@/components/ui/VecyDesignPrimitives";
 import {
   buildBolsaAgendaPath,
   savePendingBolsaAgendaContext,
@@ -341,15 +342,26 @@ export default function BolsaPilot() {
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <strong className="text-white">{vr.clientName}</strong>
-                            <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 font-bold">
-                              {vr.status === "recibida_por_vecy"
-                                ? "Recibida por VECY"
-                                : vr.status === "confirmada_por_vecy"
-                                  ? "Confirmada por VECY"
-                                  : vr.status === "visita_realizada"
-                                    ? "Visita realizada"
-                                    : vr.status}
-                            </span>
+                            <VecyStatusBadge
+                              status={
+                                vr.status === "confirmada_por_vecy" || vr.status === "visita_realizada"
+                                  ? "confirmed"
+                                  : vr.status === "cancelada"
+                                    ? "cancelled"
+                                    : "pending"
+                              }
+                              label={
+                                vr.status === "recibida_por_vecy"
+                                  ? "Recibida por VECY"
+                                  : vr.status === "confirmada_por_vecy"
+                                    ? "Confirmada por VECY"
+                                    : vr.status === "visita_realizada"
+                                      ? "Visita realizada"
+                                      : vr.status === "cancelada"
+                                        ? "Cancelada"
+                                        : vr.status
+                              }
+                            />
                           </div>
                           <div className="flex flex-wrap gap-1.5 text-[11px] text-zinc-400">
                             <span className="px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-amber-300">

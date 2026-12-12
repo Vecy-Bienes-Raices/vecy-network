@@ -1,5 +1,5 @@
 import React from 'react';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 
 interface ScrollRevealProps {
   children: React.ReactNode;
@@ -11,8 +11,8 @@ interface ScrollRevealProps {
 }
 
 /**
- * SCROLL REVEAL COMPONENT - APPLE STYLE
- * Provides smooth, performant entrance animations as the user scrolls.
+ * SCROLL REVEAL COMPONENT
+ * Respeta prefers-reduced-motion: si está activo, renderiza directamente en estado final visible.
  */
 export const ScrollReveal: React.FC<ScrollRevealProps> = ({ 
   children, 
@@ -22,6 +22,12 @@ export const ScrollReveal: React.FC<ScrollRevealProps> = ({
   duration = 0.8,
   className = "" 
 }) => {
+  const prefersReducedMotion = useReducedMotion();
+
+  if (prefersReducedMotion) {
+    return <div className={className}>{children}</div>;
+  }
+
   const variants = {
     hidden: {
       opacity: 0,

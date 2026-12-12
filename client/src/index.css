@@ -69,6 +69,49 @@
 }
 
 :root {
+  /* Sistema de Diseño Unificado VECY */
+  --vecy-black: #050505;
+  --vecy-graphite: #111214;
+  --vecy-graphite-elevated: #181a1e;
+  --vecy-gold: #d4af37;
+  --vecy-gold-deep: #b38728;
+  --vecy-gold-bright: #fcf6ba;
+  --vecy-ink: #f4f4f5;
+  --vecy-ink-muted: #a1a1aa;
+
+  /* Tipografía unificada */
+  --vecy-font-display: "Audiowide", sans-serif;
+  --vecy-font-sans: "Mina", "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+  --vecy-font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Márgenes, cuadrícula y bordes */
+  --vecy-container-max: 1280px;
+  --vecy-gutter-mobile: 1rem;
+  --vecy-gutter-desktop: 2rem;
+  --vecy-section-gap: 2.5rem;
+  --vecy-card-padding: 1.25rem;
+  --vecy-radius-sm: 0.5rem;
+  --vecy-radius-md: 0.75rem;
+  --vecy-radius-lg: 1rem;
+  --vecy-radius-xl: 1.25rem;
+  --vecy-border-subtle: rgba(255, 255, 255, 0.1);
+  --vecy-border-gold: rgba(212, 175, 55, 0.35);
+  --vecy-border-gold-strong: rgba(212, 175, 55, 0.65);
+
+  /* Estados semánticos */
+  --vecy-status-pending-bg: rgba(245, 158, 11, 0.14);
+  --vecy-status-pending-fg: #fcd34d;
+  --vecy-status-pending-border: rgba(245, 158, 11, 0.42);
+  --vecy-status-confirmed-bg: rgba(16, 185, 129, 0.14);
+  --vecy-status-confirmed-fg: #6ee7b7;
+  --vecy-status-confirmed-border: rgba(16, 185, 129, 0.42);
+  --vecy-status-cancelled-bg: rgba(239, 68, 68, 0.14);
+  --vecy-status-cancelled-fg: #fca5a5;
+  --vecy-status-cancelled-border: rgba(239, 68, 68, 0.42);
+  --vecy-status-info-bg: rgba(59, 130, 246, 0.14);
+  --vecy-status-info-fg: #93c5fd;
+  --vecy-status-info-border: rgba(59, 130, 246, 0.4);
+
   --primary: #bf953f;
   --primary-foreground: #fcf6ba;
   --sidebar-primary: #bf953f;
@@ -80,31 +123,31 @@
   --chart-5: #fcf6ba;
   --radius: 0.75rem;
   
-  /* Fondos: Diferentes capas de negro para dar profundidad sin distorsión térmica */
-  --background: #000000;
-  --foreground: #f0f0f0;
-  --card: #0a0a0a;
-  --card-foreground: #f0f0f0;
-  --popover: #0a0a0a;
-  --popover-foreground: #f0f0f0;
-  --secondary: #121212;
+  /* Fondos: Negro y grafito unificados */
+  --background: var(--vecy-black);
+  --foreground: var(--vecy-ink);
+  --card: var(--vecy-graphite);
+  --card-foreground: var(--vecy-ink);
+  --popover: var(--vecy-graphite);
+  --popover-foreground: var(--vecy-ink);
+  --secondary: var(--vecy-graphite-elevated);
   --secondary-foreground: #e4e4e7;
   --muted: #1c1c1c;
-  --muted-foreground: #a1a1aa;
+  --muted-foreground: var(--vecy-ink-muted);
   --accent: #bf953f;
   --accent-foreground: #000000;
   --destructive: #ff1744;
   --destructive-foreground: #f0f0f0;
-  /* Bordes: Negro oscuro / Charcol para enmarcar */
+  /* Bordes: Negro oscuro / Grafito */
   --border: #18181b;
-  --input: #0a0a0a;
-  --ring: #d4af37;
-  --sidebar: #0a0a0a;
-  --sidebar-foreground: #f0f0f0;
+  --input: var(--vecy-graphite);
+  --ring: var(--vecy-gold);
+  --sidebar: var(--vecy-graphite);
+  --sidebar-foreground: var(--vecy-ink);
   --sidebar-accent: #bf953f;
   --sidebar-accent-foreground: #000000;
   --sidebar-border: #18181b;
-  --sidebar-ring: #d4af37;
+  --sidebar-ring: var(--vecy-gold);
 }
 
 .dark {
@@ -148,11 +191,23 @@
   }
   body {
     @apply bg-background text-foreground;
-    font-family: var(--font-sans, "Mina", "Plus Jakarta Sans", "Inter", sans-serif);
+    font-family: var(--vecy-font-sans);
   }
   h1, h2, h3, h4, h5, h6 {
-    font-family: var(--font-heading, "Audiowide", cursive, sans-serif);
+    font-family: var(--vecy-font-display);
     letter-spacing: 0.03em;
+  }
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--vecy-gold-bright);
+    outline-offset: 2px;
+  }
+  dialog:modal {
+    overscroll-behavior: contain;
+  }
+  dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background: rgba(5, 5, 5, 0.92);
   }
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]),
@@ -1215,6 +1270,129 @@ progress.vecy-loading-spinner:indeterminate {
   .jania-type-caret {
     display: inline-block;
     animation: jania-caret-blink 0.9s steps(2, start) infinite;
+  }
+}
+
+/* ============================================================================
+   SISTEMA DE DISEÑO UNIFICADO VECY — CUADRÍCULA, SUPERFICIES, ESTADOS Y ACCESIBILIDAD
+   ============================================================================ */
+.vecy-skip-link {
+  position: fixed;
+  top: -120px;
+  left: 1rem;
+  z-index: 100;
+  padding: 0.65rem 1rem;
+  border-radius: var(--vecy-radius-md);
+  background: var(--vecy-gold);
+  color: var(--vecy-black);
+  font-family: var(--vecy-font-sans);
+  font-weight: 800;
+  font-size: 0.875rem;
+  border: 2px solid var(--vecy-gold-bright);
+  transition: top 0.15s ease;
+}
+
+.vecy-skip-link:focus {
+  top: 0.75rem;
+}
+
+.vecy-page-shell {
+  width: 100%;
+  max-width: var(--vecy-container-max);
+  margin-inline: auto;
+  padding-inline: var(--vecy-gutter-mobile);
+}
+
+@media (min-width: 1024px) {
+  .vecy-page-shell {
+    padding-inline: var(--vecy-gutter-desktop);
+  }
+}
+
+.vecy-surface-card {
+  background: var(--vecy-graphite);
+  color: var(--vecy-ink);
+  border: 1px solid var(--vecy-border-gold);
+  border-radius: var(--vecy-radius-lg);
+  transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.vecy-surface-card:hover {
+  border-color: var(--vecy-border-gold-strong);
+}
+
+.vecy-grid-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+}
+
+@media (min-width: 768px) {
+  .vecy-grid-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.5rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .vecy-grid-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.75rem;
+  }
+}
+
+.vecy-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  font-family: var(--vecy-font-sans);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.vecy-status-pending {
+  background: var(--vecy-status-pending-bg);
+  color: var(--vecy-status-pending-fg);
+  border-color: var(--vecy-status-pending-border);
+}
+
+.vecy-status-confirmed {
+  background: var(--vecy-status-confirmed-bg);
+  color: var(--vecy-status-confirmed-fg);
+  border-color: var(--vecy-status-confirmed-border);
+}
+
+.vecy-status-cancelled {
+  background: var(--vecy-status-cancelled-bg);
+  color: var(--vecy-status-cancelled-fg);
+  border-color: var(--vecy-status-cancelled-border);
+}
+
+.vecy-status-info {
+  background: var(--vecy-status-info-bg);
+  color: var(--vecy-status-info-fg);
+  border-color: var(--vecy-status-info-border);
+}
+
+/* Respeto estricto de movimiento reducido sin cancelar transiciones de color/borde */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .card-float:hover,
+  .btn-gold:hover,
+  .btn-gold-outline:hover,
+  .btn-glass:hover {
+    transform: none;
+  }
+  .animate-pulse,
+  .animate-bounce,
+  .vecy-decorative-motion {
+    animation: none !important;
   }
 }
 

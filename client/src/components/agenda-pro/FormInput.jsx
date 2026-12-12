@@ -22,9 +22,9 @@ function FormInput({
   const isError = !!error || !!errorAlert;
   const isSuccess = !!successBadge && !isError;
 
-  let inputClasses = 'border-vecy-border focus:border-soft-gold/60 focus:ring-soft-gold/20';
-  let labelClasses = 'text-vecy-muted';
-  let adornmentClasses = 'text-vecy-muted';
+  let inputClasses = 'border-[color:var(--vecy-border-subtle)] focus:border-[color:var(--vecy-gold)] focus:ring-[var(--vecy-gold)]/25';
+  let labelClasses = 'text-[var(--vecy-ink-muted)]';
+  let adornmentClasses = 'text-[var(--vecy-ink-muted)]';
 
   if (isError) {
     inputClasses = 'border-red-500 bg-red-950/20 text-red-100 shadow-[0_0_15px_rgba(239,68,68,0.25)] focus:border-red-500 focus:ring-red-500/40';
@@ -67,8 +67,8 @@ function FormInput({
                 {...props}
                 className={`w-full p-3 rounded-lg border-2 focus:ring-2 focus:outline-none transition-colors duration-300 ${adornment ? 'pl-10' : ''} ${isValidating ? 'pr-10' : ''} ${inputClasses}`}
                 style={{
-                  backgroundColor: isError ? 'rgba(35, 10, 10, 0.7)' : (isSuccess ? 'rgba(10, 30, 20, 0.7)' : '#0a0a0a'),
-                  color: '#f0f0f0',
+                  backgroundColor: isError ? 'rgba(35, 10, 10, 0.7)' : (isSuccess ? 'rgba(10, 30, 20, 0.7)' : 'var(--vecy-graphite)'),
+                  color: 'var(--vecy-ink)',
                 }}
               />
               {isValidating && (
@@ -92,8 +92,8 @@ function FormInput({
                 placeholder="DV"
                 className={`w-full p-3 text-center font-mono font-bold text-base rounded-lg border-2 focus:ring-2 focus:outline-none transition-colors duration-300 ${inputClasses}`}
                 style={{
-                  backgroundColor: isError ? 'rgba(35, 10, 10, 0.7)' : (isSuccess ? 'rgba(10, 30, 20, 0.7)' : '#0a0a0a'),
-                  color: '#d4af37',
+                  backgroundColor: isError ? 'rgba(35, 10, 10, 0.7)' : (isSuccess ? 'rgba(10, 30, 20, 0.7)' : 'var(--vecy-graphite)'),
+                  color: 'var(--vecy-gold)',
                 }}
               />
             </div>
@@ -113,8 +113,8 @@ function FormInput({
               {...props}
               className={`w-full p-3 rounded-lg border-2 focus:ring-2 focus:outline-none transition-colors duration-300 ${adornment ? 'pl-10' : ''} ${isValidating ? 'pr-10' : ''} ${inputClasses}`}
               style={{
-                backgroundColor: isError ? 'rgba(35, 10, 10, 0.7)' : (isSuccess ? 'rgba(10, 30, 20, 0.7)' : '#0a0a0a'),
-                color: '#f0f0f0',
+                backgroundColor: isError ? 'rgba(35, 10, 10, 0.7)' : (isSuccess ? 'rgba(10, 30, 20, 0.7)' : 'var(--vecy-graphite)'),
+                color: 'var(--vecy-ink)',
               }}
             />
             {isValidating && (
