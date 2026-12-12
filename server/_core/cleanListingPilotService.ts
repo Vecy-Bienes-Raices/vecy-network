@@ -21,6 +21,7 @@ export const VECY_PUBLIC_ONLY_CONTACT = "VECY BIENES RAÍCES (+57 316 656 9719)"
 
 export type CleanRecordStatus =
   | "pending_review"
+  | "missing_photos"
   | "blocked_contaminated"
   | "approved"
   | "needs_revalidation"
@@ -533,9 +534,16 @@ export async function submitOfferForCleanReview(params: {
     mediaIds: mediaList.map((m) => m.mediaId),
   });
 
+  const missingPhotos = mediaList.length === 0;
+  if (missingPhotos && findings.length === 0) {
+    findings.push("Faltan fotos aprobadas");
+  }
+
   let status: CleanRecordStatus =
     findings.length > 0
-      ? "blocked_contaminated"
+      ? missingPhotos && findings.length === 1 && findings[0] === "Faltan fotos aprobadas"
+        ? "missing_photos"
+        : "blocked_contaminated"
       : params.autoApproveIfCleanByAdmin
         ? "approved"
         : "pending_review";
@@ -647,6 +655,20 @@ export async function approveCleanOfferVersion(params: {
   const nextMediaIds = params.approvedMedia
     ? params.approvedMedia.map((m) => m.mediaId)
     : current.mediaIds;
+
+  if (nextMediaIds.length === 0) {
+    const missingRec: CleanOfferInternalRecord = {
+      ...current,
+      status: "missing_photos",
+      bolsaEnabled: false,
+      findings: ["Faltan fotos aprobadas"],
+      updatedAt: new Date().toISOString(),
+    };
+    CLEAN_OFFERS_BY_PROP.set(params.propertyId, missingRec);
+    notifyPropertyAccessRevoked(params.propertyId);
+    await persistCleanListingsState();
+    throw new Error("MISSING_PHOTOS: Faltan fotos aprobadas para publicar esta ficha en la Bolsa.");
+  }
 
   const recheck = inspectOfferForCleanliness({
     title: nextTitle,
@@ -989,6 +1011,16 @@ export function getApprovedCleanOfferByPublicRef(publicRef: string): CleanOfferP
   for (const rec of CLEAN_OFFERS_BY_PROP.values()) {
     if (rec.publicRef === cleanRef && rec.status === "approved") {
       return toPublicCleanOfferPayload(rec);
+    }
+  }
+  return null;
+}
+
+export function getApprovedCleanOfferInternalByPublicRef(publicRef: string): CleanOfferInternalRecord | null {
+  const cleanRef = String(publicRef || "").trim();
+  for (const rec of CLEAN_OFFERS_BY_PROP.values()) {
+    if (rec.publicRef === cleanRef && rec.status === "approved") {
+      return rec;
     }
   }
   return null;

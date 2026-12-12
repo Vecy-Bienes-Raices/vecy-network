@@ -184,6 +184,7 @@ export interface DiffuserParticipationView {
   propertyId: number;
   publicRef: string;
   propertyTitle: string;
+  approvedPhotos: string[];
   transactionType: string;
   inventoryOrigin: InventoryOriginType;
   shareToken: string;
@@ -1099,6 +1100,7 @@ export function getDiffuserParticipations(agentId: number): DiffuserParticipatio
       propertyId: enr.propertyId,
       publicRef: enr.publicRef,
       propertyTitle: enr.propertyTitle,
+      approvedPhotos: [...(offerView?.approvedPhotos || [])],
       transactionType: offerView?.transactionType || "venta",
       inventoryOrigin: offerView?.inventoryOrigin || "aliado",
       shareToken: enr.shareToken,

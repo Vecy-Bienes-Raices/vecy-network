@@ -3,6 +3,22 @@ import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { ShieldCheck, CheckCircle2, Ban, CalendarCheck, Coins } from "lucide-react";
 
+function statusBadgeInfo(status: string) {
+  if (status === "missing_photos") {
+    return { label: "Faltan fotos", cls: "bg-amber-500/20 text-amber-300 border-amber-500/40" };
+  }
+  if (status === "approved") {
+    return { label: "Aprobada", cls: "bg-emerald-500/20 text-emerald-300 border-emerald-500/40" };
+  }
+  if (status === "blocked_contaminated") {
+    return { label: "Bloqueada", cls: "bg-red-500/20 text-red-300 border-red-500/40" };
+  }
+  if (status === "revoked") {
+    return { label: "Retirada", cls: "bg-zinc-800 text-zinc-400 border-zinc-700" };
+  }
+  return { label: "En revisión", cls: "bg-zinc-800 text-zinc-300 border-zinc-700" };
+}
+
 export default function AdminBolsaPilot() {
   const utils = trpc.useUtils();
   const deskQuery = trpc.bolsaPilot.adminListDesk.useQuery();
@@ -75,16 +91,36 @@ export default function AdminBolsaPilot() {
         <h3 className="text-sm font-bold text-white uppercase tracking-wider">
           1. Fichas candidatas / aprobadas ({data.offers.length})
         </h3>
-        {data.offers.map((o) => (
+        {data.offers.map((o) => {
+          const badge = statusBadgeInfo(o.status);
+          return (
           <div
             key={o.propertyId}
             className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
           >
             <div className="space-y-1">
-              <div className="text-xs font-mono text-amber-300">
-                {o.publicRef} · Estado: {o.status}
+              <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-amber-300">
+                <span>{o.publicRef}</span>
+                <span
+                  data-testid={
+                    o.status === "missing_photos"
+                      ? `offer-status-missing-photos-${o.propertyId}`
+                      : `offer-status-${o.propertyId}`
+                  }
+                  className={`px-2 py-0.5 rounded-full border font-sans font-bold text-[11px] ${badge.cls}`}
+                >
+                  {badge.label}
+                </span>
               </div>
               <div className="font-bold text-white text-sm">{o.title}</div>
+              {(o.privateExpediente?.origenNombre || o.privateExpediente?.sourceUrl) && (
+                <div className="text-[11px] text-zinc-400 break-all">
+                  Expediente privado (origen):{" "}
+                  {[o.privateExpediente?.origenNombre, o.privateExpediente?.sourceUrl]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </div>
+              )}
               {o.findings.length > 0 && (
                 <div className="text-xs text-red-300">Hallazgos: {o.findings.join(" | ")}</div>
               )}
@@ -92,8 +128,9 @@ export default function AdminBolsaPilot() {
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
+                disabled={o.status === "missing_photos" || o.mediaIds.length === 0}
                 onClick={() => approveOffer.mutate({ propertyId: o.propertyId, bolsaEnabled: true })}
-                className="px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-xs font-bold inline-flex items-center gap-1"
+                className="px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-xs font-bold inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" /> Aprobar
               </button>
@@ -102,7 +139,7 @@ export default function AdminBolsaPilot() {
                 onClick={() =>
                   revokeOffer.mutate({ propertyId: o.propertyId, reason: "Retiro administrativo" })
                 }
-                className="px-3 py-1.5 rounded-lg bg-red-500/20 text-red-300 border border-red-500/30 text-xs font-bold inline-flex items-center gap-1"
+                className="px-3 py-1.5 rounded-lg bg-red-500/20 text-red-300 border border-red-500/30 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
               >
                 <Ban className="w-3.5 h-3.5" /> Retirar
               </button>
@@ -114,13 +151,14 @@ export default function AdminBolsaPilot() {
                     totalCommissionCollectedCop: Number(simCommission || 15000000),
                   })
                 }
-                className="px-3 py-1.5 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs font-bold inline-flex items-center gap-1"
+                className="px-3 py-1.5 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
               >
-                <Coins className="w-3.5 h-3.5" /> Simular 10%
+                <Coins className="w-3.5 h-3.5" /> Simular 40/10/10/40
               </button>
             </div>
           </div>
-        ))}
+          );
+        })}
         <div className="flex items-center gap-2 text-xs text-zinc-400">
           <span>Comisión simulada de negocio (COP):</span>
           <input

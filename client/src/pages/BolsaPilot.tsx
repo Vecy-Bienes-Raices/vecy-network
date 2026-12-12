@@ -6,6 +6,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { Share2, CalendarCheck, Building2, Target, Copy, ExternalLink, ShieldCheck } from "lucide-react";
+import BolsaOfferMedia from "@/components/bolsa/BolsaOfferMedia";
 import {
   buildBolsaAgendaPath,
   savePendingBolsaAgendaContext,
@@ -115,21 +116,20 @@ export default function BolsaPilot() {
       <Navbar />
 
       <main className="w-full max-w-4xl mx-auto px-3 sm:px-6 pt-24 pb-16 space-y-6">
-        <header className="rounded-2xl border border-amber-500/30 bg-zinc-900/90 p-4 sm:p-6 space-y-2">
+        <header className="rounded-2xl border border-amber-500/30 bg-zinc-900/90 p-4 sm:p-6 space-y-1.5">
           <div className="inline-flex items-center gap-2 text-[11px] uppercase tracking-wider font-bold text-amber-400">
             <ShieldCheck className="w-4 h-4 shrink-0" />
-            <span>Piloto Bolsa Colaborativa VECY (40 / 10 + 10 / 40)</span>
+            <span>Bolsa Colaborativa VECY</span>
           </div>
           <h1 className="text-xl sm:text-2xl font-black text-white leading-tight">
-            Fichas limpias para compartir y seguimiento de aportes
+            Fichas y seguimiento
           </h1>
           <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
-            Todo interesado que escriba desde tu enlace llega directamente a la mesa oficial de VECY
-            (+57 316 656 9719). Jani y Eduardo validan la cita y el cierre.
+            Comparte fichas aprobadas de VECY y sigue tus visitas desde un solo lugar.
           </p>
         </header>
 
-        <nav className="grid grid-cols-3 gap-2" aria-label="Secciones del piloto de Bolsa">
+        <nav className="grid grid-cols-3 gap-2" aria-label="Secciones de la Bolsa VECY">
           <button
             type="button"
             data-testid="tab-bolsa-fichas"
@@ -181,6 +181,13 @@ export default function BolsaPilot() {
                   data-testid={`bolsa-offer-${offer.propertyId}`}
                   className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-4 space-y-3"
                 >
+                  <BolsaOfferMedia
+                    title={offer.title}
+                    photos={offer.approvedPhotos}
+                    thumbnails={offer.approvedThumbnails}
+                    variant="cover"
+                    testIdPrefix={`bolsa-card-${offer.propertyId}`}
+                  />
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11px] font-mono px-2 py-1 rounded bg-amber-500/10 text-amber-300 border border-amber-500/30">
                       {offer.publicRef}
@@ -203,7 +210,7 @@ export default function BolsaPilot() {
                     {offer.bedrooms != null && <span>{offer.bedrooms} alcobas</span>}
                     {offer.bathrooms != null && <span>{offer.bathrooms} baños</span>}
                   </div>
-                  <div className="space-y-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <button
                       type="button"
                       data-testid={`enroll-offer-${offer.propertyId}`}
@@ -212,17 +219,17 @@ export default function BolsaPilot() {
                       className="w-full min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black text-sm px-4 py-2.5 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                     >
                       <Share2 className="w-4 h-4 shrink-0" />
-                      <span>{user ? "Participar como difusor" : "Inicia sesión para participar"}</span>
+                      <span>{user ? "Participar" : "Iniciar sesión"}</span>
                     </button>
 
                     <button
                       type="button"
                       data-testid={`open-agenda-offer-${offer.propertyId}`}
                       onClick={() => handleOpenAgendaFromBolsa(offer.propertyId)}
-                      className="w-full min-h-[44px] rounded-xl border border-amber-500/40 bg-zinc-950 hover:bg-zinc-900 text-amber-300 font-bold text-xs sm:text-sm px-4 py-2 flex items-center justify-center gap-2 cursor-pointer"
+                      className="w-full min-h-[44px] rounded-xl border border-amber-500/40 bg-zinc-950 hover:bg-zinc-900 text-amber-300 font-bold text-sm px-4 py-2.5 flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <CalendarCheck className="w-4 h-4 shrink-0" />
-                      <span>Solicitar visita en VECY Agenda</span>
+                      <span>Agendar visita</span>
                     </button>
                   </div>
                 </article>
@@ -248,6 +255,12 @@ export default function BolsaPilot() {
                   data-testid={`participation-${part.propertyId}`}
                   className="rounded-2xl border border-zinc-800 bg-zinc-900/85 p-4 space-y-3"
                 >
+                  <BolsaOfferMedia
+                    title={part.propertyTitle}
+                    photos={part.approvedPhotos || []}
+                    variant="cover"
+                    testIdPrefix={`part-card-${part.propertyId}`}
+                  />
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-mono text-amber-300">{part.publicRef}</span>
                     <span
@@ -257,7 +270,7 @@ export default function BolsaPilot() {
                           : "bg-red-500/15 text-red-300 border border-red-500/30"
                       }`}
                     >
-                      {part.status === "active" ? "Enlace activo" : "Enlace retirado"}
+                      {part.status === "active" ? "Activo" : "Retirado"}
                     </span>
                   </div>
 
@@ -291,7 +304,7 @@ export default function BolsaPilot() {
                       className="w-full min-h-[44px] rounded-xl border border-amber-500/40 bg-zinc-950 text-amber-300 font-bold text-xs px-3 py-2 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                     >
                       <Copy className="w-4 h-4 shrink-0" />
-                      <span>Compartir enlace</span>
+                      <span>Copiar enlace</span>
                     </button>
 
                     <a
@@ -300,7 +313,7 @@ export default function BolsaPilot() {
                       className="w-full min-h-[44px] rounded-xl border border-zinc-700 bg-zinc-950 text-zinc-200 font-bold text-xs px-3 py-2 flex items-center justify-center gap-2"
                     >
                       <ExternalLink className="w-4 h-4 shrink-0" />
-                      <span>Abrir ficha limpia</span>
+                      <span>Ver ficha</span>
                     </a>
                   </div>
 
@@ -312,7 +325,7 @@ export default function BolsaPilot() {
                     className="w-full min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black text-sm px-4 py-2 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                   >
                     <CalendarCheck className="w-4 h-4 shrink-0" />
-                    <span>Solicitar visita para mi cliente</span>
+                    <span>Agendar visita</span>
                   </button>
 
                   {part.visitRequests.length > 0 && (
@@ -396,20 +409,20 @@ export default function BolsaPilot() {
                   className="w-full min-h-[44px] rounded-xl bg-amber-500 text-zinc-950 font-black text-xs sm:text-sm px-4 py-2 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                 >
                   <Building2 className="w-4 h-4 shrink-0" />
-                  <span>Tengo un inmueble para esta demanda</span>
+                  <span>Proponer inmueble</span>
                 </button>
                 {proposalDemandId === dem.requirementId && (
                   <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-3 space-y-2">
                     <input
                       value={offeredPropertySummary}
                       onChange={(e) => setOfferedPropertySummary(e.target.value)}
-                      placeholder="Resumen del inmueble que ofreces (ej. Apto 3 hab Cedritos)"
+                      placeholder="Resumen del inmueble (ej. Apto 3 hab Cedritos)"
                       className="w-full min-h-[44px] rounded-lg bg-zinc-900 border border-zinc-700 px-3 text-sm text-white"
                     />
                     <input
                       value={proposalNotes}
                       onChange={(e) => setProposalNotes(e.target.value)}
-                      placeholder="Notas para Eduardo y Jani"
+                      placeholder="Notas para VECY"
                       className="w-full min-h-[44px] rounded-lg bg-zinc-900 border border-zinc-700 px-3 text-sm text-white"
                     />
                     <button
@@ -423,7 +436,7 @@ export default function BolsaPilot() {
                       }
                       className="w-full min-h-[44px] rounded-lg bg-emerald-500 text-zinc-950 font-bold text-sm px-3 py-2 cursor-pointer"
                     >
-                      Enviar propuesta privada a VECY
+                      Enviar propuesta
                     </button>
                   </div>
                 )}
@@ -434,19 +447,19 @@ export default function BolsaPilot() {
               <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-2.5">
                 <div className="flex items-center gap-2 text-sm font-bold text-white">
                   <Target className="w-4 h-4 text-amber-400 shrink-0" />
-                  <span>Presentar requerimiento privado de mi cliente</span>
+                  <span>Requerimiento de cliente</span>
                 </div>
                 <input
                   value={clientDemandSummary}
                   onChange={(e) => setClientDemandSummary(e.target.value)}
-                  placeholder="Qué busca tu cliente (entra como solicitud privada de intermediación)"
+                  placeholder="Qué busca tu cliente"
                   className="w-full min-h-[44px] rounded-lg bg-zinc-950 border border-zinc-800 px-3 text-sm text-white"
                 />
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <input
                     value={clientDemandZone}
                     onChange={(e) => setClientDemandZone(e.target.value)}
-                    placeholder="Ciudad / Zona general"
+                    placeholder="Ciudad o zona"
                     className="w-full min-h-[44px] rounded-lg bg-zinc-950 border border-zinc-800 px-3 text-sm text-white"
                   />
                   <input
@@ -467,12 +480,12 @@ export default function BolsaPilot() {
                       city: "Bogotá",
                       generalZone: clientDemandZone || "Zona general",
                       budgetMaxCop: Number(clientDemandBudget || 0),
-                      notes: "Enviado desde Piloto Bolsa",
+                      notes: "Enviado desde Bolsa VECY",
                     })
                   }
                   className="w-full min-h-[44px] rounded-xl border border-amber-500/40 bg-zinc-950 text-amber-300 font-bold text-sm px-4 py-2 cursor-pointer"
                 >
-                  Enviar a Mesa de Coincidencias (#M…)
+                  Enviar a Mesa VECY
                 </button>
               </div>
             )}

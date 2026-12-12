@@ -32,6 +32,8 @@ export interface CleanOfferPdfInput {
   garages?: number | null;
   stratum?: number | null;
   features?: string[];
+  mediaIds?: string[];
+  coverImageBuffer?: Buffer | null;
 }
 
 export type MediaAuthorizationChecker = (mediaId: string) => boolean;
@@ -225,26 +227,92 @@ export async function generateCleanOfferPdfBuffer(offer: CleanOfferPdfInput): Pr
   const dark = rgb(0.1, 0.1, 0.12);
   const muted = rgb(0.38, 0.38, 0.42);
   const margin = 48;
-  let y = 790;
+  const contentWidth = 595.28 - margin * 2;
+  let y = 795;
 
-  page.drawText("VECY BIENES RAICES — FICHA LIMPIA BOLSA COLABORATIVA", {
+  page.drawText("VECY BIENES RAICES — FICHA COMERCIAL", {
     x: margin,
     y,
     size: 13,
     font: bold,
     color: gold,
   });
-  y -= 20;
-  page.drawText(`Referencia Publica: ${asciiSafe(offer.publicRef)}`, {
+  y -= 18;
+  page.drawText(`Referencia: ${asciiSafe(offer.publicRef)}`, {
     x: margin,
     y,
     size: 10,
     font: bold,
     color: dark,
   });
-  y -= 16;
+  y -= 12;
   page.drawLine({ start: { x: margin, y }, end: { x: 547, y }, thickness: 1, color: gold });
-  y -= 24;
+  y -= 14;
+
+  // Incrustar la misma foto de portada aprobada (cuando exista y sea válida)
+  let coverBuffer: Buffer | null = offer.coverImageBuffer || null;
+  if (!coverBuffer && Array.isArray(offer.mediaIds)) {
+    for (const mId of offer.mediaIds) {
+      const asset = await readApprovedMediaAsset(mId, "full");
+      if (asset?.buffer && asset.buffer.length > 0) {
+        coverBuffer = asset.buffer;
+        break;
+      }
+    }
+  }
+
+  if (coverBuffer && coverBuffer.length > 0) {
+    try {
+      let embeddedImage: any = null;
+      const isPng =
+        coverBuffer.length >= 8 &&
+        coverBuffer[0] === 0x89 &&
+        coverBuffer[1] === 0x50 &&
+        coverBuffer[2] === 0x4e &&
+        coverBuffer[3] === 0x47;
+      if (isPng) {
+        embeddedImage = await pdfDoc.embedPng(coverBuffer);
+      } else {
+        try {
+          embeddedImage = await pdfDoc.embedJpg(coverBuffer);
+        } catch {
+          // pdf-lib 1.17 falla leyendo algunos SOF en JPEG minimalistas/re-codificados: convertir a PNG limpio vía Pillow
+          try {
+            const tmpIn = path.join(getCleanMediaVaultDir(), `.tmp_pdf_in_${crypto.randomBytes(4).toString("hex")}`);
+            const tmpOut = `${tmpIn}.png`;
+            fs.writeFileSync(tmpIn, coverBuffer);
+            await execFileAsync(
+              "python3",
+              ["-c", "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGB').save(sys.argv[2], format='PNG')", tmpIn, tmpOut],
+              { timeout: 6000 },
+            );
+            const pngBuf = fs.existsSync(tmpOut) ? fs.readFileSync(tmpOut) : null;
+            if (fs.existsSync(tmpIn)) fs.unlinkSync(tmpIn);
+            if (fs.existsSync(tmpOut)) fs.unlinkSync(tmpOut);
+            if (pngBuf && pngBuf.length > 0) {
+              embeddedImage = await pdfDoc.embedPng(pngBuf);
+            }
+          } catch {
+            embeddedImage = null;
+          }
+        }
+      }
+      if (embeddedImage) {
+        const dims = embeddedImage.scale(1);
+        const rawRatio = dims.width > 0 ? dims.height / dims.width : 0.6;
+        const drawHeight = Math.min(220, Math.max(120, Math.round(contentWidth * rawRatio)));
+        page.drawImage(embeddedImage, {
+          x: margin,
+          y: y - drawHeight,
+          width: contentWidth,
+          height: drawHeight,
+        });
+        y -= drawHeight + 18;
+      }
+    } catch {
+      // Si la portada falla al decodificarse, se omite por completo sin dibujar recuadro vacío
+    }
+  }
 
   page.drawText(asciiSafe(offer.title).slice(0, 85), {
     x: margin,
@@ -253,14 +321,14 @@ export async function generateCleanOfferPdfBuffer(offer: CleanOfferPdfInput): Pr
     font: bold,
     color: dark,
   });
-  y -= 22;
+  y -= 20;
 
   const isRent = String(offer.transactionType || "").toLowerCase().includes("arriendo");
   const rawAmt = isRent && Number(offer.rentPrice || 0) > 0 ? offer.rentPrice : offer.price;
   const formattedPrice =
     rawAmt && Number(rawAmt) > 0
       ? `$${Math.round(Number(rawAmt)).toLocaleString("es-CO")} ${offer.currency || "COP"}`
-      : "Consultar con Mesa VECY";
+      : "Consultar con VECY";
 
   const rows = [
     `Tipo / Modalidad: ${asciiSafe(offer.propertyType)} en ${asciiSafe(offer.transactionType)}`,
@@ -271,33 +339,33 @@ export async function generateCleanOfferPdfBuffer(offer: CleanOfferPdfInput): Pr
 
   for (const line of rows) {
     page.drawText(line.slice(0, 95), { x: margin, y, size: 10.5, font, color: dark });
-    y -= 18;
+    y -= 16;
   }
 
-  y -= 8;
-  page.drawText("Descripcion Aprobada:", { x: margin, y, size: 11, font: bold, color: dark });
-  y -= 16;
+  y -= 6;
+  page.drawText("Descripcion:", { x: margin, y, size: 11, font: bold, color: dark });
+  y -= 15;
 
   const words = asciiSafe(offer.description).split(" ");
   let currentLine = "";
   for (const w of words) {
     if ((currentLine + " " + w).trim().length > 88) {
       page.drawText(currentLine.trim(), { x: margin, y, size: 10, font, color: muted });
-      y -= 14;
+      y -= 13;
       currentLine = w;
-      if (y < 140) break;
+      if (y < 120) break;
     } else {
       currentLine = (currentLine + " " + w).trim();
     }
   }
-  if (currentLine.trim() && y >= 140) {
+  if (currentLine.trim() && y >= 120) {
     page.drawText(currentLine.trim(), { x: margin, y, size: 10, font, color: muted });
-    y -= 18;
+    y -= 16;
   }
 
-  if (Array.isArray(offer.features) && offer.features.length > 0 && y >= 120) {
+  if (Array.isArray(offer.features) && offer.features.length > 0 && y >= 105) {
     page.drawText("Caracteristicas:", { x: margin, y, size: 11, font: bold, color: dark });
-    y -= 15;
+    y -= 14;
     page.drawText(asciiSafe(offer.features.join(" · ")).slice(0, 92), {
       x: margin,
       y,
@@ -307,17 +375,17 @@ export async function generateCleanOfferPdfBuffer(offer: CleanOfferPdfInput): Pr
     });
   }
 
-  page.drawLine({ start: { x: margin, y: 88 }, end: { x: 547, y: 88 }, thickness: 0.75, color: gold });
-  page.drawText("Unico Canal Autorizado de Contacto y Visitas: VECY BIENES RAICES (+57 316 656 9719)", {
+  page.drawLine({ start: { x: margin, y: 82 }, end: { x: 547, y: 82 }, thickness: 0.75, color: gold });
+  page.drawText("Contacto autorizado: VECY BIENES RAICES (+57 316 656 9719)", {
     x: margin,
-    y: 70,
+    y: 65,
     size: 9.5,
     font: bold,
     color: dark,
   });
-  page.drawText("Ficha limpia de circulacion controlada. Prohibido el contacto directo o puenteo comercial.", {
+  page.drawText("Ficha comercial VECY. Gestion exclusiva por nuestros canales oficiales.", {
     x: margin,
-    y: 55,
+    y: 50,
     size: 8.5,
     font,
     color: muted,
@@ -353,16 +421,21 @@ export function registerBolsaMediaAndPdfRoutes(app: any): void {
   app.get("/api/bolsa/ficha/:publicRef/pdf", async (req: any, res: any) => {
     try {
       const publicRef = decodeURIComponent(String(req.params?.publicRef || "").trim());
-      const { getApprovedCleanOfferByPublicRef } = await import("./cleanListingPilotService");
-      const cleanOffer = getApprovedCleanOfferByPublicRef(publicRef);
+      const { getApprovedCleanOfferInternalByPublicRef, toPublicCleanOfferPayload } = await import(
+        "./cleanListingPilotService"
+      );
+      const internalOffer = getApprovedCleanOfferInternalByPublicRef(publicRef);
       res.setHeader("Cache-Control", "no-store");
       res.setHeader("X-Content-Type-Options", "nosniff");
-      if (!cleanOffer) {
+      if (!internalOffer) {
         return res.status(404).json({ error: "Ficha PDF retirada o pendiente de aprobación" });
       }
-      const pdfBuffer = await generateCleanOfferPdfBuffer(cleanOffer);
+      const pdfBuffer = await generateCleanOfferPdfBuffer({
+        ...toPublicCleanOfferPayload(internalOffer),
+        mediaIds: internalOffer.mediaIds,
+      });
       res.setHeader("Content-Type", "application/pdf");
-      res.setHeader("Content-Disposition", `inline; filename="Ficha_Limpia_${cleanOffer.publicRef}.pdf"`);
+      res.setHeader("Content-Disposition", `inline; filename="Ficha_VECY_${internalOffer.publicRef}.pdf"`);
       return res.status(200).send(pdfBuffer);
     } catch {
       res.setHeader("Cache-Control", "no-store");

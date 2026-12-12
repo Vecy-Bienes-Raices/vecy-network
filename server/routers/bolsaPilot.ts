@@ -300,7 +300,11 @@ export const bolsaPilotRouter = router({
           approvedByName: ctx.user.name || "Jani Alves / Eduardo Rivera",
         });
       } catch (err: any) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: err?.message });
+        const msg = String(err?.message || "");
+        if (msg.startsWith("MISSING_PHOTOS:")) {
+          throw new TRPCError({ code: "PRECONDITION_FAILED", message: msg });
+        }
+        throw new TRPCError({ code: "BAD_REQUEST", message: msg });
       }
     }),
 
@@ -349,7 +353,11 @@ export const bolsaPilotRouter = router({
           approvedByName: ctx.user.name || "Jani Alves / Eduardo Rivera",
         });
       } catch (err: any) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: err?.message });
+        const msg = String(err?.message || "");
+        if (msg.startsWith("MISSING_PHOTOS:")) {
+          throw new TRPCError({ code: "PRECONDITION_FAILED", message: msg });
+        }
+        throw new TRPCError({ code: "BAD_REQUEST", message: msg });
       }
     }),
 

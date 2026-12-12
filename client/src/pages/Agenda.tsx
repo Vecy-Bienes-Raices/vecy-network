@@ -157,11 +157,11 @@ export default function Agenda() {
               <Lock className="w-6 h-6" />
             </div>
             <h1 className="text-lg font-black text-white">
-              Conservamos este inmueble para tu solicitud en VECY Agenda
+              Inicia sesión para agendar visita
             </h1>
             <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
-              Inicia sesión o regístrate para continuar con el inmueble #{propertyId} precargado y tu papel de{" "}
-              <strong className="text-amber-300">Difusor de la Bolsa</strong> asignado por el servidor.
+              Guardamos el inmueble #{propertyId} para continuar con tu papel de{" "}
+              <strong className="text-amber-300">Difusor de la Bolsa</strong> al volver.
             </p>
             <div className="space-y-2 pt-1">
               <Button
@@ -176,7 +176,7 @@ export default function Agenda() {
                 }}
                 className="w-full min-h-[44px] bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black cursor-pointer"
               >
-                Iniciar sesión y volver a esta solicitud
+                Iniciar sesión
               </Button>
               <Button
                 type="button"
@@ -191,7 +191,7 @@ export default function Agenda() {
                 }}
                 className="w-full min-h-[44px] border-amber-500/40 text-amber-300 hover:bg-zinc-800 cursor-pointer"
               >
-                Registrarme y volver a esta solicitud
+                Crear cuenta
               </Button>
             </div>
           </div>
@@ -277,7 +277,7 @@ export default function Agenda() {
                   onClick={() => navigate('/bolsa?tab=participaciones')}
                   className="w-full min-h-[44px] bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black cursor-pointer"
                 >
-                  Ver en Mis participaciones
+                  Mis participaciones
                 </Button>
                 <Button
                   type="button"

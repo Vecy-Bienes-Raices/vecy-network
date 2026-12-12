@@ -524,6 +524,12 @@ describe("VECY Agenda protegida, conexión Bolsa ↔ Agenda e importador ampliad
   });
 
   it("Caso 2: Visitante sin sesión conserva el inmueble y regresa tras registrarse para crear la cita en una sola solicitud", async () => {
+    const media = await stripImageMetadataAndSaveApprovedCopy({
+      sourceBuffer: Buffer.from(makeExifDirtyJpegBase64(), "base64"),
+      mimeType: "image/jpeg",
+      propertyId: 7101,
+      publicRef: "VCY-OF-7101",
+    });
     await submitOfferForCleanReview({
       propertyId: 7101,
       publicRef: "VCY-OF-7101",
@@ -534,10 +540,11 @@ describe("VECY Agenda protegida, conexión Bolsa ↔ Agenda e importador ampliad
       title: "Apartamento Luminoso Cedritos 3 Alcobas",
       description: "Apartamento limpio de prueba en Cedritos.",
       price: "520000000",
+      approvedMedia: [media],
       inspectionInput: {
         title: "Apartamento Luminoso Cedritos 3 Alcobas",
         description: "Apartamento limpio de prueba en Cedritos.",
-        photos: [],
+        photos: [{ url: media.photoUrl, mediaId: media.mediaId }],
       },
       privateExpediente: { propertyId: 7101, capturingAgentId: 201, origenTipo: "web_portal_user" },
       inventoryOrigin: "aliado",
@@ -592,6 +599,12 @@ describe("VECY Agenda protegida, conexión Bolsa ↔ Agenda e importador ampliad
   });
 
   it("Caso 3: Cliente con verificación documental pendiente bloquea confirmación del servidor hasta completarla", async () => {
+    const media = await stripImageMetadataAndSaveApprovedCopy({
+      sourceBuffer: Buffer.from(makeExifDirtyJpegBase64(), "base64"),
+      mimeType: "image/jpeg",
+      propertyId: 7101,
+      publicRef: "VCY-OF-7101",
+    });
     await submitOfferForCleanReview({
       propertyId: 7101,
       publicRef: "VCY-OF-7101",
@@ -602,10 +615,11 @@ describe("VECY Agenda protegida, conexión Bolsa ↔ Agenda e importador ampliad
       title: "Apartamento Luminoso Cedritos 3 Alcobas",
       description: "Apartamento limpio de prueba en Cedritos.",
       price: "520000000",
+      approvedMedia: [media],
       inspectionInput: {
         title: "Apartamento Luminoso Cedritos 3 Alcobas",
         description: "Apartamento limpio de prueba en Cedritos.",
-        photos: [],
+        photos: [{ url: media.photoUrl, mediaId: media.mediaId }],
       },
       privateExpediente: { propertyId: 7101, capturingAgentId: 201, origenTipo: "web_portal_user" },
       inventoryOrigin: "aliado",
@@ -663,6 +677,12 @@ describe("VECY Agenda protegida, conexión Bolsa ↔ Agenda e importador ampliad
   });
 
   it("Caso 4: Simulación 40/10/10/40 aplica también a inmuebles propios de VECY operados en la Bolsa", async () => {
+    const media = await stripImageMetadataAndSaveApprovedCopy({
+      sourceBuffer: Buffer.from(makeExifDirtyJpegBase64(), "base64"),
+      mimeType: "image/jpeg",
+      propertyId: 7104,
+      publicRef: "VCY-OF-7104",
+    });
     await submitOfferForCleanReview({
       propertyId: 7104,
       publicRef: "VCY-OF-7104",
@@ -673,10 +693,11 @@ describe("VECY Agenda protegida, conexión Bolsa ↔ Agenda e importador ampliad
       title: "Apartamento Propio VECY Parque 93",
       description: "Inmueble propio VECY limpio para difusión en Bolsa.",
       price: "690000000",
+      approvedMedia: [media],
       inspectionInput: {
         title: "Apartamento Propio VECY Parque 93",
         description: "Inmueble propio VECY limpio para difusión en Bolsa.",
-        photos: [],
+        photos: [{ url: media.photoUrl, mediaId: media.mediaId }],
       },
       privateExpediente: { propertyId: 7104, capturingAgentId: 1, origenTipo: "web_admin_unified" },
       inventoryOrigin: "propio_vecy",
@@ -791,8 +812,22 @@ describe("VECY Agenda protegida, conexión Bolsa ↔ Agenda e importador ampliad
     });
     const publicOffers = await makeCaller(null).bolsaPilot.listCleanOffers();
     expect(publicOffers).toHaveLength(1);
-    const pdfBufUrl = await generateCleanOfferPdfBuffer(publicOffers[0]);
+    // Verificar también si readApprovedMediaAsset lee realmente la portada
+    const { readApprovedMediaAsset } = await import("../_core/cleanMediaVaultService");
+    const savedCoverAsset = await readApprovedMediaAsset(approvedUrlOffer.mediaIds[0], "full");
+    expect(savedCoverAsset).not.toBeNull();
+
+    // La ficha pública y el PDF comparten la misma foto de portada incrustada y 100% identidad VECY
+    const pdfBufUrl = await generateCleanOfferPdfBuffer({
+      ...publicOffers[0],
+      mediaIds: approvedUrlOffer.mediaIds,
+    });
+    expect(pdfBufUrl.toString("latin1")).toContain("/Subtype /Image");
     const pdfTextUrl = extractTextSnippetsFromPdfBuffer(pdfBufUrl.toString("base64"));
+    const pdfWithoutImageMatchesText = extractTextSnippetsFromPdfBuffer(
+      (await generateCleanOfferPdfBuffer({ ...publicOffers[0], mediaIds: [] })).toString("base64"),
+    );
+    expect(pdfWithoutImageMatchesText).toContain("VECY BIENES RAICES");
 
     const publicCombined = `${JSON.stringify(publicOffers[0])}\n${pdfTextUrl}`;
     expect(publicCombined).not.toContain(secretSourceUrl);
@@ -848,5 +883,48 @@ describe("VECY Agenda protegida, conexión Bolsa ↔ Agenda e importador ampliad
     expect(directDraft.publishedPublicly).toBe(false);
     expect(directDraft.status).toBe("pending_review");
     expect(directDraft.exifStrippedAll).toBe(true);
+
+    // Verificar también que getMyParticipations incluye approvedPhotos con la misma portada
+    const partsWithPhoto = await diffuserFree.bolsaPilot.getMyParticipations();
+    expect(partsWithPhoto[0].approvedPhotos[0]).toBe(publicOffers[0].approvedPhotos[0]);
+  });
+
+  it("Caso 6: Ficha sin fotos aprobadas queda como 'missing_photos' (Faltan fotos) y no puede aprobarse ni publicarse", async () => {
+    const aliadoRecomendado = makeCaller({
+      id: 201,
+      role: "agent",
+      name: "Carlos Aliado Recomendado",
+      email: "aliado@ficticio.co",
+    });
+    const admin = makeCaller({ id: 1, role: "admin", name: "Jani Alves", email: "jani@ficticio.co" });
+
+    const draftNoPhotos = await aliadoRecomendado.bolsaPilot.prepareAuthorizedDraft({
+      sourceType: "direct_upload",
+      title: "Apartamento Chicó Sin Fotos Aún",
+      description: "Inmueble pendiente de carga fotográfica autorizada.",
+      propertyType: "apartment",
+      transactionType: "venta",
+      city: "Bogotá, D.C.",
+      generalZone: "Chicó",
+      price: "600000000",
+      photosAuthorized: true,
+      photos: [],
+    });
+
+    expect(draftNoPhotos.status).toBe("missing_photos");
+    expect(draftNoPhotos.publishedPublicly).toBe(false);
+    expect(await makeCaller(null).bolsaPilot.listCleanOffers()).toHaveLength(0);
+
+    const desk = await admin.bolsaPilot.adminListDesk();
+    const adminItem = desk.offers.find((o) => o.propertyId === draftNoPhotos.propertyId);
+    expect(adminItem?.status).toBe("missing_photos");
+
+    await expectTrpcCode(
+      admin.bolsaPilot.approveCleanOffer({
+        propertyId: draftNoPhotos.propertyId,
+        bolsaEnabled: true,
+      }),
+      "PRECONDITION_FAILED",
+    );
   });
 });

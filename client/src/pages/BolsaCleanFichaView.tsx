@@ -3,6 +3,7 @@ import { useRoute } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { ShieldCheck, FileText, PhoneCall, Send, AlertCircle } from "lucide-react";
+import BolsaOfferMedia from "@/components/bolsa/BolsaOfferMedia";
 
 function formatMoney(val: string | null | undefined): string {
   const num = Number(val || 0);
@@ -67,7 +68,7 @@ export default function BolsaCleanFichaView() {
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="inline-flex items-center gap-1.5 text-amber-400 font-bold">
               <ShieldCheck className="w-4 h-4" />
-              Ficha Limpia VECY
+              VECY Bienes Raíces
             </span>
             <span className="font-mono text-zinc-400">{offer.publicRef}</span>
           </div>
@@ -76,22 +77,17 @@ export default function BolsaCleanFichaView() {
             {formatMoney(offer.transactionType.includes("arriendo") && offer.rentPrice ? offer.rentPrice : offer.price)}
           </p>
           <p className="text-xs text-zinc-400">
-            {offer.city} · Zona general: {offer.generalZone}
+            {offer.city} · {offer.generalZone}
           </p>
         </header>
 
-        {offer.approvedPhotos.length > 0 && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {offer.approvedPhotos.map((src, idx) => (
-              <img
-                key={idx}
-                src={src}
-                alt={`${offer.title} foto ${idx + 1}`}
-                className="w-full h-48 object-cover rounded-xl border border-zinc-800"
-              />
-            ))}
-          </div>
-        )}
+        <BolsaOfferMedia
+          title={offer.title}
+          photos={offer.approvedPhotos}
+          thumbnails={offer.approvedThumbnails}
+          variant="gallery"
+          testIdPrefix="ficha-bolsa"
+        />
 
         <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4 sm:p-6 space-y-3">
           <p className="text-sm text-zinc-200 leading-relaxed break-words">{offer.description}</p>
@@ -108,17 +104,18 @@ export default function BolsaCleanFichaView() {
             href={offer.pdfUrl}
             target="_blank"
             rel="noreferrer"
+            data-testid="ficha-download-pdf"
             className="w-full min-h-[44px] rounded-xl border border-amber-500/40 bg-zinc-950 text-amber-300 font-bold text-xs px-4 py-2 flex items-center justify-center gap-2"
           >
             <FileText className="w-4 h-4" />
-            <span>Descargar ficha PDF limpia</span>
+            <span>Descargar PDF</span>
           </a>
         </section>
 
         <section className="rounded-2xl border border-amber-500/30 bg-zinc-900 p-4 sm:p-6 space-y-3">
           <div className="flex items-center gap-2 text-sm font-bold text-amber-400">
             <PhoneCall className="w-4 h-4 shrink-0" />
-            <span>Único contacto autorizado: {contactChannel}</span>
+            <span>Contacto directo: {contactChannel}</span>
           </div>
 
           {sentResult ? (
@@ -175,7 +172,7 @@ export default function BolsaCleanFichaView() {
                 className="w-full min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black text-sm px-4 py-2 flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Send className="w-4 h-4" />
-                <span>Consultar directamente con VECY</span>
+                <span>Enviar consulta</span>
               </button>
             </div>
           )}

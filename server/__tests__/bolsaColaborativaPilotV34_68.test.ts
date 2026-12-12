@@ -662,6 +662,13 @@ describe("Piloto Bolsa Colaborativa — 5 casos ficticios obligatorios ($0 COP)"
   });
 
   it("Caso 3: Difusor presenta cliente y pide visita ('Recibida por VECY'); solo Administración confirma la cita y reserva contraparte", async () => {
+    const savedMedia = await stripImageMetadataAndSaveApprovedCopy({
+      sourceBuffer: Buffer.from(SAMPLE_JPEG_WITH_EXIF_B64, "base64"),
+      mimeType: "image/jpeg",
+      propertyId: 7101,
+      publicRef: "VCY-OF-7101",
+    });
+
     await submitOfferForCleanReview({
       propertyId: 7101,
       propertyType: "apartment",
@@ -671,7 +678,12 @@ describe("Piloto Bolsa Colaborativa — 5 casos ficticios obligatorios ($0 COP)"
       title: "Apartamento Limpio Cedritos",
       description: "Excelente iluminación natural.",
       price: "500000000",
-      inspectionInput: { title: "Apartamento Limpio Cedritos", description: "Excelente iluminación natural." },
+      approvedMedia: [savedMedia],
+      inspectionInput: {
+        title: "Apartamento Limpio Cedritos",
+        description: "Excelente iluminación natural.",
+        photos: [{ url: savedMedia.photoUrl, mediaId: savedMedia.mediaId }],
+      },
       privateExpediente: { propertyId: 7101, capturingAgentId: 201, origenTipo: "web_portal_user" },
       autoApproveIfCleanByAdmin: "Jani Alves",
     });
@@ -816,6 +828,13 @@ describe("Piloto Bolsa Colaborativa — 5 casos ficticios obligatorios ($0 COP)"
   });
 
   it("Caso 5: Dos difusores promueven el mismo inmueble, consulta duplicada se acredita una sola vez y la simulación del 10 % sobrevive al reinicio persistente", async () => {
+    const savedMedia = await stripImageMetadataAndSaveApprovedCopy({
+      sourceBuffer: Buffer.from(SAMPLE_JPEG_WITH_EXIF_B64, "base64"),
+      mimeType: "image/jpeg",
+      propertyId: 7101,
+      publicRef: "VCY-OF-7101",
+    });
+
     await submitOfferForCleanReview({
       propertyId: 7101,
       propertyType: "apartment",
@@ -825,7 +844,12 @@ describe("Piloto Bolsa Colaborativa — 5 casos ficticios obligatorios ($0 COP)"
       title: "Apartamento Limpio Cedritos",
       description: "Venta directa VECY.",
       price: "500000000",
-      inspectionInput: { title: "Apartamento Limpio Cedritos", description: "Venta directa VECY." },
+      approvedMedia: [savedMedia],
+      inspectionInput: {
+        title: "Apartamento Limpio Cedritos",
+        description: "Venta directa VECY.",
+        photos: [{ url: savedMedia.photoUrl, mediaId: savedMedia.mediaId }],
+      },
       privateExpediente: { propertyId: 7101, capturingAgentId: 201, origenTipo: "web_portal_user" },
       autoApproveIfCleanByAdmin: "Jani Alves",
     });
