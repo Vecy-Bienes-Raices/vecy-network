@@ -2,11 +2,17 @@
 import { useState, useEffect } from "react";
 import { useRoute, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
+import { useAuth } from "@/_core/hooks/useAuth";
 import Navbar from "@/components/Navbar";
-import { Loader2 } from "lucide-react";
+import { Loader2, ShieldCheck, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import AgendaForm from "@/components/agenda-pro/AgendaForm";
 import GraciasScreen from "@/components/agenda-pro/GraciasScreen";
+import {
+  buildBolsaAgendaPath,
+  clearPendingBolsaAgendaContext,
+  savePendingBolsaAgendaContext,
+} from "../../../shared/bolsaAgendaReturn";
 
 function AnimatedCheck() {
   return (
@@ -54,13 +60,27 @@ export default function Agenda() {
   const propertyId = paramsAgenda?.propertyId;
   const search = new URLSearchParams(window.location.search);
   const agentIdFromUrl = search.get('ref') || search.get('agentId'); // Support both tracking and direct ref
-  
-  const [, navigate] = useLocation();
+  const isFromBolsa = search.get('from') === 'bolsa';
+  const enrollmentIdFromUrl = search.get('enrollmentId') || '';
 
-  // Fetch Property Data
+  const [, navigate] = useLocation();
+  const { user, loading: authLoading } = useAuth();
+
+  // Fetch Property Data (en modo Bolsa se resuelve autoritativamente por getBolsaAgendaContext)
   const { data: property, isLoading: isPropertyLoading } = trpc.properties.getById.useQuery(
     { id: Number(propertyId) },
-    { enabled: !!propertyId && !isNaN(Number(propertyId)) }
+    { enabled: !!propertyId && !isNaN(Number(propertyId)) && !isFromBolsa }
+  );
+
+  const bolsaContextQuery = trpc.agenda.getBolsaAgendaContext.useQuery(
+    {
+      propertyId: Number(propertyId),
+      enrollmentId: enrollmentIdFromUrl || undefined,
+    },
+    {
+      enabled: isFromBolsa && Boolean(user) && !!propertyId && !isNaN(Number(propertyId)),
+      retry: false,
+    },
   );
 
   // Fetch Agent Branding (if applicable)
@@ -68,6 +88,15 @@ export default function Agenda() {
     { id: Number(agentIdFromUrl) },
     { enabled: !!agentIdFromUrl && !isNaN(Number(agentIdFromUrl)) }
   );
+
+  useEffect(() => {
+    if (isFromBolsa && !authLoading && !user && propertyId && !isNaN(Number(propertyId))) {
+      savePendingBolsaAgendaContext({
+        propertyId: Number(propertyId),
+        enrollmentId: enrollmentIdFromUrl || undefined,
+      });
+    }
+  }, [isFromBolsa, authLoading, user, propertyId, enrollmentIdFromUrl]);
 
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [submittedData, setSubmittedData] = useState(null);
@@ -92,7 +121,103 @@ export default function Agenda() {
 
   const hasFallbackUrlData = !!search.get('nombre') || !!search.get('codigo');
 
-  if (isPropertyLoading && !hasFallbackUrlData) {
+  if (isFromBolsa && (authLoading || (Boolean(user) && bolsaContextQuery.isLoading))) {
+    return (
+      <div className="min-h-screen bg-background text-foreground flex flex-col" style={customStyles}>
+        <Navbar 
+          logoUrl={agent?.customLogoUrl || undefined} 
+          brandName={agent?.name?.split(' ')[0] || "VECY"}
+          brandSubtitle="AGENDA PRO"
+        />
+        <div className="flex-1 flex justify-center items-center">
+          <Loader2 className="animate-spin w-10 h-10 text-accent" />
+        </div>
+      </div>
+    );
+  }
+
+  if (isFromBolsa && !user) {
+    const returnPath = buildBolsaAgendaPath({
+      propertyId: Number(propertyId || 0),
+      enrollmentId: enrollmentIdFromUrl || undefined,
+    });
+    return (
+      <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col overflow-x-hidden" style={customStyles}>
+        <Navbar
+          logoUrl={agent?.customLogoUrl || undefined}
+          brandName="VECY"
+          brandSubtitle="AGENDA BOLSA"
+        />
+        <main className="flex-1 flex items-center justify-center p-4 pt-28 pb-16">
+          <div
+            data-testid="bolsa-agenda-login-gate"
+            className="w-full max-w-md rounded-2xl border border-amber-500/40 bg-zinc-900 p-5 space-y-4 text-center"
+          >
+            <div className="w-12 h-12 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center mx-auto">
+              <Lock className="w-6 h-6" />
+            </div>
+            <h1 className="text-lg font-black text-white">
+              Conservamos este inmueble para tu solicitud en VECY Agenda
+            </h1>
+            <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
+              Inicia sesión o regístrate para continuar con el inmueble #{propertyId} precargado y tu papel de{" "}
+              <strong className="text-amber-300">Difusor de la Bolsa</strong> asignado por el servidor.
+            </p>
+            <div className="space-y-2 pt-1">
+              <Button
+                type="button"
+                data-testid="bolsa-agenda-go-login"
+                onClick={() => {
+                  savePendingBolsaAgendaContext({
+                    propertyId: Number(propertyId || 0),
+                    enrollmentId: enrollmentIdFromUrl || undefined,
+                  });
+                  navigate(`/login?redirect=${encodeURIComponent(returnPath)}`);
+                }}
+                className="w-full min-h-[44px] bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black cursor-pointer"
+              >
+                Iniciar sesión y volver a esta solicitud
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                data-testid="bolsa-agenda-go-register"
+                onClick={() => {
+                  savePendingBolsaAgendaContext({
+                    propertyId: Number(propertyId || 0),
+                    enrollmentId: enrollmentIdFromUrl || undefined,
+                  });
+                  navigate(`/login?mode=register&redirect=${encodeURIComponent(returnPath)}`);
+                }}
+                className="w-full min-h-[44px] border-amber-500/40 text-amber-300 hover:bg-zinc-800 cursor-pointer"
+              >
+                Registrarme y volver a esta solicitud
+              </Button>
+            </div>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  if (isFromBolsa && (bolsaContextQuery.error || !bolsaContextQuery.data)) {
+    return (
+      <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col" style={customStyles}>
+        <Navbar brandName="VECY" brandSubtitle="AGENDA BOLSA" />
+        <div className="flex-1 flex flex-col justify-center items-center p-6 text-center space-y-4">
+          <h2 className="text-xl font-bold text-white">No fue posible cargar la solicitud desde la Bolsa</h2>
+          <p className="text-zinc-400 text-sm max-w-md">
+            {bolsaContextQuery.error?.message || "La ficha fue retirada o no pertenece a tu inscripción."}
+          </p>
+          <Button variant="outline" onClick={() => navigate('/bolsa')}>
+            Volver a Bolsa Colaborativa
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isFromBolsa && isPropertyLoading && !hasFallbackUrlData) {
     return (
       <div className="min-h-screen bg-background text-foreground flex flex-col" style={customStyles}>
         <Navbar 
@@ -108,7 +233,7 @@ export default function Agenda() {
   }
 
   // Si se pasó un ID numérico específico pero no existe en la BD y tampoco viene nombre por URL
-  if (propertyId && !property && !search.get('nombre')) {
+  if (!isFromBolsa && propertyId && !property && !search.get('nombre')) {
     return (
       <div className="min-h-screen bg-background text-foreground flex flex-col" style={customStyles}>
         <Navbar 
@@ -128,6 +253,47 @@ export default function Agenda() {
   }
 
   if (isSubmitted) {
+    if (isFromBolsa) {
+      return (
+        <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col" style={customStyles}>
+          <Navbar brandName="VECY" brandSubtitle="AGENDA BOLSA" />
+          <main className="flex-1 flex flex-col justify-center items-center text-center p-4 pt-28 pb-16">
+            <div
+              data-testid="bolsa-agenda-submitted-card"
+              className="w-full max-w-lg rounded-2xl border border-emerald-500/40 bg-zinc-900 p-6 space-y-4"
+            >
+              <AnimatedCheck />
+              <h1 className="text-xl font-black text-white">Solicitud recibida por VECY</h1>
+              <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
+                Tu cita quedó registrada como una sola solicitud vinculada a{" "}
+                <strong className="text-amber-300">{bolsaContextQuery.data?.publicRef}</strong> (
+                {bolsaContextQuery.data?.propertyTitle}). Jani y Eduardo validarán los documentos y confirmarán el
+                horario desde Administración.
+              </p>
+              <div className="flex flex-col sm:flex-row gap-2 pt-2">
+                <Button
+                  type="button"
+                  data-testid="go-to-mis-participaciones"
+                  onClick={() => navigate('/bolsa?tab=participaciones')}
+                  className="w-full min-h-[44px] bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black cursor-pointer"
+                >
+                  Ver en Mis participaciones
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => navigate('/bolsa')}
+                  className="w-full min-h-[44px] border-zinc-700 text-zinc-200 cursor-pointer"
+                >
+                  Volver a Fichas
+                </Button>
+              </div>
+            </div>
+          </main>
+        </div>
+      );
+    }
+
     return (
       <div className="min-h-screen bg-background text-foreground flex flex-col" style={customStyles}>
         <Navbar 
@@ -146,27 +312,62 @@ export default function Agenda() {
     );
   }
 
-  const propName = property?.name || search.get('nombre') || '';
-  const propCode = property ? generateRefCode(property.zone || '', (property as any).zoneRank ?? 1) : search.get('codigo') || '';
+  const bolsaCtx = isFromBolsa ? bolsaContextQuery.data : null;
+  const propName = bolsaCtx?.propertyTitle || property?.name || search.get('nombre') || '';
+  const propCode = bolsaCtx?.publicRef || (property ? generateRefCode(property.zone || '', (property as any).zoneRank ?? 1) : search.get('codigo') || '');
 
   return (
-    <div className="min-h-screen bg-background text-foreground" style={customStyles}>
+    <div className="min-h-screen bg-background text-foreground overflow-x-hidden" style={customStyles}>
       <Navbar 
         logoUrl={agent?.customLogoUrl || undefined} 
         brandName={agent?.name?.split(' ')[0] || "VECY"}
-        brandSubtitle="AGENDA PRO"
+        brandSubtitle={isFromBolsa ? "AGENDA BOLSA" : "AGENDA PRO"}
       />
 
-      <section className="pt-32 pb-20">
-        <div className="container max-w-4xl">
+      <section className="pt-28 pb-20">
+        <div className="container max-w-4xl px-3 sm:px-6 space-y-6">
+          {bolsaCtx && (
+            <div
+              data-testid="bolsa-agenda-server-banner"
+              className="rounded-2xl border border-amber-500/40 bg-zinc-900/95 p-4 sm:p-5 space-y-2"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="inline-flex items-center gap-1.5 font-bold text-amber-400">
+                  <ShieldCheck className="w-4 h-4 shrink-0" />
+                  Papel asignado por el servidor: {bolsaCtx.assignedRole}
+                </span>
+                <span className="font-mono text-zinc-300">{bolsaCtx.publicRef}</span>
+              </div>
+              <p className="text-sm font-bold text-white">{bolsaCtx.propertyTitle}</p>
+              <div className="flex flex-wrap gap-2 text-[11px] text-zinc-300">
+                <span className="px-2 py-0.5 rounded bg-zinc-950 border border-zinc-800">
+                  Negocio: {bolsaCtx.transactionType}
+                </span>
+                <span className="px-2 py-0.5 rounded bg-zinc-950 border border-zinc-800">
+                  Modalidad: {bolsaCtx.operationModality === "colaborativa" ? "Colaborativa (40/10/10/40)" : "Directa"}
+                </span>
+                <span className="px-2 py-0.5 rounded bg-zinc-950 border border-zinc-800">
+                  Origen: {bolsaCtx.inventoryOrigin === "propio_vecy" ? "Inventario propio VECY" : "Aliado"}
+                </span>
+              </div>
+              <p className="text-[11px] text-zinc-400">
+                La dirección exacta, datos de la contraparte y confirmación final permanecen reservados para Administración.
+              </p>
+            </div>
+          )}
+
           <AgendaForm 
             propertyName={propName} 
             propertyCode={propCode} 
-            propertyAddress={property?.address || search.get('direccion') || ''}
-            isLocked={!!property || !!search.get('nombre')} 
+            propertyAddress={isFromBolsa ? '' : (property?.address || search.get('direccion') || '')}
+            isLocked={Boolean(bolsaCtx) || !!property || !!search.get('nombre')} 
+            bolsaContext={bolsaCtx}
             agentId={agent?.id}
             customLogo={agent?.customLogoUrl}
             onSuccess={(data) => {
+              if (isFromBolsa) {
+                clearPendingBolsaAgendaContext();
+              }
               setSubmittedData(data);
               setIsSubmitted(true);
             }}

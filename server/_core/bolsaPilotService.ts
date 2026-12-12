@@ -7,6 +7,7 @@ import { getDb } from "../db";
 import { calculateCollaborativeSplit } from "./operationCommissionService";
 import {
   getApprovedCleanOfferByPropertyId,
+  getCleanOfferInternalByPropertyId,
   listApprovedCleanDemands,
   registerOfferRevocationListener,
   reloadCleanListingsFromPersistence,
@@ -17,6 +18,9 @@ import {
 export type EnrollmentStatus = "active" | "revoked";
 export type VisitRequestStatus = "recibida_por_vecy" | "confirmada_por_vecy" | "visita_realizada" | "cancelada";
 export type ContributionType = "difusion_comprobada" | "cliente_presentado" | "visita_realizada";
+export type DocVerificationStatus = "verified" | "pending" | "failed";
+export type InventoryOriginType = "propio_vecy" | "aliado";
+export type OperationModalityType = "directa" | "colaborativa";
 
 export interface DiffuserEnrollmentRecord {
   enrollmentId: string;
@@ -68,14 +72,28 @@ export interface BolsaPublicInquiryRecord {
 
 export interface DiffuserVisitRequestRecord {
   visitRequestId: string;
+  source: "vecy_agenda" | "bolsa_direct";
+  agendaSolicitudId?: number;
   enrollmentId: string;
   propertyId: number;
   publicRef: string;
   propertyTitle: string;
+  transactionType: string;
+  inventoryOrigin: InventoryOriginType;
+  operationModality: OperationModalityType;
   shareToken: string;
   diffuserAgentId: number;
+  requesterUserId: number;
+  requesterName: string;
+  requesterRole: "Difusor de la Bolsa";
+  requesterDocType?: string;
+  requesterDocNumber?: string;
+  requesterDocVerificationStatus: DocVerificationStatus;
   clientName: string;
   clientPhone?: string;
+  clientDocType?: string;
+  clientDocNumber?: string;
+  clientDocVerificationStatus: DocVerificationStatus;
   clientNeeds: string;
   preferredSchedules: string;
   contactMode: "plataforma" | "llamada_vecy";
@@ -125,8 +143,22 @@ export interface DiffuserClientDemandSubmission {
 export interface BolsaTenPercentSimulationRecord {
   simulationId: string;
   propertyId: number;
+  inventoryOrigin: InventoryOriginType;
+  operationModality: OperationModalityType;
+  appliesToVecyOwnInventoryInBolsa: true;
   totalCommissionCollectedCop: number;
   bolsaPoolTenPercentCop: number;
+  split40101040: {
+    captacionPercent: 40;
+    captacionCop: number;
+    captacionBeneficiary: string;
+    vecyPlatformPercent: 10;
+    vecyPlatformCop: number;
+    bolsaDifusoresPercent: 10;
+    bolsaDifusoresCop: number;
+    colocacionPercent: 40;
+    colocacionCop: number;
+  };
   totalAccreditedContributions: number;
   participants: Array<{
     agentId: number;
@@ -152,6 +184,8 @@ export interface DiffuserParticipationView {
   propertyId: number;
   publicRef: string;
   propertyTitle: string;
+  transactionType: string;
+  inventoryOrigin: InventoryOriginType;
   shareToken: string;
   sharePath: string;
   status: EnrollmentStatus;
@@ -163,9 +197,18 @@ export interface DiffuserParticipationView {
   };
   visitRequests: Array<{
     visitRequestId: string;
+    source: "vecy_agenda" | "bolsa_direct";
+    agendaSolicitudId?: number;
     propertyId: number;
     publicRef: string;
+    propertyTitle: string;
+    transactionType: string;
+    inventoryOrigin: InventoryOriginType;
+    operationModality: OperationModalityType;
+    requesterRole: "Difusor de la Bolsa";
+    requesterDocVerificationStatus: DocVerificationStatus;
     clientName: string;
+    clientDocVerificationStatus: DocVerificationStatus;
     clientNeeds: string;
     preferredSchedules: string;
     status: VisitRequestStatus;
@@ -578,6 +621,199 @@ export async function adminResolveDuplicateAttribution(params: {
   return target;
 }
 
+function isRepetitiveOrSequentialDigits(cleanDigits: string): boolean {
+  if (cleanDigits.length < 5) return true;
+  if (/^(\d)\1+$/.test(cleanDigits)) return true;
+  const asc = "01234567890123456789";
+  const desc = "98765432109876543210";
+  if (cleanDigits.length >= 6 && (asc.includes(cleanDigits) || desc.includes(cleanDigits))) {
+    return true;
+  }
+  return false;
+}
+
+export function evaluateAgendaDocumentVerification(params: {
+  docType?: string | null;
+  docNumber?: string | null;
+  fullName?: string | null;
+  deferVerification?: boolean;
+}): {
+  verified: boolean;
+  status: DocVerificationStatus;
+  reason?: string;
+} {
+  if (params.deferVerification) {
+    return {
+      verified: false,
+      status: "pending",
+      reason: "Verificación documental pendiente de completar en VECY Agenda.",
+    };
+  }
+
+  const rawDoc = String(params.docNumber || "").trim();
+  if (!rawDoc) {
+    return {
+      verified: false,
+      status: "pending",
+      reason: "Falta número de documento para validar identidad en Agenda.",
+    };
+  }
+
+  const docTypeLower = String(params.docType || "Cédula de ciudadanía").toLowerCase();
+  const cleanDigits = rawDoc.replace(/\D/g, "");
+  const cleanAlnum = rawDoc.replace(/[^0-9a-zA-Z]/g, "");
+
+  if (docTypeLower.includes("pasaporte") || docTypeLower === "pa") {
+    if (cleanAlnum.length < 5 || cleanAlnum.length > 16 || /^(\w)\1+$/.test(cleanAlnum)) {
+      return {
+        verified: false,
+        status: "failed",
+        reason: "Número de pasaporte inválido para verificación documental.",
+      };
+    }
+    return { verified: true, status: "verified" };
+  }
+
+  if (docTypeLower.includes("extranjer") || docTypeLower === "ce" || docTypeLower === "cx") {
+    if (cleanDigits.length < 4 || cleanDigits.length > 7 || isRepetitiveOrSequentialDigits(cleanDigits)) {
+      return {
+        verified: false,
+        status: "failed",
+        reason: "Número de cédula de extranjería inválido para Colombia (4 a 7 dígitos).",
+      };
+    }
+    return { verified: true, status: "verified" };
+  }
+
+  if (docTypeLower.includes("nit") || docTypeLower.includes("rut")) {
+    const base = rawDoc.includes("-") ? rawDoc.split("-")[0].replace(/\D/g, "") : cleanDigits;
+    if (base.length < 8 || base.length > 10 || isRepetitiveOrSequentialDigits(base)) {
+      return {
+        verified: false,
+        status: "failed",
+        reason: "NIT / RUT inválido para verificación documental.",
+      };
+    }
+    return { verified: true, status: "verified" };
+  }
+
+  // Cédula de ciudadanía por defecto
+  if (
+    cleanDigits.length < 6 ||
+    cleanDigits.length > 10 ||
+    cleanDigits.length === 9 ||
+    (cleanDigits.length === 10 && !cleanDigits.startsWith("1")) ||
+    isRepetitiveOrSequentialDigits(cleanDigits)
+  ) {
+    return {
+      verified: false,
+      status: "failed",
+      reason: "Número de Cédula de Ciudadanía inválido para verificación documental.",
+    };
+  }
+
+  return { verified: true, status: "verified" };
+}
+
+export function getBolsaEnrollmentForAgent(params: {
+  agentId: number;
+  propertyId?: number;
+  enrollmentId?: string;
+}): DiffuserEnrollmentRecord | null {
+  if (params.enrollmentId) {
+    const rec = ENROLLMENTS_BY_ID.get(params.enrollmentId);
+    if (!rec) return null;
+    if (Number(rec.agentId) !== Number(params.agentId)) return null;
+    if (params.propertyId && Number(rec.propertyId) !== Number(params.propertyId)) return null;
+    if (rec.status !== "active") return null;
+    return rec;
+  }
+
+  if (params.propertyId) {
+    for (const rec of ENROLLMENTS_BY_ID.values()) {
+      if (
+        Number(rec.agentId) === Number(params.agentId) &&
+        Number(rec.propertyId) === Number(params.propertyId) &&
+        rec.status === "active"
+      ) {
+        return rec;
+      }
+    }
+  }
+  return null;
+}
+
+export async function resolveOrCreateBolsaAgendaContext(params: {
+  userId: number;
+  userName: string;
+  userEmail?: string | null;
+  userPlanCode: string;
+  propertyId: number;
+  enrollmentId?: string;
+}): Promise<{
+  assignedRole: "Difusor de la Bolsa";
+  enrollmentId: string;
+  propertyId: number;
+  publicRef: string;
+  propertyTitle: string;
+  transactionType: string;
+  inventoryOrigin: InventoryOriginType;
+  operationModality: OperationModalityType;
+  requesterName: string;
+  requesterEmail: string | null;
+}> {
+  const cleanOffer = getApprovedCleanOfferByPropertyId(params.propertyId);
+  if (!cleanOffer || cleanOffer.status !== "approved" || !cleanOffer.bolsaEnabled) {
+    const err = new Error("INMUEBLE_NO_HABILITADO: La ficha no está aprobada para difusión en la Bolsa.");
+    throw err;
+  }
+
+  let enrollment: DiffuserEnrollmentRecord | null = null;
+  if (params.enrollmentId) {
+    const raw = ENROLLMENTS_BY_ID.get(params.enrollmentId);
+    if (!raw || Number(raw.agentId) !== Number(params.userId) || Number(raw.propertyId) !== Number(params.propertyId)) {
+      throw new Error("ENROLLMENT_FORBIDDEN: No cuentas con una inscripción de difusor autorizada para este enlace.");
+    }
+    if (raw.status !== "active") {
+      throw new Error("ENROLLMENT_FORBIDDEN: Esta participación de difusión fue retirada.");
+    }
+    enrollment = raw;
+  } else {
+    enrollment = getBolsaEnrollmentForAgent({
+      agentId: params.userId,
+      propertyId: params.propertyId,
+    });
+    if (!enrollment) {
+      enrollment = await enrollDiffuserForOffer({
+        propertyId: params.propertyId,
+        agentId: params.userId,
+        agentName: params.userName,
+        agentPlanCode: params.userPlanCode || "free",
+      });
+    }
+  }
+
+  return {
+    assignedRole: "Difusor de la Bolsa",
+    enrollmentId: enrollment.enrollmentId,
+    propertyId: cleanOffer.propertyId,
+    publicRef: cleanOffer.publicRef,
+    propertyTitle: cleanOffer.title,
+    transactionType: cleanOffer.transactionType,
+    inventoryOrigin: cleanOffer.inventoryOrigin || "aliado",
+    operationModality: "colaborativa",
+    requesterName: params.userName,
+    requesterEmail: params.userEmail ?? null,
+  };
+}
+
+let NEXT_MEMORY_AGENDA_SOLICITUD_ID = 900001;
+
+export function allocateLocalAgendaSolicitudId(): number {
+  NEXT_MEMORY_AGENDA_SOLICITUD_ID += 1;
+  return NEXT_MEMORY_AGENDA_SOLICITUD_ID;
+}
+
 export async function requestClientVisitByDiffuser(params: {
   enrollmentId: string;
   diffuserAgentId: number;
@@ -586,6 +822,20 @@ export async function requestClientVisitByDiffuser(params: {
   clientNeeds: string;
   preferredSchedules: string;
   contactMode?: "plataforma" | "llamada_vecy";
+  source?: "vecy_agenda" | "bolsa_direct";
+  agendaSolicitudId?: number;
+  requesterName?: string;
+  requesterDocType?: string;
+  requesterDocNumber?: string;
+  requesterDocVerificationStatus?: DocVerificationStatus;
+  clientDocType?: string;
+  clientDocNumber?: string;
+  clientDocVerificationStatus?: DocVerificationStatus;
+  deferRequesterVerification?: boolean;
+  deferClientVerification?: boolean;
+  transactionType?: string;
+  inventoryOrigin?: InventoryOriginType;
+  operationModality?: OperationModalityType;
 }): Promise<DiffuserVisitRequestRecord> {
   const enrollment = ENROLLMENTS_BY_ID.get(params.enrollmentId);
   if (!enrollment || Number(enrollment.agentId) !== Number(params.diffuserAgentId)) {
@@ -599,18 +849,61 @@ export async function requestClientVisitByDiffuser(params: {
     throw new Error("La ficha ya no se encuentra vigente en la tienda limpia.");
   }
 
+  // Idempotencia: evitar citas duplicadas para un mismo agendaSolicitudId
+  if (params.agendaSolicitudId) {
+    for (const existing of VISIT_REQUESTS.values()) {
+      if (existing.agendaSolicitudId === params.agendaSolicitudId) {
+        return existing;
+      }
+    }
+  }
+
+  const reqDocEval = params.requesterDocVerificationStatus
+    ? { status: params.requesterDocVerificationStatus }
+    : evaluateAgendaDocumentVerification({
+        docType: params.requesterDocType,
+        docNumber: params.requesterDocNumber,
+        fullName: params.requesterName || enrollment.agentName,
+        deferVerification: params.deferRequesterVerification,
+      });
+
+  const cliDocEval = params.clientDocVerificationStatus
+    ? { status: params.clientDocVerificationStatus }
+    : evaluateAgendaDocumentVerification({
+        docType: params.clientDocType,
+        docNumber: params.clientDocNumber,
+        fullName: params.clientName,
+        deferVerification: params.deferClientVerification,
+      });
+
   const nowIso = new Date().toISOString();
   const visitRequestId = `VIS-${enrollment.propertyId}-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
+  const agendaId = params.agendaSolicitudId ?? allocateLocalAgendaSolicitudId();
+
   const visitRec: DiffuserVisitRequestRecord = {
     visitRequestId,
+    source: params.source || "vecy_agenda",
+    agendaSolicitudId: agendaId,
     enrollmentId: enrollment.enrollmentId,
     propertyId: enrollment.propertyId,
     publicRef: enrollment.publicRef,
     propertyTitle: enrollment.propertyTitle,
+    transactionType: params.transactionType || cleanOffer.transactionType,
+    inventoryOrigin: params.inventoryOrigin || cleanOffer.inventoryOrigin || "aliado",
+    operationModality: params.operationModality || "colaborativa",
     shareToken: enrollment.shareToken,
     diffuserAgentId: params.diffuserAgentId,
+    requesterUserId: params.diffuserAgentId,
+    requesterName: (params.requesterName || enrollment.agentName).trim(),
+    requesterRole: "Difusor de la Bolsa",
+    requesterDocType: params.requesterDocType?.trim() || undefined,
+    requesterDocNumber: params.requesterDocNumber?.trim() || undefined,
+    requesterDocVerificationStatus: reqDocEval.status,
     clientName: params.clientName.trim(),
     clientPhone: params.clientPhone?.trim() || undefined,
+    clientDocType: params.clientDocType?.trim() || undefined,
+    clientDocNumber: params.clientDocNumber?.trim() || undefined,
+    clientDocVerificationStatus: cliDocEval.status,
     clientNeeds: params.clientNeeds.trim(),
     preferredSchedules: params.preferredSchedules.trim(),
     contactMode: params.contactMode || "plataforma",
@@ -629,12 +922,57 @@ export async function requestClientVisitByDiffuser(params: {
     type: "cliente_presentado",
     dedupKey: `client:${visitRequestId}`,
     credited: true,
-    notes: `Cliente presentado mediante solicitud ${visitRequestId}`,
+    notes: `Cliente presentado mediante ${visitRec.source === "vecy_agenda" ? "VECY Agenda" : "Bolsa"} (${visitRequestId})`,
     createdAt: nowIso,
   });
 
   await persistBolsaPilotState();
   return visitRec;
+}
+
+export async function completeVisitDocumentVerification(params: {
+  visitRequestId: string;
+  actorUserId: number;
+  actorRole: string;
+  requesterDocType?: string;
+  requesterDocNumber?: string;
+  clientDocType?: string;
+  clientDocNumber?: string;
+}): Promise<DiffuserVisitRequestRecord> {
+  const current = VISIT_REQUESTS.get(params.visitRequestId);
+  if (!current) {
+    throw new Error(`Solicitud de visita no encontrada: ${params.visitRequestId}`);
+  }
+  const isAdmin = String(params.actorRole || "").toLowerCase() === "admin";
+  if (!isAdmin && Number(current.diffuserAgentId) !== Number(params.actorUserId)) {
+    throw new Error("FORBIDDEN_DOC_UPDATE: No tienes permiso para actualizar los documentos de esta solicitud.");
+  }
+
+  if (params.requesterDocNumber !== undefined) {
+    current.requesterDocType = params.requesterDocType || current.requesterDocType || "Cédula de ciudadanía";
+    current.requesterDocNumber = params.requesterDocNumber.trim();
+    const res = evaluateAgendaDocumentVerification({
+      docType: current.requesterDocType,
+      docNumber: current.requesterDocNumber,
+      fullName: current.requesterName,
+    });
+    current.requesterDocVerificationStatus = res.status;
+  }
+
+  if (params.clientDocNumber !== undefined) {
+    current.clientDocType = params.clientDocType || current.clientDocType || "Cédula de ciudadanía";
+    current.clientDocNumber = params.clientDocNumber.trim();
+    const res = evaluateAgendaDocumentVerification({
+      docType: current.clientDocType,
+      docNumber: current.clientDocNumber,
+      fullName: current.clientName,
+    });
+    current.clientDocVerificationStatus = res.status;
+  }
+
+  current.updatedAt = new Date().toISOString();
+  await persistBolsaPilotState();
+  return current;
 }
 
 export async function adminConfirmVisitRequest(params: {
@@ -649,6 +987,20 @@ export async function adminConfirmVisitRequest(params: {
   if (!current) {
     throw new Error(`Solicitud de visita no encontrada: ${params.visitRequestId}`);
   }
+
+  const missingParts: string[] = [];
+  if (current.requesterDocVerificationStatus !== "verified") {
+    missingParts.push(`solicitante (${current.requesterDocVerificationStatus})`);
+  }
+  if (current.clientDocVerificationStatus !== "verified") {
+    missingParts.push(`cliente presentado (${current.clientDocVerificationStatus})`);
+  }
+  if (missingParts.length > 0) {
+    throw new Error(
+      `DOC_VERIFICATION_REQUIRED: No se puede confirmar la cita hasta completar la verificación documental de ${missingParts.join(" y ")}.`,
+    );
+  }
+
   current.status = "confirmada_por_vecy";
   current.confirmedSchedule = params.confirmedSchedule.trim();
   current.adminPublicNote = params.adminPublicNote?.trim() || undefined;
@@ -717,26 +1069,38 @@ export function getDiffuserParticipations(agentId: number): DiffuserParticipatio
       .filter((v) => v.enrollmentId === enr.enrollmentId)
       .map((v) => ({
         visitRequestId: v.visitRequestId,
+        source: v.source || "vecy_agenda",
+        agendaSolicitudId: v.agendaSolicitudId,
         propertyId: v.propertyId,
         publicRef: v.publicRef,
+        propertyTitle: v.propertyTitle,
+        transactionType: v.transactionType || "venta",
+        inventoryOrigin: v.inventoryOrigin || "aliado",
+        operationModality: v.operationModality || "colaborativa",
+        requesterRole: v.requesterRole || ("Difusor de la Bolsa" as const),
+        requesterDocVerificationStatus: v.requesterDocVerificationStatus || "pending",
         clientName: v.clientName,
+        clientDocVerificationStatus: v.clientDocVerificationStatus || "pending",
         clientNeeds: v.clientNeeds,
         preferredSchedules: v.preferredSchedules,
         status: v.status,
         confirmedSchedule: v.confirmedSchedule,
         adminPublicNote: v.adminPublicNote,
-        // NUNCA expone adminInternalCounterparty, adminInternalMatchCode ni adminInternalAddress
+        // NUNCA expone números de documento, adminInternalCounterparty, adminInternalMatchCode ni adminInternalAddress
         createdAt: v.createdAt,
       }));
 
     const latestSim = SIMULATIONS.find((s) => Number(s.propertyId) === Number(enr.propertyId));
     const mySim = latestSim?.participants.find((p) => p.enrollmentId === enr.enrollmentId);
+    const offerView = getApprovedCleanOfferByPropertyId(enr.propertyId);
 
     return {
       enrollmentId: enr.enrollmentId,
       propertyId: enr.propertyId,
       publicRef: enr.publicRef,
       propertyTitle: enr.propertyTitle,
+      transactionType: offerView?.transactionType || "venta",
+      inventoryOrigin: offerView?.inventoryOrigin || "aliado",
       shareToken: enr.shareToken,
       sharePath: enr.sharePath,
       status: enr.status,
@@ -899,11 +1263,28 @@ export async function simulateBolsaTenPercentSettlement(params: {
     };
   });
 
+  const cleanRec = getCleanOfferInternalByPropertyId(params.propertyId);
+  const inventoryOrigin: InventoryOriginType = cleanRec?.inventoryOrigin || "aliado";
+
   const simRecord: BolsaTenPercentSimulationRecord = {
     simulationId: `SIM-${params.propertyId}-${crypto.randomBytes(4).toString("hex").toUpperCase()}`,
     propertyId: params.propertyId,
+    inventoryOrigin,
+    operationModality: "colaborativa",
+    appliesToVecyOwnInventoryInBolsa: true,
     totalCommissionCollectedCop: split.totalCommissionCop,
     bolsaPoolTenPercentCop: poolCop,
+    split40101040: {
+      captacionPercent: 40,
+      captacionCop: split.captacionCop,
+      captacionBeneficiary: inventoryOrigin === "propio_vecy" ? "VECY (inventario propio)" : "Punta captadora",
+      vecyPlatformPercent: 10,
+      vecyPlatformCop: split.vecyCop,
+      bolsaDifusoresPercent: 10,
+      bolsaDifusoresCop: split.bolsaDifusoresCop,
+      colocacionPercent: 40,
+      colocacionCop: split.colocacionCop,
+    },
     totalAccreditedContributions: scoredParticipants.reduce(
       (acc, p) => acc + p.difCount + p.cliCount + p.visCount + p.uniqueInqCount,
       0,

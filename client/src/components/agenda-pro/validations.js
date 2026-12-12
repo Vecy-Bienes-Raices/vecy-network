@@ -170,7 +170,7 @@ export const validateForm = (data) => {
     requiredFields.opcion_negocio = 'Opción de Negocio';
   }
 
-  const isAgent = ['Agente', 'Agencia / Inmobiliaria', 'Bróker / Empresa', 'Constructora'].includes(data.solicitante_perfil);
+  const isAgent = ['Agente', 'Agencia / Inmobiliaria', 'Bróker / Empresa', 'Constructora', 'Difusor de la Bolsa'].includes(data.solicitante_perfil);
   if (isAgent) {
     requiredFields.tipo_cliente = 'Tipo de cliente';
     requiredFields.interesado_nombre = 'Nombre del cliente';

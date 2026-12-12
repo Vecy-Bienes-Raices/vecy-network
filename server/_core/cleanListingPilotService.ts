@@ -9,6 +9,7 @@ import {
   isGroupOrWhatsAppExtractedRecord,
   isPropertyPubliclyVisible,
   isRequirementPubliclyVisible,
+  isVecyDirectCommercialRecord,
   loadPublicVisibilityContext,
 } from "./publicVisibilityPolicy";
 import {
@@ -105,6 +106,7 @@ export interface CleanOfferPublicView {
   approvedThumbnails: string[];
   pdfUrl: string;
   contactChannel: string;
+  inventoryOrigin: "propio_vecy" | "aliado";
   bolsaEnabled: boolean;
   status: CleanRecordStatus;
 }
@@ -326,6 +328,7 @@ export function toPublicCleanOfferPayload(rec: CleanOfferInternalRecord): CleanO
     approvedThumbnails: [...rec.approvedThumbnails],
     pdfUrl: rec.pdfUrl,
     contactChannel: VECY_PUBLIC_ONLY_CONTACT,
+    inventoryOrigin: rec.inventoryOrigin || "aliado",
     bolsaEnabled: rec.bolsaEnabled && rec.status === "approved",
     status: rec.status,
   };
@@ -483,6 +486,7 @@ export async function submitOfferForCleanReview(params: {
   inspectionInput: OfferCleanlinessInput;
   approvedMedia?: SavedCleanMediaResult[];
   privateExpediente: PrivateOfferExpediente;
+  inventoryOrigin?: "propio_vecy" | "aliado";
   autoApproveIfCleanByAdmin?: string;
   bolsaEnabled?: boolean;
 }): Promise<CleanOfferInternalRecord> {
@@ -536,6 +540,20 @@ export async function submitOfferForCleanReview(params: {
         ? "approved"
         : "pending_review";
 
+  const inferredInventoryOrigin: "propio_vecy" | "aliado" =
+    params.inventoryOrigin ||
+    (isVecyDirectCommercialRecord(
+      {
+        agentId: params.privateExpediente.capturingAgentId ?? null,
+        origenTipo: params.privateExpediente.origenTipo ?? null,
+        origenId: params.privateExpediente.origenId ?? null,
+        origenNombre: params.privateExpediente.origenNombre ?? null,
+      },
+      visCtx,
+    )
+      ? "propio_vecy"
+      : "aliado");
+
   const nowIso = new Date().toISOString();
   const record: CleanOfferInternalRecord = {
     publicRef,
@@ -560,6 +578,7 @@ export async function submitOfferForCleanReview(params: {
     mediaIds: mediaList.map((m) => m.mediaId),
     pdfUrl: `/api/bolsa/ficha/${encodeURIComponent(publicRef)}/pdf`,
     contactChannel: VECY_PUBLIC_ONLY_CONTACT,
+    inventoryOrigin: inferredInventoryOrigin,
     bolsaEnabled: status === "approved" && params.bolsaEnabled !== false,
     status,
     sourceRevisionHash,
@@ -959,6 +978,10 @@ export function getApprovedCleanOfferByPropertyId(propertyId: number): CleanOffe
   const rec = CLEAN_OFFERS_BY_PROP.get(Number(propertyId));
   if (!rec || rec.status !== "approved") return null;
   return toPublicCleanOfferPayload(rec);
+}
+
+export function getCleanOfferInternalByPropertyId(propertyId: number): CleanOfferInternalRecord | null {
+  return CLEAN_OFFERS_BY_PROP.get(Number(propertyId)) || null;
 }
 
 export function getApprovedCleanOfferByPublicRef(publicRef: string): CleanOfferPublicView | null {

@@ -19,6 +19,7 @@ import {
   adminConfirmVisitRequest,
   adminMarkVisitCompleted,
   adminResolveDuplicateAttribution,
+  completeVisitDocumentVerification,
   enrollDiffuserForOffer,
   getAdminBolsaDeskSnapshot,
   getDiffuserParticipations,
@@ -30,6 +31,7 @@ import {
   submitPrivateOfferProposalForDemand,
   submitPublicInquiryFromShareLink,
 } from "../_core/bolsaPilotService";
+import { prepareAuthorizedOfferDraft } from "../_core/authorizedDraftImportService";
 
 export const bolsaPilotRouter = router({
   listCleanOffers: publicProcedure.query(() => {
@@ -116,6 +118,11 @@ export const bolsaPilotRouter = router({
         clientNeeds: z.string().min(4).max(800),
         preferredSchedules: z.string().min(3).max(400),
         contactMode: z.enum(["plataforma", "llamada_vecy"]).optional().default("plataforma"),
+        requesterDocType: z.string().max(60).optional(),
+        requesterDocNumber: z.string().max(40).optional(),
+        clientDocType: z.string().max(60).optional(),
+        clientDocNumber: z.string().max(40).optional(),
+        deferClientVerification: z.boolean().optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -123,11 +130,100 @@ export const bolsaPilotRouter = router({
         return await requestClientVisitByDiffuser({
           ...input,
           diffuserAgentId: ctx.user.id,
+          source: "bolsa_direct",
+          requesterName: ctx.user.name || `Agente #${ctx.user.id}`,
         });
       } catch (err: any) {
         throw new TRPCError({
           code: "FORBIDDEN",
           message: err?.message || "No fue posible registrar la solicitud de visita.",
+        });
+      }
+    }),
+
+  completeVisitDocumentVerification: protectedProcedure
+    .input(
+      z.object({
+        visitRequestId: z.string().min(4).max(80),
+        requesterDocType: z.string().max(60).optional(),
+        requesterDocNumber: z.string().max(40).optional(),
+        clientDocType: z.string().max(60).optional(),
+        clientDocNumber: z.string().max(40).optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      try {
+        return await completeVisitDocumentVerification({
+          ...input,
+          actorUserId: ctx.user.id,
+          actorRole: ctx.user.role,
+        });
+      } catch (err: any) {
+        const msg = String(err?.message || "");
+        if (msg.startsWith("FORBIDDEN_DOC_UPDATE:")) {
+          throw new TRPCError({ code: "FORBIDDEN", message: msg });
+        }
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: msg || "No fue posible actualizar la verificación documental.",
+        });
+      }
+    }),
+
+  prepareAuthorizedDraft: protectedProcedure
+    .input(
+      z.object({
+        sourceType: z.enum(["compatible_url", "pdf", "direct_upload"]),
+        propertyId: z.number().int().positive().optional(),
+        inventoryOrigin: z.enum(["propio_vecy", "aliado"]).optional(),
+        photosAuthorized: z.boolean(),
+        photos: z
+          .array(
+            z.object({
+              base64: z.string().min(8),
+              mimeType: z.string().optional(),
+              hasWatermark: z.boolean().optional(),
+              hasQrCode: z.boolean().optional(),
+              hasThirdPartyLogo: z.boolean().optional(),
+            }),
+          )
+          .max(12)
+          .optional(),
+        sourceUrl: z.string().max(600).optional(),
+        prefetchedHtml: z.string().max(300_000).optional(),
+        pdfBase64: z.string().max(5_000_000).optional(),
+        title: z.string().max(240).optional(),
+        description: z.string().max(4000).optional(),
+        propertyType: z.string().max(80).optional(),
+        transactionType: z.string().max(80).optional(),
+        city: z.string().max(120).optional(),
+        generalZone: z.string().max(160).optional(),
+        price: z.string().nullable().optional(),
+        rentPrice: z.string().nullable().optional(),
+        areaTotal: z.string().nullable().optional(),
+        bedrooms: z.number().int().nonnegative().nullable().optional(),
+        bathrooms: z.number().int().nonnegative().nullable().optional(),
+        garages: z.number().int().nonnegative().nullable().optional(),
+        stratum: z.number().int().nonnegative().nullable().optional(),
+        features: z.array(z.string()).max(20).optional(),
+        privateOwnerName: z.string().max(160).nullable().optional(),
+        privateOwnerPhone: z.string().max(60).nullable().optional(),
+        privateOwnerEmail: z.string().max(160).nullable().optional(),
+        privateExactAddress: z.string().max(300).nullable().optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      try {
+        return await prepareAuthorizedOfferDraft({
+          ...input,
+          actorUserId: ctx.user.id,
+          actorRole: ctx.user.role,
+          actorName: ctx.user.name || `Usuario #${ctx.user.id}`,
+        });
+      } catch (err: any) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: err?.message || "No fue posible preparar el borrador autorizado.",
         });
       }
     }),
@@ -287,7 +383,18 @@ export const bolsaPilotRouter = router({
       }),
     )
     .mutation(async ({ input }) => {
-      return await adminConfirmVisitRequest(input);
+      try {
+        return await adminConfirmVisitRequest(input);
+      } catch (err: any) {
+        const msg = String(err?.message || "");
+        if (msg.startsWith("DOC_VERIFICATION_REQUIRED:")) {
+          throw new TRPCError({ code: "PRECONDITION_FAILED", message: msg });
+        }
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: msg || "No fue posible confirmar la solicitud de visita.",
+        });
+      }
     }),
 
   adminMarkVisitCompleted: adminProcedure

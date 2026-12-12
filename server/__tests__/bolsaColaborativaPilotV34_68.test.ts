@@ -691,6 +691,10 @@ describe("Piloto Bolsa Colaborativa — 5 casos ficticios obligatorios ($0 COP)"
       clientPhone: "3157778899",
       clientNeeds: "Apartamento 3 alcobas en Cedritos con balcón",
       preferredSchedules: "Jueves 4:00 PM o Sábado 10:00 AM",
+      requesterDocType: "Cédula de ciudadanía",
+      requesterDocNumber: "1020304050",
+      clientDocType: "Cédula de ciudadanía",
+      clientDocNumber: "1030405060",
     });
     expect(visitReq.status).toBe("recibida_por_vecy");
 

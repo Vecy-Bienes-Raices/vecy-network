@@ -1,10 +1,15 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { useLocation } from "wouter";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { Share2, CalendarCheck, Building2, Target, Copy, ExternalLink, ShieldCheck } from "lucide-react";
+import {
+  buildBolsaAgendaPath,
+  savePendingBolsaAgendaContext,
+} from "../../../shared/bolsaAgendaReturn";
 
 type PilotTab = "fichas" | "participaciones" | "demandas";
 
@@ -16,12 +21,24 @@ function formatMoney(val: string | null | undefined): string {
 
 export default function BolsaPilot() {
   const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState<PilotTab>("fichas");
-  const [visitFormForEnrollment, setVisitFormForEnrollment] = useState<string | null>(null);
-  const [clientName, setClientName] = useState("");
-  const [clientPhone, setClientPhone] = useState("");
-  const [clientNeeds, setClientNeeds] = useState("");
-  const [preferredSchedules, setPreferredSchedules] = useState("");
+  const [, navigate] = useLocation();
+  const [activeTab, setActiveTab] = useState<PilotTab>(() => {
+    if (typeof window !== "undefined") {
+      const tabParam = new URLSearchParams(window.location.search).get("tab");
+      if (tabParam === "participaciones" || tabParam === "demandas" || tabParam === "fichas") {
+        return tabParam;
+      }
+    }
+    return "fichas";
+  });
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const tabParam = new URLSearchParams(window.location.search).get("tab");
+    if (tabParam === "participaciones" || tabParam === "demandas" || tabParam === "fichas") {
+      setActiveTab(tabParam);
+    }
+  }, []);
 
   const [proposalDemandId, setProposalDemandId] = useState<number | null>(null);
   const [offeredPropertySummary, setOfferedPropertySummary] = useState("");
@@ -49,20 +66,10 @@ export default function BolsaPilot() {
     onError: (err) => toast.error(err.message),
   });
 
-  const requestVisitMutation = trpc.bolsaPilot.requestClientVisit.useMutation({
-    onSuccess: () => {
-      toast.success("Solicitud recibida por VECY", {
-        description: "Jani o Eduardo validarán al cliente y confirmarán la cita.",
-      });
-      setVisitFormForEnrollment(null);
-      setClientName("");
-      setClientPhone("");
-      setClientNeeds("");
-      setPreferredSchedules("");
-      void utils.bolsaPilot.getMyParticipations.invalidate();
-    },
-    onError: (err) => toast.error(err.message),
-  });
+  const handleOpenAgendaFromBolsa = (propertyId: number, enrollmentId?: string | null) => {
+    savePendingBolsaAgendaContext({ propertyId, enrollmentId });
+    navigate(buildBolsaAgendaPath({ propertyId, enrollmentId }));
+  };
 
   const proposeMutation = trpc.bolsaPilot.submitDemandOfferProposal.useMutation({
     onSuccess: () => {
@@ -196,16 +203,28 @@ export default function BolsaPilot() {
                     {offer.bedrooms != null && <span>{offer.bedrooms} alcobas</span>}
                     {offer.bathrooms != null && <span>{offer.bathrooms} baños</span>}
                   </div>
-                  <button
-                    type="button"
-                    data-testid={`enroll-offer-${offer.propertyId}`}
-                    onClick={() => enrollMutation.mutate({ propertyId: offer.propertyId })}
-                    disabled={!user || enrollMutation.isPending}
-                    className="w-full min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black text-sm px-4 py-2.5 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                  >
-                    <Share2 className="w-4 h-4 shrink-0" />
-                    <span>{user ? "Participar como difusor" : "Inicia sesión para participar"}</span>
-                  </button>
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      data-testid={`enroll-offer-${offer.propertyId}`}
+                      onClick={() => enrollMutation.mutate({ propertyId: offer.propertyId })}
+                      disabled={!user || enrollMutation.isPending}
+                      className="w-full min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black text-sm px-4 py-2.5 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      <Share2 className="w-4 h-4 shrink-0" />
+                      <span>{user ? "Participar como difusor" : "Inicia sesión para participar"}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      data-testid={`open-agenda-offer-${offer.propertyId}`}
+                      onClick={() => handleOpenAgendaFromBolsa(offer.propertyId)}
+                      className="w-full min-h-[44px] rounded-xl border border-amber-500/40 bg-zinc-950 hover:bg-zinc-900 text-amber-300 font-bold text-xs sm:text-sm px-4 py-2 flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <CalendarCheck className="w-4 h-4 shrink-0" />
+                      <span>Solicitar visita en VECY Agenda</span>
+                    </button>
+                  </div>
                 </article>
               ))
             )}
@@ -288,11 +307,7 @@ export default function BolsaPilot() {
                   <button
                     type="button"
                     data-testid={`request-visit-btn-${part.propertyId}`}
-                    onClick={() =>
-                      setVisitFormForEnrollment(
-                        visitFormForEnrollment === part.enrollmentId ? null : part.enrollmentId,
-                      )
-                    }
+                    onClick={() => handleOpenAgendaFromBolsa(part.propertyId, part.enrollmentId)}
                     disabled={part.status !== "active"}
                     className="w-full min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black text-sm px-4 py-2 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                   >
@@ -300,70 +315,16 @@ export default function BolsaPilot() {
                     <span>Solicitar visita para mi cliente</span>
                   </button>
 
-                  {visitFormForEnrollment === part.enrollmentId && (
-                    <div className="rounded-xl border border-amber-500/30 bg-zinc-950 p-3 space-y-2.5">
-                      <p className="text-xs text-zinc-300">
-                        Completa los datos de tu cliente o llama al <strong>+57 316 656 9719</strong> con la referencia{" "}
-                        <strong>{part.publicRef}</strong>.
-                      </p>
-                      <input
-                        data-testid="visit-client-name"
-                        value={clientName}
-                        onChange={(e) => setClientName(e.target.value)}
-                        placeholder="Nombre del cliente interesado"
-                        className="w-full min-h-[44px] rounded-lg bg-zinc-900 border border-zinc-700 px-3 text-sm text-white"
-                      />
-                      <input
-                        data-testid="visit-client-phone"
-                        value={clientPhone}
-                        onChange={(e) => setClientPhone(e.target.value)}
-                        placeholder="Teléfono del cliente (opcional si llamas a VECY)"
-                        className="w-full min-h-[44px] rounded-lg bg-zinc-900 border border-zinc-700 px-3 text-sm text-white"
-                      />
-                      <input
-                        data-testid="visit-client-needs"
-                        value={clientNeeds}
-                        onChange={(e) => setClientNeeds(e.target.value)}
-                        placeholder="Qué inmueble le interesa y qué necesita"
-                        className="w-full min-h-[44px] rounded-lg bg-zinc-900 border border-zinc-700 px-3 text-sm text-white"
-                      />
-                      <input
-                        data-testid="visit-preferred-schedules"
-                        value={preferredSchedules}
-                        onChange={(e) => setPreferredSchedules(e.target.value)}
-                        placeholder="Horarios que le sirven (ej. martes 3 PM)"
-                        className="w-full min-h-[44px] rounded-lg bg-zinc-900 border border-zinc-700 px-3 text-sm text-white"
-                      />
-                      <button
-                        type="button"
-                        data-testid="submit-visit-request"
-                        onClick={() =>
-                          requestVisitMutation.mutate({
-                            enrollmentId: part.enrollmentId,
-                            clientName,
-                            clientPhone: clientPhone || undefined,
-                            clientNeeds,
-                            preferredSchedules,
-                          })
-                        }
-                        disabled={requestVisitMutation.isPending}
-                        className="w-full min-h-[44px] rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-black text-sm px-4 py-2 cursor-pointer"
-                      >
-                        Enviar solicitud a VECY
-                      </button>
-                    </div>
-                  )}
-
                   {part.visitRequests.length > 0 && (
                     <div className="space-y-2 pt-2 border-t border-zinc-800">
                       <p className="text-xs font-bold text-zinc-400 uppercase tracking-wider">
-                        Tus solicitudes de visita
+                        Tus solicitudes en VECY Agenda
                       </p>
                       {part.visitRequests.map((vr) => (
                         <div
                           key={vr.visitRequestId}
                           data-testid={`visit-status-${vr.visitRequestId}`}
-                          className="rounded-xl bg-zinc-950 border border-zinc-800 p-3 text-xs space-y-1"
+                          className="rounded-xl bg-zinc-950 border border-zinc-800 p-3 text-xs space-y-1.5"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <strong className="text-white">{vr.clientName}</strong>
@@ -377,6 +338,25 @@ export default function BolsaPilot() {
                                     : vr.status}
                             </span>
                           </div>
+                          <div className="flex flex-wrap gap-1.5 text-[11px] text-zinc-400">
+                            <span className="px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-amber-300">
+                              {vr.requesterRole || "Difusor de la Bolsa"}
+                            </span>
+                            <span className="px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800">
+                              {vr.operationModality === "colaborativa" ? "Colaborativa" : "Directa"}
+                            </span>
+                            <span className="px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800">
+                              {vr.inventoryOrigin === "propio_vecy" ? "Inventario propio VECY" : "Inmueble de aliado"}
+                            </span>
+                            <span className="px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800">
+                              {vr.requesterDocVerificationStatus === "verified" && vr.clientDocVerificationStatus === "verified"
+                                ? "Documentos verificados"
+                                : "Verificación documental pendiente"}
+                            </span>
+                          </div>
+                          <p className="text-zinc-400">
+                            Inmueble: {vr.publicRef} · {vr.propertyTitle} ({vr.transactionType})
+                          </p>
                           <p className="text-zinc-400">Necesidad: {vr.clientNeeds}</p>
                           <p className="text-zinc-400">Horario: {vr.confirmedSchedule || vr.preferredSchedules}</p>
                         </div>

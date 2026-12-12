@@ -142,18 +142,38 @@ export default function AdminBolsaPilot() {
           >
             <div className="space-y-1 text-xs">
               <div className="text-amber-300 font-mono">
-                {vr.visitRequestId} · {vr.status}
+                {vr.visitRequestId} · Agenda #{vr.agendaSolicitudId ?? "—"} · {vr.status}
               </div>
               <div className="text-white font-bold">
-                Cliente: {vr.clientName} ({vr.clientPhone || "Vía llamada VECY"})
+                Solicitante: {vr.requesterName} ({vr.requesterRole || "Difusor de la Bolsa"}) → Cliente:{" "}
+                {vr.clientName} ({vr.clientPhone || "Vía llamada VECY"})
+              </div>
+              <div className="text-zinc-300">
+                Inmueble #{vr.propertyId} · {vr.publicRef} · {vr.propertyTitle} ({vr.transactionType})
               </div>
               <div className="text-zinc-400">
-                Inmueble: {vr.publicRef} · Horarios: {vr.preferredSchedules}
+                Origen: {vr.inventoryOrigin === "propio_vecy" ? "Propio VECY" : "Aliado"} · Modalidad:{" "}
+                {vr.operationModality === "colaborativa" ? "Colaborativa (40/10/10/40)" : "Directa"} · Horarios:{" "}
+                {vr.preferredSchedules}
+              </div>
+              <div className="text-zinc-400">
+                Docs Solicitante:{" "}
+                <strong className={vr.requesterDocVerificationStatus === "verified" ? "text-emerald-400" : "text-amber-300"}>
+                  {vr.requesterDocVerificationStatus}
+                </strong>{" "}
+                · Docs Cliente:{" "}
+                <strong className={vr.clientDocVerificationStatus === "verified" ? "text-emerald-400" : "text-amber-300"}>
+                  {vr.clientDocVerificationStatus}
+                </strong>
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
+                disabled={
+                  vr.requesterDocVerificationStatus !== "verified" ||
+                  vr.clientDocVerificationStatus !== "verified"
+                }
                 onClick={() =>
                   confirmVisit.mutate({
                     visitRequestId: vr.visitRequestId,
@@ -161,7 +181,7 @@ export default function AdminBolsaPilot() {
                     adminPublicNote: "Cita confirmada por Mesa VECY",
                   })
                 }
-                className="px-3 py-1.5 rounded-lg bg-amber-500 text-zinc-950 text-xs font-bold inline-flex items-center gap-1"
+                className="px-3 py-1.5 rounded-lg bg-amber-500 text-zinc-950 text-xs font-bold inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
               >
                 <CalendarCheck className="w-3.5 h-3.5" /> Confirmar cita
               </button>
@@ -173,7 +193,7 @@ export default function AdminBolsaPilot() {
                     completionNotes: "Visita realizada y verificada",
                   })
                 }
-                className="px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-xs font-bold"
+                className="px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-xs font-bold cursor-pointer"
               >
                 Marcar realizada
               </button>
@@ -181,6 +201,33 @@ export default function AdminBolsaPilot() {
           </div>
         ))}
       </section>
+
+      {data.desk.simulations.length > 0 && (
+        <section className="space-y-3">
+          <h3 className="text-sm font-bold text-white uppercase tracking-wider">
+            3. Simulaciones 40 / 10 / 10 / 40 ({data.desk.simulations.length})
+          </h3>
+          {data.desk.simulations.map((sim) => (
+            <div
+              key={sim.simulationId}
+              className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-1 text-xs"
+            >
+              <div className="font-mono text-amber-300">
+                {sim.simulationId} · Propiedad #{sim.propertyId} ·{" "}
+                {sim.inventoryOrigin === "propio_vecy" ? "Inventario propio VECY" : "Inmueble aliado"}
+              </div>
+              {sim.split40101040 && (
+                <div className="text-zinc-300">
+                  40% {sim.split40101040.captacionBeneficiary} (${sim.split40101040.captacionCop.toLocaleString("es-CO")}) ·
+                  10% VECY (${sim.split40101040.vecyPlatformCop.toLocaleString("es-CO")}) ·
+                  10% Bolsa (${sim.split40101040.bolsaDifusoresCop.toLocaleString("es-CO")}) ·
+                  40% Colocación (${sim.split40101040.colocacionCop.toLocaleString("es-CO")})
+                </div>
+              )}
+            </div>
+          ))}
+        </section>
+      )}
     </div>
   );
 }

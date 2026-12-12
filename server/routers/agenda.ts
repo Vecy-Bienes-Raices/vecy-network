@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { publicProcedure, router } from "../_core/trpc";
+import { adminProcedure, protectedProcedure, publicProcedure, router } from "../_core/trpc";
 import { desc, ilike, or, sql, eq } from "drizzle-orm";
 import { getDb } from "../db";
 import { solicitudes, profiles, users } from "../../drizzle/schema";
@@ -8,6 +8,14 @@ import { Solver } from "@2captcha/captcha-solver";
 import https from "https";
 import { sendContractAndConfirmationEmails } from "../_core/emailContractService";
 import { sendAgendaWhatsAppNotifications } from "../_core/agendaWhatsAppService";
+import { getUserEffectiveEntitlements } from "../_core/planEntitlements";
+import {
+  allocateLocalAgendaSolicitudId,
+  evaluateAgendaDocumentVerification,
+  getDiffuserParticipations,
+  requestClientVisitByDiffuser,
+  resolveOrCreateBolsaAgendaContext,
+} from "../_core/bolsaPilotService";
 
 const httpsAgentInsecure = new https.Agent({ rejectUnauthorized: false });
 
@@ -1046,7 +1054,7 @@ export async function executeIdentityVerification(
 }
 
 export const agendaRouter = router({
-  getAll: publicProcedure
+  getAll: adminProcedure
     .input(
       z.object({
         search: z.string().optional(),
@@ -1125,7 +1133,7 @@ export const agendaRouter = router({
       };
     }),
 
-  getStats: publicProcedure.query(async () => {
+  getStats: adminProcedure.query(async () => {
     const db = await getDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Base de datos no disponible" });
 
@@ -1289,7 +1297,42 @@ export const agendaRouter = router({
       return await executeIdentityVerification(input.tipoDocumento, input.numeroDocumento, input.nombreIngresado);
     }),
 
-  update: publicProcedure
+  getMyRequests: protectedProcedure.query(({ ctx }) => {
+    const participations = getDiffuserParticipations(ctx.user.id);
+    return participations.flatMap((p) => p.visitRequests);
+  }),
+
+  getBolsaAgendaContext: protectedProcedure
+    .input(
+      z.object({
+        propertyId: z.number().int().positive(),
+        enrollmentId: z.string().min(4).max(80).optional(),
+      }),
+    )
+    .query(async ({ ctx, input }) => {
+      const entitlements = await getUserEffectiveEntitlements(ctx.user.id, ctx.user.role);
+      try {
+        return await resolveOrCreateBolsaAgendaContext({
+          userId: ctx.user.id,
+          userName: ctx.user.name || `Agente #${ctx.user.id}`,
+          userEmail: ctx.user.email ?? null,
+          userPlanCode: entitlements.plan.code,
+          propertyId: input.propertyId,
+          enrollmentId: input.enrollmentId,
+        });
+      } catch (err: any) {
+        const msg = String(err?.message || "");
+        if (msg.startsWith("ENROLLMENT_FORBIDDEN:")) {
+          throw new TRPCError({ code: "FORBIDDEN", message: msg });
+        }
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: msg || "El inmueble solicitado no está habilitado en la Bolsa.",
+        });
+      }
+    }),
+
+  update: adminProcedure
     .input(
       z.object({
         id: z.number(),
@@ -1325,7 +1368,7 @@ export const agendaRouter = router({
       };
     }),
 
-  cancelar: publicProcedure
+  cancelar: adminProcedure
     .input(
       z.object({
         id: z.number(),
@@ -1370,7 +1413,7 @@ export const agendaRouter = router({
       return { success: true, item: updated[0] };
     }),
 
-  reagendar: publicProcedure
+  reagendar: adminProcedure
     .input(
       z.object({
         id: z.number(),
@@ -1423,7 +1466,7 @@ export const agendaRouter = router({
       return { success: true, item: updated[0] };
     }),
 
-  confirmarAsistencia: publicProcedure
+  confirmarAsistencia: adminProcedure
     .input(z.object({ id: z.number() }))
     .mutation(async ({ input }) => {
       const db = await getDb();
@@ -1487,9 +1530,143 @@ export const agendaRouter = router({
         alerta_motivo: z.string().nullable().optional(),
         modalidad: z.string().nullable().optional(),
         direccion_inmueble: z.string().nullable().optional(),
+        bolsa_enrollment_id: z.string().max(80).nullable().optional(),
+        bolsa_property_id: z.number().int().positive().nullable().optional(),
+        bolsa_client_needs: z.string().max(800).nullable().optional(),
+        bolsa_client_phone: z.string().max(40).nullable().optional(),
+        bolsa_defer_client_verification: z.boolean().optional(),
+        bolsa_defer_requester_verification: z.boolean().optional(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
+      const isBolsaAgendaFlow = Boolean(input.bolsa_enrollment_id || input.bolsa_property_id);
+      if (isBolsaAgendaFlow) {
+        if (!ctx?.user?.id) {
+          throw new TRPCError({
+            code: "UNAUTHORIZED",
+            message: "Debes iniciar sesión para solicitar una visita como Difusor de la Bolsa.",
+          });
+        }
+
+        const entitlements = await getUserEffectiveEntitlements(ctx.user.id, ctx.user.role);
+        let bolsaCtx: Awaited<ReturnType<typeof resolveOrCreateBolsaAgendaContext>>;
+        try {
+          bolsaCtx = await resolveOrCreateBolsaAgendaContext({
+            userId: ctx.user.id,
+            userName: ctx.user.name || input.solicitante_nombre || `Agente #${ctx.user.id}`,
+            userEmail: ctx.user.email ?? input.solicitante_email ?? null,
+            userPlanCode: entitlements.plan.code,
+            propertyId: Number(input.bolsa_property_id || 0),
+            enrollmentId: input.bolsa_enrollment_id || undefined,
+          });
+        } catch (err: any) {
+          const msg = String(err?.message || "");
+          if (msg.startsWith("ENROLLMENT_FORBIDDEN:")) {
+            throw new TRPCError({ code: "FORBIDDEN", message: msg });
+          }
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: msg || "No se pudo validar tu participación de Difusor de la Bolsa.",
+          });
+        }
+
+        const clientName = String(input.interesado_nombre || "").trim();
+        if (!clientName) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Debes indicar el nombre del cliente presentado en VECY Agenda.",
+          });
+        }
+
+        const reqDocEval = evaluateAgendaDocumentVerification({
+          docType: input.solicitante_tipo_documento,
+          docNumber: input.solicitante_numero_documento,
+          fullName: ctx.user.name || input.solicitante_nombre,
+          deferVerification: input.bolsa_defer_requester_verification,
+        });
+        const cliDocEval = evaluateAgendaDocumentVerification({
+          docType: input.interesado_tipo_documento,
+          docNumber: input.interesado_documento,
+          fullName: clientName,
+          deferVerification: input.bolsa_defer_client_verification,
+        });
+
+        const preferredSchedules =
+          `${input.fecha_cita_texto || "Horario por coordinar"} ${input.hora_cita || ""}`.trim();
+
+        // Sobrescribir autoritativamente papel, referencia, título y omitir dirección privada al crear desde Bolsa
+        const sanitizedPayload = {
+          ...input,
+          solicitante_nombre: ctx.user.name || input.solicitante_nombre,
+          solicitante_email: ctx.user.email || input.solicitante_email || null,
+          solicitante_perfil: bolsaCtx.assignedRole,
+          servicio_solicitado: input.servicio_solicitado || "Visitar inmueble",
+          nombre_inmueble: bolsaCtx.propertyTitle,
+          codigo_inmueble: bolsaCtx.publicRef,
+          opcion_negocio: bolsaCtx.transactionType,
+          direccion_inmueble: null,
+        };
+
+        let agendaSolicitudId: number;
+        let savedDbRow: any = null;
+        const db = await getDb();
+        if (db) {
+          const saved = await processAndSaveSolicitud(sanitizedPayload);
+          agendaSolicitudId = Number(saved.solicitudId || saved.id || allocateLocalAgendaSolicitudId());
+          savedDbRow = saved.data || null;
+        } else {
+          agendaSolicitudId = allocateLocalAgendaSolicitudId();
+        }
+
+        const visitRec = await requestClientVisitByDiffuser({
+          enrollmentId: bolsaCtx.enrollmentId,
+          diffuserAgentId: ctx.user.id,
+          clientName,
+          clientPhone: input.bolsa_client_phone || undefined,
+          clientNeeds:
+            (input.bolsa_client_needs || "").trim() ||
+            `Visita solicitada desde VECY Agenda (${bolsaCtx.publicRef} · ${bolsaCtx.transactionType})`,
+          preferredSchedules,
+          contactMode: input.modalidad === "llamada" ? "llamada_vecy" : "plataforma",
+          source: "vecy_agenda",
+          agendaSolicitudId,
+          requesterName: bolsaCtx.requesterName,
+          requesterDocType: input.solicitante_tipo_documento || "Cédula de ciudadanía",
+          requesterDocNumber: input.solicitante_numero_documento || undefined,
+          requesterDocVerificationStatus: reqDocEval.status,
+          clientDocType: input.interesado_tipo_documento || "Cédula de ciudadanía",
+          clientDocNumber: input.interesado_documento || undefined,
+          clientDocVerificationStatus: cliDocEval.status,
+          transactionType: bolsaCtx.transactionType,
+          inventoryOrigin: bolsaCtx.inventoryOrigin,
+          operationModality: bolsaCtx.operationModality,
+        });
+
+        return {
+          success: true,
+          id: savedDbRow?.id ?? agendaSolicitudId,
+          solicitudId: agendaSolicitudId,
+          agendaSolicitudId,
+          visitRequestId: visitRec.visitRequestId,
+          status: visitRec.status,
+          assignedRole: bolsaCtx.assignedRole,
+          requesterDocVerificationStatus: visitRec.requesterDocVerificationStatus,
+          clientDocVerificationStatus: visitRec.clientDocVerificationStatus,
+          propertyId: visitRec.propertyId,
+          publicRef: visitRec.publicRef,
+          propertyTitle: visitRec.propertyTitle,
+          transactionType: visitRec.transactionType,
+          inventoryOrigin: visitRec.inventoryOrigin,
+          operationModality: visitRec.operationModality,
+          data: savedDbRow,
+          message:
+            visitRec.requesterDocVerificationStatus === "verified" &&
+            visitRec.clientDocVerificationStatus === "verified"
+              ? `✓ Solicitud única #${agendaSolicitudId} (${visitRec.visitRequestId}) recibida por VECY. Pendiente de confirmación por Administración.`
+              : `✓ Solicitud #${agendaSolicitudId} (${visitRec.visitRequestId}) recibida por VECY con verificación documental pendiente antes de confirmar.`,
+        };
+      }
+
       return await processAndSaveSolicitud(input);
     }),
 });
@@ -1704,35 +1881,37 @@ export async function processAndSaveSolicitud(input: any) {
     } catch (_) {}
   }
 
-  // Despacho asíncrono no bloqueante de correos y contrato PDF (100% VPS a $0 COP)
-  sendContractAndConfirmationEmails({
-    ...input,
-    solicitud_id: nextSolicitudId,
-    solicitudId: nextSolicitudId,
-    id: newRow?.id,
-    alerta_antecedentes: hasAntecedentesFlag,
-    alerta_motivo: antecedentesMotivo,
-    hasAlertaAntecedentes: hasAntecedentesFlag,
-    customAgentEmail,
-    customAgencyName,
-  } as any).catch((emailErr) => {
-    console.error(`[AGENDA-CREATE] Error en despacho de correos para solicitud #${nextSolicitudId}:`, emailErr?.message);
-  });
+  if (process.env.NODE_ENV !== "test") {
+    // Despacho asíncrono no bloqueante de correos y contrato PDF (100% VPS a $0 COP)
+    sendContractAndConfirmationEmails({
+      ...input,
+      solicitud_id: nextSolicitudId,
+      solicitudId: nextSolicitudId,
+      id: newRow?.id,
+      alerta_antecedentes: hasAntecedentesFlag,
+      alerta_motivo: antecedentesMotivo,
+      hasAlertaAntecedentes: hasAntecedentesFlag,
+      customAgentEmail,
+      customAgencyName,
+    } as any).catch((emailErr) => {
+      console.error(`[AGENDA-CREATE] Error en despacho de correos para solicitud #${nextSolicitudId}:`, emailErr?.message);
+    });
 
-  // Despacho asíncrono no bloqueante de WhatsApp (Formato CallMeBot al Bróker + confirmación JanIA al cliente)
-  sendAgendaWhatsAppNotifications({
-    ...input,
-    solicitud_id: nextSolicitudId,
-    solicitudId: nextSolicitudId,
-    id: newRow?.id,
-    alerta_antecedentes: hasAntecedentesFlag,
-    alerta_motivo: antecedentesMotivo,
-    hasAlertaAntecedentes: hasAntecedentesFlag,
-    customAgentWhatsapp,
-    customAgencyName,
-  }).catch((waErr) => {
-    console.error(`[AGENDA-CREATE] Error en despacho de WhatsApp para solicitud #${nextSolicitudId}:`, waErr?.message);
-  });
+    // Despacho asíncrono no bloqueante de WhatsApp (Formato CallMeBot al Bróker + confirmación JanIA al cliente)
+    sendAgendaWhatsAppNotifications({
+      ...input,
+      solicitud_id: nextSolicitudId,
+      solicitudId: nextSolicitudId,
+      id: newRow?.id,
+      alerta_antecedentes: hasAntecedentesFlag,
+      alerta_motivo: antecedentesMotivo,
+      hasAlertaAntecedentes: hasAntecedentesFlag,
+      customAgentWhatsapp,
+      customAgencyName,
+    }).catch((waErr) => {
+      console.error(`[AGENDA-CREATE] Error en despacho de WhatsApp para solicitud #${nextSolicitudId}:`, waErr?.message);
+    });
+  }
 
   // Captura automática en el CRM Kanban del agente (v34.40 PASO 4, no bloqueante)
   (async () => {

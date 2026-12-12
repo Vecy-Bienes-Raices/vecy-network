@@ -72,7 +72,7 @@ function AuthorizationCheckbox({ formData, handleChange, isAgentView, error }) {
   );
 }
 
-function AgendaForm({ propertyName, propertyCode, propertyAddress, isLocked, agentId, customLogo, onSuccess }) {
+function AgendaForm({ propertyName, propertyCode, propertyAddress, isLocked, bolsaContext, agentId, customLogo, onSuccess }) {
   const [, navigate] = useLocation();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -216,21 +216,24 @@ function AgendaForm({ propertyName, propertyCode, propertyAddress, isLocked, age
     const sp = new URLSearchParams(window.location.search);
     const svcFromUrl = resolveAgendaServiceFromQuery(sp.get('servicio') || sp.get('service'));
     const modFromUrl = resolveAgendaModalidadFromQuery(sp.get('modalidad'));
-    const hasPropFromUrl = Boolean(sp.get('nombre') || sp.get('codigo') || propertyName || propertyCode);
-    const initialService = svcFromUrl ? svcFromUrl.label : (hasPropFromUrl ? 'Visitar inmueble' : '');
+    const hasPropFromUrl = Boolean(bolsaContext || sp.get('nombre') || sp.get('codigo') || propertyName || propertyCode);
+    const initialService = bolsaContext ? 'Visitar inmueble' : (svcFromUrl ? svcFromUrl.label : (hasPropFromUrl ? 'Visitar inmueble' : ''));
     const initialModalidad = modFromUrl || (svcFromUrl ? svcFromUrl.defaultModalidad : 'visita_presencial');
-    const initialPropName = sp.get('nombre') || propertyName || (svcFromUrl && !svcFromUrl.requiresPropertyFields ? svcFromUrl.label : '');
-    const initialPropCode = sp.get('codigo') || propertyCode || (svcFromUrl && !svcFromUrl.requiresPropertyFields ? svcFromUrl.defaultCode : '');
+    const initialPropName = bolsaContext?.propertyTitle || sp.get('nombre') || propertyName || (svcFromUrl && !svcFromUrl.requiresPropertyFields ? svcFromUrl.label : '');
+    const initialPropCode = bolsaContext?.publicRef || sp.get('codigo') || propertyCode || (svcFromUrl && !svcFromUrl.requiresPropertyFields ? svcFromUrl.defaultCode : '');
+    const initialNegocio = bolsaContext?.transactionType
+      ? (String(bolsaContext.transactionType).toLowerCase().includes('arriendo') ? 'Arriendo' : 'Venta')
+      : '';
 
     return {
-      solicitante_nombre: '', solicitante_tipo_persona: 'Persona Natural', solicitante_perfil: '',
-      solicitante_email: '', solicitante_celular: '',
+      solicitante_nombre: bolsaContext?.requesterName || '', solicitante_tipo_persona: 'Persona Natural', solicitante_perfil: bolsaContext ? 'Difusor de la Bolsa' : '',
+      solicitante_email: bolsaContext?.requesterEmail || '', solicitante_celular: '',
       solicitante_tipo_documento: '', solicitante_numero_documento: '', solicitante_representante_legal: '',
-      servicio_solicitado: initialService, opcion_negocio: '',
+      servicio_solicitado: initialService, opcion_negocio: initialNegocio,
       modalidad: initialModalidad,
       nombre_inmueble: initialPropName,
       codigo_inmueble: initialPropCode,
-      direccion_inmueble: sp.get('direccion') || propertyAddress || '',
+      direccion_inmueble: bolsaContext ? '' : (sp.get('direccion') || propertyAddress || ''),
       fecha_cita_bogota: null, cantidad_personas: '',
       acompanantes: [],
       tipo_cliente: 'Persona', interesado_nombre: '', interesado_tipo_documento: '', interesado_documento: '',
@@ -246,6 +249,21 @@ function AgendaForm({ propertyName, propertyCode, propertyAddress, isLocked, age
     const svcFromUrl = resolveAgendaServiceFromQuery(sp2.get('servicio') || sp2.get('service'));
     const modFromUrl = resolveAgendaModalidadFromQuery(sp2.get('modalidad'));
 
+    if (bolsaContext) {
+      setFormData(prev => ({
+        ...prev,
+        solicitante_perfil: 'Difusor de la Bolsa',
+        solicitante_nombre: prev.solicitante_nombre || bolsaContext.requesterName || '',
+        solicitante_email: prev.solicitante_email || bolsaContext.requesterEmail || '',
+        servicio_solicitado: 'Visitar inmueble',
+        nombre_inmueble: bolsaContext.propertyTitle || prev.nombre_inmueble,
+        codigo_inmueble: bolsaContext.publicRef || prev.codigo_inmueble,
+        opcion_negocio: String(bolsaContext.transactionType || '').toLowerCase().includes('arriendo') ? 'Arriendo' : 'Venta',
+        direccion_inmueble: '',
+      }));
+      return;
+    }
+
     if (fromUrl_nombre || fromUrl_codigo || propertyName || propertyCode || svcFromUrl || modFromUrl) {
       setFormData(prev => ({
         ...prev,
@@ -255,7 +273,7 @@ function AgendaForm({ propertyName, propertyCode, propertyAddress, isLocked, age
         codigo_inmueble: fromUrl_codigo || propertyCode || (svcFromUrl && !svcFromUrl.requiresPropertyFields && !prev.codigo_inmueble ? svcFromUrl.defaultCode : prev.codigo_inmueble),
       }));
     }
-  }, [propertyName, propertyCode, search]);
+  }, [propertyName, propertyCode, search, bolsaContext]);
 
   // Función auxiliar robusta: ejecuta el Job en el servidor y sondea el resultado cada 2.5s
   const runVerificationJob = async (tipoDocumento, cleanDoc, nombreIngresado, setProgressFeedback) => {
@@ -966,6 +984,12 @@ function AgendaForm({ propertyName, propertyCode, propertyAddress, isLocked, age
         hora_cita,
         cantidad_personas: parseInt(formData.cantidad_personas, 10) || null,
         acompanantes: formData.acompanantes.length > 0 ? formData.acompanantes : null,
+        ...(bolsaContext ? {
+          solicitante_perfil: 'Difusor de la Bolsa',
+          bolsa_enrollment_id: bolsaContext.enrollmentId,
+          bolsa_property_id: bolsaContext.propertyId,
+          bolsa_client_needs: `${formData.opcion_negocio || bolsaContext.transactionType || 'Visita'} — ${bolsaContext.propertyTitle}`,
+        } : {}),
       };
       delete payload.fecha_cita_bogota;
       delete payload.firma_digital_archivo;
@@ -1098,7 +1122,7 @@ function AgendaForm({ propertyName, propertyCode, propertyAddress, isLocked, age
     isPropertyVisitService(formData.servicio_solicitado) ||
     Boolean(selectedServiceDef?.showBusinessOption) ||
     formData.servicio_solicitado === 'Avalúo comercial';
-  const showAgentSections = formData.solicitante_perfil === 'Agente' || formData.solicitante_perfil === 'Agencia / Inmobiliaria' || formData.solicitante_perfil === 'Bróker / Empresa';
+  const showAgentSections = formData.solicitante_perfil === 'Agente' || formData.solicitante_perfil === 'Agencia / Inmobiliaria' || formData.solicitante_perfil === 'Bróker / Empresa' || formData.solicitante_perfil === 'Difusor de la Bolsa';
   const tipoPersonaOptions = [{ value: 'Persona Natural', label: 'Persona Natural' }, { value: 'Persona Jurídica', label: 'Persona Jurídica' }];
   
   const perfilOptions = formData.solicitante_tipo_persona === 'Persona Natural'
@@ -1390,7 +1414,26 @@ function AgendaForm({ propertyName, propertyCode, propertyAddress, isLocked, age
                   error={!!formErrors.solicitante_nombre} 
                 />
                 <CustomSelect label="Tipo de Persona" name="solicitante_tipo_persona" value={formData.solicitante_tipo_persona} onChange={handleChange} options={tipoPersonaOptions} placeholder="Selecciona..." error={!!formErrors.solicitante_tipo_persona} />
-                <CustomSelect label="Perfil" name="solicitante_perfil" value={formData.solicitante_perfil} onChange={handleChange} options={perfilOptions} placeholder="Selecciona tu perfil..." error={!!formErrors.solicitante_perfil} />
+                {bolsaContext ? (
+                  <div>
+                    <label className="block text-sm font-semibold mb-1 text-[#d4af37]">
+                      Perfil (asignado por el servidor) 🔒
+                    </label>
+                    <input
+                      type="text"
+                      readOnly
+                      data-testid="bolsa-assigned-role-input"
+                      value="Difusor de la Bolsa"
+                      className="w-full px-4 py-3 rounded-lg text-sm outline-none cursor-not-allowed text-[#f0f0f0]"
+                      style={{
+                        background: 'rgba(212,175,55,0.08)',
+                        border: '1.5px solid rgba(212,175,55,0.55)',
+                      }}
+                    />
+                  </div>
+                ) : (
+                  <CustomSelect label="Perfil" name="solicitante_perfil" value={formData.solicitante_perfil} onChange={handleChange} options={perfilOptions} placeholder="Selecciona tu perfil..." error={!!formErrors.solicitante_perfil} />
+                )}
                 <FormInput onChange={handleChange} value={formData.solicitante_email} label="Correo Electrónico" id="solicitante_email" name="solicitante_email" type="email" placeholder="tucorreo@ejemplo.com" required error={!!formErrors.solicitante_email} />
                 <FormInput onChange={handleChange} value={formData.solicitante_celular.replace(/^\+?57/, '').slice(0, 10)} label="Celular" id="solicitante_celular" name="solicitante_celular" type="tel" placeholder="3001234567" required adornment="+57" maxLength="10" pattern="[0-9]*" error={!!formErrors.solicitante_celular} />
                 <CustomSelect label="Tipo de Documento" name="solicitante_tipo_documento" value={formData.solicitante_tipo_documento} onChange={handleChange} options={tipoDocumentoOptions} placeholder="Selecciona..." error={!!formErrors.solicitante_tipo_documento} />
