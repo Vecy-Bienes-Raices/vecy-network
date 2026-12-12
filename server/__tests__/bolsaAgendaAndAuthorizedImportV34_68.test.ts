@@ -929,25 +929,19 @@ describe("VECY Agenda protegida, conexión Bolsa ↔ Agenda e importador ampliad
     );
   });
 
-  it("Caso 7: Base de diseño unificada VECY, accesibilidad de teclado/movimiento reducido e identidad pública limpia en pantallas, PDF y OpenGraph", async () => {
+  it("Caso 7: Diseño original VECY recuperado conservando mejoras de Agenda, galería accesible, movimiento reducido e identidad limpia en PDF/OpenGraph", async () => {
     const repoRoot = path.resolve(import.meta.dirname, "../..");
     const readClientFile = (rel: string) => fs.readFileSync(path.join(repoRoot, rel), "utf8");
 
     const indexCss = readClientFile("client/src/index.css");
-    for (const token of [
-      "--vecy-black: #050505",
-      "--vecy-graphite: #111214",
-      "--vecy-gold: #d4af37",
-      "--vecy-status-pending-bg",
-      "--vecy-status-confirmed-bg",
-      "--vecy-status-cancelled-bg",
-      ".vecy-grid-cards",
-      ".vecy-surface-card",
+    for (const rule of [
       ".vecy-skip-link",
+      ":focus-visible",
       "dialog:modal",
+      "dialog::backdrop",
       "@media (prefers-reduced-motion: reduce)",
     ]) {
-      expect(indexCss).toContain(token);
+      expect(indexCss).toContain(rule);
     }
 
     const appTsx = readClientFile("client/src/App.tsx");
@@ -967,6 +961,11 @@ describe("VECY Agenda protegida, conexión Bolsa ↔ Agenda e importador ampliad
     expect(galleryTsx).toContain('data-testid="gallery-expand-btn"');
     expect(galleryTsx).toContain("Ampliar foto");
 
+    const propertiesTsx = readClientFile("client/src/pages/Properties.tsx");
+    expect(propertiesTsx).toContain("TIENDA DE");
+    expect(propertiesTsx).toContain("OFERTAS");
+    expect(propertiesTsx).toContain('id="main-content"');
+
     const propertyCardTsx = readClientFile("client/src/components/PropertyCard.tsx");
     const propertyDetailTsx = readClientFile("client/src/pages/PropertyDetail.tsx");
     const bolsaFichaTsx = readClientFile("client/src/pages/BolsaCleanFichaView.tsx");
@@ -977,7 +976,8 @@ describe("VECY Agenda protegida, conexión Bolsa ↔ Agenda e importador ampliad
     expect(propertyDetailTsx).toContain("Agendar visita");
     expect(bolsaFichaTsx).toContain("Agendar visita");
     expect(agendaFormJsx).toContain("Agendar visita");
-    expect(agendaPageTsx).toContain("VecyStatusBadge");
+    expect(agendaPageTsx).toContain("authUser={user}");
+    expect(agendaPageTsx).toContain('data-testid="agenda-status-pending"');
 
     const forbiddenBrandsRegex = /\b(?:wasi|qrador|ubicapp|netlify)\b/i;
     for (const src of [propertyCardTsx, propertyDetailTsx, bolsaFichaTsx, galleryTsx, agendaFormJsx, agendaPageTsx]) {

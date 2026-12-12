@@ -225,7 +225,7 @@ export default function PropertyDetail() {
         <NetworkBackground />
       </div>
 
-      <main id="main-content" tabIndex={-1} className={`vecy-page-shell relative z-10 py-8 ${isStealth ? 'pt-16' : 'pt-28 sm:pt-32'}`}>
+      <main id="main-content" tabIndex={-1} className={`container relative z-10 py-8 ${isStealth ? 'pt-16' : 'pt-28 sm:pt-32'}`}>
         
         {/* ══════════════════════════════════════════════════════════════════ */}
         {/* 1. CABECERA DOCTRINAL: TÍTULO, UBICACIÓN & BLOQUE DE PRECIO/NEGOCIO */}
@@ -612,7 +612,7 @@ export default function PropertyDetail() {
                     onClick={() => {
                       navigate(`/agenda/${property.id}?nombre=${safeEncodeURIComponent(property.name)}&codigo=${safeEncodeURIComponent(refCode)}${effectiveAgentId ? `&agentId=${effectiveAgentId}` : ''}`);
                     }}
-                    className="w-full btn-gold py-4 text-xs font-black uppercase flex items-center justify-center gap-2 cursor-pointer"
+                    className="w-full btn-gold py-4 text-xs font-black uppercase tracking-widest flex items-center justify-center gap-2 shadow-[0_0_25px_rgba(191,149,63,0.4)] cursor-pointer"
                   >
                     <CalendarCheck className="w-4 h-4 text-black" aria-hidden="true" />
                     <span>Agendar visita</span>

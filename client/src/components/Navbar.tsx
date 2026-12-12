@@ -68,21 +68,21 @@ export default function Navbar({ logoUrl, brandName, brandSubtitle }: NavbarProp
       </a>
       <nav
         aria-label="Navegación principal"
-        className={`fixed top-0 w-full z-50 border-b transition-colors duration-200 ${
+        className={`fixed top-0 w-full z-50 transition-all duration-300 ${
           isScrolled
-            ? 'glass border-[color:var(--vecy-border-gold)] shadow-lg'
-            : 'bg-[var(--vecy-black)]/85 border-[color:var(--vecy-border-subtle)] backdrop-blur-sm'
+            ? 'glass shadow-lg'
+            : 'bg-background/50 backdrop-blur-sm'
         }`}
       >
-        <div className="vecy-page-shell flex items-center justify-between h-20">
+        <div className="container flex items-center justify-between h-20">
           {/* Logo navegable por teclado (sin <h1> duplicado en navbar) */}
           <button
             type="button"
             onClick={() => navigate('/')}
             aria-label="VECY Bienes Raíces, ir al inicio"
-            className="flex items-center gap-3 group text-left cursor-pointer rounded-xl px-1 py-1"
+            className="flex items-center gap-3 group cursor-pointer text-left"
           >
-            <div className="w-11 h-11 flex items-center justify-center">
+            <div className="w-12 h-12 flex items-center justify-center transition-all group-hover:scale-105">
               <img 
                 src={logoUrl || "/logo-vecy.png"} 
                 alt="" 
@@ -90,7 +90,7 @@ export default function Navbar({ logoUrl, brandName, brandSubtitle }: NavbarProp
               />
             </div>
             <div className="hidden sm:block">
-              <span className="block font-['Audiowide'] text-[var(--vecy-ink)] tracking-[0.16em] text-2xl uppercase leading-none">
+              <span className="block font-['Audiowide'] text-white tracking-[0.16em] text-2xl uppercase leading-none">
                 {brandName || "VECY"}
               </span>
               <span className="block font-['Audiowide'] text-gradient-gold tracking-[0.2em] text-[11px] uppercase mt-1 leading-tight">
@@ -99,91 +99,88 @@ export default function Navbar({ logoUrl, brandName, brandSubtitle }: NavbarProp
             </div>
           </button>
 
-          {/* Desktop Navigation */}
-          <div className="hidden lg:flex items-center gap-6">
-            {navItems.map((item) => (
-              <button
-                key={item.label}
-                type="button"
-                onClick={() => item.href.startsWith('/') ? navigate(item.href) : window.location.hash = item.href}
-                className={`text-sm font-semibold uppercase tracking-wider transition-colors duration-200 relative group ${
-                  item.label === 'ADMINISTRACIÓN' || item.label === 'ACCEDER'
-                    ? 'text-[var(--vecy-gold)] hover:text-white font-bold'
-                    : 'text-foreground/85 hover:text-[var(--vecy-gold)]'
-                }`}
-              >
-                {item.label}
-                <span className="absolute bottom-0 left-0 w-0 h-0.5 bg-[var(--vecy-gold)] group-hover:w-full transition-all duration-200" aria-hidden="true"></span>
-              </button>
-            ))}
-          </div>
-
-          {/* CTA Buttons */}
-          <div className="hidden lg:flex items-center gap-3">
-            {loading && !user ? (
-              <div className="w-[84px] h-[34px] rounded-lg bg-white/5" aria-hidden="true" />
-            ) : !user ? (
-              <button type="button" onClick={() => navigate(getLoginUrl())} className="btn-gold-outline !px-4 !py-2 text-xs">
-                ACCEDER
-              </button>
-            ) : null}
-            <button type="button" onClick={() => navigate('/jania')} className="btn-gold !py-2.5 text-sm">CONSULTAR</button>
-          </div>
-
-          {/* Mobile Menu Button */}
-          <button
-            type="button"
-            onClick={() => setIsOpen(!isOpen)}
-            aria-label={isOpen ? "Cerrar menú" : "Abrir menú"}
-            aria-expanded={isOpen}
-            className="lg:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl text-foreground hover:text-[var(--vecy-gold)] transition-colors"
-          >
-            {isOpen ? <X size={24} aria-hidden="true" /> : <Menu size={24} aria-hidden="true" />}
-          </button>
+        {/* Desktop Navigation */}
+        <div className="hidden lg:flex items-center gap-6">
+          {navItems.map((item) => (
+            <button
+              key={item.label}
+              onClick={() => item.href.startsWith('/') ? navigate(item.href) : window.location.hash = item.href}
+              className={`text-sm font-semibold uppercase tracking-wider transition-colors duration-300 relative group ${
+                item.label === 'ADMINISTRACIÓN' || item.label === 'ACCEDER'
+                  ? 'text-accent hover:text-white font-bold'
+                  : 'text-foreground/80 hover:text-accent'
+              }`}
+            >
+              {item.label}
+              <span className="absolute bottom-0 left-0 w-0 h-0.5 bg-accent group-hover:w-full transition-all duration-300"></span>
+            </button>
+          ))}
         </div>
 
-        {/* Mobile Navigation */}
-        {isOpen && (
-          <div className="lg:hidden border-t border-[color:var(--vecy-border-gold)] bg-[var(--vecy-black)]/95 backdrop-blur-2xl">
-            <div className="vecy-page-shell py-6 space-y-3">
-              {navItems.map((item) => (
-                <a
-                  key={item.label}
-                  href={item.href}
-                  className="block text-sm font-semibold uppercase tracking-wider text-foreground/85 hover:text-[var(--vecy-gold)] transition-colors py-2 border-b border-white/5"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    if (item.href.startsWith('/')) {
-                      navigate(item.href);
-                    } else {
-                      window.location.hash = item.href;
-                    }
-                    setIsOpen(false);
-                  }}
-                >
-                  {item.label}
-                </a>
-              ))}
-              {!loading && !user && (
-                <button 
-                  type="button"
-                  onClick={() => { navigate(getLoginUrl()); setIsOpen(false); }} 
-                  className="btn-gold-outline w-full text-xs font-bold uppercase tracking-wider py-3 mt-2"
-                >
-                  ACCEDER AL PANEL
-                </button>
-              )}
-              <button 
-                type="button"
-                onClick={() => { navigate('/jania'); setIsOpen(false); }} 
-                className="btn-gold w-full text-sm mt-2"
+        {/* CTA Buttons */}
+        <div className="hidden lg:flex items-center gap-3">
+          {loading && !user ? (
+            <div className="w-[84px] h-[34px] rounded-lg bg-white/5 animate-pulse" aria-hidden="true" />
+          ) : !user ? (
+            <button onClick={() => navigate(getLoginUrl())} className="px-4 py-2 text-xs font-bold uppercase tracking-wider rounded-lg bg-white/10 text-white border border-white/20 hover:bg-white/20 transition-all">
+              ACCEDER
+            </button>
+          ) : null}
+          <button onClick={() => navigate('/jania')} className="btn-gold text-sm">CONSULTAR</button>
+        </div>
+
+        {/* Mobile Menu Button */}
+        <button
+          type="button"
+          onClick={() => setIsOpen(!isOpen)}
+          aria-label={isOpen ? "Cerrar menú" : "Abrir menú"}
+          aria-expanded={isOpen}
+          className="lg:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-foreground hover:text-accent transition-colors cursor-pointer"
+        >
+          {isOpen ? <X size={24} aria-hidden="true" /> : <Menu size={24} aria-hidden="true" />}
+        </button>
+      </div>
+
+      {/* Mobile Navigation (Optimizado para móviles, tablets y pantallas compactas) */}
+      {isOpen && (
+        <div className="lg:hidden glass border-t border-white/10 bg-black/95 backdrop-blur-2xl">
+          <div className="container py-6 space-y-4">
+            {navItems.map((item) => (
+              <a
+                key={item.label}
+                href={item.href}
+                className="block text-sm font-semibold uppercase tracking-wider text-foreground/80 hover:text-accent transition-colors py-2 border-b border-white/5"
+                onClick={(e) => {
+                  e.preventDefault();
+                  if (item.href.startsWith('/')) {
+                    navigate(item.href);
+                  } else {
+                    window.location.hash = item.href;
+                  }
+                  setIsOpen(false);
+                }}
               >
-                CONSULTAR JANIA
+                {item.label}
+              </a>
+            ))}
+            {!loading && !user && (
+              <button 
+                onClick={() => { navigate(getLoginUrl()); setIsOpen(false); }} 
+                className="btn-gold-outline w-full text-xs font-bold uppercase tracking-wider py-3 mt-2"
+              >
+                ACCEDER AL PANEL
               </button>
-            </div>
+            )}
+            <button 
+              onClick={() => { navigate('/jania'); setIsOpen(false); }} 
+              className="btn-gold w-full text-sm mt-2"
+            >
+              CONSULTAR JANIA
+            </button>
           </div>
-        )}
-      </nav>
+        </div>
+      )}
+    </nav>
     </>
   );
 }

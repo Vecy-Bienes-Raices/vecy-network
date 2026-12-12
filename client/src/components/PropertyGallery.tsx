@@ -194,7 +194,7 @@ export default function PropertyGallery({
       <div className="space-y-3 sm:space-y-4 min-w-0 w-full max-w-full overflow-hidden">
         {/* Foto de portada / activa a todo el ancho */}
         <div
-          className="relative w-full aspect-[4/3] sm:aspect-auto sm:h-96 md:h-[500px] rounded-2xl overflow-hidden group vecy-surface-card select-none touch-pan-y"
+          className="relative w-full aspect-[4/3] sm:aspect-auto sm:h-96 md:h-[500px] rounded-2xl overflow-hidden group border border-white/10 bg-black select-none touch-pan-y"
           {...swipeHandlers}
         >
           <img
@@ -215,7 +215,7 @@ export default function PropertyGallery({
             type="button"
             data-testid="gallery-expand-btn"
             onClick={() => setIsFullscreen(true)}
-            className="absolute top-3 right-3 z-20 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-black/80 hover:bg-[var(--vecy-gold)] text-white hover:text-black border border-white/20 text-xs font-bold transition-colors cursor-pointer"
+            className="absolute top-3 right-3 z-20 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-black/80 hover:bg-primary text-white hover:text-black border border-white/20 text-xs font-bold transition-colors cursor-pointer"
           >
             <Expand className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Ampliar foto</span>
@@ -227,7 +227,7 @@ export default function PropertyGallery({
                 <button
                   type="button"
                   onClick={handlePrevious}
-                  className="pointer-events-auto bg-black/70 hover:bg-[var(--vecy-gold)] hover:text-black text-white transition-colors duration-200 rounded-full p-2.5 border border-white/20 cursor-pointer"
+                  className="pointer-events-auto bg-black/70 hover:bg-primary hover:text-black text-white transition-colors duration-200 rounded-full p-2.5 border border-white/20 cursor-pointer"
                   aria-label="Foto anterior"
                 >
                   <ChevronLeft className="w-5 h-5 sm:w-6 sm:h-6" aria-hidden="true" />
@@ -235,7 +235,7 @@ export default function PropertyGallery({
                 <button
                   type="button"
                   onClick={handleNext}
-                  className="pointer-events-auto bg-black/70 hover:bg-[var(--vecy-gold)] hover:text-black text-white transition-colors duration-200 rounded-full p-2.5 border border-white/20 cursor-pointer"
+                  className="pointer-events-auto bg-black/70 hover:bg-primary hover:text-black text-white transition-colors duration-200 rounded-full p-2.5 border border-white/20 cursor-pointer"
                   aria-label="Siguiente foto"
                 >
                   <ChevronRight className="w-5 h-5 sm:w-6 sm:h-6" aria-hidden="true" />
@@ -256,7 +256,7 @@ export default function PropertyGallery({
             type="button"
             onClick={() => scrollThumbnails('left')}
             aria-label="Desplazar miniaturas a la izquierda"
-            className="shrink-0 bg-[var(--vecy-graphite)] hover:bg-[var(--vecy-gold)] hover:text-black transition-colors rounded-full p-2 border border-[color:var(--vecy-border-gold)] z-10 hidden sm:inline-flex cursor-pointer"
+            className="shrink-0 bg-zinc-900 hover:bg-primary hover:text-black transition-colors rounded-full p-2 border border-white/15 z-10 hidden sm:inline-flex cursor-pointer"
           >
             <ChevronLeft className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -274,7 +274,7 @@ export default function PropertyGallery({
                 aria-current={idx === selectedIndex ? 'true' : undefined}
                 className={`relative shrink-0 w-16 h-16 sm:w-24 sm:h-24 md:w-28 md:h-28 rounded-xl overflow-hidden transition-colors duration-200 snap-center cursor-pointer ${
                   idx === selectedIndex
-                    ? 'ring-2 ring-[var(--vecy-gold)]'
+                    ? 'ring-2 ring-primary'
                     : 'opacity-65 hover:opacity-100'
                 }`}
               >
@@ -292,7 +292,7 @@ export default function PropertyGallery({
             type="button"
             onClick={() => scrollThumbnails('right')}
             aria-label="Desplazar miniaturas a la derecha"
-            className="shrink-0 bg-[var(--vecy-graphite)] hover:bg-[var(--vecy-gold)] hover:text-black transition-colors rounded-full p-2 border border-[color:var(--vecy-border-gold)] z-10 hidden sm:inline-flex cursor-pointer"
+            className="shrink-0 bg-zinc-900 hover:bg-primary hover:text-black transition-colors rounded-full p-2 border border-white/15 z-10 hidden sm:inline-flex cursor-pointer"
           >
             <ChevronRight className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -311,7 +311,7 @@ export default function PropertyGallery({
         }}
         className="m-auto w-[96vw] max-w-6xl h-[90vh] bg-transparent p-0 border-0 overflow-hidden"
       >
-        <div className="relative w-full h-full rounded-2xl bg-[var(--vecy-black)] border border-[color:var(--vecy-border-gold)] p-3 sm:p-5 flex flex-col items-center justify-center">
+        <div className="relative w-full h-full rounded-2xl bg-zinc-950 border border-primary/40 p-3 sm:p-5 flex flex-col items-center justify-center">
           <h2 id="property-gallery-dialog-title" className="sr-only">
             Galería de fotos: {propertyName}
           </h2>
@@ -319,7 +319,7 @@ export default function PropertyGallery({
             type="button"
             data-testid="gallery-close-btn"
             onClick={handleCloseDialog}
-            className="absolute top-3 right-3 sm:top-4 sm:right-4 bg-[var(--vecy-gold)] text-black p-2.5 rounded-full hover:brightness-105 transition-colors z-20 cursor-pointer"
+            className="absolute top-3 right-3 sm:top-4 sm:right-4 bg-primary text-black p-2.5 rounded-full hover:brightness-105 transition-colors z-20 cursor-pointer"
             aria-label="Cerrar galería"
           >
             <X className="w-5 h-5 sm:w-6 sm:h-6" aria-hidden="true" />
@@ -342,7 +342,7 @@ export default function PropertyGallery({
                 <button
                   type="button"
                   onClick={handlePrevious}
-                  className="absolute left-2 sm:left-4 bg-[var(--vecy-gold)] text-black p-2.5 sm:p-3 rounded-full cursor-pointer"
+                  className="absolute left-2 sm:left-4 bg-primary text-black p-2.5 sm:p-3 rounded-full cursor-pointer"
                   aria-label="Imagen anterior"
                 >
                   <ChevronLeft className="w-6 h-6 sm:w-7 sm:h-7" aria-hidden="true" />
@@ -350,7 +350,7 @@ export default function PropertyGallery({
                 <button
                   type="button"
                   onClick={handleNext}
-                  className="absolute right-2 sm:right-4 bg-[var(--vecy-gold)] text-black p-2.5 sm:p-3 rounded-full cursor-pointer"
+                  className="absolute right-2 sm:right-4 bg-primary text-black p-2.5 sm:p-3 rounded-full cursor-pointer"
                   aria-label="Imagen siguiente"
                 >
                   <ChevronRight className="w-6 h-6 sm:w-7 sm:h-7" aria-hidden="true" />

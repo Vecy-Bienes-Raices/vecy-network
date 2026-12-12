@@ -1295,10 +1295,10 @@ function AgendaForm({ propertyName, propertyCode, propertyAddress, isLocked, bol
 
   return (
     <>
-      <form noValidate onSubmit={handleSubmit} className="vecy-surface-card p-5 sm:p-8">
+      <form noValidate onSubmit={handleSubmit}>
         <div className="text-center mb-8">
-          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight mt-1 block">
-            <span className="title-gold-gradient">Verificación y cita</span>
+          <h2 className="text-3xl sm:text-4xl font-bold tracking-tight mt-1 block">
+            <span className="title-gold-gradient">Verificación de Identidad</span>
           </h2>
           <Link to="/" className="text-soft-gold text-sm hover:underline mt-2 inline-block opacity-70 hover:opacity-100 transition-opacity">← Volver a Vecy Bienes Raíces</Link>
         </div>

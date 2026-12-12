@@ -2,13 +2,6 @@ import React, { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { ShieldCheck, CheckCircle2, Ban, CalendarCheck, Coins } from "lucide-react";
-import { VecyStatusBadge, type VecySemanticStatus } from "@/components/ui/VecyDesignPrimitives";
-
-function mapVisitSemanticStatus(status: string): VecySemanticStatus {
-  if (status === "confirmada_por_vecy" || status === "visita_realizada") return "confirmed";
-  if (status === "cancelada") return "cancelled";
-  return "pending";
-}
 
 function statusBadgeInfo(status: string) {
   if (status === "missing_photos") {
@@ -183,15 +176,11 @@ export default function AdminBolsaPilot() {
         {data.desk.visitRequests.map((vr) => (
           <div
             key={vr.visitRequestId}
-            className="vecy-surface-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
           >
             <div className="space-y-1 text-xs">
-              <div className="flex flex-wrap items-center gap-2 text-amber-300 font-mono">
-                <span>{vr.visitRequestId} · Agenda #{vr.agendaSolicitudId ?? "—"}</span>
-                <VecyStatusBadge
-                  status={mapVisitSemanticStatus(vr.status)}
-                  label={vr.status === "confirmada_por_vecy" ? "Confirmada por VECY" : vr.status === "cancelada" ? "Cancelada" : "Recibida por VECY"}
-                />
+              <div className="text-amber-300 font-mono">
+                {vr.visitRequestId} · Agenda #{vr.agendaSolicitudId ?? "—"} · {vr.status}
               </div>
               <div className="text-white font-bold">
                 Solicitante: {vr.requesterName} ({vr.requesterRole || "Difusor de la Bolsa"}) → Cliente:{" "}
