@@ -19,6 +19,7 @@ import { janiaMatchBot as whatsappBot, janiaMatchBot } from "./whatsapp-match";
 import "./notification";
 import { executeIdentityVerification, identityJobs, AUTHORITATIVE_FAMILY_IDENTITIES, processAndSaveSolicitud } from "../routers/agenda";
 import { verifyWhatsAppCloudWebhookGet, routeWhatsAppCloudWebhookPost } from "./whatsappCloudTenantService";
+import { reloadBolsaPilotStateFromPersistence } from "./bolsaPilotService";
 
 process.on("uncaughtException", (error) => {
   console.error("[SYSTEM-CRITICAL] Uncaught Exception detectada:", error);
@@ -1815,6 +1816,7 @@ Dirección obligatoria:
     serveStatic(app);
   }
 
+  await reloadBolsaPilotStateFromPersistence(Boolean(process.env.DATABASE_URL));
   const port = parseInt(process.env.PORT || "3000");
 
   server.listen(port, "0.0.0.0", () => {
@@ -1890,4 +1892,7 @@ const gracefulShutdown = async (signal: string) => {
 process.on("SIGINT", () => gracefulShutdown("SIGINT"));
 process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
 
-startServer().catch(console.error);
+startServer().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

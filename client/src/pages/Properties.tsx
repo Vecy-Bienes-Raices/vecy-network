@@ -6,7 +6,7 @@
  * - Filtros del lado del servidor (tRPC + PostgreSQL) para evitar cortes de paginación.
  * - Switcher de Catálogo Doctrinal: OFERTAS (Inmuebles) ↔ DEMANDAS (Requerimientos).
  * - Botón de acción contextual único: "+ PUBLICAR OFERTA".
- * - Búsqueda en tiempo real por micro-barrios y ciudades.
+ * - Búsqueda por ubicación o código del inmueble.
  */
 
 import Navbar from '@/components/Navbar';
@@ -22,11 +22,8 @@ import {
   Search, 
   X, 
   ArrowUpDown, 
-  Sparkles, 
   Building2, 
   Home, 
-  Briefcase, 
-  MapPin, 
   RefreshCw,
   Link2,
   Camera
@@ -66,17 +63,6 @@ const FILTER_CONFIG: { id: FilterType; label: string }[] = [
   { id: 'warehouse', label: 'Bodegas' },
   { id: 'hotel', label: 'Hoteles' },
   { id: 'cabin', label: 'Cabañas' },
-];
-
-const SUGGESTED_NEIGHBORHOODS = [
-  'Morato',
-  'Chicó',
-  'Rosales',
-  'Santa Bárbara',
-  'Cedritos',
-  'Suba',
-  'Usaquén',
-  'Chapinero',
 ];
 
 export default function Properties() {
@@ -210,19 +196,20 @@ export default function Properties() {
       </section>
 
       {/* ── BARRA DE FILTROS, BÚSQUEDA Y CONTROL ── */}
-      <section className="py-4 sm:py-6 bg-zinc-950 border-b border-white/10 sticky top-20 z-30 shadow-2xl transition-all">
+      <section className="py-4 sm:py-6 bg-zinc-950 border-b border-white/10 xl:sticky xl:top-20 z-30 shadow-2xl transition-all">
         <div className="container space-y-3 sm:space-y-4">
-          {/* Fila 1: Filtros de Tipología en Chips con Desplazamiento Táctil Elástico */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none touch-pan-x overscroll-x-contain select-none">
+          <div role="group" aria-label="Tipo de inmueble" className="hidden xl:flex flex-wrap items-center gap-2 pb-2">
             {FILTER_CONFIG.map((f) => {
               const isSelected = activeFilter === f.id;
               return (
                 <button
+                  type="button"
                   key={f.id}
+                  aria-pressed={isSelected}
                   onClick={() => setActiveFilter(f.id)}
-                  className={`px-3.5 sm:px-4 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider whitespace-nowrap transition-all duration-300 flex items-center gap-1.5 touch-manipulation cursor-pointer ${
+                  className={`shrink-0 px-4 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider whitespace-nowrap transition-all duration-300 cursor-pointer ${
                     isSelected
-                      ? 'bg-gradient-to-r from-[#bf953f] to-[#aa771c] text-black shadow-[0_0_20px_rgba(191,149,63,0.35)] scale-105 font-black'
+                      ? 'bg-gradient-to-r from-[#bf953f] to-[#aa771c] text-black shadow-[0_0_20px_rgba(191,149,63,0.35)]'
                       : 'bg-zinc-900/80 text-zinc-400 hover:text-white hover:bg-zinc-800 border border-white/5'
                   }`}
                 >
@@ -232,54 +219,49 @@ export default function Properties() {
             })}
           </div>
 
-          {/* Fila 2: Buscador inteligente, selector de transacción y ordenamiento */}
-          <div className="flex flex-col lg:flex-row items-center justify-between gap-3 sm:gap-4">
-            {/* Buscador de Micro-barrio o Código */}
-            <div className="relative w-full lg:w-96">
-              <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-3 pointer-events-none" />
-              <input
-                type="text"
-                placeholder="Buscar por barrio (Morato, Chicó), ciudad o código..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full bg-zinc-900/90 border border-white/10 rounded-xl pl-10 pr-10 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-primary/60 focus:ring-1 focus:ring-primary/40 transition-all shadow-inner"
-              />
-              {searchQuery && (
-                <button
-                  onClick={() => setSearchQuery('')}
-                  className="absolute right-3 top-3 text-zinc-400 hover:text-white transition-colors cursor-pointer"
-                  title="Borrar búsqueda"
+          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 sm:gap-4">
+            <div className="grid w-full min-w-0 gap-2 sm:grid-cols-2 xl:block xl:w-96">
+              <div className="relative min-w-0">
+                <Search aria-hidden="true" className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  aria-label="Buscar inmuebles"
+                  placeholder="Ciudad, zona o código"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full min-h-11 bg-zinc-900/90 border border-white/10 rounded-xl pl-10 pr-10 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-primary/60 focus:ring-1 focus:ring-primary/40 transition-all shadow-inner"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Borrar búsqueda"
+                    className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-xl text-zinc-400 hover:text-white transition-colors"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+              <label className="flex min-h-11 min-w-0 items-center gap-2 rounded-xl border border-white/10 bg-zinc-900/90 px-3 focus-within:border-primary/60 xl:hidden">
+                <span className="shrink-0 text-xs font-bold text-zinc-400">Tipo de inmueble</span>
+                <select
+                  value={activeFilter}
+                  onChange={(e) => setActiveFilter(e.target.value as FilterType)}
+                  className="min-w-0 flex-1 bg-transparent py-2.5 text-sm font-bold text-zinc-200"
                 >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-
-            {/* Micro-barrios de acceso rápido */}
-            <div className="hidden xl:flex items-center gap-1.5 text-xs text-zinc-400">
-              <span className="text-[10px] font-black uppercase tracking-widest text-zinc-500 mr-1 flex items-center gap-1">
-                <MapPin className="w-3 h-3 text-primary" /> Barrios:
-              </span>
-              {SUGGESTED_NEIGHBORHOODS.slice(0, 5).map((barrio) => (
-                <button
-                  key={barrio}
-                  onClick={() => setSearchQuery(barrio)}
-                  className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase transition-all cursor-pointer ${
-                    searchQuery.toLowerCase() === barrio.toLowerCase()
-                      ? 'bg-primary/20 text-primary border border-primary/40'
-                      : 'bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 border border-white/5'
-                  }`}
-                >
-                  {barrio}
-                </button>
-              ))}
+                  {FILTER_CONFIG.map(({ id, label }) => (
+                    <option key={id} value={id} className="bg-zinc-900 text-white">{label}</option>
+                  ))}
+                </select>
+              </label>
             </div>
 
             {/* Controles de Ciudad, Fotos, Transacción y Ordenamiento Ergonómicos */}
-            <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full lg:w-auto justify-between sm:justify-end">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full xl:w-auto sm:justify-end">
               <input
                 type="text"
-                placeholder="Ciudad (ej: Medellín)"
+                aria-label="Filtrar por ciudad"
+                placeholder="Ciudad"
                 value={cityFilter}
                 onChange={(e) => setCityFilter(e.target.value)}
                 className="w-36 sm:w-40 bg-zinc-900/90 border border-white/10 rounded-xl px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-primary/60"
@@ -287,6 +269,7 @@ export default function Properties() {
 
               <button
                 type="button"
+                aria-pressed={onlyWithPhotos}
                 onClick={() => setOnlyWithPhotos((v) => !v)}
                 className={`px-3 py-2 rounded-xl text-xs font-bold border inline-flex items-center gap-1.5 transition-all cursor-pointer ${
                   onlyWithPhotos
@@ -300,12 +283,12 @@ export default function Properties() {
               </button>
 
               {/* Filtro de Negocio */}
-              <div className="flex-1 sm:flex-initial flex items-center justify-between sm:justify-start gap-2 bg-zinc-900/90 px-3 py-2 rounded-xl border border-white/10">
-                <span className="text-[10px] text-zinc-500 uppercase tracking-widest font-black">Negocio:</span>
+              <label className="basis-full sm:basis-auto sm:flex-initial flex min-w-0 items-center justify-between gap-2 bg-zinc-900/90 px-3 py-2 rounded-xl border border-white/10">
+                <span className="shrink-0 text-[10px] text-zinc-400 uppercase tracking-widest font-black">Negocio</span>
                 <select
                   value={transactionFilter}
                   onChange={(e) => setTransactionFilter(e.target.value)}
-                  className="bg-transparent text-zinc-200 text-xs font-bold focus:outline-none cursor-pointer"
+                  className="min-w-0 bg-transparent text-zinc-200 text-xs font-bold cursor-pointer"
                 >
                   <option value="all" className="bg-zinc-900 text-white">Todos</option>
                   <option value="venta" className="bg-zinc-900 text-white">Venta</option>
@@ -315,15 +298,16 @@ export default function Properties() {
                   <option value="permuta" className="bg-zinc-900 text-white">Permuta</option>
                   <option value="arriendo_con_opcion_de_compra" className="bg-zinc-900 text-white">Opción Compra</option>
                 </select>
-              </div>
+              </label>
 
               {/* Ordenar */}
-              <div className="flex-1 sm:flex-initial flex items-center justify-between sm:justify-start gap-2 bg-zinc-900/90 px-3 py-2 rounded-xl border border-white/10">
+              <div className="flex-1 min-w-0 sm:flex-initial flex items-center justify-between sm:justify-start gap-2 bg-zinc-900/90 px-3 py-2 rounded-xl border border-white/10">
                 <ArrowUpDown className="w-3.5 h-3.5 text-primary shrink-0" />
                 <select
+                  aria-label="Ordenar ofertas"
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-                  className="bg-transparent text-zinc-200 text-xs font-bold focus:outline-none cursor-pointer"
+                  className="min-w-0 bg-transparent text-zinc-200 text-xs font-bold cursor-pointer"
                 >
                   <option value="recommended" className="bg-zinc-900 text-white">Destacados (Con Fotos)</option>
                   <option value="recent" className="bg-zinc-900 text-white">Más Recientes</option>
@@ -353,7 +337,7 @@ export default function Properties() {
         <div className="container">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8 pb-4 border-b border-white/5">
             <div>
-              <h2 className="vecy-title-section text-xl sm:text-2xl font-black uppercase tracking-tight flex items-center gap-3">
+              <h2 className="vecy-title-section text-xl sm:text-2xl font-black uppercase tracking-tight flex flex-wrap items-center gap-3">
                 <span>{totalItems} {totalItems === 1 ? 'Oferta Disponible' : 'Ofertas Disponibles'}</span>
                 {activeFilter !== 'all' && (
                   <span className="text-xs px-2.5 py-1 rounded-full bg-primary/20 text-primary border border-primary/30 font-bold uppercase">
@@ -361,7 +345,7 @@ export default function Properties() {
                   </span>
                 )}
                 {debouncedSearch && (
-                  <span className="text-xs px-2.5 py-1 rounded-full bg-zinc-800 text-zinc-300 border border-white/10 font-bold">
+                  <span className="max-w-full break-words text-xs px-2.5 py-1 rounded-full bg-zinc-800 text-zinc-300 border border-white/10 font-bold">
                     "{debouncedSearch}"
                   </span>
                 )}

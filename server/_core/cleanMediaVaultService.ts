@@ -106,7 +106,6 @@ export async function stripImageMetadataAndSaveApprovedCopy(params: {
   const tmpSrc = path.join(vaultDir, `.tmp_${mediaId}`);
   fs.writeFileSync(tmpSrc, params.sourceBuffer);
 
-  let exifStripped = false;
   try {
     const pyScript = [
       "import sys",
@@ -122,9 +121,13 @@ export async function stripImageMetadataAndSaveApprovedCopy(params: {
     await execFileAsync("python3", ["-c", pyScript, tmpSrc, fullPath, thumbPath], {
       timeout: 8000,
     });
-    exifStripped = fs.existsSync(fullPath) && fs.existsSync(thumbPath);
+    if (!fs.existsSync(fullPath) || !fs.existsSync(thumbPath)) {
+      throw new Error("No se generaron la copia limpia y su miniatura.");
+    }
   } catch {
-    exifStripped = false;
+    fs.rmSync(fullPath, { force: true });
+    fs.rmSync(thumbPath, { force: true });
+    throw new Error("No fue posible limpiar la foto. Adjunta una copia nueva para publicar.");
   } finally {
     if (fs.existsSync(tmpSrc)) {
       try {
@@ -135,15 +138,11 @@ export async function stripImageMetadataAndSaveApprovedCopy(params: {
     }
   }
 
-  if (!exifStripped) {
-    fs.writeFileSync(fullPath, params.sourceBuffer);
-    fs.writeFileSync(thumbPath, params.sourceBuffer);
-  }
-
+  hydrateVaultIndexFromDisk();
   MEDIA_REGISTRY.set(mediaId, {
     fullPath,
     thumbPath,
-    mimeType: exifStripped ? "image/jpeg" : params.mimeType || "image/jpeg",
+    mimeType: "image/jpeg",
     propertyId: params.propertyId,
   });
   persistVaultIndex();
@@ -152,8 +151,8 @@ export async function stripImageMetadataAndSaveApprovedCopy(params: {
     mediaId,
     photoUrl: `/api/bolsa/media/${mediaId}`,
     thumbUrl: `/api/bolsa/media/${mediaId}?variant=thumb`,
-    exifStripped,
-    mimeType: exifStripped ? "image/jpeg" : params.mimeType || "image/jpeg",
+    exifStripped: true,
+    mimeType: "image/jpeg",
   };
 }
 

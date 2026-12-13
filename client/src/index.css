@@ -313,6 +313,25 @@
     transform: translateY(-1.5px);
   }
 
+  .btn-ficha-pdf {
+    @apply border transition-all duration-300;
+    background: linear-gradient(110deg, #064e3b, #047857 58%, #065f46);
+    border-color: #39ff66;
+    color: #ecfdf5;
+    box-shadow: 0 0 15px rgba(57, 255, 102, 0.28);
+  }
+
+  .btn-ficha-pdf:hover,
+  .btn-ficha-pdf:focus-visible {
+    filter: brightness(1.1);
+    box-shadow: 0 0 22px rgba(57, 255, 102, 0.5);
+  }
+
+  .btn-ficha-pdf:focus-visible {
+    outline: 2px solid #6dff8a;
+    outline-offset: 3px;
+  }
+
   .line-gold {
     @apply h-1 bg-gradient-to-r from-transparent via-accent to-transparent;
   }

@@ -1,4 +1,10 @@
-### 🚀 ESTADO ACTIVO DEL SISTEMA (v34.67.0 — 2026-12-05)
+### Etapa 1 local (v34.68.0) — 2026-12-12
+
+- La rama `etapa1/seguridad-titularidad` reúne la protección de contactos, la titularidad y el piloto de Bolsa, Agenda, Ofertas y Demandas. El diseño original de VECY es la referencia visual.
+- Una foto cuya limpieza falla queda fuera de la bóveda pública. El servidor carga los datos de la Bolsa antes de abrir el puerto y exige una lectura válida de PostgreSQL cuando está configurado.
+- El despliegue queda pendiente de validación de reinicio con PostgreSQL aislado y la autorización de Eduardo. Véase el [cierre en la bitácora maestra](VECY_CORE_PROYECTO/documentos_maestros/HISTORIAL_CONVERSACIONES_MAESTRO.md#cierre-local-de-la-etapa-1--v3468).
+
+### 🚀 VERSIÓN BASE ANTES DE LA ETAPA 1 (v34.67.0 — 2026-12-05)
 - **JanIA Server & Web Portal:** `v34.67` (`34.67.0`) — **Silencio Absoluto ante Publicaciones y Comunicados de Administradores y Fundadores en Grupos (Solo Actúa ante Cita o Invocación Directa a `$0 COP`)**.
 - **Blindaje Anti-Interferencia y Anti-Auto-Moderación de Admins (`server/_core/jania/groupModerationService.ts`, `whatsapp-match.ts`, `consultingHandler.ts`, `circuloHandler.ts`):**
   - `shouldRespondToGroupAdminMessage` + `isAdminBroadcastOrThirdPersonJanIAMessage` + `hasExplicitAdminInvocationForJanIA` garantizan que cuando Eduardo, Jani (`+57 316 656 9719`) o cualquier admin del grupo publique en Grupos 1, 2, 3 o externos (incluyendo comunicados `@all`/`@todos` con imagen que hablen de JanIA en tercera persona), JanIA guarde **silencio absoluto**, actuando únicamente si la citan (`isQuotingBot`), la mencionan individualmente o le piden explícitamente actuar.

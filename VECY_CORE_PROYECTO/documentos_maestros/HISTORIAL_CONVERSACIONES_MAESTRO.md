@@ -7,6 +7,23 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### Cierre local de la Etapa 1 — v34.68
+
+**12 de diciembre de 2026.** Eduardo pidió conservar el diseño publicado, documentar el avance y resolver los bloqueos de fotos y reinicio antes de desplegar.
+
+| Commits locales | Qué quedó registrado |
+|---|---|
+| `aa1079ef`, `df47f2ea`, `eea4e157`, `1b64b78c` | Permisos, titularidad, alertas del Grupo 1, privacidad de coincidencias, adjuntos y respaldo. |
+| `48a1cd20`, `50d62546` | Visibilidad de la tienda, JanIA en modo de códigos y comisión pactada por operación. |
+| `471845b8`, `96ffac0c`, `cd0a7f52` | Piloto de Bolsa, integración con Agenda, borradores de fichas, portadas, galería y PDF de VECY. |
+| `139a5b88`, `2976f434`, `fa205cf4` | Base visual de prueba, recuperación del diseño original y publicación de ofertas limpias por enlace autorizado con demandas públicas sin el anunciante. |
+
+**Ajustes de cierre.** Se incluyeron el selector de tipo de inmueble en móvil, la retirada de barrios predefinidos y el verde esmeralda que Eduardo pidió para el PDF. La limpieza de fotos rechaza la imagen cuando falla y conserva el índice anterior al agregar una nueva copia. El arranque de la Bolsa recupera fichas, inscripciones y visitas de la persistencia configurada. Cuando hay PostgreSQL configurado, una lectura fallida impide arrancar con la Bolsa vacía.
+
+**Verificación y salida.** Antigravity reportó 1.055 pruebas aprobadas para `fa205cf4`. Después de los ajustes de cierre se aprobaron 1.056 pruebas en 40 archivos, TypeScript y la compilación local del cliente y del servidor. El selector móvil y el botón PDF se comprobaron en la vista previa con datos ficticios. Las pruebas cubren una imagen ilegible y la recuperación, prioridad y fallo de lectura de PostgreSQL simulado. Queda pendiente probar el reinicio y el fallo de escritura con PostgreSQL aislado, y obtener la aprobación de Eduardo para publicar.
+
+**Restauración.** `pre-etapa1-v34.67` apunta a `80291719` y `backup-etapa1-1b64b78c` a `1b64b78c`. Usar esas referencias para comparar o recuperar en una rama local. En este repositorio, subir a `main` dispara el despliegue a Contabo. La validación de Baileys con WhatsApp real requiere el paso de producción autorizado.
+
 ### 📅 [2026-12-05] — JanIA v34.67: Silencio Absoluto ante Publicaciones y Comunicados de Admins/Fundadores en Grupos salvo Invocación Directa (v34.67 - 34.67.0)
 
 #### 1. Solicitud de Eduardo A. Rivera

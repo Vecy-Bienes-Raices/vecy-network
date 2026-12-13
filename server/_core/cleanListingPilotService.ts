@@ -451,40 +451,44 @@ async function persistCleanListingsState(): Promise<void> {
   }
 }
 
-export async function reloadCleanListingsFromPersistence(): Promise<void> {
-  CLEAN_OFFERS_BY_PROP.clear();
-  CLEAN_DEMANDS_BY_REQ.clear();
-
-  const localEnv = readLocalPersistEnvelope();
-  if (localEnv.cleanListings) {
-    for (const o of localEnv.cleanListings.offers || []) {
-      if (o?.propertyId) CLEAN_OFFERS_BY_PROP.set(Number(o.propertyId), o);
-    }
-    for (const d of localEnv.cleanListings.demands || []) {
-      if (d?.requirementId) CLEAN_DEMANDS_BY_REQ.set(Number(d.requirementId), d);
-    }
-    return;
-  }
+export async function readPilotSnapshot(
+  key: string,
+  localSnapshot: Record<string, any> | null,
+  requireDatabase: boolean,
+): Promise<Record<string, any> | null> {
+  if (localSnapshot && !requireDatabase) return localSnapshot;
 
   try {
     const db = await getDb();
-    if (!db) return;
-    const rows = await db
+    if (!db) {
+      if (requireDatabase) throw new Error("La base de datos de la Bolsa no está disponible.");
+      return null;
+    }
+    const [row] = await db
       .select()
       .from(pendingSessions)
-      .where(eq(pendingSessions.jid, CLEAN_LISTINGS_DB_KEY))
+      .where(eq(pendingSessions.jid, key))
       .limit(1);
-    const data = rows[0]?.sessionData as any;
-    if (data) {
-      for (const o of data.offers || []) {
-        if (o?.propertyId) CLEAN_OFFERS_BY_PROP.set(Number(o.propertyId), o);
-      }
-      for (const d of data.demands || []) {
-        if (d?.requirementId) CLEAN_DEMANDS_BY_REQ.set(Number(d.requirementId), d);
-      }
-    }
-  } catch {
-    // ignore
+    return (row?.sessionData as Record<string, any> | undefined) ?? null;
+  } catch (error) {
+    if (requireDatabase) throw error;
+    return null;
+  }
+}
+
+export async function reloadCleanListingsFromPersistence(requireDatabase = false): Promise<void> {
+  const data = await readPilotSnapshot(
+    CLEAN_LISTINGS_DB_KEY,
+    requireDatabase ? null : readLocalPersistEnvelope().cleanListings ?? null,
+    requireDatabase,
+  );
+  CLEAN_OFFERS_BY_PROP.clear();
+  CLEAN_DEMANDS_BY_REQ.clear();
+  for (const offer of data?.offers || []) {
+    if (offer?.propertyId) CLEAN_OFFERS_BY_PROP.set(Number(offer.propertyId), offer);
+  }
+  for (const demand of data?.demands || []) {
+    if (demand?.requirementId) CLEAN_DEMANDS_BY_REQ.set(Number(demand.requirementId), demand);
   }
 }
 

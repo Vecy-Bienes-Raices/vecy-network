@@ -117,7 +117,7 @@ export default function BolsaCleanFichaView() {
               target="_blank"
               rel="noreferrer"
               data-testid="ficha-download-pdf"
-              className="w-full min-h-[44px] rounded-xl border border-amber-500/40 bg-zinc-950 text-amber-300 font-bold text-xs px-4 py-2 flex items-center justify-center gap-2"
+              className="btn-ficha-pdf w-full min-h-[44px] rounded-xl font-bold text-xs px-4 py-2 flex items-center justify-center gap-2"
             >
               <FileText className="w-4 h-4" aria-hidden="true" />
               <span>Descargar PDF</span>

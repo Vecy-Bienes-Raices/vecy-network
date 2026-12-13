@@ -355,10 +355,10 @@ export default function PropertyDetail() {
                   href={pdfUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full sm:w-auto justify-center py-3.5 px-6 bg-gradient-to-r from-red-950/60 via-zinc-900 to-black hover:from-red-900/80 hover:to-zinc-900 border border-red-500/40 hover:border-red-400 text-red-300 hover:text-white rounded-xl transition-all inline-flex items-center gap-2 font-black tracking-widest text-xs uppercase shadow-[0_0_20px_rgba(239,68,68,0.25)]"
+                  className="btn-ficha-pdf w-full sm:w-auto justify-center py-3.5 px-6 rounded-xl inline-flex items-center gap-2 font-black tracking-widest text-xs uppercase"
                   title="Ver o descargar Ficha Técnica Oficial en PDF"
                 >
-                  <FileDown className="w-4 h-4 text-red-400 animate-pulse" />
+                  <FileDown className="w-4 h-4 animate-pulse" />
                   <span>FICHA TÉCNICA PDF</span>
                 </a>
               )}
@@ -623,9 +623,9 @@ export default function PropertyDetail() {
                       href={pdfUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="w-full py-3 px-4 bg-red-950/40 hover:bg-red-950/70 border border-red-500/40 hover:border-red-400 text-red-300 hover:text-white rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all shadow-[0_0_15px_rgba(239,68,68,0.2)]"
+                      className="btn-ficha-pdf w-full py-3 px-4 rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2"
                     >
-                      <FileDown className="w-4 h-4 text-red-400" />
+                      <FileDown className="w-4 h-4" />
                       <span>DESCARGAR FICHA PDF</span>
                     </a>
                   )}

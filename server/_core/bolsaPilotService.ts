@@ -1,7 +1,6 @@
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
-import { eq } from "drizzle-orm";
 import { pendingSessions } from "../../drizzle/schema";
 import { getDb } from "../db";
 import { calculateCollaborativeSplit } from "./operationCommissionService";
@@ -9,6 +8,7 @@ import {
   getApprovedCleanOfferByPropertyId,
   getCleanOfferInternalByPropertyId,
   listApprovedCleanDemands,
+  readPilotSnapshot,
   registerOfferRevocationListener,
   reloadCleanListingsFromPersistence,
   VECY_PUBLIC_ONLY_CONTACT,
@@ -329,8 +329,13 @@ function hydrateBolsaFromSnapshot(data: any): void {
   }
 }
 
-export async function reloadBolsaPilotStateFromPersistence(): Promise<void> {
-  await reloadCleanListingsFromPersistence();
+export async function reloadBolsaPilotStateFromPersistence(requireDatabase = false): Promise<void> {
+  const snapshot = await readPilotSnapshot(
+    BOLSA_PILOT_DB_KEY,
+    requireDatabase ? null : readLocalBolsaPersist(),
+    requireDatabase,
+  );
+  await reloadCleanListingsFromPersistence(requireDatabase);
   ENROLLMENTS_BY_ID.clear();
   ENROLLMENTS_BY_TOKEN.clear();
   CONTRIBUTIONS.length = 0;
@@ -340,26 +345,7 @@ export async function reloadBolsaPilotStateFromPersistence(): Promise<void> {
   CLIENT_DEMAND_SUBMISSIONS.length = 0;
   SIMULATIONS.length = 0;
 
-  const localData = readLocalBolsaPersist();
-  if (localData) {
-    hydrateBolsaFromSnapshot(localData);
-    return;
-  }
-
-  try {
-    const db = await getDb();
-    if (!db) return;
-    const rows = await db
-      .select()
-      .from(pendingSessions)
-      .where(eq(pendingSessions.jid, BOLSA_PILOT_DB_KEY))
-      .limit(1);
-    if (rows[0]?.sessionData) {
-      hydrateBolsaFromSnapshot(rows[0].sessionData);
-    }
-  } catch {
-    // ignore
-  }
+  hydrateBolsaFromSnapshot(snapshot);
 }
 
 export function normalizeProspectFingerprint(

@@ -419,6 +419,16 @@ describe("Piloto Bolsa Colaborativa — 5 casos ficticios obligatorios ($0 COP)"
     }
   });
 
+  it("rechaza una imagen ilegible sin registrar el original ni su miniatura", async () => {
+    await expect(stripImageMetadataAndSaveApprovedCopy({
+      sourceBuffer: Buffer.from("imagen ficticia ilegible"),
+      mimeType: "image/jpeg",
+      propertyId: 7101,
+      publicRef: "VCY-OF-7101",
+    })).rejects.toThrow("No fue posible limpiar la foto");
+    expect(fs.readdirSync(vaultDir)).toEqual([]);
+  });
+
   it("Caso 1: Oferta limpia aprobada (sin EXIF + PDF VECY) aparece y admite difusión; oferta con watermark/QR/enlace queda bloqueada en tienda, PDF, OG y enlaces antiguos", async () => {
     const savedMedia = await stripImageMetadataAndSaveApprovedCopy({
       sourceBuffer: Buffer.from(SAMPLE_JPEG_WITH_EXIF_B64, "base64"),
@@ -920,5 +930,29 @@ describe("Piloto Bolsa Colaborativa — 5 casos ficticios obligatorios ($0 COP)"
     expect(deskAfterRestart.desk.simulations[0].simulationId).toBe(sim.simulationId);
     expect(deskAfterRestart.desk.simulations[0].bolsaPoolTenPercentCop).toBe(1_500_000);
     expect(deskAfterRestart.desk.inquiries).toHaveLength(3);
+
+    const snapshot = JSON.parse(fs.readFileSync(persistFile, "utf8"));
+    memState.pendingSessions = [
+      { jid: "bolsa_pilot:state_v1", sessionData: snapshot.bolsaPilot },
+      { jid: "bolsa_pilot:clean_listings_v1", sessionData: snapshot.cleanListings },
+    ];
+    fs.writeFileSync(persistFile, JSON.stringify({ bolsaPilot: {}, cleanListings: {} }));
+    resetCleanListingPilotStateForTests();
+    resetBolsaPilotServiceForTests();
+    await reloadBolsaPilotStateFromPersistence(true);
+
+    const deskFromDatabase = await admin.bolsaPilot.adminListDesk();
+    expect(deskFromDatabase.offers.some((offer) => offer.propertyId === 7101)).toBe(true);
+    expect(deskFromDatabase.desk.inquiries).toHaveLength(3);
+    expect(deskFromDatabase.desk.simulations[0].simulationId).toBe(sim.simulationId);
+    const persistedParticipation = await dif1.bolsaPilot.getMyParticipations();
+    expect(persistedParticipation[0].shareToken).toBe(enr1.shareToken);
+
+    vi.spyOn(mockDb, "select").mockImplementationOnce(() => {
+      throw new Error("PostgreSQL simulado no disponible");
+    });
+    await expect(reloadBolsaPilotStateFromPersistence(true)).rejects.toThrow("PostgreSQL simulado no disponible");
+    const deskAfterFailedRead = await admin.bolsaPilot.adminListDesk();
+    expect(deskAfterFailedRead.desk.inquiries).toHaveLength(3);
   });
 });

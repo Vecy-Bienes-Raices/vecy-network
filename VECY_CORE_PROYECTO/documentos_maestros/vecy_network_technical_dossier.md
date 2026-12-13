@@ -330,6 +330,13 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
+### v34.68 — Etapa 1 en validación local
+
+- El expediente original queda en la Mesa privada. La publicación autorizada muestra una ficha VECY con medios revisados. Las demandas públicas muestran las características buscadas sin publicar datos del solicitante.
+- `cleanMediaVaultService.ts` registra una copia para servirla únicamente tras generar la foto sin metadatos y su miniatura. Si falla el proceso, elimina las salidas parciales y solicita otra foto.
+- `index.ts` recupera el estado persistido de Bolsa y fichas antes de aceptar peticiones. Con PostgreSQL configurado se exige recuperar ambos estados desde la base. Las copias JSON siguen disponibles en el entorno de demostración local.
+- Documentación de commits, pruebas, restauración y aprobación en el [cierre local de la Etapa 1](HISTORIAL_CONVERSACIONES_MAESTRO.md#cierre-local-de-la-etapa-1--v3468).
+
 ### 🔖 v34.67 — Diciembre 2026
 - **Silencio Absoluto ante Publicaciones y Comunicados de Admins/Fundadores en Grupos salvo Invocación Directa (`v34.67.0`):**
   - `server/_core/jania/groupModerationService.ts`: `isAdminBroadcastOrThirdPersonJanIAMessage`, `hasExplicitAdminInvocationForJanIA` y `shouldRespondToGroupAdminMessage` silencian comunicados `@all`/`@todos` y publicaciones de admins que mencionan a JanIA en tercera persona, respondiendo solo ante cita (`isQuotingBot`), mención individual o instrucción directa.
