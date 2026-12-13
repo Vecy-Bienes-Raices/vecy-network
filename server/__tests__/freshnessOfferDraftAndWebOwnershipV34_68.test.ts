@@ -272,7 +272,7 @@ import {
   submitOfferForCleanReview,
 } from "../_core/cleanListingPilotService";
 import { resetCleanMediaVaultForTests } from "../_core/cleanMediaVaultService";
-import { resetBolsaPilotServiceForTests } from "../_core/bolsaPilotService";
+import { enrollDiffuserForOffer, resetBolsaPilotServiceForTests } from "../_core/bolsaPilotService";
 import {
   getActiveOfferDraft,
   handleIncrementalOfferDraftTurn,
@@ -379,6 +379,9 @@ describe("Vigencia 15 días, entrevista de ofertas en DM y titularidad en Chat W
         autoApproveIfCleanByAdmin: "Jani Alves",
         privateExpediente: { requirementId: 9602, userId: 1, ...vecyOrigin },
       });
+      const existingLink = await enrollDiffuserForOffer({
+        propertyId: 9502, agentId: 42, agentName: "Agente ficticio", agentPlanCode: "free",
+      });
 
       vi.setSystemTime(freshDate);
       await submitOfferForCleanReview({
@@ -477,6 +480,7 @@ describe("Vigencia 15 días, entrevista de ofertas en DM y titularidad en Chat W
       expect(freshDetail.id).toBe(9501);
 
       await expectTrpcCode(visitor.properties.getById({ id: 9502 }), "NOT_FOUND");
+      await expectTrpcCode(visitor.bolsaPilot.resolveShareLink({ token: existingLink.shareToken }), "NOT_FOUND");
       const adminExpiredDetail = await admin.properties.getById({ id: 9502 });
       expect(adminExpiredDetail.id).toBe(9502);
     } finally {
@@ -643,6 +647,9 @@ describe("Vigencia 15 días, entrevista de ofertas en DM y titularidad en Chat W
     expect(memState.requirements[0].userId).toBe(42);
     expect(memState.requirements[0].idUsuarioWhatsapp).toBe("573001112233");
     expect(memState.requirements[0].origenTipo).toBe("web_chat_jania");
+    for (const listing of [memState.properties[0], memState.requirements[0]]) {
+      expect(Math.abs(Date.now() - new Date(listing.fechaUltimaPublicacion).getTime())).toBeLessThan(60_000);
+    }
 
     // Simulamos una coincidencia para la propiedad de Camila y verificamos consulta desde web-user-42
     memState.propertyMatches.push({
@@ -678,5 +685,13 @@ describe("Vigencia 15 días, entrevista de ofertas en DM y titularidad en Chat W
     expect(memState.users.some((u) => String(u.openId || "").includes("web-session-anon99"))).toBe(false);
     expect(memState.properties[1].agentId).toBeNull();
     expect(memState.properties[1].idUsuarioWhatsapp).toBe("web-session-anon99");
+
+    memState.users.push({ id: 44, role: "user", name: "Segunda cuenta ficticia" });
+    await evaluateWebDeterministicSkills({
+      message: "Busco apartamento en venta en Cedritos Bogotá, mínimo 85 m2, 3 alcobas, 2 baños, presupuesto hasta $520 millones. Contacto 3187778899",
+      userId: "web-user-44", userName: "Segunda cuenta ficticia", isAdmin: false,
+      hasActiveHistory: false, allowDirectListingSaveInTest: true,
+    });
+    expect(memState.requirements.map((requirement) => requirement.userId)).toEqual([42, 44]);
   });
 });

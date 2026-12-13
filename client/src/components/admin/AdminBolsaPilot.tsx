@@ -25,6 +25,7 @@ export default function AdminBolsaPilot() {
   const [simCommission, setSimCommission] = useState<string>("15000000");
   const [sourceUrl, setSourceUrl] = useState("");
   const [authorized, setAuthorized] = useState(false);
+  const [textOnlyPropertyId, setTextOnlyPropertyId] = useState<number | null>(null);
 
   const prepareDraft = trpc.bolsaPilot.prepareAuthorizedDraft.useMutation({
     onSuccess: (draft) => {
@@ -38,6 +39,7 @@ export default function AdminBolsaPilot() {
 
   const approveOffer = trpc.bolsaPilot.approveCleanOffer.useMutation({
     onSuccess: () => {
+      setTextOnlyPropertyId(null);
       toast.success("Ficha limpia aprobada");
       void utils.bolsaPilot.adminListDesk.invalidate();
       void utils.properties.listCatalog.invalidate();
@@ -151,6 +153,8 @@ export default function AdminBolsaPilot() {
         </form>
         {data.offers.map((o) => {
           const badge = statusBadgeInfo(o.status);
+          const canConfirmTextOnly = o.status === "missing_photos" && o.mediaIds.length === 0;
+          const textOnlyConfirmed = canConfirmTextOnly && textOnlyPropertyId === o.propertyId;
           return (
           <div
             key={o.propertyId}
@@ -199,10 +203,25 @@ export default function AdminBolsaPilot() {
               )}
             </div>
             <div className="flex flex-wrap gap-2">
+              {canConfirmTextOnly && (
+                <label className="flex w-full items-center gap-2 text-xs text-zinc-300">
+                  <input
+                    type="checkbox"
+                    checked={textOnlyConfirmed}
+                    onChange={(event) => setTextOnlyPropertyId(event.target.checked ? o.propertyId : null)}
+                    className="accent-primary"
+                  />
+                  Publicar sin fotos
+                </label>
+              )}
               <button
                 type="button"
-                disabled={o.status === "missing_photos" || o.mediaIds.length === 0}
-                onClick={() => approveOffer.mutate({ propertyId: o.propertyId, bolsaEnabled: true })}
+                disabled={approveOffer.isPending || (o.mediaIds.length === 0 && !textOnlyConfirmed)}
+                onClick={() => approveOffer.mutate({
+                  propertyId: o.propertyId,
+                  bolsaEnabled: true,
+                  allowTextOnlyWithoutPhotos: textOnlyConfirmed || undefined,
+                })}
                 className="px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-xs font-bold inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" /> Aprobar

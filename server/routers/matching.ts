@@ -6,7 +6,7 @@ import { properties, requirements, propertyMatches, requirementProposals } from 
 import { eq, and, desc } from "drizzle-orm";
 import { evaluarMatch, calcularScoreMatch } from "../_core/matching";
 import { scrubCompetitorAndContactInfo } from "../_core/urlImportService";
-import { stripExternalBrokerContactsFromText } from "../../shared/antiBypassSanitizer";
+import { scrubPublicRealEstateCopy, stripExternalBrokerContactsFromText } from "../../shared/antiBypassSanitizer";
 import { createMatchSignatureRequest, getMatchSignatureRequest } from "../_core/matchSignatureService";
 
 export const VECY_MIN_MATCH_SCORE = 85;
@@ -133,6 +133,7 @@ export const ALLOWED_PUBLIC_REQUIREMENT_CHARACTERISTICS = new Set([
  */
 export function sanitizePublicRequirementCharacteristics(
   raw: unknown,
+  knownNames: string[] = [],
 ): Record<string, string | number | boolean | string[]> | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     return null;
@@ -144,7 +145,7 @@ export function sanitizePublicRequirementCharacteristics(
     if (v === null || v === undefined) continue;
 
     if (typeof v === "string") {
-      const cleaned = sanitizePublicFreeText(v);
+      const cleaned = sanitizePublicFreeText(scrubPublicRealEstateCopy(v, { knownNames }));
       if (cleaned) out[k] = cleaned;
       continue;
     }
@@ -162,7 +163,7 @@ export function sanitizePublicRequirementCharacteristics(
     if (Array.isArray(v)) {
       const safeArr = v
         .filter((item): item is string => typeof item === "string")
-        .map((item) => sanitizePublicFreeText(item))
+        .map((item) => sanitizePublicFreeText(scrubPublicRealEstateCopy(item, { knownNames })))
         .filter(Boolean);
       if (safeArr.length > 0) out[k] = safeArr;
     }
@@ -186,8 +187,10 @@ export function shieldRequirementForPublicView<T extends Record<string, any>>(
   idUsuarioWhatsapp: null;
   nombreUsuarioWhatsapp: string;
 } {
-  const extras = sanitizePublicRequirementCharacteristics(req.caracteristicasDeseadas);
-  const cleanName = sanitizePublicFreeText(req.name);
+  const knownNames = typeof req.nombreUsuarioWhatsapp === "string" ? [req.nombreUsuarioWhatsapp] : [];
+  const cleanText = (value: string) => sanitizePublicFreeText(scrubPublicRealEstateCopy(value, { knownNames }));
+  const extras = sanitizePublicRequirementCharacteristics(req.caracteristicasDeseadas, knownNames);
+  const cleanName = typeof req.name === "string" ? cleanText(req.name) : "";
   const fallbackName = `Requerimiento ${req.tipoInmuebleDeseado || "inmueble"}`.trim();
 
   return {
@@ -198,15 +201,15 @@ export function shieldRequirementForPublicView<T extends Record<string, any>>(
     origenNombre: null,
     nombreUsuarioWhatsapp: maskAdvisorDisplayName(req.nombreUsuarioWhatsapp || req.origenNombre),
     name: cleanName || fallbackName,
-    ciudadDeseada: typeof req.ciudadDeseada === "string" ? sanitizePublicFreeText(req.ciudadDeseada) : req.ciudadDeseada,
-    addressCity: typeof req.addressCity === "string" ? sanitizePublicFreeText(req.addressCity) : req.addressCity,
-    zonaDeseada: typeof req.zonaDeseada === "string" ? sanitizePublicFreeText(req.zonaDeseada) : req.zonaDeseada,
-    addressNeighborhood: typeof req.addressNeighborhood === "string" ? sanitizePublicFreeText(req.addressNeighborhood) : req.addressNeighborhood,
-    addressLocality: typeof req.addressLocality === "string" ? sanitizePublicFreeText(req.addressLocality) : req.addressLocality,
-    rawText: typeof req.rawText === "string" ? sanitizePublicFreeText(req.rawText) : req.rawText,
+    ciudadDeseada: typeof req.ciudadDeseada === "string" ? cleanText(req.ciudadDeseada) : req.ciudadDeseada,
+    addressCity: typeof req.addressCity === "string" ? cleanText(req.addressCity) : req.addressCity,
+    zonaDeseada: typeof req.zonaDeseada === "string" ? cleanText(req.zonaDeseada) : req.zonaDeseada,
+    addressNeighborhood: typeof req.addressNeighborhood === "string" ? cleanText(req.addressNeighborhood) : req.addressNeighborhood,
+    addressLocality: typeof req.addressLocality === "string" ? cleanText(req.addressLocality) : req.addressLocality,
+    rawText: typeof req.rawText === "string" ? cleanText(req.rawText) : req.rawText,
     anonymizedPublicSummary:
       typeof req.anonymizedPublicSummary === "string"
-        ? sanitizePublicFreeText(req.anonymizedPublicSummary)
+        ? cleanText(req.anonymizedPublicSummary)
         : req.anonymizedPublicSummary,
     caracteristicasDeseadas: extras,
     contactShielded: true as const,

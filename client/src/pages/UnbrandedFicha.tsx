@@ -7,6 +7,7 @@ import PropertyShareSheetModal from '@/components/PropertyShareSheetModal';
 import PropertyBrochurePdf from '@/components/PropertyBrochurePdf';
 import AgentProToolsWidget from '@/components/AgentProToolsWidget';
 import { isAdminUser } from '../../../shared/authRouting';
+import { JANIA_AVATAR_URL } from '@/const';
 import { VECY_CONTACT_EMAIL } from '../../../shared/const';
 import {
   ArrowLeft,
@@ -1624,7 +1625,7 @@ export default function UnbrandedFicha({
           >
             <div className="w-full h-full rounded-full overflow-hidden flex items-center justify-center bg-black/40">
               <img
-                src="/jania_perfil.png"
+                src={JANIA_AVATAR_URL}
                 alt="JanIA"
                 className="w-full h-full object-cover object-center scale-95 group-hover:scale-105 transition-transform duration-300"
               />

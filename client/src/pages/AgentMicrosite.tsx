@@ -4,6 +4,7 @@ import { trpc } from '@/lib/trpc';
 import AgentProToolsWidget from '@/components/AgentProToolsWidget';
 import AgentProptechSuite from '@/components/AgentProptechSuite';
 import { isAdminUser } from '../../../shared/authRouting';
+import { JANIA_AVATAR_URL } from '@/const';
 import { VECY_CONTACT_EMAIL } from '../../../shared/const';
 import {
   Building2, MapPin, Bed, Bath, Car, Ruler, Phone, Mail,
@@ -617,7 +618,7 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
         >
           <div className="w-full h-full rounded-full overflow-hidden flex items-center justify-center bg-black/40">
             <img
-              src="/jania_perfil.png"
+              src={JANIA_AVATAR_URL}
               alt="JanIA"
               className="w-full h-full object-cover object-center scale-95 group-hover:scale-105 transition-transform duration-300"
             />

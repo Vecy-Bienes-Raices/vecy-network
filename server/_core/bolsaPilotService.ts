@@ -6,8 +6,9 @@ import { getDb } from "../db";
 import { calculateCollaborativeSplit } from "./operationCommissionService";
 import {
   getApprovedCleanOfferByPropertyId,
+  getCurrentPublicCleanDemand,
+  getCurrentPublicCleanOffer,
   getCleanOfferInternalByPropertyId,
-  listApprovedCleanDemands,
   readPilotSnapshot,
   registerOfferRevocationListener,
   reloadCleanListingsFromPersistence,
@@ -277,7 +278,7 @@ async function persistBolsaPilotState(): Promise<void> {
 
   writeLocalBolsaPersist(snapshot);
 
-  if (process.env.NODE_ENV === "test") return;
+  if (process.env.NODE_ENV === "test" && process.env.VECY_ENABLE_PILOT_DB_PERSIST_IN_TEST !== "true") return;
 
   try {
     const db = await getDb();
@@ -389,7 +390,7 @@ export async function enrollDiffuserForOffer(params: {
   agentName: string;
   agentPlanCode: string;
 }): Promise<DiffuserEnrollmentRecord> {
-  const cleanOffer = getApprovedCleanOfferByPropertyId(params.propertyId);
+  const cleanOffer = await getCurrentPublicCleanOffer(params.propertyId);
   if (!cleanOffer || cleanOffer.status !== "approved" || !cleanOffer.bolsaEnabled) {
     throw new Error(
       "Esta ficha no está aprobada como ficha limpia y habilitada para difusión en la Bolsa.",
@@ -446,7 +447,7 @@ export async function resolvePublicBolsaShareLink(params: {
     return null;
   }
 
-  const cleanOffer = getApprovedCleanOfferByPropertyId(enrollment.propertyId);
+  const cleanOffer = await getCurrentPublicCleanOffer(enrollment.propertyId);
   if (!cleanOffer || cleanOffer.status !== "approved" || !cleanOffer.bolsaEnabled) {
     return null;
   }
@@ -502,7 +503,7 @@ export async function submitPublicInquiryFromShareLink(params: {
     throw new Error("ENLACE_REVOCADO: Este enlace fue retirado o expiró.");
   }
 
-  const cleanOffer = getApprovedCleanOfferByPropertyId(enrollment.propertyId);
+  const cleanOffer = await getCurrentPublicCleanOffer(enrollment.propertyId);
   if (!cleanOffer || cleanOffer.status !== "approved") {
     throw new Error("ENLACE_REVOCADO: La ficha fue retirada o está en revisión.");
   }
@@ -749,7 +750,7 @@ export async function resolveOrCreateBolsaAgendaContext(params: {
   requesterName: string;
   requesterEmail: string | null;
 }> {
-  const cleanOffer = getApprovedCleanOfferByPropertyId(params.propertyId);
+  const cleanOffer = await getCurrentPublicCleanOffer(params.propertyId);
   if (!cleanOffer || cleanOffer.status !== "approved" || !cleanOffer.bolsaEnabled) {
     const err = new Error("INMUEBLE_NO_HABILITADO: La ficha no está aprobada para difusión en la Bolsa.");
     throw err;
@@ -831,7 +832,7 @@ export async function requestClientVisitByDiffuser(params: {
   if (enrollment.status !== "active") {
     throw new Error("Tu enlace de difusión fue retirado; no se pueden radicar visitas.");
   }
-  const cleanOffer = getApprovedCleanOfferByPropertyId(enrollment.propertyId);
+  const cleanOffer = await getCurrentPublicCleanOffer(enrollment.propertyId);
   if (!cleanOffer || cleanOffer.status !== "approved") {
     throw new Error("La ficha ya no se encuentra vigente en la tienda limpia.");
   }
@@ -1119,7 +1120,7 @@ export async function submitPrivateOfferProposalForDemand(params: {
   officialContact: string;
   matchCode?: string;
 }> {
-  const demand = listApprovedCleanDemands().find((d) => Number(d.requirementId) === Number(params.requirementId));
+  const demand = await getCurrentPublicCleanDemand(params.requirementId);
   if (!demand) {
     throw new Error("Esta demanda no está habilitada en el tablero público limpio.");
   }

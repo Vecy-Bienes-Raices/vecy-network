@@ -2,7 +2,7 @@ import { z } from "zod";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "../_core/trpc";
 import { desc, ilike, or, sql, eq } from "drizzle-orm";
 import { getDb } from "../db";
-import { solicitudes, profiles, users } from "../../drizzle/schema";
+import { solicitudes, profiles, users, properties } from "../../drizzle/schema";
 import { TRPCError } from "@trpc/server";
 import { Solver } from "@2captcha/captcha-solver";
 import https from "https";
@@ -16,6 +16,13 @@ import {
   requestClientVisitByDiffuser,
   resolveOrCreateBolsaAgendaContext,
 } from "../_core/bolsaPilotService";
+import {
+  getCleanOfferInternalByPropertyId,
+  getCurrentPublicCleanOffer,
+  isCleanOfferAllowedForPropertyRow,
+  listAllCleanOffersForAdmin,
+} from "../_core/cleanListingPilotService";
+import { isStorePublicationCurrent, loadPublicVisibilityContext } from "../_core/publicVisibilityPolicy";
 
 const httpsAgentInsecure = new https.Agent({ rejectUnauthorized: false });
 
@@ -1665,6 +1672,43 @@ export const agendaRouter = router({
               ? `✓ Solicitud única #${agendaSolicitudId} (${visitRec.visitRequestId}) recibida por VECY. Pendiente de confirmación por Administración.`
               : `✓ Solicitud #${agendaSolicitudId} (${visitRec.visitRequestId}) recibida por VECY con verificación documental pendiente antes de confirmar.`,
         };
+      }
+
+      const rawCode = String(input.codigo_inmueble || "").trim();
+      if (rawCode && ctx?.user?.role !== "admin") {
+        const matchedClean = listAllCleanOffersForAdmin().find(
+          (item) => item.publicRef.toLowerCase() === rawCode.toLowerCase(),
+        );
+        const numericMatch = rawCode.match(/^(?:VCY-OF-|#O)?(\d+)$/i);
+        const targetPropertyId = matchedClean?.propertyId ?? (numericMatch ? Number(numericMatch[1]) : null);
+
+        if (targetPropertyId && Number.isFinite(targetPropertyId) && targetPropertyId > 0) {
+          const cleanInternal = matchedClean ?? getCleanOfferInternalByPropertyId(targetPropertyId);
+          if (cleanInternal) {
+            const activeClean = await getCurrentPublicCleanOffer(targetPropertyId);
+            if (!activeClean) {
+              throw new TRPCError({
+                code: "BAD_REQUEST",
+                message: "Esta ficha ya no se encuentra vigente para nuevas solicitudes de visita.",
+              });
+            }
+          } else {
+            const db = await getDb();
+            if (db) {
+              const [prop] = await db.select().from(properties).where(eq(properties.id, targetPropertyId)).limit(1);
+              if (prop) {
+                const now = new Date();
+                const visibilityCtx = await loadPublicVisibilityContext(db, now);
+                if (!isStorePublicationCurrent(prop, now) || !isCleanOfferAllowedForPropertyRow(prop, visibilityCtx)) {
+                  throw new TRPCError({
+                    code: "BAD_REQUEST",
+                    message: "Esta propiedad no está vigente o su plan asociado ha vencido.",
+                  });
+                }
+              }
+            }
+          }
+        }
       }
 
       return await processAndSaveSolicitud(input);

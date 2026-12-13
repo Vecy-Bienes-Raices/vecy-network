@@ -15,11 +15,8 @@ const WEB_AUTHENTICATED_USER_ID_RE = /^web-(?:admin-web-user-|user-|admin-)(\d+)
 
 export function buildPortalRegistrationCueMessage(): string {
   return (
-    `🌟 *¿Sabías que puedes tener tu propio espacio profesional gratis en VECY?* Si aún no tienes cuenta en nuestro portal, te invito a registrarte sin compromiso para disfrutar de:\n` +
-    `• Tu propio *panel administrativo* y *tienda de inmuebles/demandas*.\n` +
-    `• Tu *página web personalizable* (elige colores, logo, estilo y plantillas con ayuda de JanIA).\n` +
-    `• *Fichas técnicas automáticas* con tu marca o sin marca.\n` +
-    `• Tu propio *CRM inmobiliario* con *Agente de IA 24/7* que atiende y perfila tus clientes (mucho más que un simple botón a WhatsApp).\n\n` +
+    `🌟 *Crea tu cuenta gratis en VECY* y usa tu panel para gestionar tus ofertas y demandas.\n` +
+    `Consulta qué planes incluyen *página web personalizable*, *fichas con tu marca*, *CRM* y herramientas de *JanIA*.\n\n` +
     `👉 Regístrate gratis aquí: https://vecy-bienes-raices.vercel.app/login?mode=register\n` +
     `💎 Conoce nuestros planes: https://vecy-bienes-raices.vercel.app/planes\n` +
     `_¿Te gustaría registrarte gratis o conocer más sobre nuestros planes?_`

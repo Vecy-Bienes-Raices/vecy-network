@@ -6,16 +6,19 @@ import { agencies, properties, propertyImages, users } from "../../drizzle/schem
 import { sanitizeTextForWhiteLabel } from "../../shared/propertyFichaTemplates";
 import {
   filterPublicSafePropertyImages,
+  scrubPublicRealEstateCopy,
   stripExternalBrokerContactsFromText,
 } from "../../shared/antiBypassSanitizer";
 import { extractTenantSlugFromHost, isCustomWhiteLabelHost, normalizeHostname } from "../../shared/whitelabel";
 import { resolveAgendaServiceFromQuery } from "../../shared/agendaServices";
 import { getDb } from "../db";
-import { isPropertyPubliclyVisibleInDb } from "./publicVisibilityPolicy";
+import { isStorePublicationCurrent, loadPublicVisibilityContext } from "./publicVisibilityPolicy";
 import {
   getApprovedCleanOfferByPropertyId,
-  isOfferBlockedOrRevokedByCleanGate,
+  getCurrentPublicCleanOffer,
+  isCleanOfferAllowedForPropertyRow,
 } from "./cleanListingPilotService";
+import { resolvePublicBolsaShareLink } from "./bolsaPilotService";
 
 export interface OpenGraphMeta {
   title: string;
@@ -372,18 +375,51 @@ export async function resolveOpenGraphMeta(params: {
         const propId = Number(propMatch[1]);
         const db = await getDb();
         if (db && propId > 0) {
+          const now = new Date();
           const [prop] = await db.select().from(properties).where(eq(properties.id, propId)).limit(1);
+          if (!prop) {
+            const cleanOnly = await getCurrentPublicCleanOffer(propId);
+            if (!cleanOnly) return null;
+            const firstImg = cleanOnly.approvedPhotos[0];
+            const effectivePrice = Number(cleanOnly.price || cleanOnly.rentPrice || 0);
+            const priceFormatted =
+              effectivePrice > 0
+                ? `$${effectivePrice.toLocaleString("es-CO")} COP`
+                : "Precio a consultar";
+            const sector = [cleanOnly.generalZone, cleanOnly.city].filter(Boolean).join(", ");
+            const specs = [
+              cleanOnly.areaTotal ? `${Math.round(Number(cleanOnly.areaTotal))} m²` : "",
+              cleanOnly.bedrooms ? `${cleanOnly.bedrooms} hab` : "",
+              cleanOnly.bathrooms ? `${cleanOnly.bathrooms} baños` : "",
+              cleanOnly.garages ? `${cleanOnly.garages} garajes` : "",
+            ]
+              .filter(Boolean)
+              .join(" · ");
+            const cleanName = sanitizeTextForWhiteLabel(cleanOnly.title, isNeutralMode ? "neutral" : "vecy") || cleanOnly.title;
+            const cleanDesc = sanitizeTextForWhiteLabel(cleanOnly.description, isNeutralMode ? "neutral" : "vecy").slice(0, 140);
+            const areaTag = cleanOnly.areaTotal ? ` | ${Math.round(Number(cleanOnly.areaTotal))} m²` : "";
+            const brandSuffix = isNeutralMode ? "" : " | VECY BIENES RAÍCES";
+            return {
+              title: `${cleanName}${areaTag} · ${priceFormatted}${brandSuffix}`,
+              description: `${sector}${specs ? ` · ${specs}` : ""}${cleanDesc ? ` — ${cleanDesc}` : ""}`.trim(),
+              siteName: isNeutralMode ? "Ficha Técnica Inmobiliaria" : "VECY BIENES RAÍCES",
+              url: fullUrl,
+              image: toAbsoluteMediaUrl(firstImg, origin, !isNeutralMode),
+              imageAlt: cleanName,
+              themeColor: isNeutralMode ? "#0f766e" : "#D4AF37",
+              isWhiteLabel: isNeutralMode,
+              isNeutral: isNeutralMode,
+            };
+          }
           if (prop) {
-            const cleanVersion = getApprovedCleanOfferByPropertyId(prop.id);
-            const publiclyVisible = await isPropertyPubliclyVisibleInDb(db, prop);
-            if (isOfferBlockedOrRevokedByCleanGate(prop.id) || (!publiclyVisible && !cleanVersion)) {
+            const visibilityCtx = await loadPublicVisibilityContext(db, now);
+            if (!isStorePublicationCurrent(prop, now) || !isCleanOfferAllowedForPropertyRow(prop, visibilityCtx)) {
               return null;
             }
-            const imgs = cleanVersion && cleanVersion.approvedPhotos.length > 0
-              ? cleanVersion.approvedPhotos
-              : filterPublicSafePropertyImages(prop.images);
+            const cleanVersion = getApprovedCleanOfferByPropertyId(prop.id);
+            const imgs = cleanVersion ? cleanVersion.approvedPhotos : filterPublicSafePropertyImages(prop.images);
             let firstImg = imgs[0];
-            if (!firstImg) {
+            if (!firstImg && !cleanVersion) {
               const fallbackImgs = await db
                 .select({ imageUrl: propertyImages.imageUrl })
                 .from(propertyImages)
@@ -444,7 +480,7 @@ export async function resolveOpenGraphMeta(params: {
             const sanitizeMode = isNeutralMode ? "neutral" : isBrandedMode ? "branded" : "vecy";
             const baseCleanName = cleanVersion
               ? cleanVersion.title
-              : stripExternalBrokerContactsFromText(prop.name) || prop.name;
+              : scrubPublicRealEstateCopy(prop.name, { knownNames: [prop.nombreUsuarioWhatsapp] }) || "Inmueble VECY";
             const baseCleanDesc = cleanVersion
               ? cleanVersion.description
               : stripExternalBrokerContactsFromText(String(prop.description || ""));
@@ -491,6 +527,46 @@ export async function resolveOpenGraphMeta(params: {
             };
           }
         }
+      }
+
+      // 3b. Ficha compartida de la Bolsa Colaborativa (/bolsa/ficha/:token)
+      const bolsaShareMatch = cleanPath.match(/^\/bolsa\/ficha\/([^/]+)\/?$/i);
+      if (bolsaShareMatch) {
+        const token = decodeURIComponent(bolsaShareMatch[1]);
+        const resolvedBolsa = await resolvePublicBolsaShareLink({
+          token,
+          recordViewContribution: false,
+        });
+        if (!resolvedBolsa) {
+          return null;
+        }
+        const offer = resolvedBolsa.offer;
+        const firstImg = offer.approvedPhotos[0];
+        const effectivePrice = Number(offer.price || offer.rentPrice || 0);
+        const priceFormatted =
+          effectivePrice > 0
+            ? `$${effectivePrice.toLocaleString("es-CO")} COP`
+            : "Precio a consultar";
+        const sector = [offer.generalZone, offer.city].filter(Boolean).join(", ");
+        const specs = [
+          offer.areaTotal ? `${Math.round(Number(offer.areaTotal))} m²` : "",
+          offer.bedrooms ? `${offer.bedrooms} hab` : "",
+          offer.bathrooms ? `${offer.bathrooms} baños` : "",
+          offer.garages ? `${offer.garages} garajes` : "",
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        const areaTag = offer.areaTotal ? ` | ${Math.round(Number(offer.areaTotal))} m²` : "";
+        const cleanDesc = String(offer.description || "").slice(0, 140);
+        return {
+          title: `${offer.title}${areaTag} · ${priceFormatted} | VECY BIENES RAÍCES`,
+          description: `${sector}${specs ? ` · ${specs}` : ""}${cleanDesc ? ` — ${cleanDesc}` : ""}`.trim(),
+          siteName: "VECY BIENES RAÍCES",
+          url: fullUrl,
+          image: toAbsoluteMediaUrl(firstImg, origin, true),
+          imageAlt: offer.title,
+          themeColor: "#D4AF37",
+        };
       }
 
       // 4. Rutas principales del marketplace

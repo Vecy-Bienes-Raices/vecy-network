@@ -167,7 +167,7 @@ export function scrubPublicRealEstateCopy(
   text: string | null | undefined,
   options?: { knownNames?: Array<string | null | undefined> },
 ): string {
-  const base = stripExternalBrokerContactsFromText(text);
+  const base = stripExternalBrokerContactsFromText(text?.replace(EXTERNAL_JID_LID_PUBLIC_RE, ""));
   if (!base) return "";
 
   let cleaned = base
@@ -178,39 +178,26 @@ export function scrubPublicRealEstateCopy(
   for (const rawName of options?.knownNames || []) {
     const cleanName = String(rawName || "").trim();
     if (cleanName.length < 4) continue;
-    const directRe = new RegExp(`\\b${escapeRegExp(cleanName)}\\b`, "gi");
-    cleaned = cleaned.replace(directRe, "");
-    const noAccentName = stripAccents(cleanName);
-    if (noAccentName.toLowerCase() !== cleanName.toLowerCase()) {
-      const words = noAccentName
-        .split(/\s+/)
-        .filter(Boolean)
-        .map((w) =>
-          w
-            .split("")
-            .map((ch) => {
-              const lower = ch.toLowerCase();
-              if (lower === "a") return "[aá]";
-              if (lower === "e") return "[eé]";
-              if (lower === "i") return "[ií]";
-              if (lower === "o") return "[oó]";
-              if (lower === "u") return "[uúü]";
-              if (lower === "n") return "[nñ]";
-              return escapeRegExp(ch);
-            })
-            .join(""),
-        );
-      if (words.length > 0) {
-        cleaned = cleaned.replace(new RegExp(`\\b${words.join("\\s+")}\\b`, "gi"), "");
-      }
-    }
+    const words = stripAccents(cleanName)
+      .split(/\s+/)
+      .map((word) => word.split("").map((ch) => {
+        const lower = ch.toLowerCase();
+        if (lower === "a") return "[aá]";
+        if (lower === "e") return "[eé]";
+        if (lower === "i") return "[ií]";
+        if (lower === "o") return "[oó]";
+        if (lower === "u") return "[uúü]";
+        if (lower === "n") return "[nñ]";
+        return escapeRegExp(ch);
+      }).join(""));
+    cleaned = cleaned.replace(new RegExp(`(?<![\\p{L}\\p{N}])${words.join("\\s+")}(?![\\p{L}\\p{N}])`, "giu"), "");
   }
 
   return cleaned
     .replace(/[ \t]{2,}/g, " ")
     .replace(/\s+([,.;:!?])/g, "$1")
     .replace(/([,.;:\-–—])\s*\1+/g, "$1")
-    .replace(/^[\s,.;:\-—|/]+|[\s,.;:\-—|/]+$/gm, "")
+    .replace(/^[\s,.;:\-—|/]+|[\s,;:\-—|/]+$/gm, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
@@ -291,8 +278,7 @@ export function sanitizePropertyForPublicResponse<T extends Record<string, any>>
   const cleanDescription = scrubPublicRealEstateCopy(prop.description, { knownNames: knownPublicNames });
   const cleanName =
     scrubPublicRealEstateCopy(prop.name, { knownNames: knownPublicNames }) ||
-    scrubPublicRealEstateCopy(prop.name) ||
-    prop.name;
+    "Inmueble VECY";
   const safeEnlaceOrigen = isWhatsAppFlyerImageUrl(prop.enlaceOrigen) ? null : prop.enlaceOrigen;
 
   return {

@@ -5,6 +5,7 @@ import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import NetworkBackground from '@/components/NetworkBackground';
 import { ScrollReveal } from '@/components/ScrollReveal';
+import { JANIA_AVATAR_URL } from '@/const';
 import {
   VECY_CORPORATE_EMAILS,
   VECY_SOCIAL_NETWORKS,
@@ -245,7 +246,7 @@ export default function Contact() {
                 <div className="relative flex-shrink-0">
                   <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full p-1 bg-gradient-to-b from-[#fcf6ba] via-[#d4af37] to-[#7f5405] shadow-[0_0_28px_rgba(212,175,55,0.4)]">
                     <img
-                      src="/jania_perfil.png"
+                      src={JANIA_AVATAR_URL}
                       alt="JanIA Guía Inmobiliaria"
                       width={96}
                       height={96}

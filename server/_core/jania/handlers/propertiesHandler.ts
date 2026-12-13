@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import axios from "axios";
 import crypto from "crypto";
-import { eq, and, sql, gte, desc, or, isNotNull } from "drizzle-orm";
+import { eq, and, sql, gte, desc, or, isNotNull, isNull, ne } from "drizzle-orm";
 
 import { getDb, getRawSql } from "../../../db";
 import {
@@ -1077,7 +1077,11 @@ async function saveProperty(
     portal = extractedInfo.portal;
     externalListingId = extractedInfo.listingId;
     if (portal && externalListingId) {
-      canonicalExternalId = `${portal.toUpperCase()}:${externalListingId}`;
+      const externalKey = `${portal.toUpperCase()}:${externalListingId}`;
+      const webOwnerKey = owner.isWebAuthenticated ? `user-${owner.ownerId}` : isAnonymousWeb ? userId : null;
+      canonicalExternalId = webOwnerKey
+        ? `WEB:${crypto.createHash("sha256").update(`${webOwnerKey}:${externalKey}`).digest("hex")}`
+        : externalKey;
     }
   }
 
@@ -1087,8 +1091,8 @@ async function saveProperty(
     externalListingId,
     canonicalExternalId,
     externalUrl: data.externalUrl || null,
-    fechaPrimeraPublicacion: getColombiaNow(),
-    fechaUltimaPublicacion: getColombiaNow(),
+    fechaPrimeraPublicacion: new Date(),
+    fechaUltimaPublicacion: new Date(),
     republicacionesCount: 0,
     estadoComercial: "ACTIVO",
     ultimaActividad: "PUBLICACIÓN",
@@ -1099,6 +1103,11 @@ async function saveProperty(
 
   // Búsqueda jerárquica de duplicados
   let existing: any[] = [];
+  const ownerScope = owner.isWebAuthenticated && owner.ownerId
+    ? eq(properties.agentId, owner.ownerId)
+    : isAnonymousWeb
+      ? and(isNull(properties.agentId), eq(properties.origenId, userId))
+      : or(isNull(properties.origenTipo), ne(properties.origenTipo, "web_chat_jania"));
 
   // 1. Por ID Canónico
   if (canonicalExternalId) {
@@ -1108,6 +1117,7 @@ async function saveProperty(
       .where(
         and(
           eq(properties.canonicalExternalId, canonicalExternalId),
+          ownerScope,
           eq(properties.available, true)
         )
       )
@@ -1122,6 +1132,7 @@ async function saveProperty(
       .where(
         and(
           eq(properties.matriculaInmobiliaria, finalInsertData.matriculaInmobiliaria),
+          ownerScope,
           eq(properties.available, true)
         )
       )
@@ -1136,6 +1147,7 @@ async function saveProperty(
       .where(
         and(
           eq(properties.rawText, finalInsertData.rawText.trim()),
+          ownerScope,
           eq(properties.available, true)
         )
       )
@@ -1150,6 +1162,7 @@ async function saveProperty(
       .where(
         and(
           eq(properties.idUsuarioWhatsapp, rawPhone),
+          ownerScope,
           eq(properties.propertyType, finalInsertData.propertyType),
           eq(properties.transactionType, finalInsertData.transactionType),
           eq(properties.city, finalInsertData.city),
@@ -1207,7 +1220,7 @@ async function saveProperty(
         origenNombre: insertDataWithCalif.origenNombre || existing[0].origenNombre,
         idUsuarioWhatsapp: preservedContact.effectivePhone || existing[0].idUsuarioWhatsapp,
         nombreUsuarioWhatsapp: preservedContact.effectiveName || existing[0].nombreUsuarioWhatsapp,
-        fechaUltimaPublicacion: getColombiaNow(),
+        fechaUltimaPublicacion: new Date(),
         updatedAt: new Date(),
         republicacionesCount: updatedCount,
         estadoComercial: "REPUBLICADO",
@@ -1649,8 +1662,8 @@ async function saveRequirement(
       ...insertData,
       status: 'expired',
       calificacion: 'incompleto',
-      fechaPrimeraPublicacion: getColombiaNow(),
-      fechaUltimaPublicacion: getColombiaNow(),
+      fechaPrimeraPublicacion: new Date(),
+      fechaUltimaPublicacion: new Date(),
       republicacionesCount: 0
     }).returning();
     return saved; // Retorna sin ejecutar findMatchesForRequirement
@@ -1658,12 +1671,17 @@ async function saveRequirement(
 
   // Buscar duplicado (1. Por rawText idéntico, 2. Por parámetros comerciales del mismo broker)
   let existing: any[] = [];
+  const ownerScope = owner.isWebAuthenticated && owner.ownerId
+    ? eq(requirements.userId, owner.ownerId)
+    : isAnonymousWeb
+      ? and(isNull(requirements.userId), eq(requirements.origenId, userId))
+      : or(isNull(requirements.origenTipo), ne(requirements.origenTipo, "web_chat_jania"));
   if (insertData.rawText && insertData.rawText.trim().length > 25) {
     existing = await db
       .select()
       .from(requirements)
       .where(
-        eq(requirements.rawText, insertData.rawText.trim())
+        and(eq(requirements.rawText, insertData.rawText.trim()), ownerScope)
       )
       .limit(1);
   }
@@ -1675,6 +1693,7 @@ async function saveRequirement(
       .where(
         and(
           eq(requirements.idUsuarioWhatsapp, rawPhone),
+          ownerScope,
           eq(requirements.tipoInmuebleDeseado, insertData.tipoInmuebleDeseado),
           eq(requirements.tipoNegocioDeseado, insertData.tipoNegocioDeseado),
           eq(requirements.ciudadDeseada, insertData.ciudadDeseada),
@@ -1709,7 +1728,7 @@ async function saveRequirement(
         idUsuarioWhatsapp: preservedContact.effectivePhone || existing[0].idUsuarioWhatsapp,
         nombreUsuarioWhatsapp: preservedContact.effectiveName || existing[0].nombreUsuarioWhatsapp,
         status: 'active', // Al ser republicado o actualizado, se reactiva a activo de inmediato
-        fechaUltimaPublicacion: getColombiaNow(),
+        fechaUltimaPublicacion: new Date(),
         republicacionesCount: repCount,
         updatedAt: new Date()
       })
@@ -1724,8 +1743,8 @@ async function saveRequirement(
 
   const insertDataFinal = {
     ...insertDataWithCalif,
-    fechaPrimeraPublicacion: getColombiaNow(),
-    fechaUltimaPublicacion: getColombiaNow(),
+    fechaPrimeraPublicacion: new Date(),
+    fechaUltimaPublicacion: new Date(),
     republicacionesCount: 0,
     status: 'active' as const
   };

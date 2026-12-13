@@ -330,12 +330,15 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
-### v34.68 — Etapa 1 en validación local
+### v34.68 — Etapa 1 cerrada en local (pendiente PostgreSQL aislado físico, Sandbox Wompi y autorización)
 
+- `JANIA_AVATAR_URL` en `client/src/const.ts` apunta al retrato JanIA 2027 en formato WebP. Las rutas PNG anteriores se conservan para los consumidores existentes y el banco editorial usa las escenas aprobadas para oficina, marketing, coincidencias y café.
 - El expediente original queda en la Mesa privada. La publicación autorizada muestra una ficha VECY con medios revisados. Las demandas públicas muestran las características buscadas sin publicar datos del solicitante.
 - `cleanMediaVaultService.ts` registra una copia para servirla únicamente tras generar la foto sin metadatos y su miniatura. Si falla el proceso, elimina las salidas parciales y solicita otra foto.
 - `index.ts` recupera el estado persistido de Bolsa y fichas antes de aceptar peticiones. Con PostgreSQL configurado se exige recuperar ambos estados desde la base. Las copias JSON siguen disponibles en el entorno de demostración local.
-- Documentación de commits, pruebas, restauración y aprobación en el [cierre local de la Etapa 1](HISTORIAL_CONVERSACIONES_MAESTRO.md#cierre-local-de-la-etapa-1--v3468).
+- `publicVisibilityPolicy.ts` (`filterCurrentStoreSnapshots`) y `cleanListingPilotService.ts` (`isCleanOfferAllowedForPropertyRow`, `listCurrentPublicCleanOffers`, `listCurrentPublicCleanDemands`, `isCurrentPublicCleanOffer`, `getCurrentPublicCleanDemand`, `approveCleanDemandVersion`) aplican la comprobación en vivo del **plan Recomendado (`inmobiliaria_growth`)** en todos los accesos públicos (`properties.ts`, `janIA.ts`, `bolsaPilot.ts`, `cleanMediaVaultService.ts`, `ogMetaService.ts`, `leads.ts`, `agenda.ts`), ocultando/bloqueando fichas cuyo plan vence antes de 15 días, preservando historial/Admin/VECY propio/ofertas de grupo autorizadas, permitiendo reingreso al renovar dentro de 15 días y bloqueando definitivamente al superar 15 días.
+- Verificación final en local: `npm run check` (`0` errores), `NODE_ENV=test npm test` (**43 archivos / 1.065 pruebas aprobadas**, incluyendo `recommendedPlanExpiryAndRestartV34_68.test.ts` en Drizzle + PostgreSQL simulado en memoria) y `npm run build` (`vite build` + `esbuild`). Quedan pendientes instancia física de PostgreSQL aislado, revisión visual en navegador de JanIA 2027/360 px y pruebas Sandbox de Wompi.
+- Documentación de commits, pruebas, restauración y pendientes en el [cierre local de la Etapa 1](HISTORIAL_CONVERSACIONES_MAESTRO.md#cierre-local-de-la-etapa-1--v3468).
 
 ### 🔖 v34.67 — Diciembre 2026
 - **Silencio Absoluto ante Publicaciones y Comunicados de Admins/Fundadores en Grupos salvo Invocación Directa (`v34.67.0`):**

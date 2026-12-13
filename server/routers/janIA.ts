@@ -15,9 +15,8 @@ import {
   shieldRequirementForPublicView,
   VECY_MIN_MATCH_SCORE,
 } from './matching';
-import { scrubPublicRealEstateCopy, stripExternalBrokerContactsFromText } from '../../shared/antiBypassSanitizer';
+import { stripExternalBrokerContactsFromText } from '../../shared/antiBypassSanitizer';
 import {
-  filterCurrentStoreSnapshots,
   isRequirementPubliclyVisible,
   isStorePublicationCurrent,
   loadPublicVisibilityContext,
@@ -27,7 +26,7 @@ import {
 import {
   getApprovedCleanDemandByRequirementId,
   isDemandBlockedOrRevokedByCleanGate,
-  listApprovedCleanDemands,
+  listCurrentPublicCleanDemands,
 } from '../_core/cleanListingPilotService';
 import {
   JANIA_PROMPT,
@@ -2413,20 +2412,7 @@ export const janIARouter = router({
             };
           }
 
-          const originalAdvertiserName = typeof r.nombreUsuarioWhatsapp === 'string' ? r.nombreUsuarioWhatsapp : undefined;
-          const shielded = shieldRequirementForPublicView({
-            ...r,
-            name: scrubPublicRealEstateCopy(r.name, {
-              knownNames: originalAdvertiserName ? [originalAdvertiserName] : [],
-            }) || `Busco ${r.tipoInmuebleDeseado || 'inmueble'} en ${r.ciudadDeseada || 'Colombia'}`,
-            zonaDeseada: scrubPublicRealEstateCopy(r.zonaDeseada, {
-              knownNames: originalAdvertiserName ? [originalAdvertiserName] : [],
-            }) || r.zonaDeseada,
-            addressNeighborhood: scrubPublicRealEstateCopy(r.addressNeighborhood, {
-              knownNames: originalAdvertiserName ? [originalAdvertiserName] : [],
-            }) || r.addressNeighborhood,
-            nombreUsuarioWhatsapp: 'Asesor Verificado VECY',
-          });
+          const shielded = shieldRequirementForPublicView(r);
           return {
             id: shielded.id,
             name: shielded.name,
@@ -2456,8 +2442,8 @@ export const janIARouter = router({
           };
         });
 
-      const snapshots = listApprovedCleanDemands().filter(d => !seenReqIds.has(d.requirementId));
-      const currentSnapshots = await filterCurrentStoreSnapshots(db, requirements, snapshots, d => d.requirementId, now);
+      const currentSnapshots = (await listCurrentPublicCleanDemands({ db, visibilityCtx, now }))
+        .filter(d => !seenReqIds.has(d.requirementId));
       const extraCleanDemands = currentSnapshots
         .map((d) => ({
           id: d.requirementId,

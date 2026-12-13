@@ -337,7 +337,7 @@ describe("Cuña de registro DM, ofertas solo texto y auto-limpieza pública (v34
     expect(dmRes.reply).toContain("/planes");
     expect(dmRes.reply).toContain("página web personalizable");
     expect(dmRes.reply).toContain("CRM");
-    expect(dmRes.reply).toContain("Agente de IA 24/7");
+    expect(dmRes.reply).toContain("Consulta qué planes incluyen");
 
     // Usuario ya autenticado desde la web: no repite cuña de registro
     const webRes = await evaluateWebDeterministicSkills({
@@ -394,6 +394,15 @@ describe("Cuña de registro DM, ofertas solo texto y auto-limpieza pública (v34
     expect(record.approvedPhotos).toEqual([]);
     expect(record.allowTextOnlyWithoutPhotos).toBe(true);
 
+    memState.properties.push({
+      id: 9801, agentId: 1, name: "Apartamento base ficticio", city: "Bogotá, D.C.",
+      origenTipo: "web_admin_unified", available: true, republishToVecyStore: true,
+      visibilityScope: "public_and_agent", createdAt: new Date(),
+      images: ["https://privado.example/imagen-sin-revision.jpg"],
+      amenities: { notaPrivada: "Expediente reservado" },
+    });
+    memState.propertyImages.push({ propertyId: 9801, imageUrl: "https://privado.example/miniatura-sin-revision.jpg" });
+
     const [catalog, detail, bolsaOffers] = await Promise.all([
       visitor.properties.listCatalog({}),
       visitor.properties.getById({ id: 9801 }),
@@ -402,10 +411,17 @@ describe("Cuña de registro DM, ofertas solo texto y auto-limpieza pública (v34
 
     expect(catalog.items.map((i: any) => i.id)).toContain(9801);
     expect(detail.id).toBe(9801);
+    expect(detail.images).toEqual([]);
+    expect(detail.imagesList).toEqual([]);
     expect(bolsaOffers.map((o) => o.propertyId)).toContain(9801);
+    const otherUser = makeCaller({ id: 42, role: "agent", name: "Otra cuenta ficticia", email: "otra@example.test" });
+    await expect(otherUser.bolsaPilot.prepareAuthorizedDraft({
+      propertyId: 9801, sourceType: "direct_upload", photosAuthorized: false,
+      title: "Otro borrador ficticio", description: "Descripción de prueba.",
+    })).rejects.toMatchObject({ code: "FORBIDDEN" });
 
     const publicJson = JSON.stringify({ catalog, detail, bolsaOffers });
-    for (const secret of ["3158889900", "mateo@externo.co", "Mateo López", "Wasi", "Fincaraíz", "wasi.ejemplo"]) {
+    for (const secret of ["3158889900", "mateo@externo.co", "Mateo López", "Wasi", "Fincaraíz", "wasi.ejemplo", "privado.example", "Expediente reservado"]) {
       expect(publicJson).not.toContain(secret);
     }
 
@@ -433,6 +449,9 @@ describe("Cuña de registro DM, ofertas solo texto y auto-limpieza pública (v34
       privateExpediente: { propertyId: 9802, capturingAgentId: 1, origenTipo: "web_admin_unified" },
     });
     expect(dirtyPhotoRecord.status).toBe("blocked_contaminated");
+    await expect(admin.bolsaPilot.approveCleanOffer({
+      propertyId: 9802, allowTextOnlyWithoutPhotos: true, autoCleanContactsAndBrands: true,
+    })).rejects.toThrow(/Reemplaza las fotos señaladas/i);
   });
 
   it("3. Demandas con contactos, nombres y marcas se auto-limpian en /demandas y Bolsa; grupos permanecen privados", async () => {
@@ -447,6 +466,7 @@ describe("Cuña de registro DM, ofertas solo texto y auto-limpieza pública (v34
       ciudadDeseada: "Chía",
       zonaDeseada: "Sindamanoy",
       presupuestoMax: "750000000",
+      caracteristicasDeseadas: { otrasEspecificaciones: "Jardín amplio para Lucia Gomez" },
       status: "active",
       publishToReqStore: true,
       origenTipo: "web_admin_unified",
@@ -506,9 +526,10 @@ describe("Cuña de registro DM, ofertas solo texto y auto-limpieza pública (v34
     expect(bolsaDemands.map((d) => d.requirementId)).toEqual([9902]);
 
     const payload = JSON.stringify({ publicDemands, bolsaDemands });
-    for (const secret of ["3207776655", "lucia@cliente.co", "Lucía Gómez", "Metrocuadrado", "Fincaraíz", "Wasi"]) {
+    for (const secret of ["3207776655", "lucia@cliente.co", "Lucía Gómez", "Lucia Gomez", "Metrocuadrado", "Fincaraíz", "Wasi"]) {
       expect(payload).not.toContain(secret);
     }
+    expect(payload).toContain("Jardín amplio");
 
     const adminDemands = listAllCleanDemandsForAdmin();
     const internal9902 = adminDemands.find((d) => d.requirementId === 9902);

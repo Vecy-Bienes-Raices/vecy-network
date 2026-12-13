@@ -9,20 +9,20 @@ import { execFileSync } from "child_process";
  * Doctrina Fundacional de Eduardo A. Rivera — VECY BIENES RAÍCES
  * ═══════════════════════════════════════════════════════════════════════════
  * 1. CANON OFICIAL ACTUALIZADO DE JANIA (Fisonomía Oficial v34.68):
- *    - Mujer ejecutiva colombiana fotorrealista, rostro amable y expresivo,
+ *    - Ilustración 3D de una ejecutiva colombiana, rostro amable y expresivo,
  *      ojos oscuros cálidos, gafas translúcidas color violeta/lavanda.
  *    - Cabello corte bob SIEMPRE negro azabache profundo brillante con mechas violeta/morado
  *      (deep glossy jet-black bob haircut with violet highlights, CERO cabello castaño).
- *    - Pañoleta de seda dorada al cuello o blazer ejecutivo gris/negro/púrpura/azul,
- *      y broche circular negro y dorado oficial de "Vecy" (techo de casa y sonrisa) en la solapa.
+ *    - Blazer verde esmeralda sobre blusa blanca en el retrato institucional.
+ *      Broche circular negro y dorado oficial de "Vecy" (techo de casa y sonrisa) en la solapa.
  *    - Escenarios reales en Bogotá: oficina ejecutiva VECY con ventanal panorámico a los cerros,
  *      plaza Usaquén con tablet, sector residencial con llaves, edificio corporativo y café bogotano.
  *
  * 2. COLORES Y ARQUITECTURA DE LA OFICINA INSTITUCIONAL VECY BIENES RAÍCES:
  *    - Negro carbón mate (#0A0A0A / #111111) + Oro Imperial / Champán (#D4AF37 / #BF953F).
- *    - Escritorio ejecutivo de mármol negro con vetas doradas y perfil en oro cepillado.
+ *    - Escritorio ejecutivo y revestimiento de madera oscura con iluminación cálida.
  *    - Biblioteca retroiluminada con maquetas arquitectónicas doradas y emblema circular luminoso "Vecy".
- *    - Ventanal panorámico piso a techo con skyline urbano al atardecer dorado.
+ *    - Ventanal panorámico de piso a techo con vista a edificios de ladrillo y a los cerros.
  *
  * 3. DOS MOTORES DE CREACIÓN VISUAL:
  *    - Motor A (`generateDailyChannelEditorialImage`): Crea cada día una portada editorial e infográfica 1:1
@@ -36,7 +36,7 @@ import { execFileSync } from "child_process";
 export const JANIA_SACRED_VISUAL_CANON = {
   hair: "Cabello bob SIEMPRE negro azabache profundo brillante con mechas moradas/violeta sutiles (deep glossy jet-black bob haircut with violet highlights, CERO cabello castaño ni tonos claros)",
   faceAndStyle:
-    "Photorealistic executive Colombian woman, expressive warm dark eyes, translucent violet-tinted glasses, golden silk neck scarf, tailored executive blazer, warm confident smile",
+    "3D illustration of a Colombian executive, expressive dark eyes, translucent violet glasses, emerald green blazer over a white top in the official portrait, warm confident smile",
   brooch: "official circular black and gold Vecy brooch with house roof and smile emblem on lapel",
   wardrobeCollection: [
     "jania_anfitriona_cafe_1x1.jpg",
@@ -67,7 +67,7 @@ export const VECY_INSTITUTIONAL_OFFICE_CANON = {
     metallicGold: "#BF953F"
   },
   architectureDescription:
-    "Oficina ejecutiva de lujo VECY BIENES RAÍCES en negro carbón (#0A0A0A) y oro imperial (#D4AF37), escritorio de mármol negro con vetas doradas, biblioteca iluminada con maquetas de edificios dorados, logo circular luminoso Vecy en el muro y ventanal panorámico hacia la ciudad al atardecer."
+    "Oficina ejecutiva VECY BIENES RAÍCES, con madera oscura, biblioteca de luz cálida, emblema circular VECY en negro carbón (#0A0A0A) y oro imperial (#D4AF37), y ventanal panorámico hacia los edificios de ladrillo y los cerros."
 } as const;
 
 export type CreativeAssetType =

@@ -36,7 +36,7 @@ export interface CleanOfferPdfInput {
   coverImageBuffer?: Buffer | null;
 }
 
-export type MediaAuthorizationChecker = (mediaId: string) => boolean;
+export type MediaAuthorizationChecker = (mediaId: string) => boolean | Promise<boolean>;
 
 let registeredAuthChecker: MediaAuthorizationChecker | null = null;
 const MEDIA_REGISTRY = new Map<string, { fullPath: string; thumbPath: string; mimeType: string; propertyId: number }>();
@@ -175,7 +175,7 @@ export async function readApprovedMediaAsset(
     checker = mod.isMediaIdAuthorized;
   }
 
-  if (!checker(cleanId)) {
+  if (!(await checker(cleanId))) {
     return null;
   }
 
@@ -420,17 +420,18 @@ export function registerBolsaMediaAndPdfRoutes(app: any): void {
   app.get("/api/bolsa/ficha/:publicRef/pdf", async (req: any, res: any) => {
     try {
       const publicRef = decodeURIComponent(String(req.params?.publicRef || "").trim());
-      const { getApprovedCleanOfferInternalByPublicRef, toPublicCleanOfferPayload } = await import(
+      const { getApprovedCleanOfferInternalByPublicRef, isCurrentPublicCleanOffer, toPublicCleanOfferPayload } = await import(
         "./cleanListingPilotService"
       );
       const internalOffer = getApprovedCleanOfferInternalByPublicRef(publicRef);
       res.setHeader("Cache-Control", "no-store");
       res.setHeader("X-Content-Type-Options", "nosniff");
-      if (!internalOffer) {
+      const offer = internalOffer ? toPublicCleanOfferPayload(internalOffer) : null;
+      if (!internalOffer || !offer || !(await isCurrentPublicCleanOffer(offer))) {
         return res.status(404).json({ error: "Ficha PDF retirada o pendiente de aprobación" });
       }
       const pdfBuffer = await generateCleanOfferPdfBuffer({
-        ...toPublicCleanOfferPayload(internalOffer),
+        ...offer,
         mediaIds: internalOffer.mediaIds,
       });
       res.setHeader("Content-Type", "application/pdf");

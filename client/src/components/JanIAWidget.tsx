@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card } from '@/components/ui/card';
 import { trpc } from '@/lib/trpc';
+import { JANIA_AVATAR_URL } from '@/const';
 import { motion, AnimatePresence } from 'framer-motion';
 
 interface Message {
@@ -320,7 +321,7 @@ export default function JanIAWidget({ propertyId, leadId }: JanIAWidgetProps) {
           title="Chat con JanIA"
         >
           <img 
-            src="/jania_perfil.png" 
+            src={JANIA_AVATAR_URL}
             alt="JanIA"
             className="w-full h-full object-cover object-top scale-135 translate-y-1" 
             loading="eager"
@@ -342,7 +343,7 @@ export default function JanIAWidget({ propertyId, leadId }: JanIAWidgetProps) {
             <div className="bg-gradient-to-r from-black via-accent/20 to-black p-4 rounded-t-2xl flex items-center justify-between border-b border-accent/20">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-full overflow-hidden glow-gold-sm border border-primary/30 bg-black flex items-center justify-center p-0">
-                  <img src="/jania_perfil.png" alt="JanIA" className="w-full h-full object-cover object-center" />
+                  <img src={JANIA_AVATAR_URL} alt="JanIA" className="w-full h-full object-cover object-center" />
                 </div>
                 <div>
                   <h3 className="text-primary font-bold text-sm tracking-widest uppercase">JanIA</h3>
@@ -369,7 +370,7 @@ export default function JanIAWidget({ propertyId, leadId }: JanIAWidgetProps) {
                 >
                   {message.role === 'janIA' && (
                     <div className="w-7 h-7 rounded-full overflow-hidden shrink-0 border border-primary/30 bg-black mt-1">
-                      <img src="/jania_perfil.png" alt="JanIA" className="w-full h-full object-cover object-center" />
+                      <img src={JANIA_AVATAR_URL} alt="JanIA" className="w-full h-full object-cover object-center" />
                     </div>
                   )}
                   <div

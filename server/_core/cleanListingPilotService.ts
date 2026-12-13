@@ -2,15 +2,20 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import { eq } from "drizzle-orm";
-import { pendingSessions } from "../../drizzle/schema";
+import { pendingSessions, properties, requirements } from "../../drizzle/schema";
 import { getDb } from "../db";
 import { isWhatsAppFlyerImageUrl, scrubPublicRealEstateCopy } from "../../shared/antiBypassSanitizer";
 import {
+  filterCurrentStoreSnapshots,
   isGroupOrWhatsAppExtractedRecord,
+  isPropertyEnabledForPublicStore,
   isPropertyPubliclyVisible,
   isRequirementPubliclyVisible,
   isVecyDirectCommercialRecord,
   loadPublicVisibilityContext,
+  type PublicPropertyCandidate,
+  type PublicRequirementCandidate,
+  type PublicVisibilityContext,
 } from "./publicVisibilityPolicy";
 import {
   registerMediaAuthorizationChecker,
@@ -138,6 +143,7 @@ export interface CleanOfferInternalRecord extends CleanOfferPublicView {
   recoveredPhotosCount?: number;
   declaredGalleryCount?: number | null;
   mediaIds: string[];
+  photoFindings?: string[];
   sourceRevisionHash: string;
   findings: string[];
   privateExpediente: PrivateOfferExpediente;
@@ -207,6 +213,8 @@ const JID_LID_RE = /\b\d{6,18}@(?:s\.whatsapp\.net|lid|g\.us)\b|\b(?:lid|jid)\s*
 const COMPETITOR_RE = /\b(?:wasi|qrador|fincaraiz|finca\s*raiz|metrocuadrado|metro\s*cuadrado|ciencuadras|properati|century\s*21|century21|remax|re\/max|ubicapp|houm|habi)\b/i;
 const HANDLE_RE = /(?:^|\s)@[a-z0-9._]{3,30}\b/i;
 const WHATSAPP_WIDGET_RE = /\b(?:widget\s*(?:de)?\s*whatsapp|bot[oó]n\s*(?:de)?\s*whatsapp|escr[ií]beme\s+al\s+whatsapp|contactar\s+(?:al|con\s+el)\s+(?:agente|propietario|asesor))\b/i;
+
+const isPhotoFinding = (finding: string) => /^(?:foto |material visual |botón o widget externo)/.test(finding);
 
 function scanTextSignals(text: string, label: string, findings: string[]): void {
   const raw = String(text || "").trim();
@@ -439,7 +447,7 @@ async function persistCleanListingsState(): Promise<void> {
 
   writeLocalPersistEnvelope({ cleanListings: snapshot });
 
-  if (process.env.NODE_ENV === "test") return;
+  if (process.env.NODE_ENV === "test" && process.env.VECY_ENABLE_PILOT_DB_PERSIST_IN_TEST !== "true") return;
 
   try {
     const db = await getDb();
@@ -792,6 +800,7 @@ export async function submitOfferForCleanReview(params: {
     approvedPhotos: mediaList.map((m) => m.photoUrl),
     approvedThumbnails: mediaList.map((m) => m.thumbUrl),
     mediaIds: mediaList.map((m) => m.mediaId),
+    photoFindings: findings.filter(isPhotoFinding),
     intakeChannel: params.intakeChannel || "directo",
     diffusionAuthorized: params.diffusionAuthorized === true,
     allowTextOnlyWithoutPhotos,
@@ -872,6 +881,13 @@ export async function approveCleanOfferVersion(params: {
   );
   if (!eligibleCommercial && !cleanLinkEligible) {
     throw new Error("Solo se aprueban fichas de inventario VECY o cuentas con plan Recomendado activo.");
+  }
+
+  const retainedPhotoFindings = params.approvedMedia
+    ? []
+    : current.photoFindings ?? current.findings.filter(isPhotoFinding);
+  if (retainedPhotoFindings.length > 0) {
+    throw new Error(`Reemplaza las fotos señaladas antes de aprobar: ${retainedPhotoFindings.join("; ")}`);
   }
 
   if (
@@ -985,6 +1001,7 @@ export async function approveCleanOfferVersion(params: {
       ? params.approvedMedia.map((m) => m.thumbUrl)
       : current.approvedThumbnails,
     mediaIds: nextMediaIds,
+    photoFindings: [],
     allowTextOnlyWithoutPhotos: allowTextOnly,
     status: "approved",
     bolsaEnabled: params.bolsaEnabled !== false,
@@ -1218,6 +1235,12 @@ export async function approveCleanDemandVersion(params: {
     throw new Error("Las demandas recolectadas en grupos permanecen reservadas para Administración.");
   }
 
+  const db = await getDb();
+  const visCtx = await loadPublicVisibilityContext(db);
+  if (!isRequirementPubliclyVisible(buildCleanDemandFallbackCandidate(current), visCtx)) {
+    throw new Error("Solo se aprueban demandas de inventario VECY o cuentas con plan Recomendado activo.");
+  }
+
   const knownRequesterNames = current.privateExpediente.requesterName
     ? [current.privateExpediente.requesterName]
     : [];
@@ -1342,6 +1365,71 @@ export function getApprovedCleanOfferInternalByPublicRef(publicRef: string): Cle
   return null;
 }
 
+export function isApprovedCleanOfferGroupLinkException(rec: CleanOfferInternalRecord): boolean {
+  return isGroupOrDeskCleanLinkOfferEligible({
+    intakeChannel: rec.intakeChannel,
+    diffusionAuthorized: rec.diffusionAuthorized,
+    sourceUrl: rec.privateExpediente.sourceUrl || rec.privateExpediente.externalUrl,
+  });
+}
+
+function buildCleanOfferFallbackCandidate(
+  rec: CleanOfferInternalRecord,
+  visibilityCtx: PublicVisibilityContext,
+): PublicPropertyCandidate {
+  const capturingAgentId = rec.privateExpediente.capturingAgentId ?? null;
+  const ownerRecord = capturingAgentId ? visibilityCtx.usersById.get(capturingAgentId) : undefined;
+  const isNonAdminOwner = Boolean(
+    capturingAgentId && (!ownerRecord || String(ownerRecord.role || "").toLowerCase() !== "admin"),
+  );
+  const isVecyOwnWithoutExternalOwner =
+    rec.inventoryOrigin === "propio_vecy" &&
+    !isNonAdminOwner &&
+    !isGroupOrWhatsAppExtractedRecord(rec.privateExpediente);
+
+  return {
+    agentId: capturingAgentId,
+    origenTipo: rec.privateExpediente.origenTipo ?? null,
+    origenId: rec.privateExpediente.origenId ?? null,
+    origenNombre: rec.privateExpediente.origenNombre ?? null,
+    standByDirectoVecy: isVecyOwnWithoutExternalOwner,
+    available: true,
+    republishToVecyStore: true,
+    visibilityScope: "public_and_agent",
+  };
+}
+
+function buildCleanDemandFallbackCandidate(rec: CleanDemandInternalRecord): PublicRequirementCandidate {
+  return {
+    userId: rec.privateExpediente.userId ?? null,
+    origenTipo: rec.privateExpediente.origenTipo ?? null,
+    origenId: rec.privateExpediente.origenId ?? null,
+    origenNombre: rec.privateExpediente.origenNombre ?? null,
+    status: "active",
+    publishToReqStore: true,
+  };
+}
+
+export function isCleanOfferAllowedForPropertyRow(
+  item: PublicPropertyCandidate & { id: number },
+  visibilityCtx: PublicVisibilityContext,
+): boolean {
+  if (isOfferBlockedOrRevokedByCleanGate(Number(item.id))) return false;
+  if (!isPropertyEnabledForPublicStore(item)) return false;
+
+  const rec = CLEAN_OFFERS_BY_PROP.get(Number(item.id));
+  if (rec && rec.status === "approved") {
+    if (isApprovedCleanOfferGroupLinkException(rec)) return true;
+    if (isPropertyPubliclyVisible(item, visibilityCtx)) return true;
+    if (item.agentId == null && !isGroupOrWhatsAppExtractedRecord(item)) {
+      return isPropertyPubliclyVisible(buildCleanOfferFallbackCandidate(rec, visibilityCtx), visibilityCtx);
+    }
+    return false;
+  }
+
+  return isPropertyPubliclyVisible(item, visibilityCtx);
+}
+
 export function listApprovedCleanOffers(): CleanOfferPublicView[] {
   return Array.from(CLEAN_OFFERS_BY_PROP.values())
     .filter((rec) => rec.status === "approved" && rec.bolsaEnabled)
@@ -1354,10 +1442,115 @@ export function listApprovedCleanDemands(): CleanDemandPublicView[] {
     .map(toPublicCleanDemandPayload);
 }
 
+export async function listCurrentPublicCleanOffers(options?: {
+  bolsaOnly?: boolean;
+  db?: any;
+  visibilityCtx?: PublicVisibilityContext;
+  now?: Date;
+}): Promise<CleanOfferPublicView[]> {
+  const db = options?.db ?? await getDb();
+  if (!db) return [];
+  const now = options?.now ?? new Date();
+  const visibilityCtx = options?.visibilityCtx ?? await loadPublicVisibilityContext(db, now);
+  const candidates = Array.from(CLEAN_OFFERS_BY_PROP.values()).filter(
+    (rec) => rec.status === "approved" && (!options?.bolsaOnly || rec.bolsaEnabled),
+  );
+  const current = await filterCurrentStoreSnapshots(
+    db,
+    properties,
+    candidates,
+    (rec) => rec.propertyId,
+    now,
+    {
+      visibilityCtx,
+      isGroupCleanLinkAuthorized: isApprovedCleanOfferGroupLinkException,
+      getFallbackCandidate: (rec) => buildCleanOfferFallbackCandidate(rec, visibilityCtx),
+    },
+  );
+  return current.map(toPublicCleanOfferPayload);
+}
+
+export async function listCurrentPublicCleanDemands(options?: {
+  db?: any;
+  visibilityCtx?: PublicVisibilityContext;
+  now?: Date;
+}): Promise<CleanDemandPublicView[]> {
+  const db = options?.db ?? await getDb();
+  if (!db) return [];
+  const now = options?.now ?? new Date();
+  const visibilityCtx = options?.visibilityCtx ?? await loadPublicVisibilityContext(db, now);
+  const candidates = Array.from(CLEAN_DEMANDS_BY_REQ.values()).filter(
+    (rec) => rec.status === "approved",
+  );
+  const current = await filterCurrentStoreSnapshots(
+    db,
+    requirements,
+    candidates,
+    (rec) => rec.requirementId,
+    now,
+    {
+      visibilityCtx,
+      getFallbackCandidate: buildCleanDemandFallbackCandidate,
+    },
+  );
+  return current.map(toPublicCleanDemandPayload);
+}
+
 export function getApprovedCleanDemandByRequirementId(requirementId: number): CleanDemandPublicView | null {
   const rec = CLEAN_DEMANDS_BY_REQ.get(Number(requirementId));
   if (!rec || rec.status !== "approved") return null;
   return toPublicCleanDemandPayload(rec);
+}
+
+export async function isCurrentPublicCleanOffer(
+  offer: CleanOfferPublicView,
+  options?: { db?: any; visibilityCtx?: PublicVisibilityContext; now?: Date },
+): Promise<boolean> {
+  const rec = CLEAN_OFFERS_BY_PROP.get(Number(offer.propertyId));
+  if (!rec || rec.status !== "approved") return false;
+  const db = options?.db ?? await getDb();
+  if (!db) return false;
+  const now = options?.now ?? new Date();
+  const visibilityCtx = options?.visibilityCtx ?? await loadPublicVisibilityContext(db, now);
+  const current = await filterCurrentStoreSnapshots(
+    db,
+    properties,
+    [rec],
+    (row) => row.propertyId,
+    now,
+    {
+      visibilityCtx,
+      isGroupCleanLinkAuthorized: isApprovedCleanOfferGroupLinkException,
+      getFallbackCandidate: (r) => buildCleanOfferFallbackCandidate(r, visibilityCtx),
+    },
+  );
+  return current.length > 0;
+}
+
+export async function getCurrentPublicCleanOffer(propertyId: number): Promise<CleanOfferPublicView | null> {
+  const offer = getApprovedCleanOfferByPropertyId(propertyId);
+  return offer && await isCurrentPublicCleanOffer(offer) ? offer : null;
+}
+
+export async function getCurrentPublicCleanDemand(requirementId: number): Promise<CleanDemandPublicView | null> {
+  const rec = CLEAN_DEMANDS_BY_REQ.get(Number(requirementId));
+  if (!rec || rec.status !== "approved") return null;
+  const db = await getDb();
+  if (!db) return null;
+  const now = new Date();
+  const visibilityCtx = await loadPublicVisibilityContext(db, now);
+  const [current] = await filterCurrentStoreSnapshots(
+    db,
+    requirements,
+    [rec],
+    (row) => row.requirementId,
+    now,
+    {
+      visibilityCtx,
+      getFallbackCandidate: buildCleanDemandFallbackCandidate,
+    },
+  );
+  return current ? toPublicCleanDemandPayload(current) : null;
 }
 
 export function listAllCleanOffersForAdmin(): CleanOfferInternalRecord[] {
@@ -1368,11 +1561,11 @@ export function listAllCleanDemandsForAdmin(): CleanDemandInternalRecord[] {
   return Array.from(CLEAN_DEMANDS_BY_REQ.values());
 }
 
-export function isMediaIdAuthorized(mediaId: string): boolean {
+export async function isMediaIdAuthorized(mediaId: string): Promise<boolean> {
   const cleanId = String(mediaId || "").trim();
   if (!cleanId) return false;
   for (const rec of CLEAN_OFFERS_BY_PROP.values()) {
-    if (rec.status === "approved" && rec.mediaIds.includes(cleanId)) {
+    if (rec.status === "approved" && rec.mediaIds.includes(cleanId) && await isCurrentPublicCleanOffer(toPublicCleanOfferPayload(rec))) {
       return true;
     }
   }

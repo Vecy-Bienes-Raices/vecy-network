@@ -37,6 +37,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { trpc } from '@/lib/trpc';
+import { JANIA_AVATAR_URL } from '@/const';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useLocation } from 'wouter';
 import Navbar from '@/components/Navbar';
@@ -177,7 +178,7 @@ function JanIARealtimeLoader() {
         
         {/* Avatar Central Nítido */}
         <div className="relative w-10 h-10 rounded-full overflow-hidden border-2 border-[#bf953f]/80 bg-black z-10 shadow-xl">
-          <img src="/jania_perfil.png" className="w-full h-full object-cover" alt="JanIA" />
+          <img src={JANIA_AVATAR_URL} className="w-full h-full object-cover" alt="JanIA" />
         </div>
       </div>
 
@@ -1215,7 +1216,7 @@ export default function JanIAConsole() {
                     >
                       {message.role === 'janIA' && (
                         <div className="flex-shrink-0 w-10 h-10 rounded-full overflow-hidden border border-primary/30 bg-black mt-1">
-                          <img src="/jania_perfil.png" className="w-full h-full object-cover" alt="JanIA Profile" />
+                          <img src={JANIA_AVATAR_URL} className="w-full h-full object-cover" alt="JanIA" />
                         </div>
                       )}
                       

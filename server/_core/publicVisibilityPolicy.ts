@@ -28,27 +28,99 @@ export function isStorePublicationCurrent(record: StorePublicationDates, now: Da
   return published != null && new Date(published).getTime() >= storePublicationCutoff(now).getTime();
 }
 
+export interface FilterStoreSnapshotsOptions<T> {
+  visibilityCtx?: PublicVisibilityContext;
+  isGroupCleanLinkAuthorized?: (snapshot: T) => boolean;
+  getFallbackCandidate?: (snapshot: T) => PublicPropertyCandidate | PublicRequirementCandidate | null;
+}
+
 export async function filterCurrentStoreSnapshots<T extends { publishedAt?: string }>(
   db: any,
   table: StorePublicationTable,
   snapshots: T[],
   getId: (snapshot: T) => number,
   now: Date,
+  options?: FilterStoreSnapshotsOptions<T>,
 ): Promise<T[]> {
   if (snapshots.length === 0) return snapshots;
 
+  const visibilityCtx = options?.visibilityCtx ?? await loadPublicVisibilityContext(db, now);
+
   // Una ficha vinculada conserva la vigencia de su publicación. Una ficha que solo
   // existe en la Bolsa usa la fecha de aprobación que la hizo pública.
-  const rows: Array<StorePublicationDates & { id: number }> = await db.select({
+  const rows: Array<StorePublicationDates & PublicPropertyCandidate & PublicRequirementCandidate & { id: number }> = await db.select({
     id: table.id,
     fechaUltimaPublicacion: table.fechaUltimaPublicacion,
     updatedAt: table.updatedAt,
     createdAt: table.createdAt,
+    ...(table === properties ? {
+      available: properties.available,
+      republishToVecyStore: properties.republishToVecyStore,
+      visibilityScope: properties.visibilityScope,
+      agentId: properties.agentId,
+      origenTipo: properties.origenTipo,
+      origenId: properties.origenId,
+      origenNombre: properties.origenNombre,
+      canonicalExternalId: properties.canonicalExternalId,
+      standByDirectoVecy: properties.standByDirectoVecy,
+    } : {
+      status: requirements.status,
+      publishToReqStore: requirements.publishToReqStore,
+      origenTipo: requirements.origenTipo,
+      origenId: requirements.origenId,
+      origenNombre: requirements.origenNombre,
+      userId: requirements.userId,
+    }),
   }).from(table).where(inArray(table.id, snapshots.map(getId)));
   const datesById = new Map(rows.map(row => [row.id, row]));
-  return snapshots.filter(snapshot =>
-    isStorePublicationCurrent(datesById.get(getId(snapshot)) ?? { createdAt: snapshot.publishedAt }, now),
-  );
+  return snapshots.filter(snapshot => {
+    const row = datesById.get(getId(snapshot));
+    const hasExplicitRowDates = Boolean(
+      row && (row.fechaUltimaPublicacion != null || row.updatedAt != null || row.createdAt != null),
+    );
+    const isCurrentSnapshot = row
+      ? (hasExplicitRowDates
+          ? isStorePublicationCurrent(row, now)
+          : snapshot.publishedAt != null
+            ? isStorePublicationCurrent({ createdAt: snapshot.publishedAt }, now)
+            : true)
+      : isStorePublicationCurrent({ createdAt: snapshot.publishedAt }, now);
+
+    if (table === properties) {
+      const isGroupLinkAllowed = Boolean(options?.isGroupCleanLinkAuthorized?.(snapshot));
+      if (row) {
+        if (!isPropertyEnabledForPublicStore(row)) return false;
+        if (!isCurrentSnapshot) return false;
+        if (isGroupLinkAllowed) return true;
+        if (isPropertyPubliclyVisible(row, visibilityCtx)) return true;
+        if (row.agentId == null && !isGroupOrWhatsAppExtractedRecord(row) && options?.getFallbackCandidate) {
+          const fallback = options.getFallbackCandidate(snapshot) as PublicPropertyCandidate | null;
+          return fallback ? isPropertyPubliclyVisible(fallback, visibilityCtx) : false;
+        }
+        return false;
+      }
+
+      if (!isCurrentSnapshot) return false;
+      if (isGroupLinkAllowed) return true;
+      if (options?.getFallbackCandidate) {
+        const fallback = options.getFallbackCandidate(snapshot) as PublicPropertyCandidate | null;
+        return fallback ? isPropertyPubliclyVisible(fallback, visibilityCtx) : false;
+      }
+      return false;
+    }
+
+    if (row) {
+      if (!isCurrentSnapshot) return false;
+      return isRequirementPubliclyVisible(row, visibilityCtx);
+    }
+
+    if (!isCurrentSnapshot) return false;
+    if (options?.getFallbackCandidate) {
+      const fallback = options.getFallbackCandidate(snapshot) as PublicRequirementCandidate | null;
+      return fallback ? isRequirementPubliclyVisible(fallback, visibilityCtx) : false;
+    }
+    return false;
+  });
 }
 
 export const RECOMMENDED_PUBLIC_PLAN_CODE = "inmobiliaria_growth" as const;
@@ -184,13 +256,16 @@ export function hasRecommendedActivePlan(
   return PUBLIC_STORE_ELIGIBLE_PLAN_CODES.has(planCode) && subStatus === "active";
 }
 
+export function isPropertyEnabledForPublicStore(prop: PublicPropertyCandidate): boolean {
+  return prop.available !== false && prop.republishToVecyStore !== false &&
+    prop.visibilityScope !== "private" && prop.visibilityScope !== "agent_only";
+}
+
 export function isPropertyPubliclyVisible(
   prop: PublicPropertyCandidate,
   ctx: PublicVisibilityContext,
 ): boolean {
-  if (prop.available === false) return false;
-  if (prop.republishToVecyStore === false) return false;
-  if (prop.visibilityScope === "private" || prop.visibilityScope === "agent_only") return false;
+  if (!isPropertyEnabledForPublicStore(prop)) return false;
   if (isGroupOrWhatsAppExtractedRecord(prop)) return false;
 
   if (isVecyDirectCommercialRecord(prop, ctx)) return true;

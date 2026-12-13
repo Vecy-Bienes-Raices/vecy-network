@@ -1,8 +1,10 @@
-### Etapa 1 local (v34.68.0) — 2026-12-12
+### Etapa 1 local (v34.68.0) — 2026-12-13 (Cerrada en local)
 
-- La rama `etapa1/seguridad-titularidad` reúne la protección de contactos, la titularidad y el piloto de Bolsa, Agenda, Ofertas y Demandas. El diseño original de VECY es la referencia visual.
+- La rama `etapa1/seguridad-titularidad` reúne la protección de contactos, la titularidad, el piloto de Bolsa/Agenda/Ofertas/Demandas, la adopción documentada de Wompi y la verificación de **plan Recomendado (`inmobiliaria_growth`)** en tiempo real en todos los accesos públicos (Ofertas, Demandas, Bolsa, enlaces compartidos, fotos, PDF, OpenGraph, leads y nuevas visitas), conservando historial, Administración, publicaciones propias de VECY y ofertas de grupo autorizadas. El diseño original de VECY es la referencia visual.
+- Desde el 13 de diciembre, la imagen oficial de JanIA 2027 es el retrato de oficina con blazer verde. El portal carga el avatar en `/assets/jania/avatar-2027.webp` y el banco editorial incorpora las escenas de oficina, calle, coincidencias y café.
 - Una foto cuya limpieza falla queda fuera de la bóveda pública. El servidor carga los datos de la Bolsa antes de abrir el puerto y exige una lectura válida de PostgreSQL cuando está configurado.
-- El despliegue queda pendiente de validación de reinicio con PostgreSQL aislado y la autorización de Eduardo. Véase el [cierre en la bitácora maestra](VECY_CORE_PROYECTO/documentos_maestros/HISTORIAL_CONVERSACIONES_MAESTRO.md#cierre-local-de-la-etapa-1--v3468).
+- Validación final en local: `npm run check` (`0` errores), `NODE_ENV=test npm test` (**43 archivos / 1.065 pruebas aprobadas**, incluyendo `recommendedPlanExpiryAndRestartV34_68.test.ts` con Drizzle + PostgreSQL simulado en memoria) y `npm run build`.
+- Quedan pendientes antes del despliegue: prueba contra una **instancia física de PostgreSQL aislado** (sin binario PostgreSQL/Docker en esta máquina local), revisión visual en navegador de JanIA 2027 y 360 px, pruebas de **Wompi en Sandbox** y autorización expresa de Eduardo. Véase el [cierre en la bitácora maestra](VECY_CORE_PROYECTO/documentos_maestros/HISTORIAL_CONVERSACIONES_MAESTRO.md#cierre-local-de-la-etapa-1--v3468).
 
 ### 🚀 VERSIÓN BASE ANTES DE LA ETAPA 1 (v34.67.0 — 2026-12-05)
 - **JanIA Server & Web Portal:** `v34.67` (`34.67.0`) — **Silencio Absoluto ante Publicaciones y Comunicados de Administradores y Fundadores en Grupos (Solo Actúa ante Cita o Invocación Directa a `$0 COP`)**.

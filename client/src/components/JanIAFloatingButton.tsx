@@ -5,6 +5,7 @@ import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useLocation } from 'wouter';
 import { X } from 'lucide-react';
+import { JANIA_AVATAR_URL } from '@/const';
 import { isWhiteLabelOrCleanRoute } from '../../../shared/whitelabel';
 
 const HINT_TEXT = '¿Te perdiste o tienes dudas? Pregúntame';
@@ -166,7 +167,7 @@ export default function JanIAFloatingButton() {
       >
         <div className="w-full h-full rounded-full overflow-hidden flex items-center justify-center bg-black/40">
           <img
-            src="/jania_perfil.png"
+            src={JANIA_AVATAR_URL}
             alt="JanIA"
             className="w-full h-full object-cover object-top scale-[1.24] origin-[50%_6%] group-hover:scale-[1.3] transition-transform duration-300"
             loading="eager"

@@ -17,18 +17,17 @@ import { buscarLugarColombia } from "../_core/colombia-geography";
 import { extractFallbackDataFromText } from "../_core/janIA";
 import { sanitizePropertyForPublicResponse } from "../../shared/antiBypassSanitizer";
 import {
-  filterCurrentStoreSnapshots,
   isGroupOrWhatsAppExtractedRecord,
-  isPropertyPubliclyVisible,
-  isPropertyPubliclyVisibleInDb,
   isStorePublicationCurrent,
   loadPublicVisibilityContext,
   storePublicationWithinWindowSql,
 } from "../_core/publicVisibilityPolicy";
 import {
   getApprovedCleanOfferByPropertyId,
+  getCurrentPublicCleanOffer,
+  isCleanOfferAllowedForPropertyRow,
   isOfferBlockedOrRevokedByCleanGate,
-  listApprovedCleanOffers,
+  listCurrentPublicCleanOffers,
   type CleanOfferPublicView,
 } from "../_core/cleanListingPilotService";
 
@@ -162,6 +161,7 @@ const propertyFields = {
   origenTipo: properties.origenTipo,
   origenId: properties.origenId,
   origenNombre: properties.origenNombre,
+  nombreUsuarioWhatsapp: properties.nombreUsuarioWhatsapp,
   canonicalExternalId: properties.canonicalExternalId,
   createdAt: properties.createdAt,
   updatedAt: properties.updatedAt,
@@ -197,8 +197,6 @@ function cleanOfferAmenities(clean: CleanOfferPublicView) {
 function applyApprovedCleanOfferProjection<T extends Record<string, any>>(item: T): T {
   const clean = getApprovedCleanOfferByPropertyId(Number(item.id));
   if (!clean) return item;
-  const rawAmenities =
-    item.amenities && typeof item.amenities === "object" ? { ...(item.amenities as Record<string, any>) } : {};
   return {
     ...item,
     name: clean.title,
@@ -209,22 +207,27 @@ function applyApprovedCleanOfferProjection<T extends Record<string, any>>(item: 
     rentPrice: clean.rentPrice ?? item.rentPrice,
     city: clean.city || item.city,
     addressCity: clean.city || item.addressCity,
+    addressLocality: null,
     zone: clean.generalZone,
     addressNeighborhood: clean.generalZone,
+    location: clean.generalZone,
     areaTotal: clean.areaTotal ?? item.areaTotal,
     bedrooms: clean.bedrooms ?? item.bedrooms,
     bathrooms: clean.bathrooms ?? item.bathrooms,
     garages: clean.garages ?? item.garages,
     stratum: clean.stratum ?? item.stratum,
-    images: clean.approvedPhotos.length > 0 ? clean.approvedPhotos : item.images,
+    images: clean.approvedPhotos,
+    imagesList: [],
+    videoUrl: null,
     externalUrl: null,
     sourceUrl: null,
     sourcePortal: null,
+    enlaceOrigen: null,
+    externalListingId: null,
+    matriculaInmobiliaria: null,
     agentId: null,
-    amenities: {
-      ...rawAmenities,
-      ...cleanOfferAmenities(clean),
-    },
+    agencyId: null,
+    amenities: cleanOfferAmenities(clean),
     cleanPublicRef: clean.publicRef,
     cleanPdfUrl: clean.pdfUrl,
     cleanThumbnails: clean.approvedThumbnails,
@@ -307,12 +310,7 @@ function matchesPublicCatalogFilters(
 }
 
 function isPropertyPubliclyAllowedWithCleanGate(item: Record<string, any>, visibilityCtx: any): boolean {
-  if (isOfferBlockedOrRevokedByCleanGate(Number(item.id))) return false;
-  if (item.available === false) return false;
-  if (item.republishToVecyStore === false) return false;
-  if (item.visibilityScope === "private" || item.visibilityScope === "agent_only") return false;
-  if (Boolean(getApprovedCleanOfferByPropertyId(Number(item.id)))) return true;
-  return isPropertyPubliclyVisible(item as any, visibilityCtx);
+  return isCleanOfferAllowedForPropertyRow(item as any, visibilityCtx);
 }
 
 /**
@@ -830,9 +828,10 @@ async function listCurrentCleanOfferRows(
   seenIds: Set<number>,
   input: Partial<z.infer<typeof storeListInputSchema>> | undefined,
   now: Date,
+  visibilityCtx?: Awaited<ReturnType<typeof loadPublicVisibilityContext>>,
 ) {
-  const snapshots = listApprovedCleanOffers().filter(clean => !seenIds.has(clean.propertyId));
-  const current = await filterCurrentStoreSnapshots(db, properties, snapshots, clean => clean.propertyId, now);
+  const current = (await listCurrentPublicCleanOffers({ bolsaOnly: false, db, visibilityCtx, now }))
+    .filter(clean => !seenIds.has(clean.propertyId));
   return current.map(mapApprovedCleanOfferToPublicPropertyRow).filter(row => matchesPublicCatalogFilters(row, input));
 }
 
@@ -863,12 +862,12 @@ export const propertiesRouter = router({
         if (ok) seenIds.add(Number(item.id));
         return ok;
       });
-      const extraApprovedClean = await listCurrentCleanOfferRows(db, seenIds, input, now);
+      const extraApprovedClean = await listCurrentCleanOfferRows(db, seenIds, input, now, visibilityCtx);
 
       const combinedVisible = [
         ...visibleDbItems.map((item) =>
           applyApprovedCleanOfferProjection(
-            sanitizePropertyForPublicResponse(stripInternalVisibilityFields(item), { isAdmin: false }),
+            stripInternalVisibilityFields(sanitizePropertyForPublicResponse(item, { isAdmin: false })),
           ),
         ),
         ...extraApprovedClean,
@@ -914,12 +913,12 @@ export const propertiesRouter = router({
         if (ok) seenIds.add(Number(item.id));
         return ok;
       });
-      const extraApprovedClean = await listCurrentCleanOfferRows(db, seenIds, input, now);
+      const extraApprovedClean = await listCurrentCleanOfferRows(db, seenIds, input, now, visibilityCtx);
 
       const allCombined = [
         ...visibleDbItems.map((item) =>
           applyApprovedCleanOfferProjection(
-            sanitizePropertyForPublicResponse(stripInternalVisibilityFields(item), { isAdmin: false }),
+            stripInternalVisibilityFields(sanitizePropertyForPublicResponse(item, { isAdmin: false })),
           ),
         ),
         ...extraApprovedClean,
@@ -953,12 +952,8 @@ export const propertiesRouter = router({
       } else {
         const item = await db.select().from(properties).where(eq(properties.id, input.id)).limit(1);
         if (item.length === 0) {
-          const cleanOnly = !isAdmin ? getApprovedCleanOfferByPropertyId(input.id) : null;
-          if (
-            cleanOnly &&
-            !isOfferBlockedOrRevokedByCleanGate(input.id) &&
-            isStorePublicationCurrent({ createdAt: cleanOnly.publishedAt }, nowDate)
-          ) {
+          const cleanOnly = !isAdmin ? await getCurrentPublicCleanOffer(input.id) : null;
+          if (cleanOnly) {
             return mapApprovedCleanOfferToPublicPropertyRow(cleanOnly);
           }
           throw new TRPCError({ code: "NOT_FOUND" });
@@ -994,31 +989,28 @@ export const propertiesRouter = router({
             ? isStorePublicationCurrent({ createdAt: cleanApproved.publishedAt }, nowDate)
             : true;
 
-        if (!hasApprovedCleanVersion) {
-          if (isGroupOrWhatsAppExtractedRecord(result)) {
+        const isOwnDirectOwner =
+          Boolean(ctx.user?.id) &&
+          result.agentId != null &&
+          Number(ctx.user!.id) === Number(result.agentId);
+
+        if (!hasApprovedCleanVersion && isGroupOrWhatsAppExtractedRecord(result)) {
+          throw new TRPCError({ code: "NOT_FOUND" });
+        }
+
+        if (!isOwnDirectOwner) {
+          const visibilityCtx = await loadPublicVisibilityContext(db, nowDate);
+          if (
+            !isCurrentPublication ||
+            !isCleanOfferAllowedForPropertyRow(result, visibilityCtx)
+          ) {
             throw new TRPCError({ code: "NOT_FOUND" });
           }
-          const isOwnDirectOwner =
-            Boolean(ctx.user?.id) &&
-            result.agentId != null &&
-            Number(ctx.user!.id) === Number(result.agentId);
-          if (!isOwnDirectOwner) {
-            if (!isCurrentPublication) {
-              throw new TRPCError({ code: "NOT_FOUND" });
-            }
-            const publiclyVisible = await isPropertyPubliclyVisibleInDb(db, result);
-            if (!publiclyVisible || isOfferBlockedOrRevokedByCleanGate(result.id)) {
-              throw new TRPCError({ code: "NOT_FOUND" });
-            }
-          }
-        } else if (!isCurrentPublication) {
-          throw new TRPCError({ code: "NOT_FOUND" });
         }
       }
 
-      const baseItem = isAdmin ? result : stripInternalVisibilityFields(result);
-      const sanitized = sanitizePropertyForPublicResponse(baseItem, { isAdmin });
-      return isAdmin ? sanitized : applyApprovedCleanOfferProjection(sanitized);
+      const sanitized = sanitizePropertyForPublicResponse(result, { isAdmin });
+      return isAdmin ? sanitized : applyApprovedCleanOfferProjection(stripInternalVisibilityFields(sanitized));
     }),
 
   // --- IMPORTADOR INTELIGENTE POR URL (2 PASOS — SIN COPIA DE MEDIOS EXTERNOS) ---

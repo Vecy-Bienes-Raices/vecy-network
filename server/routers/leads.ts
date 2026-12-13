@@ -5,10 +5,11 @@ import { getDb } from "../db";
 import { properties, referralLinks, clientLedger } from "../../drizzle/schema";
 import { TRPCError } from "@trpc/server";
 import { captureLeadIntoCrm, resolveAgentAndAgencyForProperty } from "../_core/crmService";
-import { isPropertyPubliclyVisibleInDb } from "../_core/publicVisibilityPolicy";
+import { isStorePublicationCurrent, loadPublicVisibilityContext } from "../_core/publicVisibilityPolicy";
 import {
   getApprovedCleanOfferByPropertyId,
-  isOfferBlockedOrRevokedByCleanGate,
+  getCurrentPublicCleanOffer,
+  isCleanOfferAllowedForPropertyRow,
 } from "../_core/cleanListingPilotService";
 
 export const leadsRouter = router({
@@ -43,8 +44,9 @@ export const leadsRouter = router({
         throw new TRPCError({ code: "NOT_FOUND", message: "Inmueble no disponible." });
       }
       const p = prop[0];
-      const publiclyVisible = await isPropertyPubliclyVisibleInDb(db, p);
-      if (!publiclyVisible || isOfferBlockedOrRevokedByCleanGate(p.id)) {
+      const now = new Date();
+      const visibilityCtx = await loadPublicVisibilityContext(db, now);
+      if (!isStorePublicationCurrent(p, now) || !isCleanOfferAllowedForPropertyRow(p, visibilityCtx)) {
         throw new TRPCError({ code: "NOT_FOUND", message: "Enlace retirado o ficha no autorizada." });
       }
 
@@ -105,8 +107,9 @@ export const leadsRouter = router({
       if (!prop) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Inmueble no disponible." });
       }
-      const publiclyVisible = await isPropertyPubliclyVisibleInDb(db, prop);
-      if (!publiclyVisible || isOfferBlockedOrRevokedByCleanGate(prop.id)) {
+      const now = new Date();
+      const visibilityCtx = await loadPublicVisibilityContext(db, now);
+      if (!isStorePublicationCurrent(prop, now) || !isCleanOfferAllowedForPropertyRow(prop, visibilityCtx)) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Este enlace o ficha fue retirado." });
       }
       const propInfo = await resolveAgentAndAgencyForProperty({
@@ -158,6 +161,20 @@ export const leadsRouter = router({
     .mutation(async ({ input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database err" });
+
+      const now = new Date();
+      const [prop] = await db.select().from(properties).where(eq(properties.id, input.propertyId)).limit(1);
+      if (prop) {
+        const visibilityCtx = await loadPublicVisibilityContext(db, now);
+        if (!isStorePublicationCurrent(prop, now) || !isCleanOfferAllowedForPropertyRow(prop, visibilityCtx)) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Este inmueble fue retirado o su publicación expiró." });
+        }
+      } else {
+        const cleanOnly = await getCurrentPublicCleanOffer(input.propertyId);
+        if (!cleanOnly) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Este inmueble fue retirado o no está autorizado." });
+        }
+      }
 
       let resolvedAgentId = input.agentId ?? null;
       if (input.refToken && !resolvedAgentId) {

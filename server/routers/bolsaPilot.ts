@@ -1,20 +1,18 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
+import { eq } from "drizzle-orm";
 import { properties, requirements } from "../../drizzle/schema";
 import { getDb } from "../db";
-import {
-  filterCurrentStoreSnapshots,
-  isStorePublicationCurrent,
-} from "../_core/publicVisibilityPolicy";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "../_core/trpc";
 import { getUserEffectiveEntitlements } from "../_core/planEntitlements";
 import {
   approveCleanDemandVersion,
   approveCleanOfferVersion,
+  getCleanOfferInternalByPropertyId,
   listAllCleanDemandsForAdmin,
   listAllCleanOffersForAdmin,
-  listApprovedCleanDemands,
-  listApprovedCleanOffers,
+  listCurrentPublicCleanDemands,
+  listCurrentPublicCleanOffers,
   markOfferModifiedNeedsRevalidation,
   revokeCleanDemandVersion,
   revokeCleanOfferVersion,
@@ -41,31 +39,15 @@ import { completeOfferDraftPhotos, prepareAuthorizedOfferDraft } from "../_core/
 
 export const bolsaPilotRouter = router({
   listCleanOffers: publicProcedure.query(async () => {
-    const snapshots = listApprovedCleanOffers();
-    const now = new Date();
-    try {
-      const db = await getDb();
-      if (db) {
-        return await filterCurrentStoreSnapshots(db, properties, snapshots, (item) => item.propertyId, now);
-      }
-    } catch {
-      // Fallback seguro a la fecha propia de publicación del snapshot cuando la BD no está disponible
-    }
-    return snapshots.filter((item) => isStorePublicationCurrent({ createdAt: item.publishedAt }, now));
+    const db = await getDb();
+    if (!db) return [];
+    return await listCurrentPublicCleanOffers({ bolsaOnly: true, db, now: new Date() });
   }),
 
   listCleanDemands: publicProcedure.query(async () => {
-    const snapshots = listApprovedCleanDemands();
-    const now = new Date();
-    try {
-      const db = await getDb();
-      if (db) {
-        return await filterCurrentStoreSnapshots(db, requirements, snapshots, (item) => item.requirementId, now);
-      }
-    } catch {
-      // Fallback seguro a la fecha propia de publicación del snapshot cuando la BD no está disponible
-    }
-    return snapshots.filter((item) => isStorePublicationCurrent({ createdAt: item.publishedAt }, now));
+    const db = await getDb();
+    if (!db) return [];
+    return await listCurrentPublicCleanDemands({ db, now: new Date() });
   }),
 
   resolveShareLink: publicProcedure
@@ -267,6 +249,17 @@ export const bolsaPilotRouter = router({
         input.intakeChannel === "mesa_coincidencias" || input.intakeChannel === "grupo_enlace" || input.privateGroupId
       )) {
         throw new TRPCError({ code: "FORBIDDEN", message: "Solo Administración puede importar fichas de la Mesa o de grupos." });
+      }
+      if (ctx.user.role !== "admin" && input.propertyId !== undefined) {
+        const draft = getCleanOfferInternalByPropertyId(input.propertyId);
+        const db = draft ? null : await getDb();
+        const [property] = db
+          ? await db.select({ agentId: properties.agentId }).from(properties).where(eq(properties.id, input.propertyId)).limit(1)
+          : [];
+        const ownerId = draft ? draft.privateExpediente.capturingAgentId : property?.agentId;
+        if (ownerId !== ctx.user.id) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Solo puedes preparar fichas de tus inmuebles." });
+        }
       }
       try {
         return await prepareAuthorizedOfferDraft({
