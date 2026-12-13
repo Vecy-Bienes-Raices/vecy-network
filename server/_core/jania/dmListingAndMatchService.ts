@@ -7,9 +7,55 @@
  */
 import { desc, eq, gte, inArray, or, sql } from "drizzle-orm";
 import { getDb } from "../../db";
-import { properties, propertyMatches, requirements } from "../../../drizzle/schema";
+import { properties, propertyMatches, requirements, users } from "../../../drizzle/schema";
 import { findMatchesForProperty, findMatchesForRequirement } from "../matching";
 import { stripExternalBrokerContactsFromText } from "../../../shared/antiBypassSanitizer";
+
+const WEB_AUTHENTICATED_USER_ID_RE = /^web-(?:admin-web-user-|user-|admin-)(\d+)$/i;
+
+export function buildPortalRegistrationCueMessage(): string {
+  return (
+    `🌟 *¿Sabías que puedes tener tu propio espacio profesional gratis en VECY?* Si aún no tienes cuenta en nuestro portal, te invito a registrarte sin compromiso para disfrutar de:\n` +
+    `• Tu propio *panel administrativo* y *tienda de inmuebles/demandas*.\n` +
+    `• Tu *página web personalizable* (elige colores, logo, estilo y plantillas con ayuda de JanIA).\n` +
+    `• *Fichas técnicas automáticas* con tu marca o sin marca.\n` +
+    `• Tu propio *CRM inmobiliario* con *Agente de IA 24/7* que atiende y perfila tus clientes (mucho más que un simple botón a WhatsApp).\n\n` +
+    `👉 Regístrate gratis aquí: https://vecy-bienes-raices.vercel.app/login?mode=register\n` +
+    `💎 Conoce nuestros planes: https://vecy-bienes-raices.vercel.app/planes\n` +
+    `_¿Te gustaría registrarte gratis o conocer más sobre nuestros planes?_`
+  );
+}
+
+async function isUnregisteredForWebPortal(userId: string): Promise<boolean> {
+  const raw = String(userId || "").trim();
+  if (!raw) return true;
+  if (WEB_AUTHENTICATED_USER_ID_RE.test(raw)) return false;
+
+  const digits = /^(?:web-|guest-)/i.test(raw) ? "" : raw.split("@")[0].split(":")[0].replace(/\D/g, "");
+  if (!digits) return true;
+  const tail = digits.length >= 10 ? digits.slice(-10) : digits;
+
+  try {
+    const db = await getDb();
+    if (!db) return true;
+    const matched = await db
+      .select({
+        id: users.id,
+        email: users.email,
+        loginMethod: users.loginMethod,
+      })
+      .from(users)
+      .where(or(eq(users.phone, digits), sql`${users.phone} LIKE ${"%" + tail + "%"}`))
+      .limit(1);
+    const u = matched[0];
+    if (!u) return true;
+    const hasWebEmail = Boolean(String(u.email || "").trim());
+    const hasWebLogin = Boolean(u.loginMethod && u.loginMethod !== "whatsapp");
+    return !(hasWebEmail && hasWebLogin);
+  } catch {
+    return true;
+  }
+}
 
 export interface PublicMatchCodeCard {
   matchCode: string;
@@ -200,6 +246,7 @@ export function formatUserMatchCodesMessage(params: {
   displayName?: string;
   savedRecordCode?: string;
   savedKind?: "offer" | "demand";
+  includeRegistrationCue?: boolean;
 }): string {
   const nameSuffix = params.displayName ? `, ${params.displayName}` : "";
   const lines: string[] = [];
@@ -236,6 +283,10 @@ export function formatUserMatchCodesMessage(params: {
     lines.push(
       `🔍 Por ahora no encontré coincidencias activas para esa búsqueda o tu cuenta. Si deseas recibir atención personalizada, comunícate con *Jani Alves o Eduardo Rivera* al *+57 316 656 9719* o envíame la ficha de tu inmueble o requerimiento para registrarlo. 🏠✨`,
     );
+  }
+
+  if (params.includeRegistrationCue) {
+    lines.push(buildPortalRegistrationCueMessage());
   }
 
   return lines.join("\n\n");
@@ -502,6 +553,8 @@ export async function saveDmListingAndCheckMatches(params: {
   // Evitar variable sin usar en lint si gte queda importado:
   void gte;
 
+  const includeRegistrationCue = await isUnregisteredForWebPortal(params.userId);
+
   return {
     saved: true,
     savedCode,
@@ -511,6 +564,7 @@ export async function saveDmListingAndCheckMatches(params: {
       displayName: params.displayName,
       savedRecordCode: savedCode,
       savedKind,
+      includeRegistrationCue,
     }),
   };
 }

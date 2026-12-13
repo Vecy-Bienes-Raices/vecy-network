@@ -4,7 +4,7 @@ import path from "path";
 import { eq } from "drizzle-orm";
 import { pendingSessions } from "../../drizzle/schema";
 import { getDb } from "../db";
-import { isWhatsAppFlyerImageUrl } from "../../shared/antiBypassSanitizer";
+import { isWhatsAppFlyerImageUrl, scrubPublicRealEstateCopy } from "../../shared/antiBypassSanitizer";
 import {
   isGroupOrWhatsAppExtractedRecord,
   isPropertyPubliclyVisible,
@@ -133,6 +133,7 @@ export interface CleanOfferPublicView {
 export interface CleanOfferInternalRecord extends CleanOfferPublicView {
   intakeChannel?: CleanOfferIntakeChannel;
   diffusionAuthorized?: boolean;
+  allowTextOnlyWithoutPhotos?: boolean;
   galleryComplete?: boolean;
   recoveredPhotosCount?: number;
   declaredGalleryCount?: number | null;
@@ -487,6 +488,91 @@ export async function readPilotSnapshot(
   }
 }
 
+export function autoSanitizeOfferCopyForPublic(params: {
+  title: string;
+  description?: string | null;
+  generalZone?: string | null;
+  features?: string[] | null;
+  featureGroups?: CleanOfferPublicView["featureGroups"];
+  propertyType?: string | null;
+  transactionType?: string | null;
+  city?: string | null;
+  knownNames?: Array<string | null | undefined>;
+}) {
+  const known = (params.knownNames || []).filter((n): n is string => Boolean(n && String(n).trim()));
+  const fallbackTitle = [
+    params.propertyType || "Inmueble",
+    params.transactionType ? `en ${params.transactionType.replace(/_/g, " ")}` : "",
+    params.generalZone || params.city ? `en ${params.generalZone || params.city}` : "",
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .trim();
+  const title = scrubPublicRealEstateCopy(params.title, { knownNames: known }) || fallbackTitle || "Inmueble VECY";
+  const description =
+    scrubPublicRealEstateCopy(params.description || "", { knownNames: known }) ||
+    `Inmueble disponible en ${params.generalZone || params.city || "Colombia"}. Gestión exclusiva VECY.`;
+  const generalZone =
+    scrubPublicRealEstateCopy(params.generalZone || "", { knownNames: known }) ||
+    params.city ||
+    "Sector verificado";
+
+  const cleanFeatureList = (items?: string[] | null): string[] =>
+    [...new Set(
+      (items || [])
+        .map((item) => scrubPublicRealEstateCopy(item, { knownNames: known }))
+        .filter((item) => item.length > 0),
+    )];
+
+  const featureGroups = params.featureGroups
+    ? {
+        internal: cleanFeatureList(params.featureGroups.internal),
+        external: cleanFeatureList(params.featureGroups.external),
+      }
+    : undefined;
+  const features = cleanFeatureList([
+    ...(params.features || []),
+    ...(featureGroups?.internal || []),
+    ...(featureGroups?.external || []),
+  ]);
+
+  return { title, description, generalZone, features, featureGroups };
+}
+
+export function autoSanitizeDemandCopyForPublic(params: {
+  summary: string;
+  generalZone?: string | null;
+  features?: string[] | null;
+  propertyType?: string | null;
+  transactionType?: string | null;
+  city?: string | null;
+  knownNames?: Array<string | null | undefined>;
+}) {
+  const known = (params.knownNames || []).filter((n): n is string => Boolean(n && String(n).trim()));
+  const fallbackSummary = [
+    `Busco ${params.propertyType || "inmueble"}`,
+    params.transactionType ? `en ${params.transactionType.replace(/_/g, " ")}` : "",
+    params.generalZone || params.city ? `en ${params.generalZone || params.city}` : "",
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .trim();
+  const summary =
+    scrubPublicRealEstateCopy(params.summary, { knownNames: known }) ||
+    fallbackSummary ||
+    "Requerimiento verificado VECY";
+  const generalZone =
+    scrubPublicRealEstateCopy(params.generalZone || "", { knownNames: known }) ||
+    params.city ||
+    "Zona por confirmar";
+  const features = [...new Set(
+    (params.features || [])
+      .map((item) => scrubPublicRealEstateCopy(item, { knownNames: known }))
+      .filter((item) => item.length > 0),
+  )];
+  return { summary, generalZone, features };
+}
+
 export async function reloadCleanListingsFromPersistence(requireDatabase = false): Promise<void> {
   const data = await readPilotSnapshot(
     CLEAN_LISTINGS_DB_KEY,
@@ -528,6 +614,8 @@ export async function submitOfferForCleanReview(params: {
   inventoryOrigin?: "propio_vecy" | "aliado";
   intakeChannel?: CleanOfferIntakeChannel;
   diffusionAuthorized?: boolean;
+  allowTextOnlyWithoutPhotos?: boolean;
+  autoCleanContactsAndBrands?: boolean;
   galleryComplete?: boolean;
   recoveredPhotosCount?: number;
   declaredGalleryCount?: number | null;
@@ -565,18 +653,57 @@ export async function submitOfferForCleanReview(params: {
     visCtx,
   );
 
-  const featureGroups = params.featureGroups && {
+  const knownNamesForOffer = [
+    params.privateExpediente.capturingAgentName,
+    params.privateExpediente.ownerName,
+    ...(params.inspectionInput.knownAgentNames || []),
+    ...(params.inspectionInput.knownOwnerNames || []),
+  ];
+
+  const rawFeatureGroups = params.featureGroups && {
     internal: [...params.featureGroups.internal],
     external: [...params.featureGroups.external],
   };
-  const features = [...new Set([
-    ...(params.features || []),
-    ...(featureGroups?.internal || []),
-    ...(featureGroups?.external || []),
-  ])];
+  const sanitizedCopy = params.autoCleanContactsAndBrands
+    ? autoSanitizeOfferCopyForPublic({
+        title: params.title,
+        description: params.description,
+        generalZone: params.generalZone,
+        features: params.features,
+        featureGroups: rawFeatureGroups,
+        propertyType: params.propertyType,
+        transactionType: params.transactionType,
+        city: params.city,
+        knownNames: knownNamesForOffer,
+      })
+    : null;
+
+  const featureGroups = sanitizedCopy ? sanitizedCopy.featureGroups : rawFeatureGroups;
+  const effectiveTitle = sanitizedCopy ? sanitizedCopy.title : params.title;
+  const effectiveDescription = sanitizedCopy ? sanitizedCopy.description : params.description;
+  const effectiveGeneralZone = sanitizedCopy ? sanitizedCopy.generalZone : params.generalZone;
+  const features = sanitizedCopy
+    ? sanitizedCopy.features
+    : [...new Set([
+        ...(params.features || []),
+        ...(featureGroups?.internal || []),
+        ...(featureGroups?.external || []),
+      ])];
   const inspection = inspectOfferForCleanliness({
     ...params.inspectionInput,
-    features: [...new Set([...features, ...(params.inspectionInput.features || [])])],
+    title: sanitizedCopy
+      ? scrubPublicRealEstateCopy(params.inspectionInput.title, { knownNames: knownNamesForOffer }) || effectiveTitle
+      : params.inspectionInput.title,
+    description: sanitizedCopy
+      ? scrubPublicRealEstateCopy(params.inspectionInput.description, { knownNames: knownNamesForOffer }) || effectiveDescription
+      : params.inspectionInput.description,
+    externalUrl: sanitizedCopy ? null : params.inspectionInput.externalUrl,
+    sourceUrl: sanitizedCopy ? null : params.inspectionInput.sourceUrl,
+    videoUrl: sanitizedCopy ? null : params.inspectionInput.videoUrl,
+    buttons: sanitizedCopy ? [] : params.inspectionInput.buttons,
+    features: sanitizedCopy
+      ? features
+      : [...new Set([...features, ...(params.inspectionInput.features || [])])],
   });
   const findings = [...inspection.findings];
 
@@ -589,22 +716,23 @@ export async function submitOfferForCleanReview(params: {
   const publicRef = params.publicRef || `VCY-OF-${params.propertyId}`;
   const mediaList = Array.isArray(params.approvedMedia) ? params.approvedMedia : [];
   const sourceRevisionHash = computeListingRevisionHash({
-    title: params.title,
-    description: params.description,
+    title: effectiveTitle,
+    description: effectiveDescription,
     price: params.price,
     rentPrice: params.rentPrice,
-    generalZone: params.generalZone,
+    generalZone: effectiveGeneralZone,
     features,
     featureGroups,
     mediaIds: mediaList.map((m) => m.mediaId),
   });
 
-  const missingPhotos = mediaList.length === 0;
+  const allowTextOnlyWithoutPhotos = params.allowTextOnlyWithoutPhotos === true;
+  const missingPhotos = mediaList.length === 0 && !allowTextOnlyWithoutPhotos;
   if (missingPhotos && findings.length === 0) {
     findings.push("Faltan fotos aprobadas");
   }
 
-  const galleryComplete = params.galleryComplete !== false;
+  const galleryComplete = allowTextOnlyWithoutPhotos ? true : params.galleryComplete !== false;
   if (!galleryComplete && !missingPhotos) {
     findings.push("Galería parcial recuperada del enlace: completa las fotos antes de publicar");
   }
@@ -648,9 +776,9 @@ export async function submitOfferForCleanReview(params: {
     propertyType: params.propertyType,
     transactionType: params.transactionType,
     city: params.city,
-    generalZone: params.generalZone,
-    title: params.title,
-    description: params.description,
+    generalZone: effectiveGeneralZone,
+    title: effectiveTitle,
+    description: effectiveDescription,
     price: params.price ?? null,
     rentPrice: params.rentPrice ?? null,
     currency: params.currency || "COP",
@@ -666,6 +794,7 @@ export async function submitOfferForCleanReview(params: {
     mediaIds: mediaList.map((m) => m.mediaId),
     intakeChannel: params.intakeChannel || "directo",
     diffusionAuthorized: params.diffusionAuthorized === true,
+    allowTextOnlyWithoutPhotos,
     galleryComplete,
     recoveredPhotosCount: params.recoveredPhotosCount ?? mediaList.length,
     declaredGalleryCount: params.declaredGalleryCount ?? null,
@@ -703,6 +832,8 @@ export async function approveCleanOfferVersion(params: {
   approvedMedia?: SavedCleanMediaResult[];
   bolsaEnabled?: boolean;
   confirmGalleryCompleted?: boolean;
+  allowTextOnlyWithoutPhotos?: boolean;
+  autoCleanContactsAndBrands?: boolean;
 }): Promise<CleanOfferInternalRecord> {
   const current = CLEAN_OFFERS_BY_PROP.get(params.propertyId);
   if (!current) {
@@ -753,21 +884,47 @@ export async function approveCleanOfferVersion(params: {
     );
   }
 
-  const nextTitle = params.cleanTitle ?? current.title;
-  const nextDescription = params.cleanDescription ?? current.description;
-  const nextFeatures = params.cleanFeatures ?? current.features;
-  const featureGroups = current.featureGroups && {
-    internal: current.featureGroups.internal.filter(feature => nextFeatures.includes(feature)),
-    external: current.featureGroups.external.filter(feature => nextFeatures.includes(feature)),
-  };
-  const nextZone = params.cleanGeneralZone ?? current.generalZone;
+  const knownOfferNames = [
+    current.privateExpediente.capturingAgentName,
+    current.privateExpediente.ownerName,
+  ];
+  const rawTitle = params.cleanTitle ?? current.title;
+  const rawDescription = params.cleanDescription ?? current.description;
+  const rawFeatures = params.cleanFeatures ?? current.features;
+  const rawZone = params.cleanGeneralZone ?? current.generalZone;
+  const autoCleaned = params.autoCleanContactsAndBrands
+    ? autoSanitizeOfferCopyForPublic({
+        title: rawTitle,
+        description: rawDescription,
+        generalZone: rawZone,
+        features: rawFeatures,
+        featureGroups: current.featureGroups,
+        propertyType: current.propertyType,
+        transactionType: current.transactionType,
+        city: current.city,
+        knownNames: knownOfferNames,
+      })
+    : null;
+
+  const nextTitle = autoCleaned ? autoCleaned.title : rawTitle;
+  const nextDescription = autoCleaned ? autoCleaned.description : rawDescription;
+  const nextFeatures = autoCleaned ? autoCleaned.features : rawFeatures;
+  const featureGroups = autoCleaned
+    ? autoCleaned.featureGroups
+    : current.featureGroups && {
+        internal: current.featureGroups.internal.filter(feature => nextFeatures.includes(feature)),
+        external: current.featureGroups.external.filter(feature => nextFeatures.includes(feature)),
+      };
+  const nextZone = autoCleaned ? autoCleaned.generalZone : rawZone;
   const nextPrice = params.cleanPrice !== undefined ? params.cleanPrice : current.price;
   const nextRentPrice = params.cleanRentPrice !== undefined ? params.cleanRentPrice : current.rentPrice;
   const nextMediaIds = params.approvedMedia
     ? params.approvedMedia.map((m) => m.mediaId)
     : current.mediaIds;
+  const allowTextOnly =
+    params.allowTextOnlyWithoutPhotos === true || current.allowTextOnlyWithoutPhotos === true;
 
-  if (nextMediaIds.length === 0) {
+  if (nextMediaIds.length === 0 && !allowTextOnly) {
     const missingRec: CleanOfferInternalRecord = {
       ...current,
       status: "missing_photos",
@@ -828,6 +985,7 @@ export async function approveCleanOfferVersion(params: {
       ? params.approvedMedia.map((m) => m.thumbUrl)
       : current.approvedThumbnails,
     mediaIds: nextMediaIds,
+    allowTextOnlyWithoutPhotos: allowTextOnly,
     status: "approved",
     bolsaEnabled: params.bolsaEnabled !== false,
     findings: [],
@@ -934,6 +1092,7 @@ export async function submitDemandForCleanReview(params: {
   knownPersonNames?: string[];
   privateExpediente: PrivateDemandExpediente;
   autoApproveIfCleanByAdmin?: string;
+  autoCleanContactsAndBrands?: boolean;
 }): Promise<CleanDemandInternalRecord> {
   const db = await getDb();
   const visCtx = await loadPublicVisibilityContext(db);
@@ -956,11 +1115,30 @@ export async function submitDemandForCleanReview(params: {
     visCtx,
   );
 
+  const knownDemandNames = [
+    ...(params.knownPersonNames || []),
+    params.privateExpediente.requesterName,
+  ];
+  const cleanedDemand = params.autoCleanContactsAndBrands
+    ? autoSanitizeDemandCopyForPublic({
+        summary: params.summary,
+        generalZone: params.generalZone,
+        features: params.features,
+        propertyType: params.propertyType,
+        transactionType: params.transactionType,
+        city: params.city,
+        knownNames: knownDemandNames,
+      })
+    : null;
+  const effectiveSummary = cleanedDemand ? cleanedDemand.summary : params.summary;
+  const effectiveDemandZone = cleanedDemand ? cleanedDemand.generalZone : params.generalZone;
+  const effectiveDemandFeatures = cleanedDemand ? cleanedDemand.features : (params.features || []);
+
   const inspection = inspectDemandForCleanliness({
-    summary: params.summary,
-    generalZone: params.generalZone,
-    features: params.features,
-    knownPersonNames: params.knownPersonNames,
+    summary: effectiveSummary,
+    generalZone: effectiveDemandZone,
+    features: effectiveDemandFeatures,
+    knownPersonNames: knownDemandNames.filter((n): n is string => Boolean(n && String(n).trim())),
   });
 
   const findings = [...inspection.findings];
@@ -985,24 +1163,24 @@ export async function submitDemandForCleanReview(params: {
     transactionType: params.transactionType,
     propertyType: params.propertyType,
     city: params.city,
-    generalZone: params.generalZone,
+    generalZone: effectiveDemandZone,
     budgetMin: params.budgetMin ?? null,
     budgetMax: params.budgetMax ?? null,
     areaMin: params.areaMin ?? null,
     bedroomsMin: params.bedroomsMin ?? null,
     bathroomsMin: params.bathroomsMin ?? null,
     garagesMin: params.garagesMin ?? null,
-    summary: params.summary,
-    features: [...(params.features || [])],
+    summary: effectiveSummary,
+    features: [...effectiveDemandFeatures],
     contactChannel: VECY_PUBLIC_ONLY_CONTACT,
     ctaLabel: "Tengo un inmueble para esta demanda",
     contactShielded: true,
     status,
     sourceRevisionHash: computeListingRevisionHash({
-      summary: params.summary,
-      generalZone: params.generalZone,
+      summary: effectiveSummary,
+      generalZone: effectiveDemandZone,
       budgetMax: params.budgetMax,
-      features: params.features || [],
+      features: effectiveDemandFeatures,
     }),
     findings,
     privateExpediente: params.privateExpediente,
@@ -1023,6 +1201,7 @@ export async function approveCleanDemandVersion(params: {
   cleanSummary?: string;
   cleanGeneralZone?: string;
   cleanFeatures?: string[];
+  autoCleanContactsAndBrands?: boolean;
 }): Promise<CleanDemandInternalRecord> {
   const current = CLEAN_DEMANDS_BY_REQ.get(params.requirementId);
   if (!current) {
@@ -1039,17 +1218,33 @@ export async function approveCleanDemandVersion(params: {
     throw new Error("Las demandas recolectadas en grupos permanecen reservadas para Administración.");
   }
 
-  const nextSummary = params.cleanSummary ?? current.summary;
-  const nextZone = params.cleanGeneralZone ?? current.generalZone;
-  const nextFeatures = params.cleanFeatures ?? current.features;
+  const knownRequesterNames = current.privateExpediente.requesterName
+    ? [current.privateExpediente.requesterName]
+    : [];
+  const rawSummary = params.cleanSummary ?? current.summary;
+  const rawDemandZone = params.cleanGeneralZone ?? current.generalZone;
+  const rawDemandFeatures = params.cleanFeatures ?? current.features;
+  const cleanedDemand = params.autoCleanContactsAndBrands
+    ? autoSanitizeDemandCopyForPublic({
+        summary: rawSummary,
+        generalZone: rawDemandZone,
+        features: rawDemandFeatures,
+        propertyType: current.propertyType,
+        transactionType: current.transactionType,
+        city: current.city,
+        knownNames: knownRequesterNames,
+      })
+    : null;
+
+  const nextSummary = cleanedDemand ? cleanedDemand.summary : rawSummary;
+  const nextZone = cleanedDemand ? cleanedDemand.generalZone : rawDemandZone;
+  const nextFeatures = cleanedDemand ? cleanedDemand.features : rawDemandFeatures;
 
   const recheck = inspectDemandForCleanliness({
     summary: nextSummary,
     generalZone: nextZone,
     features: nextFeatures,
-    knownPersonNames: current.privateExpediente.requesterName
-      ? [current.privateExpediente.requesterName]
-      : [],
+    knownPersonNames: knownRequesterNames,
   });
 
   if (!recheck.clean) {

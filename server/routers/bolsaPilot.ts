@@ -389,6 +389,8 @@ export const bolsaPilotRouter = router({
         cleanRentPrice: z.string().nullable().optional(),
         bolsaEnabled: z.boolean().optional(),
         confirmGalleryCompleted: z.boolean().optional(),
+        allowTextOnlyWithoutPhotos: z.boolean().optional(),
+        autoCleanContactsAndBrands: z.boolean().optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -442,6 +444,7 @@ export const bolsaPilotRouter = router({
         cleanSummary: z.string().optional(),
         cleanGeneralZone: z.string().optional(),
         cleanFeatures: z.array(z.string()).optional(),
+        autoCleanContactsAndBrands: z.boolean().optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {

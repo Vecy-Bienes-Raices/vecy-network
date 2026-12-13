@@ -143,6 +143,78 @@ export function stripExternalBrokerContactsFromText(text: string | null | undefi
   return clean;
 }
 
+const COMPETITOR_BRANDS_PUBLIC_RE =
+  /\b(?:wasi|qrador|fincar[aá][ií]z|finca\s*r[aá][ií]z|metrocuadrado|metro\s*cuadrado|ciencuadras|cien\s*cuadras|properati|century\s*21|century21|remax|re\/max|ubicapp|houm|habi|olx|mercadolibre)\b/gi;
+const EXTERNAL_JID_LID_PUBLIC_RE =
+  /\b\d{6,18}@(?:s\.whatsapp\.net|lid|g\.us)\b|\b(?:lid|jid)\s*[:#-]?\s*\d{8,18}\b/gi;
+const EXTERNAL_WHATSAPP_WIDGET_PUBLIC_RE =
+  /\b(?:widget\s*(?:de)?\s*whatsapp|bot[oó]n\s*(?:de)?\s*whatsapp|escr[ií]beme\s+al\s+whatsapp|contactar\s+(?:al|con\s+el)\s+(?:agente|propietario|asesor))\b/gi;
+
+function escapeRegExp(literal: string): string {
+  return literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function stripAccents(value: string): string {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+
+/**
+ * Limpieza automática integral para copias públicas (Ofertas y Demandas):
+ * remueve contactos externos, enlaces, identificadores WhatsApp/JID/LID, marcas
+ * competidoras, llamados externos y nombres personales de agentes/propietarios/solicitantes.
+ */
+export function scrubPublicRealEstateCopy(
+  text: string | null | undefined,
+  options?: { knownNames?: Array<string | null | undefined> },
+): string {
+  const base = stripExternalBrokerContactsFromText(text);
+  if (!base) return "";
+
+  let cleaned = base
+    .replace(EXTERNAL_JID_LID_PUBLIC_RE, "")
+    .replace(COMPETITOR_BRANDS_PUBLIC_RE, "")
+    .replace(EXTERNAL_WHATSAPP_WIDGET_PUBLIC_RE, "");
+
+  for (const rawName of options?.knownNames || []) {
+    const cleanName = String(rawName || "").trim();
+    if (cleanName.length < 4) continue;
+    const directRe = new RegExp(`\\b${escapeRegExp(cleanName)}\\b`, "gi");
+    cleaned = cleaned.replace(directRe, "");
+    const noAccentName = stripAccents(cleanName);
+    if (noAccentName.toLowerCase() !== cleanName.toLowerCase()) {
+      const words = noAccentName
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((w) =>
+          w
+            .split("")
+            .map((ch) => {
+              const lower = ch.toLowerCase();
+              if (lower === "a") return "[aá]";
+              if (lower === "e") return "[eé]";
+              if (lower === "i") return "[ií]";
+              if (lower === "o") return "[oó]";
+              if (lower === "u") return "[uúü]";
+              if (lower === "n") return "[nñ]";
+              return escapeRegExp(ch);
+            })
+            .join(""),
+        );
+      if (words.length > 0) {
+        cleaned = cleaned.replace(new RegExp(`\\b${words.join("\\s+")}\\b`, "gi"), "");
+      }
+    }
+  }
+
+  return cleaned
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/\s+([,.;:!?])/g, "$1")
+    .replace(/([,.;:\-–—])\s*\1+/g, "$1")
+    .replace(/^[\s,.;:\-—|/]+|[\s,.;:\-—|/]+$/gm, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 /**
  * Construye una descripción segura y limpia para vitrina pública, con fallback institucional VECY.
  */
@@ -197,10 +269,30 @@ export function sanitizePropertyForPublicResponse<T extends Record<string, any>>
 
   if (rawAmenities && typeof rawAmenities === "object" && !Array.isArray(rawAmenities)) {
     delete rawAmenities.privateFlyerUrls;
+    const knownOwnerOrAgentNames = [
+      typeof prop.nombreUsuarioWhatsapp === "string" ? prop.nombreUsuarioWhatsapp : "",
+    ].filter(Boolean);
+    for (const key of ["caracteristicasInternas", "caracteristicasExternas"] as const) {
+      if (Array.isArray(rawAmenities[key])) {
+        rawAmenities[key] = rawAmenities[key]
+          .map((item: unknown) =>
+            typeof item === "string"
+              ? scrubPublicRealEstateCopy(item, { knownNames: knownOwnerOrAgentNames })
+              : "",
+          )
+          .filter((item: string) => item.length > 0);
+      }
+    }
   }
 
-  const cleanDescription = stripExternalBrokerContactsFromText(prop.description);
-  const cleanName = stripExternalBrokerContactsFromText(prop.name) || prop.name;
+  const knownPublicNames = [
+    typeof prop.nombreUsuarioWhatsapp === "string" ? prop.nombreUsuarioWhatsapp : "",
+  ].filter(Boolean);
+  const cleanDescription = scrubPublicRealEstateCopy(prop.description, { knownNames: knownPublicNames });
+  const cleanName =
+    scrubPublicRealEstateCopy(prop.name, { knownNames: knownPublicNames }) ||
+    scrubPublicRealEstateCopy(prop.name) ||
+    prop.name;
   const safeEnlaceOrigen = isWhatsAppFlyerImageUrl(prop.enlaceOrigen) ? null : prop.enlaceOrigen;
 
   return {
