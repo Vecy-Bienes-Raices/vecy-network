@@ -330,6 +330,12 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
+### v34.70 — Borrado seguro de inmuebles con FKs, búsqueda por ID/código y sección «Mis Inmuebles»
+
+- `server/routers/properties.ts`: `deletePropertyWithDependencies` ejecuta limpieza transaccional en cascada (desvinculación de `notificationLogs.matchId`, `matchFeedback.matchId`, `clientLedger.shareId`, `leads.propertyId`, `matchFeedback.propertyId` y eliminación en `clientLedger`, `shares`, `referralLinks`, `propertyMatches`, `propertyImages`, `propertyPublicationHistory`, `requirementProposals`), revoca ficha limpia vía `revokeCleanOfferVersion` e invalida cachés.
+- `shared/propertyAdminSearch.ts` + `AdminProperties.tsx` + `AgentDashboard.tsx`: búsqueda por ID numérico (`#7731`), código de referencia (`ID-BOG-LA 01`), matrícula y ubicación; filtro **«Mis Inmuebles»** en `/admin`; buscador y botón **«Eliminar Inmueble»** en `/agent-dashboard`.
+- Pruebas nuevas: `server/__tests__/propertyDeleteAndAdminSearchV34_70.test.ts` (3 pruebas a `$0 COP`); bump `VECY_VERSION = "v34.70"` (`34.70.0`).
+
 ### v34.69 — Avatar oficial JanIA 2027 desde `JANIA_Perfil_2027.png` y normalización del banco visual
 
 - `client/public/assets/jania/avatar-2027.webp` (`512×512` RGBA transparente) y `jania_perfil.png` / `assets/jania_perfil.png` (`1024×1024` PNG sobre degradado radial oscuro VECY) regenerados directamente desde el recorte definitivo `JANIA_Perfil_2027.png`.

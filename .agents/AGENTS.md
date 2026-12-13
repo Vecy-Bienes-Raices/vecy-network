@@ -184,7 +184,10 @@ es, cotizaciones y contratación personalizada con Eduardo y Jani en VECY BIENES
 - **Prohibición Absoluta de Duplicar o Forzar Saludos**: JAMÁS volver a reenviar manualmente o forzar un segundo saludo si ya se emitió uno en una conversación. Lo que quedó, quedó.
 - **Preservación de la Identidad de IA Pura**: Forzar correcciones o dobles saludos hace que JanIA se perciba como un bot rígido o manipulado externamente. JanIA debe operar con autonomía orgánica total, esperando siempre la respuesta del usuario para continuar la conversación con fluidez y naturalidad.
 
-## 🔖 VERSIÓN EN PRODUCCIÓN: v34.69 — Diciembre 2026
+## 🔖 VERSIÓN EN PRODUCCIÓN: v34.70 — Diciembre 2026
+- **v34.70.0 (`v34.70`):** **Borrado Seguro de Inmuebles con Limpieza de FKs, Búsqueda por ID/Código y Filtro «Mis Inmuebles» (`server/routers/properties.ts`, `shared/propertyAdminSearch.ts`, `AdminProperties.tsx`, `AgentDashboard.tsx`)** — Resuelve `Failed query: delete from "properties"` mediante `deletePropertyWithDependencies` en transacción (desvinculando `notificationLogs`, `matchFeedback`, `leads`, `clientLedger.shareId` y limpiando tablas hijas `NOT NULL` + revocación en Bolsa), habilita búsqueda por `#id` y código `ID-...` (ej. `ID-BOG-LA 01`), agrega el filtro **«Mis Inmuebles»** en `/admin` y suma buscador + botón **«Eliminar Inmueble»** en `/agent-dashboard` (`propertyDeleteAndAdminSearchV34_70.test.ts`).
+
+### v34.69 — Diciembre 2026
 - **v34.69.0 (`v34.69`):** **Avatar Oficial JanIA 2027 desde `JANIA_Perfil_2027.png` y Normalización Completa del Banco Visual 2027** — Regenera `client/public/assets/jania/avatar-2027.webp` (`512×512` RGBA transparente), `jania_oficial_recorte.png` y `jania_perfil.png` / `assets/jania_perfil.png`; organiza las 7 fuentes definitivas sin tildes ni espacios bajo `client/public/assets/jania/2027/` retirando los crudos pesados de `client/public/`; reemplaza todas las piezas residuales antiguas en `assets/broadcast/`, `client/public/assets/broadcast/`, `client/public/assets/channel_1x1/` y `client/public/assets/jania/` (conservando intactos los 14 stickers actuales en `client/public/assets/stickers/`) y actualiza `VECY_VERSION = "v34.69"` (`package.json` `34.69.0`).
 
 ## 🔖 VERSIÓN DE PRODUCCIÓN / ETAPA 1 LIBERADA: v34.68 — Diciembre 2026

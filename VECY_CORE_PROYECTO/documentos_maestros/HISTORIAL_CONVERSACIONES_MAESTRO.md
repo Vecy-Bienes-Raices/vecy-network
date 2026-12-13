@@ -7,6 +7,17 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 📅 [2026-12-13] — JanIA v34.70: Borrado Seguro de Inmuebles con Limpieza de Llaves Foráneas, Búsqueda por ID/Código y Filtro «Mis Inmuebles» (`v34.70` - `34.70.0`)
+
+1. **Solicitud de Eduardo A. Rivera:** Reportó dos fallos reales al gestionar inmuebles en `/admin`: al buscar por código (`ID-BOG-LA 01`) no aparecía ningún resultado, al pulsar el ícono de eliminar sobre el inmueble `#7731` salía el error `Failed query: delete from "properties" where "properties"."id" = $1 params: 7731`, y pidió tener una vista/sección clara **«Mis Inmuebles»** para gestionarlos mejor.
+2. **Solución de raíz en servidor (`server/routers/properties.ts`):**
+   - Implementada `deletePropertyWithDependencies` dentro de transacción PostgreSQL: desvincula referencias de segundo nivel (`notificationLogs.matchId`, `matchFeedback.matchId`, `clientLedger.shareId`) y referencias históricas (`leads.propertyId = null`, `matchFeedback.propertyId = null`), elimina filas dependientes (`clientLedger`, `shares`, `referralLinks`, `propertyMatches`, `propertyImages`, `propertyPublicationHistory`, `requirementProposals`), borra `properties`, revoca su ficha limpia de Bolsa si existía (`revokeCleanOfferVersion`) e invalida cachés (`cachedAdminMyList` y `invalidatePropertyGetByIdCache`).
+3. **Búsqueda por ID/código y sección «Mis Inmuebles» (`shared/propertyAdminSearch.ts`, `AdminProperties.tsx`, `AgentDashboard.tsx`):**
+   - Creado `shared/propertyAdminSearch.ts` (`matchesPropertyAdminSearch` y `getDisplayPropertyRefCode`) para buscar por ID (`7731`, `#7731`, `#O7731`, `PROP-7731`), código (`ID-BOG-LA 01`, `ID-BOG-LA-01`, `VECY:ID-...`), matrícula, nombre, barrio o ciudad.
+   - En `AdminProperties.tsx` (`/admin`): agregado el botón de filtro **«Mis Inmuebles»** con contador propio, etiqueta `Mío` y visualización explícita de `#id` y código `ID-...` en tabla y móvil.
+   - En `AgentDashboard.tsx` (`/agent-dashboard` → `Mis Inmuebles & Fichas`): agregado buscador por ID/código/nombre, código `ID-...` visible, botón directo **«Publicar Inmueble»** y botón **«Eliminar Inmueble»** con confirmación y RBAC.
+4. **Pruebas y verificación:** Creada `server/__tests__/propertyDeleteAndAdminSearchV34_70.test.ts` (`3` pruebas a `$0 COP`); validado con `npm run check`, `NODE_ENV=test npm test` y `npm run build`.
+
 ### 📅 [2026-12-13] — JanIA v34.69: Avatar Oficial desde `JANIA_Perfil_2027.png` y Normalización Completa del Banco Visual 2027 (`v34.69` - `34.69.0`)
 
 1. **Solicitud de Eduardo A. Rivera:** Confirmó las 7 imágenes definitivas de **JanIA 2027** (autorizando eliminar imágenes antiguas y renombrar/organizar archivos), solicitó usar específicamente `JANIA_Perfil_2027.png` como nuevo avatar oficial del chat (`JANIA_AVATAR_URL`) y pidió conservar los 14 stickers actuales en `client/public/assets/stickers/` mientras genera los nuevos.

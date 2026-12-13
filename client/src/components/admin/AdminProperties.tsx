@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Plus, Edit2, Trash2, X } from 'lucide-react';
 import { trpc } from '@/lib/trpc';
+import { useAuth } from '@/_core/hooks/useAuth';
+import { getDisplayPropertyRefCode, matchesPropertyAdminSearch } from '@shared/propertyAdminSearch';
 import { toast } from 'sonner';
 
 const PROPERTY_TYPES = [
@@ -27,6 +29,7 @@ const emptyForm = {
 };
 
 export default function AdminProperties() {
+  const { user } = useAuth();
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [formData, setFormData] = useState({ ...emptyForm });
@@ -134,19 +137,22 @@ export default function AdminProperties() {
 
   const cancelForm = () => { setShowForm(false); setEditingId(null); setFormData({ ...emptyForm }); };
 
-  const [statusFilter, setStatusFilter] = useState<'all' | 'available' | 'standby'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'mine' | 'available' | 'standby'>('all');
+
+  const isMyProperty = (p: any) =>
+    Boolean(user?.id != null && p?.agentId != null && Number(p.agentId) === Number(user.id));
 
   const countAll = (properties || []).length;
+  const countMine = (properties || []).filter(isMyProperty).length;
   const countAvailable = (properties || []).filter((p: any) => p.available && !p.standByDirectoVecy && p.estadoComercial !== 'STANDBY').length;
   const countStandby = (properties || []).filter((p: any) => p.standByDirectoVecy || p.aceptaTerceria === false || p.estadoComercial === 'STANDBY').length;
 
   const filtered = (properties || []).filter((p: any) => {
-    const matchesSearch =
-      p.name.toLowerCase().includes(search.toLowerCase()) ||
-      (p.location ?? '').toLowerCase().includes(search.toLowerCase()) ||
-      (p.zone ?? '').toLowerCase().includes(search.toLowerCase());
-    if (!matchesSearch) return false;
+    if (!matchesPropertyAdminSearch(p, search)) return false;
 
+    if (statusFilter === 'mine') {
+      return isMyProperty(p);
+    }
     if (statusFilter === 'available') {
       return p.available && !p.standByDirectoVecy && p.estadoComercial !== 'STANDBY';
     }
@@ -210,6 +216,19 @@ export default function AdminProperties() {
           </button>
           <button
             type="button"
+            onClick={() => { setStatusFilter('mine'); setCurrentPage(1); }}
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 ${
+              statusFilter === 'mine'
+                ? 'bg-[#d4af37] text-black font-bold shadow-[0_0_12px_rgba(212,175,55,0.4)]'
+                : 'bg-zinc-900 border border-[#d4af37]/30 text-[#fcf6ba] hover:text-white hover:border-[#d4af37]/60'
+            }`}
+            title="Ver únicamente los inmuebles registrados a nombre de tu cuenta"
+          >
+            <span>Mis Inmuebles</span>
+            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-black/30 text-white font-mono">{countMine}</span>
+          </button>
+          <button
+            type="button"
             onClick={() => { setStatusFilter('available'); setCurrentPage(1); }}
             className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 ${
               statusFilter === 'available'
@@ -241,7 +260,7 @@ export default function AdminProperties() {
         <div className="relative">
           <input
             type="text"
-            placeholder="Buscar por nombre, barrio, ciudad..."
+            placeholder="Buscar por ID (#7731), código (ID-BOG-...), título, barrio o ciudad..."
             value={search}
             onChange={e => { setSearch(e.target.value); setCurrentPage(1); }}
             className="w-full input-vecy rounded-xl px-4 py-3 text-sm"
@@ -460,8 +479,17 @@ export default function AdminProperties() {
                     {paginatedProps.map(prop => (
                       <tr key={prop.id} className="table-row-vecy cv-auto-card">
                         <td className="px-6 py-4">
-                          <p className="font-semibold text-foreground">{prop.name}</p>
-                          <p className="text-xs text-muted-foreground capitalize">{prop.propertyType}</p>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="font-semibold text-foreground">{prop.name}</p>
+                            {isMyProperty(prop) && (
+                              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-[#d4af37]/20 text-[#fcf6ba] border border-[#d4af37]/40">
+                                Mío
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-muted-foreground capitalize">
+                            <span className="font-mono text-zinc-400">#{prop.id} · {getDisplayPropertyRefCode(prop)}</span> · {prop.propertyType}
+                          </p>
                         </td>
                         <td className="px-6 py-4 text-sm text-muted-foreground">{prop.location}</td>
                         <td className="px-6 py-4 font-semibold text-primary">
@@ -482,7 +510,13 @@ export default function AdminProperties() {
                         <td className="px-6 py-4">
                           <div className="flex gap-2">
                             <button onClick={() => startEdit(prop)} className="p-2 hover:bg-primary/10 rounded-lg text-primary"><Edit2 className="w-4 h-4" /></button>
-                            <button onClick={() => { if (confirm('¿Eliminar?')) deleteMutation.mutate({ id: prop.id }); }} className="p-2 hover:bg-destructive/10 rounded-lg text-destructive"><Trash2 className="w-4 h-4" /></button>
+                            <button
+                              type="button"
+                              disabled={deleteMutation.isPending}
+                              onClick={() => { if (confirm(`¿Eliminar "${prop.name}" (ID #${prop.id})? Esta acción no se puede deshacer.`)) deleteMutation.mutate({ id: prop.id }); }}
+                              className="p-2 hover:bg-destructive/10 rounded-lg text-destructive disabled:opacity-50"
+                              title={`Eliminar inmueble #${prop.id}`}
+                            ><Trash2 className="w-4 h-4" /></button>
                           </div>
                         </td>
                       </tr>
@@ -497,12 +531,27 @@ export default function AdminProperties() {
                   <div key={prop.id} className="bg-card border border-border p-4 rounded-2xl space-y-3 shadow-md cv-auto-card">
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <h4 className="font-bold text-foreground text-sm">{prop.name}</h4>
-                        <p className="text-xs text-muted-foreground capitalize">{prop.propertyType} · {prop.location}</p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <h4 className="font-bold text-foreground text-sm">{prop.name}</h4>
+                          {isMyProperty(prop) && (
+                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-[#d4af37]/20 text-[#fcf6ba] border border-[#d4af37]/40">
+                              Mío
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-muted-foreground capitalize">
+                          <span className="font-mono text-zinc-400">#{prop.id} · {getDisplayPropertyRefCode(prop)}</span> · {prop.propertyType} · {prop.location}
+                        </p>
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
-                        <button onClick={() => startEdit(prop)} className="p-2 bg-primary/10 text-primary rounded-xl"><Edit2 className="w-4 h-4" /></button>
-                        <button onClick={() => { if (confirm('¿Eliminar?')) deleteMutation.mutate({ id: prop.id }); }} className="p-2 bg-destructive/10 text-destructive rounded-xl"><Trash2 className="w-4 h-4" /></button>
+                        <button type="button" onClick={() => startEdit(prop)} className="p-2 bg-primary/10 text-primary rounded-xl" title="Editar inmueble"><Edit2 className="w-4 h-4" /></button>
+                        <button
+                          type="button"
+                          disabled={deleteMutation.isPending}
+                          onClick={() => { if (confirm(`¿Eliminar "${prop.name}" (ID #${prop.id})? Esta acción no se puede deshacer.`)) deleteMutation.mutate({ id: prop.id }); }}
+                          className="p-2 bg-destructive/10 text-destructive rounded-xl disabled:opacity-50"
+                          title={`Eliminar inmueble #${prop.id}`}
+                        ><Trash2 className="w-4 h-4" /></button>
                       </div>
                     </div>
                     <div className="flex items-center justify-between border-t border-border pt-2.5">

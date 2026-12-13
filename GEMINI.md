@@ -1,3 +1,9 @@
+### Borrado Seguro, Búsqueda por ID/Código y Sección «Mis Inmuebles» (`v34.70.0`) — 2026-12-13
+
+- Corregido el error de llave foránea al eliminar inmuebles en `server/routers/properties.ts` (`deletePropertyWithDependencies` en transacción + revocación en `cleanListingPilotService.ts` + invalidación de cachés), conservando el historial de `leads` y `matchFeedback` con FK `null`.
+- Creado `shared/propertyAdminSearch.ts` y conectado en `AdminProperties.tsx` (`/admin`) y `AgentDashboard.tsx` (`/agent-dashboard`): búsqueda por ID (`7731`, `#7731`), código (`ID-BOG-LA 01`), matrícula y texto; nuevo filtro **«Mis Inmuebles»** en `/admin` y buscador + botón **«Eliminar Inmueble»** en `AgentDashboard`.
+- Validado con `propertyDeleteAndAdminSearchV34_70.test.ts`, `npm run check`, `NODE_ENV=test npm test` y `npm run build` (`VECY_VERSION = "v34.70"`, `package.json` `34.70.0`).
+
 ### Identidad Visual Definitiva JanIA 2027 (`v34.69.0`) — 2026-12-13
 
 - Regenerado `client/public/assets/jania/avatar-2027.webp` (`512×512` RGBA transparente) y `jania_perfil.png` / `assets/jania_perfil.png` (`1024×1024`) a partir del recorte definitivo `JANIA_Perfil_2027.png` (blazer verde con pin dorado Vecy).

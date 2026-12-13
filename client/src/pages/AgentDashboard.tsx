@@ -6,7 +6,7 @@ import {
   Copy, Check, Shield, Plus, Search, BarChart3, Zap, Sparkles,
   Loader2, Globe, FileText, Palette, Bot, CalendarCheck, EyeOff,
   Download, Share2, ExternalLink, TrendingUp, QrCode, Calculator, Wand2, FileSignature,
-  Users, Mail, FileCheck2, Upload
+  Users, Mail, FileCheck2, Upload, Trash2
 } from "lucide-react";
 import { toast } from "sonner";
 import Navbar from "@/components/Navbar";
@@ -28,6 +28,7 @@ import {
   VECY_TEMPLATE_OPTIONS,
   type CanonicalVecyTemplateStyle,
 } from "../../../shared/propertyFichaTemplates";
+import { getDisplayPropertyRefCode, matchesPropertyAdminSearch } from "../../../shared/propertyAdminSearch";
 
 type DashboardTab = "properties" | "crm" | "email_automation" | "links" | "branding" | "pro_tools" | "legal_suite" | "analytics" | "claim" | "publish";
 type PersonalityOption = "normal" | "audaz" | "profesional" | "extrovertida" | "seria" | "cordial";
@@ -68,6 +69,7 @@ export default function AgentDashboard() {
   });
   const [isUnifiedModalOpen, setIsUnifiedModalOpen] = useState(false);
   const [editingProperty, setEditingProperty] = useState<any>(null);
+  const [propertySearch, setPropertySearch] = useState("");
 
   // Magic Assist inputs
   const [publishText, setPublishText] = useState("");
@@ -293,6 +295,18 @@ export default function AgentDashboard() {
     onSuccess: () => {
       toast.success("Inmueble Captado", { description: "Ahora eres el Captador Oficial. Genera tu enlace blindado." });
       refetchProps(); refetchAvailable();
+    }
+  });
+
+  const deletePropertyMutation = trpc.properties.delete.useMutation({
+    onSuccess: () => {
+      toast.success("Inmueble eliminado correctamente");
+      refetchProps();
+      refetchLinks();
+      refetchStats();
+    },
+    onError: (err) => {
+      toast.error("No se pudo eliminar el inmueble", { description: err.message });
     }
   });
 
@@ -566,8 +580,39 @@ export default function AgentDashboard() {
           {/* ══════════════════════════════════════════════════════════════════ */}
           {/* TAB 1: MIS INMUEBLES & DESCARGA DE FICHAS (CON MARCA Y NEUTRAS)    */}
           {/* ══════════════════════════════════════════════════════════════════ */}
-          {activeTab === "properties" && (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 animate-fade-in">
+          {activeTab === "properties" && (() => {
+            const filteredMyProperties = (myProperties || []).filter((p) =>
+              matchesPropertyAdminSearch(p as any, propertySearch)
+            );
+            return (
+            <div className="space-y-5 animate-fade-in">
+              {(myProperties?.length ?? 0) > 0 && (
+                <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+                  <div className="relative flex-1">
+                    <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={propertySearch}
+                      onChange={(e) => setPropertySearch(e.target.value)}
+                      placeholder="Buscar en Mis Inmuebles por ID (#7731), código (ID-BOG-...), título o barrio..."
+                      className="w-full input-vecy rounded-xl pl-10 pr-4 py-2.5 text-sm"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingProperty(null);
+                      setIsUnifiedModalOpen(true);
+                    }}
+                    className="btn-gold px-5 py-2.5 text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 shrink-0 cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Publicar Inmueble</span>
+                  </button>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {loadingProps ? (
                 Array(3).fill(0).map((_, i) => <Skeleton key={i} className="h-72 rounded-2xl bg-card" />)
               ) : myProperties?.length === 0 ? (
@@ -589,15 +634,28 @@ export default function AgentDashboard() {
                     </button>
                   </div>
                 </div>
+              ) : filteredMyProperties.length === 0 ? (
+                <div className="col-span-full py-12 text-center panel-card space-y-2">
+                  <p className="text-muted-foreground font-semibold">No hay inmuebles tuyos que coincidan con "{propertySearch}".</p>
+                  <button
+                    type="button"
+                    onClick={() => setPropertySearch("")}
+                    className="text-xs text-[#d4af37] hover:underline font-bold"
+                  >
+                    Ver todos mis inmuebles
+                  </button>
+                </div>
               ) : (
-                myProperties?.map(prop => (
+                filteredMyProperties.map(prop => (
                   <div key={prop.id} className="panel-card p-0 overflow-hidden group flex flex-col justify-between">
                     <div>
                       <div className="h-1.5 bg-gradient-to-r from-primary via-accent to-primary opacity-80" />
                       <div className="p-6">
-                        <div className="flex justify-between items-start mb-3">
+                        <div className="flex justify-between items-start mb-3 gap-2">
                           <span className="badge-gold">Captador Oficial</span>
-                          <span className="text-xs font-mono text-muted-foreground">ID #{prop.id}</span>
+                          <span className="text-[11px] font-mono text-muted-foreground text-right">
+                            ID #{prop.id} · {getDisplayPropertyRefCode(prop as any)}
+                          </span>
                         </div>
                         <h3 className="text-lg font-bold text-foreground mb-1 line-clamp-2">{prop.name}</h3>
                         <p className="text-xs text-muted-foreground mb-3">{prop.addressNeighborhood || prop.zone}, {prop.city || "Bogotá"}</p>
@@ -653,12 +711,28 @@ export default function AgentDashboard() {
                           <span>Crear Link Sensor</span>
                         </button>
                       </div>
+
+                      <button
+                        type="button"
+                        disabled={deletePropertyMutation.isPending}
+                        onClick={() => {
+                          if (confirm(`¿Eliminar "${prop.name}" (ID #${prop.id})? Esta acción no se puede deshacer.`)) {
+                            deletePropertyMutation.mutate({ id: prop.id });
+                          }
+                        }}
+                        className="w-full py-2 px-3 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-300 hover:text-red-200 text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Eliminar Inmueble</span>
+                      </button>
                     </div>
                   </div>
                 ))
               )}
+              </div>
             </div>
-          )}
+            );
+          })()}
 
           {/* ══════════════════════════════════════════════════════════════════ */}
           {/* TAB 2: MI SITIO & MARCA (INFRAESTRUCTURA MARCA BLANCA VECY)         */}

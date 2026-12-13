@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { protectedProcedure, publicProcedure, router } from "../_core/trpc";
-import { eq, ne, desc, asc, ilike, or, isNull, and, gte, lte, sql } from "drizzle-orm";
+import { eq, ne, desc, asc, ilike, or, isNull, and, gte, lte, sql, inArray } from "drizzle-orm";
 import {
   assertCanCreateProperty,
   assertCanImportByUrl,
@@ -9,7 +9,19 @@ import {
 } from "../_core/planEntitlements";
 
 import { getDb } from "../db";
-import { properties, propertyImages } from "../../drizzle/schema";
+import {
+  clientLedger,
+  leads,
+  matchFeedback,
+  notificationLogs,
+  properties,
+  propertyImages,
+  propertyMatches,
+  propertyPublicationHistory,
+  referralLinks,
+  requirementProposals,
+  shares,
+} from "../../drizzle/schema";
 import { TRPCError } from "@trpc/server";
 import { getPropertyRefCityPrefix, findDepartmentForCity, BOGOTA_LOCALITIES } from "../../shared/colombiaCatalog";
 import { parseArea } from "../../shared/colombianRealEstateParser";
@@ -28,6 +40,7 @@ import {
   isCleanOfferAllowedForPropertyRow,
   isOfferBlockedOrRevokedByCleanGate,
   listCurrentPublicCleanOffers,
+  revokeCleanOfferVersion,
   type CleanOfferPublicView,
 } from "../_core/cleanListingPilotService";
 
@@ -835,6 +848,53 @@ async function listCurrentCleanOfferRows(
   return current.map(mapApprovedCleanOfferToPublicPropertyRow).filter(row => matchesPublicCatalogFilters(row, input));
 }
 
+export async function deletePropertyWithDependencies(db: any, propertyId: number): Promise<void> {
+  const runCleanup = async (tx: any) => {
+    // 1. Desvincular referencias de segundo nivel hacia propertyMatches.id
+    const matchRows = await tx
+      .select({ id: propertyMatches.id })
+      .from(propertyMatches)
+      .where(eq(propertyMatches.propertyId, propertyId));
+    const matchIds = (matchRows || []).map((r: any) => Number(r.id)).filter((id: number) => Number.isFinite(id));
+    if (matchIds.length > 0) {
+      await tx.update(notificationLogs).set({ matchId: null }).where(inArray(notificationLogs.matchId, matchIds));
+      await tx.update(matchFeedback).set({ matchId: null }).where(inArray(matchFeedback.matchId, matchIds));
+    }
+
+    // 2. Desvincular referencias de segundo nivel hacia shares.id
+    const shareRows = await tx
+      .select({ id: shares.id })
+      .from(shares)
+      .where(eq(shares.propertyId, propertyId));
+    const shareIds = (shareRows || []).map((r: any) => Number(r.id)).filter((id: number) => Number.isFinite(id));
+    if (shareIds.length > 0) {
+      await tx.update(clientLedger).set({ shareId: null }).where(inArray(clientLedger.shareId, shareIds));
+    }
+
+    // 3. Conservar historial comercial de leads y feedback desvinculando la FK nullable
+    await tx.update(leads).set({ propertyId: null }).where(eq(leads.propertyId, propertyId));
+    await tx.update(matchFeedback).set({ propertyId: null }).where(eq(matchFeedback.propertyId, propertyId));
+
+    // 4. Eliminar registros dependientes directos (FK NOT NULL) antes de borrar el inmueble
+    await tx.delete(clientLedger).where(eq(clientLedger.propertyId, propertyId));
+    await tx.delete(shares).where(eq(shares.propertyId, propertyId));
+    await tx.delete(referralLinks).where(eq(referralLinks.propertyId, propertyId));
+    await tx.delete(propertyMatches).where(eq(propertyMatches.propertyId, propertyId));
+    await tx.delete(propertyImages).where(eq(propertyImages.propertyId, propertyId));
+    await tx.delete(propertyPublicationHistory).where(eq(propertyPublicationHistory.propertyId, propertyId));
+    await tx.delete(requirementProposals).where(eq(requirementProposals.propertyId, propertyId));
+
+    // 5. Eliminar finalmente el registro del inmueble
+    await tx.delete(properties).where(eq(properties.id, propertyId));
+  };
+
+  if (typeof db?.transaction === "function") {
+    await db.transaction(runCleanup);
+  } else {
+    await runCleanup(db);
+  }
+}
+
 export const propertiesRouter = router({
   // --- PUBLIC ---
   list: publicProcedure
@@ -1322,9 +1382,21 @@ Texto del inmueble:\n${input.text || "Ver documento PDF adjunto"}`;
         throw new TRPCError({ code: "FORBIDDEN", message: "No tienes permisos para eliminar este inmueble" });
       }
 
-      await db.delete(properties).where(eq(properties.id, input.id));
+      await deletePropertyWithDependencies(db, input.id);
+
+      try {
+        await revokeCleanOfferVersion({
+          propertyId: input.id,
+          reason: "Inmueble eliminado desde el panel",
+          revokedByName: ctx.user.name || ctx.user.email || `usuario-${ctx.user.id}`,
+        });
+      } catch (revokeErr: any) {
+        console.warn("[properties.delete] Aviso revocando ficha limpia de Bolsa:", revokeErr?.message || revokeErr);
+      }
+
       cachedAdminMyList = null;
       invalidatePropertiesListCache();
+      invalidatePropertyGetByIdCache(input.id);
       return { success: true };
     }),
 
