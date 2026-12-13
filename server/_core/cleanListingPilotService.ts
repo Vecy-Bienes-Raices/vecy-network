@@ -18,6 +18,7 @@ import {
   type PublicVisibilityContext,
 } from "./publicVisibilityPolicy";
 import {
+  registerCleanOfferPdfLookup,
   registerMediaAuthorizationChecker,
   type SavedCleanMediaResult,
 } from "./cleanMediaVaultService";
@@ -1578,3 +1579,14 @@ export function resetCleanListingPilotStateForTests(): void {
 }
 
 registerMediaAuthorizationChecker(isMediaIdAuthorized);
+registerCleanOfferPdfLookup(async (publicRef: string) => {
+  const internalOffer = getApprovedCleanOfferInternalByPublicRef(publicRef);
+  if (!internalOffer) return null;
+  const offer = toPublicCleanOfferPayload(internalOffer);
+  const isCurrent = await isCurrentPublicCleanOffer(offer);
+  return {
+    publicRef: internalOffer.publicRef,
+    offer: { ...offer, mediaIds: internalOffer.mediaIds },
+    isCurrent,
+  };
+});

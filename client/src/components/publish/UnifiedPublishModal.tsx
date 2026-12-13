@@ -1982,38 +1982,49 @@ export default function UnifiedPublishModal({
       <div className="relative w-full max-w-5xl max-h-[94vh] flex flex-col rounded-3xl bg-gradient-to-b from-[#161618] via-[#0d0d0f] to-[#080809] border border-[#bf953f]/40 shadow-[0_0_50px_rgba(191,149,63,0.25)] overflow-hidden text-foreground">
         
         {/* HEADER MODAL */}
-        <div className="flex items-center justify-between px-5 sm:px-7 py-4 border-b border-white/10 bg-black/40">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#bf953f] to-[#aa771c] p-0.5 shadow-lg shadow-[#bf953f]/20">
-              <div className="w-full h-full bg-[#121214] rounded-[14px] flex items-center justify-center">
-                <Building2 className="w-5 h-5 text-[#fcf6ba]" />
+        <div className="shrink-0 flex flex-col gap-3 md:flex-row md:items-center md:justify-between px-4 sm:px-7 py-3.5 sm:py-4 border-b border-white/10 bg-black/40">
+          <div className="flex items-start justify-between gap-2 w-full md:w-auto min-w-0">
+            <div className="flex items-start sm:items-center gap-3 min-w-0">
+              <div className="w-10 h-10 shrink-0 rounded-2xl bg-gradient-to-br from-[#bf953f] to-[#aa771c] p-0.5 shadow-lg shadow-[#bf953f]/20">
+                <div className="w-full h-full bg-[#121214] rounded-[14px] flex items-center justify-center">
+                  <Building2 className="w-5 h-5 text-[#fcf6ba]" />
+                </div>
+              </div>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                  <h2 className="text-sm sm:text-lg font-black tracking-tight text-white">
+                    {editProperty ? `EDITAR INMUEBLE #${editProperty.id}` : 'CENTRO DE PUBLICACIÓN VECY'}
+                  </h2>
+                  <span className="px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-widest rounded-full bg-[#bf953f]/20 text-[#fcf6ba] border border-[#bf953f]/40 shrink-0">
+                    {editProperty ? 'Modo Edición' : 'Gold Edition'}
+                  </span>
+                </div>
+                <p className="text-xs text-zinc-400">
+                  {editProperty 
+                    ? 'Modifica las características, precios, ubicación y gestiona las fotos del inmueble'
+                    : 'Sube inmuebles con ficha profesional o publica requerimientos de clientes'}
+                </p>
               </div>
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base sm:text-lg font-black tracking-tight text-white">
-                  {editProperty ? `EDITAR INMUEBLE #${editProperty.id}` : 'CENTRO DE PUBLICACIÓN VECY'}
-                </h2>
-                <span className="px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-widest rounded-full bg-[#bf953f]/20 text-[#fcf6ba] border border-[#bf953f]/40">
-                  {editProperty ? 'Modo Edición' : 'Gold Edition'}
-                </span>
-              </div>
-              <p className="text-xs text-zinc-400">
-                {editProperty 
-                  ? 'Modifica las características, precios, ubicación y gestiona las fotos del inmueble'
-                  : 'Sube inmuebles con ficha profesional o publica requerimientos de clientes'}
-              </p>
-            </div>
+
+            <button
+              type="button"
+              aria-label="Cerrar modal"
+              onClick={onClose}
+              className="md:hidden shrink-0 p-2 rounded-xl bg-white/5 hover:bg-white/10 text-zinc-400 hover:text-white transition-colors cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 w-full md:w-auto">
             {/* Pestañas Principales (Solo visibles si no se está editando un inmueble puntual) */}
             {!editProperty && (
-              <div className="flex p-1 rounded-xl bg-black/60 border border-white/10">
+              <div className="flex w-full md:w-auto p-1 rounded-xl bg-black/60 border border-white/10">
                 <button
                   type="button"
                   onClick={() => setActiveTab('oferta')}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  className={`flex-1 md:flex-none text-center px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                     activeTab === 'oferta'
                       ? 'bg-gradient-to-r from-[#bf953f] to-[#aa771c] text-black shadow'
                       : 'text-zinc-400 hover:text-white'
@@ -2024,7 +2035,7 @@ export default function UnifiedPublishModal({
                 <button
                   type="button"
                   onClick={() => setActiveTab('demanda')}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  className={`flex-1 md:flex-none text-center px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                     activeTab === 'demanda'
                       ? 'bg-gradient-to-r from-[#bf953f] to-[#aa771c] text-black shadow'
                       : 'text-zinc-400 hover:text-white'
@@ -2036,8 +2047,10 @@ export default function UnifiedPublishModal({
             )}
 
             <button
+              type="button"
+              aria-label="Cerrar modal"
               onClick={onClose}
-              className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-zinc-400 hover:text-white transition-colors cursor-pointer"
+              className="hidden md:inline-flex shrink-0 p-2 rounded-xl bg-white/5 hover:bg-white/10 text-zinc-400 hover:text-white transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
