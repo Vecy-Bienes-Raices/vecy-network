@@ -1,3 +1,9 @@
+### Identidad Visual Definitiva JanIA 2027 (`v34.69.0`) — 2026-12-13
+
+- Regenerado `client/public/assets/jania/avatar-2027.webp` (`512×512` RGBA transparente) y `jania_perfil.png` / `assets/jania_perfil.png` (`1024×1024`) a partir del recorte definitivo `JANIA_Perfil_2027.png` (blazer verde con pin dorado Vecy).
+- Normalizados los 7 maestros definitivos en `client/public/assets/jania/2027/` sin espacios ni tildes, retirando los archivos crudos pesados de la raíz de `client/public/` y reemplazando las piezas antiguas restantes de `assets/broadcast/`, `client/public/assets/broadcast/`, `client/public/assets/channel_1x1/` y `client/public/assets/jania/`. Los 14 stickers en `client/public/assets/stickers/` se conservan intactos mientras Eduardo prepara los nuevos.
+- Bump oficial `VECY_VERSION = "v34.69"` (`package.json` `34.69.0`), verificado con `npm run check`, `NODE_ENV=test npm test`, `npm run build` y revisión visual Puppeteer (`1440×900` y `360×800`).
+
 ### Etapa 1 (v34.68.0) — 2026-12-13 (Validada en PostgreSQL físico y navegador 360px — Despliegue autorizado)
 
 - La rama `etapa1/seguridad-titularidad` reúne la protección de contactos, la titularidad, el piloto de Bolsa/Agenda/Ofertas/Demandas, la adopción documentada de Wompi y la verificación de **plan Recomendado (`inmobiliaria_growth`)** en tiempo real en todos los accesos públicos (Ofertas, Demandas, Bolsa, enlaces compartidos, fotos, PDF vía `registerCleanOfferPdfLookup`, OpenGraph, leads y nuevas visitas), conservando historial, Administración, publicaciones propias de VECY y ofertas de grupo autorizadas. El diseño original de VECY es la referencia visual.

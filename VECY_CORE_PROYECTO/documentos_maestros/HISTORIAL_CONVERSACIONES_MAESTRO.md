@@ -7,6 +7,14 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 📅 [2026-12-13] — JanIA v34.69: Avatar Oficial desde `JANIA_Perfil_2027.png` y Normalización Completa del Banco Visual 2027 (`v34.69` - `34.69.0`)
+
+1. **Solicitud de Eduardo A. Rivera:** Confirmó las 7 imágenes definitivas de **JanIA 2027** (autorizando eliminar imágenes antiguas y renombrar/organizar archivos), solicitó usar específicamente `JANIA_Perfil_2027.png` como nuevo avatar oficial del chat (`JANIA_AVATAR_URL`) y pidió conservar los 14 stickers actuales en `client/public/assets/stickers/` mientras genera los nuevos.
+2. **Avatar oficial y maestros normalizados (`client/public/assets/jania/2027/`):**
+   - Generado `client/public/assets/jania/avatar-2027.webp` (`512×512` RGBA transparente, encuadre rostro/busto con pin dorado Vecy), `client/public/assets/jania/jania_oficial_recorte.png` (`1024×1024` RGBA transparente) y `client/public/jania_perfil.png` + `client/public/assets/jania_perfil.png` (`1024×1024` PNG sobre degradado radial oscuro VECY para WhatsApp).
+   - Normalizadas las 7 fuentes definitivas sin espacios ni tildes bajo `client/public/assets/jania/2027/` (`jania-perfil-recorte.png`, `jania-perfil-oficina.jpg`, `jania-calle-bogota.jpg`, `jania-match-ofertas-demandas.jpg`, `jania-cafe-oficina.jpg`, `jania-cafe-retrato.jpg` y `jania-red-inteligente.jpg`), retirando los 7 archivos crudos pesados (~3–4.7 MB cada uno) de la raíz de `client/public/`.
+3. **Reemplazo completo de piezas residuales en los 4 bancos editoriales:** Renovadas las imágenes pendientes en `assets/broadcast/`, `client/public/assets/broadcast/`, `client/public/assets/channel_1x1/` y `client/public/assets/jania/` (incluyendo `jania_couture_oro_liquido_1x1.png`, `jania_couture_magma_volcanico_1x1.jpg`, `jania_seguridad_notarial_1x1.jpg`, `jania_status_showcase_v1.jpg`, `jania_juridico.jpg`, `jania_avaluos.jpg`, `jania_reporte.jpg` y derivadas), cumpliendo `> 200 KB` en las 5 piezas maestras 1:1 y preservando intactos los 14 stickers actuales, `logo-vecy.png`, `portada-metadatos.jpeg/.jpg` y `jania_post.png`.
+
 ### Cierre local de la Etapa 1 — v34.68
 
 **12 de diciembre de 2026.** Eduardo pidió conservar el diseño publicado, documentar el avance y resolver los bloqueos de fotos y reinicio antes de desplegar.

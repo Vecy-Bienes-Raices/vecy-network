@@ -330,6 +330,13 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
+### v34.69 — Avatar oficial JanIA 2027 desde `JANIA_Perfil_2027.png` y normalización del banco visual
+
+- `client/public/assets/jania/avatar-2027.webp` (`512×512` RGBA transparente) y `jania_perfil.png` / `assets/jania_perfil.png` (`1024×1024` PNG sobre degradado radial oscuro VECY) regenerados directamente desde el recorte definitivo `JANIA_Perfil_2027.png`.
+- Maestros definitivos 2027 normalizados bajo `client/public/assets/jania/2027/` (`jania-perfil-recorte.png`, `jania-perfil-oficina.jpg`, `jania-calle-bogota.jpg`, `jania-match-ofertas-demandas.jpg`, `jania-cafe-oficina.jpg`, `jania-cafe-retrato.jpg`, `jania-red-inteligente.jpg`), eliminando los 7 archivos crudos de ~3–4.7 MB de la raíz de `client/public/`.
+- Actualizadas al 100 % las piezas editoriales residuales en `assets/broadcast/`, `client/public/assets/broadcast/`, `client/public/assets/channel_1x1/` (garantizando `> 200 KB` en las 5 piezas 1:1) y `client/public/assets/jania/`, conservando intactos los 14 stickers actuales de `client/public/assets/stickers/`.
+- Bump `VECY_VERSION = "v34.69"` (`shared/const.ts`) y `"version": "34.69.0"` (`package.json`).
+
 ### v34.68 — Etapa 1 validada en PostgreSQL físico y navegador 360px (autorizada para `main` y Contabo)
 
 - `JANIA_AVATAR_URL` en `client/src/const.ts` apunta al retrato JanIA 2027 en formato WebP. Las rutas PNG anteriores se conservan para los consumidores existentes y el banco editorial usa las escenas aprobadas para oficina, marketing, coincidencias y café; `UnifiedPublishModal.tsx` incluye `shrink-0` y apilado responsivo en el header para `360 px`.
