@@ -422,6 +422,65 @@ function safeSlice(val: any, limit: number): string | undefined {
   return String(val).slice(0, limit);
 }
 
+export function extractAuthenticatedWebUserId(userId?: string | null): number | null {
+  const match = /^web-(?:admin-web-user-|user-|admin-)(\d+)$/i.exec(String(userId || "").trim());
+  if (!match) return null;
+  const num = Number(match[1]);
+  return Number.isInteger(num) && num > 0 ? num : null;
+}
+
+export function isAnonymousWebSessionId(userId?: string | null): boolean {
+  return /^(?:web-session-|guest-)/i.test(String(userId || "").trim());
+}
+
+async function resolveOwnerUserForIngestion(
+  db: NonNullable<Awaited<ReturnType<typeof getDb>>>,
+  userId: string,
+  effectivePhone: string,
+  realName: string,
+): Promise<{
+  user: any | null;
+  ownerId: number | null;
+  contactIdentifier: string;
+  isWebAuthenticated: boolean;
+}> {
+  const webNumericId = extractAuthenticatedWebUserId(userId);
+  if (webNumericId !== null) {
+    const existingWebUser = await db
+      .select()
+      .from(users)
+      .where(eq(users.id, webNumericId))
+      .limit(1)
+      .then((r: any) => r[0] || null);
+    const contactIdentifier = existingWebUser?.phone
+      ? String(existingWebUser.phone)
+      : `web-user-${webNumericId}`;
+    return {
+      user: existingWebUser ?? { id: webNumericId, name: realName, phone: null },
+      ownerId: existingWebUser?.id ? Number(existingWebUser.id) : webNumericId,
+      contactIdentifier,
+      isWebAuthenticated: true,
+    };
+  }
+
+  if (isAnonymousWebSessionId(userId)) {
+    return {
+      user: null,
+      ownerId: null,
+      contactIdentifier: String(userId || "").trim(),
+      isWebAuthenticated: false,
+    };
+  }
+
+  const user = await findOrCreateUserByPhone(effectivePhone, realName);
+  return {
+    user,
+    ownerId: user ? Number(user.id) : null,
+    contactIdentifier: effectivePhone,
+    isWebAuthenticated: false,
+  };
+}
+
 async function findOrCreateUserByPhone(phone: string, realName: string) {
   const db = await getDb();
   if (!db) return null;
@@ -643,9 +702,14 @@ async function saveProperty(
   }
 
   const rawTextContent = `${data.rawText || ""} ${data.description || ""} ${data.name || ""} ${data.contactPhone || data.telefonoContacto || ""}`;
-  const effectivePhone = resolveContactPhone(userId, rawTextContent, realName, data.idUsuarioWhatsapp);
-  const rawPhone = effectivePhone;
-  const user = await findOrCreateUserByPhone(effectivePhone, realName);
+  const isAnonymousWeb = isAnonymousWebSessionId(userId);
+  const isWebAuth = extractAuthenticatedWebUserId(userId) !== null;
+  const effectivePhone = isAnonymousWeb || isWebAuth
+    ? String(userId || "").trim()
+    : resolveContactPhone(userId, rawTextContent, realName, data.idUsuarioWhatsapp);
+  const owner = await resolveOwnerUserForIngestion(db, userId, effectivePhone, realName);
+  const rawPhone = owner.isWebAuthenticated || isAnonymousWeb ? owner.contactIdentifier : effectivePhone;
+  const user = owner.user;
 
   let imageUrl: string | undefined;
   if (imageBuffer) {
@@ -886,17 +950,25 @@ async function saveProperty(
     }
   }
 
-  const canonicalPropPhone = normalizeAdvisorPhone(rawPhone) ||
-    normalizeAdvisorPhone(data.idUsuarioWhatsapp) ||
-    (isLidIdentifier(data.idUsuarioWhatsapp) && rawPhone ? rawPhone : (data.idUsuarioWhatsapp || rawPhone));
-  const knownPropAdvisor = lookupAdvisorSync(canonicalPropPhone || data.idUsuarioWhatsapp, realName || data.nombreUsuarioWhatsapp);
-  const finalEffectivePropName = (realName && !isGenericName(realName))
-    ? realName.trim()
-    : (data.nombreUsuarioWhatsapp && !isGenericName(data.nombreUsuarioWhatsapp))
-      ? data.nombreUsuarioWhatsapp.trim()
-      : (knownPropAdvisor?.name && !isGenericName(knownPropAdvisor.name))
-        ? knownPropAdvisor.name
-        : realName || null;
+  const canonicalPropPhone = owner.isWebAuthenticated
+    ? owner.contactIdentifier
+    : isAnonymousWeb
+      ? owner.contactIdentifier
+      : normalizeAdvisorPhone(rawPhone) ||
+        normalizeAdvisorPhone(data.idUsuarioWhatsapp) ||
+        (isLidIdentifier(data.idUsuarioWhatsapp) && rawPhone ? rawPhone : (data.idUsuarioWhatsapp || rawPhone));
+  const knownPropAdvisor = owner.isWebAuthenticated || isAnonymousWeb
+    ? null
+    : lookupAdvisorSync(canonicalPropPhone || data.idUsuarioWhatsapp, realName || data.nombreUsuarioWhatsapp);
+  const finalEffectivePropName = owner.isWebAuthenticated && owner.user?.name && !isGenericName(String(owner.user.name))
+    ? String(owner.user.name).trim()
+    : (realName && !isGenericName(realName))
+      ? realName.trim()
+      : (data.nombreUsuarioWhatsapp && !isGenericName(data.nombreUsuarioWhatsapp))
+        ? data.nombreUsuarioWhatsapp.trim()
+        : (knownPropAdvisor?.name && !isGenericName(knownPropAdvisor.name))
+          ? knownPropAdvisor.name
+          : realName || null;
 
   const insertData = {
     ...data,
@@ -984,12 +1056,12 @@ async function saveProperty(
     adminFee: data.adminFee !== undefined && data.adminFee !== null ? String(data.adminFee) : null,
     yearBuilt: data.yearBuilt !== undefined && data.yearBuilt !== null ? Math.round(Number(data.yearBuilt)) : null,
     antiguedadAnos: data.antiguedadAnos !== undefined && data.antiguedadAnos !== null ? Math.round(Number(data.antiguedadAnos)) : null,
-    agentId: user ? user.id : null,
+    agentId: owner.ownerId,
     latitude: data.latitude !== undefined && data.latitude !== null ? String(data.latitude) : null,
     longitude: data.longitude !== undefined && data.longitude !== null ? String(data.longitude) : null,
     images: finalImages.length > 0 ? finalImages : null,
     amenities: amenitiesObj,
-    origenTipo: data.origenTipo || null,
+    origenTipo: data.origenTipo || (owner.isWebAuthenticated || isAnonymousWeb ? "web_chat_jania" : null),
     origenId: data.origenId || null,
     origenNombre: data.origenNombre || null,
     fechaExtraccion: data.fechaExtraccion || getColombiaNow()
@@ -1234,9 +1306,14 @@ async function saveRequirement(
   }
 
   const rawTextContent = `${data.rawText || ""} ${data.name || ""}`;
-  const effectivePhone = resolveContactPhone(userId, rawTextContent, realName, data.idUsuarioWhatsapp);
-  const rawPhone = effectivePhone;
-  const user = await findOrCreateUserByPhone(effectivePhone, realName);
+  const isAnonymousWeb = isAnonymousWebSessionId(userId);
+  const isWebAuth = extractAuthenticatedWebUserId(userId) !== null;
+  const effectivePhone = isAnonymousWeb || isWebAuth
+    ? String(userId || "").trim()
+    : resolveContactPhone(userId, rawTextContent, realName, data.idUsuarioWhatsapp);
+  const owner = await resolveOwnerUserForIngestion(db, userId, effectivePhone, realName);
+  const rawPhone = owner.isWebAuthenticated || isAnonymousWeb ? owner.contactIdentifier : effectivePhone;
+  const user = owner.user;
 
   let reqPdfUrl: string | undefined;
   if (pdfBuffer) {
@@ -1309,17 +1386,25 @@ async function saveRequirement(
     }
   }
 
-  const canonicalReqPhone = normalizeAdvisorPhone(rawPhone) ||
-    normalizeAdvisorPhone(data.idUsuarioWhatsapp) ||
-    (isLidIdentifier(data.idUsuarioWhatsapp) && rawPhone ? rawPhone : (data.idUsuarioWhatsapp || rawPhone));
-  const knownReqAdvisor = lookupAdvisorSync(canonicalReqPhone || data.idUsuarioWhatsapp, realName || data.nombreUsuarioWhatsapp);
-  const finalEffectiveReqName = (realName && !isGenericName(realName))
-    ? realName.trim()
-    : (data.nombreUsuarioWhatsapp && !isGenericName(data.nombreUsuarioWhatsapp))
-      ? data.nombreUsuarioWhatsapp.trim()
-      : (knownReqAdvisor?.name && !isGenericName(knownReqAdvisor.name))
-        ? knownReqAdvisor.name
-        : realName || null;
+  const canonicalReqPhone = owner.isWebAuthenticated
+    ? owner.contactIdentifier
+    : isAnonymousWeb
+      ? owner.contactIdentifier
+      : normalizeAdvisorPhone(rawPhone) ||
+        normalizeAdvisorPhone(data.idUsuarioWhatsapp) ||
+        (isLidIdentifier(data.idUsuarioWhatsapp) && rawPhone ? rawPhone : (data.idUsuarioWhatsapp || rawPhone));
+  const knownReqAdvisor = owner.isWebAuthenticated || isAnonymousWeb
+    ? null
+    : lookupAdvisorSync(canonicalReqPhone || data.idUsuarioWhatsapp, realName || data.nombreUsuarioWhatsapp);
+  const finalEffectiveReqName = owner.isWebAuthenticated && owner.user?.name && !isGenericName(String(owner.user.name))
+    ? String(owner.user.name).trim()
+    : (realName && !isGenericName(realName))
+      ? realName.trim()
+      : (data.nombreUsuarioWhatsapp && !isGenericName(data.nombreUsuarioWhatsapp))
+        ? data.nombreUsuarioWhatsapp.trim()
+        : (knownReqAdvisor?.name && !isGenericName(knownReqAdvisor.name))
+          ? knownReqAdvisor.name
+          : realName || null;
 
   const rawCombinedReqText = `${data.rawText || ""} ${data.name || ""}`;
   const fallbackReqD = extractFallbackDataFromText(rawCombinedReqText);
@@ -1509,9 +1594,9 @@ async function saveRequirement(
       }
       return null;
     })(),
-    userId: user ? user.id : null,
+    userId: owner.ownerId,
     caracteristicasDeseadas: characteristicsObj,
-    origenTipo: data.origenTipo || null,
+    origenTipo: data.origenTipo || (owner.isWebAuthenticated || isAnonymousWeb ? "web_chat_jania" : null),
     origenId: data.origenId || null,
     origenNombre: data.origenNombre || null,
     fechaExtraccion: data.fechaExtraccion || getColombiaNow(),
@@ -2905,9 +2990,10 @@ Por lo tanto, DEBES hacer lo siguiente:
     }
 
     // --- PERSISTENCIA Y MATCHING (Con Flujos DM) ---
-    const origenTipo = (isGroup || groupJid) ? "grupo" : "contacto_directo";
+    const isWebIntake = !isGroup && !groupJid && isWebUser;
+    const origenTipo = (isGroup || groupJid) ? "grupo" : isWebIntake ? "web_chat_jania" : "contacto_directo";
     const origenId = (isGroup || groupJid) ? (groupJid || userId) : userId;
-    const origenNombre = (isGroup || groupJid) ? (groupName || "Grupo WhatsApp") : (userName || realName || "Contacto Directo");
+    const origenNombre = (isGroup || groupJid) ? (groupName || "Grupo WhatsApp") : isWebIntake ? "Chat Web JanIA" : (userName || realName || "Contacto Directo");
 
     if (isProperty) {
       const cleanCheckText = (rawUserText || text || messageToProcess || '').toLowerCase();

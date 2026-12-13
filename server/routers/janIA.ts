@@ -17,8 +17,12 @@ import {
 } from './matching';
 import { stripExternalBrokerContactsFromText } from '../../shared/antiBypassSanitizer';
 import {
+  filterCurrentStoreSnapshots,
   isRequirementPubliclyVisible,
+  isStorePublicationCurrent,
   loadPublicVisibilityContext,
+  storePublicationDateSql,
+  storePublicationWithinWindowSql,
 } from '../_core/publicVisibilityPolicy';
 import {
   getApprovedCleanDemandByRequirementId,
@@ -2293,8 +2297,9 @@ export const janIARouter = router({
       const db = await getDb();
       if (!db) throw new Error('Database not available');
 
+      const now = new Date();
       const [visibilityCtx, rows] = await Promise.all([
-        loadPublicVisibilityContext(db),
+        loadPublicVisibilityContext(db, now),
         db
           .select({
             id: requirements.id,
@@ -2320,6 +2325,7 @@ export const janIARouter = router({
             calificacion: requirements.calificacion,
             status: requirements.status,
             createdAt: requirements.createdAt,
+            updatedAt: requirements.updatedAt,
             fechaUltimaPublicacion: requirements.fechaUltimaPublicacion,
             userId: requirements.userId,
             idUsuarioWhatsapp: requirements.idUsuarioWhatsapp,
@@ -2334,11 +2340,10 @@ export const janIARouter = router({
           .where(
             and(
               eq(requirements.status, 'active'),
-              // Regla Doctrinal v32.58: Demandas vigentes máximo 15 días con sus actualizaciones/republicaciones
-              sql`COALESCE(${requirements.fechaUltimaPublicacion}, ${requirements.updatedAt}, ${requirements.createdAt}) >= NOW() - INTERVAL '15 days'`
+              storePublicationWithinWindowSql(requirements, now)
             )
           )
-          .orderBy(desc(sql`COALESCE(${requirements.fechaUltimaPublicacion}, ${requirements.updatedAt}, ${requirements.createdAt})`), desc(requirements.id)),
+          .orderBy(desc(storePublicationDateSql(requirements)), desc(requirements.id)),
       ]);
 
       let proposalCountsMap = new Map<number, number>();
@@ -2365,6 +2370,7 @@ export const janIARouter = router({
       const seenReqIds = new Set<number>();
       const mappedDbReqs = rows
         .filter((r: any) => {
+          if (!isStorePublicationCurrent(r, now)) return false;
           if (!isRequirementPubliclyVisible(r, visibilityCtx)) return false;
           if (isDemandBlockedOrRevokedByCleanGate(r.id)) return false;
           if (r.calificacion === 'incompleto' && !r.presupuestoMax && !r.areaMin && !r.zonaDeseada && !r.addressNeighborhood) {
@@ -2440,8 +2446,9 @@ export const janIARouter = router({
           };
         });
 
-      const extraCleanDemands = listApprovedCleanDemands()
-        .filter((d) => !seenReqIds.has(d.requirementId))
+      const snapshots = listApprovedCleanDemands().filter(d => !seenReqIds.has(d.requirementId));
+      const currentSnapshots = await filterCurrentStoreSnapshots(db, requirements, snapshots, d => d.requirementId, now);
+      const extraCleanDemands = currentSnapshots
         .map((d) => ({
           id: d.requirementId,
           name: d.summary,
@@ -2465,8 +2472,8 @@ export const janIARouter = router({
             otrasEspecificaciones: d.features.join(' · '),
           },
           status: 'active',
-          createdAt: new Date(),
-          fechaUltimaPublicacion: new Date(),
+          createdAt: d.publishedAt ? new Date(d.publishedAt) : null,
+          fechaUltimaPublicacion: d.publishedAt ? new Date(d.publishedAt) : null,
           nombreUsuarioWhatsapp: 'Asesor Verificado VECY',
           contactShielded: true as const,
           proposalsCount: 0,

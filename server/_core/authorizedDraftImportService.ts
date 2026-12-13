@@ -18,6 +18,7 @@ import {
   getCleanOfferInternalByPropertyId,
   submitOfferForCleanReview,
   type CleanOfferIntakeChannel,
+  type CleanOfferPublicView,
   type CleanRecordStatus,
 } from "./cleanListingPilotService";
 
@@ -105,7 +106,9 @@ function allocateDraftPropertyId(explicit?: number): number {
   if (explicit && Number.isFinite(explicit) && explicit > 0) {
     return Math.round(explicit);
   }
-  NEXT_DRAFT_PROPERTY_ID += 1;
+  do {
+    NEXT_DRAFT_PROPERTY_ID += 1;
+  } while (getCleanOfferInternalByPropertyId(NEXT_DRAFT_PROPERTY_ID));
   return NEXT_DRAFT_PROPERTY_ID;
 }
 
@@ -225,6 +228,7 @@ export async function prepareAuthorizedOfferDraft(
   let garages: number | null = input.garages ?? null;
   const stratum: number | null = input.stratum ?? null;
   let features: string[] = Array.isArray(input.features) ? [...input.features] : [];
+  let featureGroups: CleanOfferPublicView["featureGroups"];
 
   let sourcePortal: string | null = null;
   let privateSourceUrl: string | null = input.sourceUrl?.trim() || null;
@@ -273,7 +277,7 @@ export async function prepareAuthorizedOfferDraft(
     bathrooms = input.bathrooms ?? d.bathrooms;
     garages = input.garages ?? d.garages;
     if (features.length === 0) {
-      features = [...(d.selectedInternas || []), ...(d.selectedExternas || [])].slice(0, 8);
+      featureGroups = { internal: d.selectedInternas, external: d.selectedExternas };
     }
 
     if (capturedHtmlForMedia) {
@@ -423,6 +427,7 @@ export async function prepareAuthorizedOfferDraft(
     garages,
     stratum,
     features: cleanFeatures,
+    featureGroups,
     inspectionInput: {
       title: finalTitle,
       description: scrubbedDescription,
@@ -575,6 +580,7 @@ export async function completeOfferDraftPhotos(params: {
     garages: current.garages,
     stratum: current.stratum,
     features: current.features,
+    featureGroups: current.featureGroups,
     inspectionInput: {
       title: current.title,
       description: current.description,

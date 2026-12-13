@@ -262,7 +262,7 @@ export async function lookupUserMatchesAndFormatReply(params: {
 }> {
   const rawUserId = String(params.userId || "").trim();
   const isWebSessionId = /^(?:web-|guest-)/i.test(rawUserId);
-  const webUserMatch = /^web-(?:user|admin)-(\d+)$/i.exec(rawUserId);
+  const webUserMatch = /^web-(?:admin-web-user-|user-|admin-)(\d+)$/i.exec(rawUserId);
   const webNumericUserId = webUserMatch ? Number(webUserMatch[1]) : null;
   const digits = isWebSessionId ? "" : rawUserId.split("@")[0].replace(/\D/g, "");
   const phoneTail = digits.length >= 7 ? digits.slice(-10) : "";

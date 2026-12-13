@@ -489,6 +489,7 @@ export async function evaluateWebDeterministicSkills(params: {
   hasActiveHistory: boolean;
   lastAssistantText?: string;
   formatRawListingGuide?: (args: { userName?: string; isRequirement: boolean }) => string;
+  allowDirectListingSaveInTest?: boolean;
 }): Promise<WebSkillEvaluationResult> {
   const { message, userId, userName, isAdmin, hasActiveHistory, lastAssistantText, formatRawListingGuide } = params;
   const clean = (message || "").trim();
@@ -996,7 +997,7 @@ export async function evaluateWebDeterministicSkills(params: {
   }
 
   // 13.9 Guardado directo de Oferta o Demanda completa en Chat Web hacia PostgreSQL + Match >= 85%
-  if (process.env.NODE_ENV !== "test") {
+  if (process.env.NODE_ENV !== "test" || params.allowDirectListingSaveInTest) {
     const dmSaveCheck = isDirectDmPropertyOfferOrCompleteDemand(clean, false);
     if (dmSaveCheck.shouldSave) {
       const saveRes = await saveDmListingAndCheckMatches({

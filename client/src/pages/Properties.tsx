@@ -25,8 +25,7 @@ import {
   Building2, 
   Home, 
   RefreshCw,
-  Link2,
-  Camera
+  Link2
 } from 'lucide-react';
 import { ScrollReveal } from '@/components/ScrollReveal';
 import { useAuth } from '@/_core/hooks/useAuth';
@@ -70,8 +69,6 @@ export default function Properties() {
   const [activeFilter, setActiveFilter] = useState<FilterType>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [cityFilter, setCityFilter] = useState('');
-  const [debouncedCity, setDebouncedCity] = useState('');
   const [onlyWithPhotos, setOnlyWithPhotos] = useState(false);
   const [transactionFilter, setTransactionFilter] = useState<string>('all');
   const [sortBy, setSortBy] = useState<'recommended' | 'recent' | 'price_asc' | 'price_desc' | 'area_desc'>('recommended');
@@ -98,25 +95,22 @@ export default function Properties() {
     setIsPublishOpen(true);
   };
 
-  // Debounce para búsqueda y ciudad en tiempo real
   useEffect(() => {
     const handler = setTimeout(() => {
       setDebouncedSearch(searchQuery.trim());
-      setDebouncedCity(cityFilter.trim());
     }, 280);
     return () => clearTimeout(handler);
-  }, [searchQuery, cityFilter]);
+  }, [searchQuery]);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeFilter, transactionFilter, debouncedSearch, debouncedCity, onlyWithPhotos, sortBy, pageSize]);
+  }, [activeFilter, transactionFilter, debouncedSearch, onlyWithPhotos, sortBy, pageSize]);
 
   // Consulta paginada en PostgreSQL priorizando publicaciones completas con fotos propias
   const { data: catalogData, isLoading, isFetching, refetch } = trpc.properties.listCatalog.useQuery({
     type: activeFilter === 'all' ? undefined : activeFilter,
     transactionType: transactionFilter === 'all' ? undefined : transactionFilter,
     search: debouncedSearch || undefined,
-    city: debouncedCity || undefined,
     onlyWithPhotos: onlyWithPhotos || undefined,
     sortBy,
     page: currentPage,
@@ -256,17 +250,7 @@ export default function Properties() {
               </label>
             </div>
 
-            {/* Controles de Ciudad, Fotos, Transacción y Ordenamiento Ergonómicos */}
             <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full xl:w-auto sm:justify-end">
-              <input
-                type="text"
-                aria-label="Filtrar por ciudad"
-                placeholder="Ciudad"
-                value={cityFilter}
-                onChange={(e) => setCityFilter(e.target.value)}
-                className="w-36 sm:w-40 bg-zinc-900/90 border border-white/10 rounded-xl px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-primary/60"
-              />
-
               <button
                 type="button"
                 aria-pressed={onlyWithPhotos}
@@ -276,10 +260,9 @@ export default function Properties() {
                     ? 'bg-primary/20 text-primary border-primary/50'
                     : 'bg-zinc-900/90 text-zinc-300 border-white/10 hover:text-white'
                 }`}
-                title="Mostrar únicamente inmuebles con fotografías propias cargadas"
+                title="Mostrar solo inmuebles que ya tienen fotos"
               >
-                <Camera className="w-3.5 h-3.5" />
-                <span>Con fotos</span>
+                Solo con fotos
               </button>
 
               {/* Filtro de Negocio */}
@@ -309,7 +292,7 @@ export default function Properties() {
                   onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
                   className="min-w-0 bg-transparent text-zinc-200 text-xs font-bold cursor-pointer"
                 >
-                  <option value="recommended" className="bg-zinc-900 text-white">Destacados (Con Fotos)</option>
+                  <option value="recommended" className="bg-zinc-900 text-white">Destacados</option>
                   <option value="recent" className="bg-zinc-900 text-white">Más Recientes</option>
                   <option value="price_asc" className="bg-zinc-900 text-white">Menor Precio</option>
                   <option value="price_desc" className="bg-zinc-900 text-white">Mayor Precio</option>
@@ -384,11 +367,10 @@ export default function Properties() {
                 </div>
               </div>
 
-              {(debouncedSearch || debouncedCity || onlyWithPhotos || activeFilter !== 'all' || transactionFilter !== 'all') && (
+              {(debouncedSearch || onlyWithPhotos || activeFilter !== 'all' || transactionFilter !== 'all') && (
                 <button
                   onClick={() => {
                     setSearchQuery('');
-                    setCityFilter('');
                     setOnlyWithPhotos(false);
                     setActiveFilter('all');
                     setTransactionFilter('all');
@@ -415,12 +397,11 @@ export default function Properties() {
                 No se encontraron ofertas con estos criterios
               </h3>
               <p className="text-zinc-400 text-xs max-w-md mx-auto mb-6">
-                Intenta ajustando el micro-barrio o seleccionando "Todos" para explorar todo el inventario auditado.
+                Prueba con otra ciudad o zona, o restablece los filtros para ver todas las ofertas.
               </p>
               <button
                 onClick={() => {
                   setSearchQuery('');
-                  setCityFilter('');
                   setOnlyWithPhotos(false);
                   setActiveFilter('all');
                   setTransactionFilter('all');

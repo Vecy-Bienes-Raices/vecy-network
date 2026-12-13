@@ -1,4 +1,55 @@
-import { users, userSubscriptions } from "../../drizzle/schema";
+import { inArray, sql } from "drizzle-orm";
+import { properties, requirements, users, userSubscriptions } from "../../drizzle/schema";
+
+export const CATALOG_FRESHNESS_DAYS = 15;
+const millisecondsPerDay = 24 * 60 * 60 * 1000;
+
+type StorePublicationTable = typeof properties | typeof requirements;
+type StorePublicationDates = {
+  fechaUltimaPublicacion?: Date | string | null;
+  updatedAt?: Date | string | null;
+  createdAt?: Date | string | null;
+};
+
+function storePublicationCutoff(now: Date): Date {
+  return new Date(now.getTime() - CATALOG_FRESHNESS_DAYS * millisecondsPerDay);
+}
+
+export function storePublicationDateSql(table: StorePublicationTable) {
+  return sql`COALESCE(${table.fechaUltimaPublicacion}, ${table.updatedAt}, ${table.createdAt})`;
+}
+
+export function storePublicationWithinWindowSql(table: StorePublicationTable, now: Date) {
+  return sql`${storePublicationDateSql(table)} >= ${storePublicationCutoff(now).toISOString()}::timestamp`;
+}
+
+export function isStorePublicationCurrent(record: StorePublicationDates, now: Date): boolean {
+  const published = record.fechaUltimaPublicacion ?? record.updatedAt ?? record.createdAt;
+  return published != null && new Date(published).getTime() >= storePublicationCutoff(now).getTime();
+}
+
+export async function filterCurrentStoreSnapshots<T extends { publishedAt?: string }>(
+  db: any,
+  table: StorePublicationTable,
+  snapshots: T[],
+  getId: (snapshot: T) => number,
+  now: Date,
+): Promise<T[]> {
+  if (snapshots.length === 0) return snapshots;
+
+  // Una ficha vinculada conserva la vigencia de su publicación. Una ficha que solo
+  // existe en la Bolsa usa la fecha de aprobación que la hizo pública.
+  const rows: Array<StorePublicationDates & { id: number }> = await db.select({
+    id: table.id,
+    fechaUltimaPublicacion: table.fechaUltimaPublicacion,
+    updatedAt: table.updatedAt,
+    createdAt: table.createdAt,
+  }).from(table).where(inArray(table.id, snapshots.map(getId)));
+  const datesById = new Map(rows.map(row => [row.id, row]));
+  return snapshots.filter(snapshot =>
+    isStorePublicationCurrent(datesById.get(getId(snapshot)) ?? { createdAt: snapshot.publishedAt }, now),
+  );
+}
 
 export const RECOMMENDED_PUBLIC_PLAN_CODE = "inmobiliaria_growth" as const;
 export const PUBLIC_STORE_ELIGIBLE_PLAN_CODES = new Set<string>([

@@ -287,7 +287,7 @@ describe("JanIA Bloque 1 (v34.51) — Catálogo Real, Agenda Pro en DM, Cascada 
     expect(dmSrc).toContain("properties.visibilityScope");
     expect(dmSrc).toContain("requirements.publishToReqStore");
     expect(dmSrc).toContain("totalDemandasEncontradas");
-    expect(propsRouterSrc).toContain("INTERVAL '15 days'");
-    expect(janiaRouterSrc).toContain("INTERVAL '15 days'");
+    expect(propsRouterSrc).toContain("storePublicationWithinWindowSql(properties, now)");
+    expect(janiaRouterSrc).toContain("storePublicationWithinWindowSql(requirements, now)");
   });
 });

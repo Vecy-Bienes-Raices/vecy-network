@@ -156,6 +156,7 @@ import {
 } from "../routers/properties";
 import {
   approveCleanOfferVersion,
+  reloadCleanListingsFromPersistence,
   resetCleanListingPilotStateForTests,
   submitDemandForCleanReview,
   submitOfferForCleanReview,
@@ -172,6 +173,7 @@ import {
 import { resetBolsaPilotServiceForTests } from "../_core/bolsaPilotService";
 import { extractTextSnippetsFromPdfBuffer } from "../_core/ctlTitleStudyService";
 import { injectOpenGraphMeta, resolveOpenGraphMeta } from "../_core/ogMetaService";
+import { extractPropertyFromHtml } from "../_core/urlImportService";
 
 function makeCaller(user: { id: number; role: string; name: string; email: string } | null) {
   return appRouter.createCaller({
@@ -237,6 +239,157 @@ describe("Ofertas limpias por enlace de grupo y Demandas públicas sin anunciant
 
   afterAll(() => {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
+  });
+
+  it("Ofertas y Demandas aplican los mismos 15 días incluso con fichas limpias aprobadas", async () => {
+    const now = new Date("2026-12-12T16:00:00.000Z");
+    const boundary = new Date("2026-11-27T16:00:00.000Z");
+    const expired = new Date(boundary.getTime() - 1);
+    const vecyOrigin = { origenTipo: "web_admin_unified" };
+
+    const approveSnapshots = async (propertyId: number, requirementId: number) => {
+      const media = {
+        mediaId: "vcm_0123456789abcdef",
+        photoUrl: "/api/bolsa/media/vcm_0123456789abcdef",
+        thumbUrl: "/api/bolsa/media/vcm_0123456789abcdef?variant=thumb",
+        exifStripped: true,
+        mimeType: "image/jpeg",
+        bytes: 0,
+      };
+      const property = await submitOfferForCleanReview({
+        propertyId, propertyType: "house", transactionType: "venta", city: "Chía", generalZone: "Zona rural",
+        title: "Casa ficticia con jardín", description: "Casa rural de tres habitaciones.",
+        inspectionInput: { title: "Casa ficticia con jardín", photos: [media.photoUrl] },
+        approvedMedia: [media], autoApproveIfCleanByAdmin: "Administración de prueba",
+        privateExpediente: { propertyId, capturingAgentId: 1, ...vecyOrigin },
+      });
+      const demand = await submitDemandForCleanReview({
+        requirementId, propertyType: "house", transactionType: "venta", city: "Chía", generalZone: "Zona rural",
+        summary: "Casa con jardín", budgetMax: "500000000", autoApproveIfCleanByAdmin: "Administración de prueba",
+        privateExpediente: { requirementId, userId: 1, ...vecyOrigin },
+      });
+      expect([property.status, demand.status]).toEqual(["approved", "approved"]);
+    };
+
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(expired);
+      await approveSnapshots(9305, 9405);
+
+      vi.setSystemTime(now);
+      const publicationDates = [now, boundary, expired, now];
+      publicationDates.forEach((published, index) => {
+        const dates = { fechaUltimaPublicacion: published, updatedAt: now, createdAt: expired };
+        memState.properties.push({
+          id: 9301 + index, agentId: 1, name: "Casa ficticia", propertyType: "house", city: "Chía",
+          available: true, republishToVecyStore: true, visibilityScope: "public_and_agent",
+          ...vecyOrigin, ...dates,
+        });
+        memState.requirements.push({
+          id: 9401 + index, userId: 1, name: "Demanda ficticia", tipoInmuebleDeseado: "house",
+          status: "active", publishToReqStore: true, ...vecyOrigin, ...dates,
+        });
+      });
+      // Aprobar una copia hoy no renueva un registro que ya tiene fecha de publicación propia.
+      await approveSnapshots(9303, 9403);
+      await approveSnapshots(9306, 9406);
+      const admin = makeCaller({ id: 1, role: "admin", name: "Administración de prueba", email: "admin@example.test" });
+      await admin.bolsaPilot.approveCleanOffer({ propertyId: 9305 });
+      await admin.bolsaPilot.approveCleanDemand({ requirementId: 9405 });
+
+      const visitor = makeCaller(null);
+      const [catalog, offers, demands] = await Promise.all([
+        visitor.properties.listCatalog({}), visitor.properties.list({}), visitor.janIA.listActiveRequirements({}),
+      ]);
+      expect(catalog.items.map(item => item.id)).toEqual([9301, 9302, 9304, 9306]);
+      expect(offers.map(item => item.id)).toEqual([9301, 9302, 9304, 9306]);
+      expect(demands.map(item => item.id)).toEqual([9401, 9402, 9404, 9406]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("conserva las características del enlace en la ficha aprobada y después de recargarla", async () => {
+    const sourceUrl = "https://fichas.example/FICTICIA?contacto=0";
+    const internal = [
+      "Baño auxiliar", "Balcón", "Chimenea", "Cocina tradicional", "Comedor auxiliar", "Depósito",
+      "Estudio", "Sala de estar", "Cuarto de herramientas", "Vista panorámica", "Zona de lavandería",
+    ];
+    const external = ["Pesebrera", "Parqueadero de visitantes", "Senderos ecológicos", "Zona BBQ", "Zonas verdes"];
+    const attachment = "https://fotos.example/portada.jpg";
+    const privateEmail = "origen@example.test";
+    const html = `<script>window.__FICHA__ = ${JSON.stringify({
+      asesor: { email: privateEmail },
+      inmueble: {
+        titulo: "Finca ficticia para pruebas",
+        descripcion: "Finca ganadera con piscina en una zona rural.",
+        tipo_inmueble: "Finca",
+        tipo_negocio: "Venta",
+        precios: { venta: 3500000000 },
+        areas: { lote: 280000, construida: 300 },
+        detalles: { habitaciones: 8, banos: 9, parqueaderos: 1 },
+        ubicacion: { ciudad: "La Cumbre", departamento: "Valle del Cauca" },
+        caracteristicas: {
+          internas: [...internal, "Chimenea", { texto: "Objeto inválido" }],
+          externas: [...external, `Contacto: ${privateEmail}`, "WhatsApp 3158889900"],
+        },
+        imagenes: [{ url: attachment, orden: 1 }],
+      },
+    })};</script>`;
+    const publicImport = extractPropertyFromHtml(html, sourceUrl);
+    expect(publicImport.data).toMatchObject({
+      propertyType: "farm", price: "3500000000", areaTotal: "280000", areaConstruida: "300",
+      selectedInternas: internal, selectedExternas: external, images: [],
+    });
+
+    vi.stubEnv("VECY_PILOT_PERSIST_FILE", path.join(tmpRoot, "feature-groups.json"));
+    try {
+      const image = makeExifDirtyJpegBuffer();
+      const fetchImageBuffer = vi.fn(async () => ({ buffer: image, mimeType: "image/jpeg" }));
+      const input = {
+        sourceType: "compatible_url",
+        actorUserId: 1,
+        actorRole: "admin",
+        actorName: "Administración ficticia",
+        intakeChannel: "mesa_coincidencias",
+        inventoryOrigin: "aliado",
+        diffusionAuthorized: true,
+        photosAuthorized: true,
+        sourceUrl,
+        prefetchedHtml: html,
+        fetchImageBuffer,
+      } as const;
+      const draft = await prepareAuthorizedOfferDraft(input);
+      const { propertyId } = draft;
+      expect(draft).toMatchObject({ status: "pending_review", galleryComplete: true, recoveredPhotosCount: 1 });
+      expect(fetchImageBuffer).toHaveBeenCalledTimes(1);
+      expect(fetchImageBuffer).toHaveBeenCalledWith(attachment);
+      const visitor = makeCaller(null);
+      const agent = makeCaller({ id: 201, role: "agent", name: "Agente ficticio", email: "agente@example.test" });
+      await expectTrpcCode(agent.bolsaPilot.prepareAuthorizedDraft({
+        sourceType: "compatible_url", intakeChannel: "mesa_coincidencias", photosAuthorized: true, sourceUrl,
+      }), "FORBIDDEN");
+      await expectTrpcCode(visitor.properties.getById({ id: propertyId }), "NOT_FOUND");
+      const admin = makeCaller({ id: 1, role: "admin", name: "Administración ficticia", email: "admin@example.test" });
+      await admin.bolsaPilot.approveCleanOffer({ propertyId });
+      resetDraftImportCounterForTests();
+      await reloadCleanListingsFromPersistence();
+      expect((await prepareAuthorizedOfferDraft(input)).propertyId).not.toBe(propertyId);
+
+      const detail = await visitor.properties.getById({ id: propertyId });
+      const catalog = await visitor.properties.listCatalog({});
+      const offer = (await visitor.bolsaPilot.listCleanOffers()).find(offer => offer.propertyId === propertyId);
+      const amenities = { caracteristicasInternas: internal, caracteristicasExternas: external };
+      expect(detail.amenities).toMatchObject(amenities);
+      expect(catalog.items.find(item => item.id === propertyId)?.amenities).toMatchObject(amenities);
+      expect(offer).toMatchObject({ featureGroups: { internal, external }, features: [...internal, ...external] });
+      const payload = JSON.stringify({ detail, catalog, offer });
+      for (const privateValue of [privateEmail, "3158889900", sourceUrl, attachment]) {
+        expect(payload).not.toContain(privateValue);
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("1. Oferta llegada de grupo por enlace limpio: recupera fotos del enlace, aprueba y oculta origen/grupo/autor/contactos", async () => {

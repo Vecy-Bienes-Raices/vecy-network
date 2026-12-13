@@ -17,10 +17,13 @@ import { buscarLugarColombia } from "../_core/colombia-geography";
 import { extractFallbackDataFromText } from "../_core/janIA";
 import { sanitizePropertyForPublicResponse } from "../../shared/antiBypassSanitizer";
 import {
+  filterCurrentStoreSnapshots,
   isGroupOrWhatsAppExtractedRecord,
   isPropertyPubliclyVisible,
   isPropertyPubliclyVisibleInDb,
+  isStorePublicationCurrent,
   loadPublicVisibilityContext,
+  storePublicationWithinWindowSql,
 } from "../_core/publicVisibilityPolicy";
 import {
   getApprovedCleanOfferByPropertyId,
@@ -161,6 +164,8 @@ const propertyFields = {
   origenNombre: properties.origenNombre,
   canonicalExternalId: properties.canonicalExternalId,
   createdAt: properties.createdAt,
+  updatedAt: properties.updatedAt,
+  fechaUltimaPublicacion: properties.fechaUltimaPublicacion,
 };
 
 function stripInternalVisibilityFields<T extends Record<string, any>>(item: T): T {
@@ -176,6 +181,17 @@ function stripInternalVisibilityFields<T extends Record<string, any>>(item: T): 
     ...rest
   } = item;
   return rest as T;
+}
+
+function cleanOfferAmenities(clean: CleanOfferPublicView) {
+  return {
+    caracteristicas: clean.features,
+    ...(clean.featureGroups && {
+      caracteristicasInternas: clean.featureGroups.internal,
+      caracteristicasExternas: clean.featureGroups.external,
+    }),
+    fichaTecnicaPdfUrl: clean.pdfUrl,
+  };
 }
 
 function applyApprovedCleanOfferProjection<T extends Record<string, any>>(item: T): T {
@@ -207,8 +223,7 @@ function applyApprovedCleanOfferProjection<T extends Record<string, any>>(item: 
     agentId: null,
     amenities: {
       ...rawAmenities,
-      caracteristicas: clean.features,
-      fichaTecnicaPdfUrl: clean.pdfUrl,
+      ...cleanOfferAmenities(clean),
     },
     cleanPublicRef: clean.publicRef,
     cleanPdfUrl: clean.pdfUrl,
@@ -246,10 +261,7 @@ function mapApprovedCleanOfferToPublicPropertyRow(clean: CleanOfferPublicView) {
     standByDirectoVecy: true,
     aceptaTerceria: true,
     estadoComercial: "Disponible",
-    amenities: {
-      caracteristicas: clean.features,
-      fichaTecnicaPdfUrl: clean.pdfUrl,
-    },
+    amenities: cleanOfferAmenities(clean),
     images: clean.approvedPhotos,
     videoUrl: null,
     republishToVecyStore: true,
@@ -257,7 +269,7 @@ function mapApprovedCleanOfferToPublicPropertyRow(clean: CleanOfferPublicView) {
     sourcePortal: null,
     agentId: null,
     agencyId: null,
-    createdAt: new Date(),
+    createdAt: clean.publishedAt ? new Date(clean.publishedAt) : null,
     cleanPublicRef: clean.publicRef,
     cleanPdfUrl: clean.pdfUrl,
     cleanThumbnails: clean.approvedThumbnails,
@@ -710,7 +722,7 @@ const storeListInputSchema = z.object({
   offset: z.number().min(0).default(0),
 });
 
-function buildStoreWhereConditions(input?: z.infer<typeof storeListInputSchema>) {
+function buildStoreWhereConditions(input: z.infer<typeof storeListInputSchema> | undefined, now: Date) {
   const whereConditions = [];
 
   if (input?.search) {
@@ -784,11 +796,7 @@ function buildStoreWhereConditions(input?: z.infer<typeof storeListInputSchema>)
       isNull(properties.visibilityScope)
     )
   );
-  // Regla Doctrinal v32.58 + v34.25: Inmuebles del portal web vigentes siempre;
-  // ofertas de grupos/redes vigentes máximo 15 días con sus actualizaciones/republicaciones
-  whereConditions.push(
-    sql`(${properties.origenTipo} = 'web_admin_unified' OR ${properties.canonicalExternalId} LIKE 'VECY:%' OR ${properties.origenTipo} IS NULL OR COALESCE(${properties.fechaUltimaPublicacion}, ${properties.updatedAt}, ${properties.createdAt}) >= NOW() - INTERVAL '15 days')`
-  );
+  whereConditions.push(storePublicationWithinWindowSql(properties, now));
 
   return whereConditions;
 }
@@ -817,6 +825,17 @@ function getStoreOrderBy(sortBy: string | undefined) {
   }
 }
 
+async function listCurrentCleanOfferRows(
+  db: NonNullable<Awaited<ReturnType<typeof getDb>>>,
+  seenIds: Set<number>,
+  input: Partial<z.infer<typeof storeListInputSchema>> | undefined,
+  now: Date,
+) {
+  const snapshots = listApprovedCleanOffers().filter(clean => !seenIds.has(clean.propertyId));
+  const current = await filterCurrentStoreSnapshots(db, properties, snapshots, clean => clean.propertyId, now);
+  return current.map(mapApprovedCleanOfferToPublicPropertyRow).filter(row => matchesPublicCatalogFilters(row, input));
+}
+
 export const propertiesRouter = router({
   // --- PUBLIC ---
   list: publicProcedure
@@ -825,9 +844,10 @@ export const propertiesRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
 
-      const whereConditions = buildStoreWhereConditions(input);
+      const now = new Date();
+      const whereConditions = buildStoreWhereConditions(input, now);
       const orderClauses = getStoreOrderBy(input?.sortBy || "recommended");
-      const visibilityCtx = await loadPublicVisibilityContext(db);
+      const visibilityCtx = await loadPublicVisibilityContext(db, now);
 
       const rawItems = await db
         .select(propertyFields)
@@ -839,14 +859,11 @@ export const propertiesRouter = router({
       const limit = input?.limit || 100;
       const seenIds = new Set<number>();
       const visibleDbItems = rawItems.filter((item) => {
-        const ok = isPropertyPubliclyAllowedWithCleanGate(item, visibilityCtx);
+        const ok = isStorePublicationCurrent(item, now) && isPropertyPubliclyAllowedWithCleanGate(item, visibilityCtx);
         if (ok) seenIds.add(Number(item.id));
         return ok;
       });
-      const extraApprovedClean = listApprovedCleanOffers()
-        .filter((clean) => !seenIds.has(clean.propertyId))
-        .map(mapApprovedCleanOfferToPublicPropertyRow)
-        .filter((row) => matchesPublicCatalogFilters(row, input));
+      const extraApprovedClean = await listCurrentCleanOfferRows(db, seenIds, input, now);
 
       const combinedVisible = [
         ...visibleDbItems.map((item) =>
@@ -878,13 +895,12 @@ export const propertiesRouter = router({
       const pageSize = input?.pageSize ?? 12;
       const offset = (page - 1) * pageSize;
 
-      const whereConditions = buildStoreWhereConditions(
-        input ? { ...input, limit: pageSize, offset } : undefined
-      );
+      const now = new Date();
+      const whereConditions = buildStoreWhereConditions(input ? { ...input, limit: pageSize, offset } : undefined, now);
       const whereExpr = whereConditions.length > 0 ? and(...whereConditions) : undefined;
       const orderClauses = getStoreOrderBy(input?.sortBy || "recommended");
       const [visibilityCtx, rawItems] = await Promise.all([
-        loadPublicVisibilityContext(db),
+        loadPublicVisibilityContext(db, now),
         db
           .select(propertyFields)
           .from(properties)
@@ -894,14 +910,11 @@ export const propertiesRouter = router({
 
       const seenIds = new Set<number>();
       const visibleDbItems = rawItems.filter((item) => {
-        const ok = isPropertyPubliclyAllowedWithCleanGate(item, visibilityCtx);
+        const ok = isStorePublicationCurrent(item, now) && isPropertyPubliclyAllowedWithCleanGate(item, visibilityCtx);
         if (ok) seenIds.add(Number(item.id));
         return ok;
       });
-      const extraApprovedClean = listApprovedCleanOffers()
-        .filter((clean) => !seenIds.has(clean.propertyId))
-        .map(mapApprovedCleanOfferToPublicPropertyRow)
-        .filter((row) => matchesPublicCatalogFilters(row, input));
+      const extraApprovedClean = await listCurrentCleanOfferRows(db, seenIds, input, now);
 
       const allCombined = [
         ...visibleDbItems.map((item) =>
@@ -931,7 +944,8 @@ export const propertiesRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
 
-      const now = Date.now();
+      const nowDate = new Date();
+      const now = nowDate.getTime();
       const cached = propertyGetByIdCache.get(input.id);
       let result: any;
       if (cached && cached.expiresAt > now) {
@@ -940,7 +954,11 @@ export const propertiesRouter = router({
         const item = await db.select().from(properties).where(eq(properties.id, input.id)).limit(1);
         if (item.length === 0) {
           const cleanOnly = !isAdmin ? getApprovedCleanOfferByPropertyId(input.id) : null;
-          if (cleanOnly && !isOfferBlockedOrRevokedByCleanGate(input.id)) {
+          if (
+            cleanOnly &&
+            !isOfferBlockedOrRevokedByCleanGate(input.id) &&
+            isStorePublicationCurrent({ createdAt: cleanOnly.publishedAt }, nowDate)
+          ) {
             return mapApprovedCleanOfferToPublicPropertyRow(cleanOnly);
           }
           throw new TRPCError({ code: "NOT_FOUND" });
@@ -961,9 +979,20 @@ export const propertiesRouter = router({
       }
 
       if (!isAdmin) {
+        const cleanApproved = getApprovedCleanOfferByPropertyId(result.id);
         const hasApprovedCleanVersion =
-          Boolean(getApprovedCleanOfferByPropertyId(result.id)) &&
+          Boolean(cleanApproved) &&
           !isOfferBlockedOrRevokedByCleanGate(result.id);
+
+        const hasExplicitDates =
+          result.fechaUltimaPublicacion != null ||
+          result.updatedAt != null ||
+          result.createdAt != null;
+        const isCurrentPublication = hasExplicitDates
+          ? isStorePublicationCurrent(result, nowDate)
+          : cleanApproved?.publishedAt
+            ? isStorePublicationCurrent({ createdAt: cleanApproved.publishedAt }, nowDate)
+            : true;
 
         if (!hasApprovedCleanVersion) {
           if (isGroupOrWhatsAppExtractedRecord(result)) {
@@ -974,11 +1003,16 @@ export const propertiesRouter = router({
             result.agentId != null &&
             Number(ctx.user!.id) === Number(result.agentId);
           if (!isOwnDirectOwner) {
+            if (!isCurrentPublication) {
+              throw new TRPCError({ code: "NOT_FOUND" });
+            }
             const publiclyVisible = await isPropertyPubliclyVisibleInDb(db, result);
             if (!publiclyVisible || isOfferBlockedOrRevokedByCleanGate(result.id)) {
               throw new TRPCError({ code: "NOT_FOUND" });
             }
           }
+        } else if (!isCurrentPublication) {
+          throw new TRPCError({ code: "NOT_FOUND" });
         }
       }
 

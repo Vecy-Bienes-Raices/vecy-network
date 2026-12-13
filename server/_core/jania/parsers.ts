@@ -1894,6 +1894,9 @@ export async function getTimeOfDayGreetingForUser(phone: string, realName: strin
 
 export function resolveContactPhone(userId: string, rawText?: string, userName?: string, extractedPhone?: string): string {
   const cleanUserId = userId.split(':')[0].split('@')[0];
+  if (/^(?:web-|guest-)/i.test(cleanUserId)) {
+    return cleanUserId;
+  }
   const isLid = isLidIdentifier(cleanUserId) || userId.includes('@lid');
 
   // 1. Prioridad Máxima: Si en el texto viene un teléfono explícito

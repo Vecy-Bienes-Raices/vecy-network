@@ -23,11 +23,25 @@ export default function AdminBolsaPilot() {
   const utils = trpc.useUtils();
   const deskQuery = trpc.bolsaPilot.adminListDesk.useQuery();
   const [simCommission, setSimCommission] = useState<string>("15000000");
+  const [sourceUrl, setSourceUrl] = useState("");
+  const [authorized, setAuthorized] = useState(false);
+
+  const prepareDraft = trpc.bolsaPilot.prepareAuthorizedDraft.useMutation({
+    onSuccess: (draft) => {
+      toast.success(`${draft.publicRef} guardada para revisión`);
+      setSourceUrl("");
+      setAuthorized(false);
+      void utils.bolsaPilot.adminListDesk.invalidate();
+    },
+    onError: (err) => toast.error(err.message),
+  });
 
   const approveOffer = trpc.bolsaPilot.approveCleanOffer.useMutation({
     onSuccess: () => {
       toast.success("Ficha limpia aprobada");
       void utils.bolsaPilot.adminListDesk.invalidate();
+      void utils.properties.listCatalog.invalidate();
+      void utils.properties.getById.invalidate();
     },
     onError: (err) => toast.error(err.message),
   });
@@ -91,6 +105,50 @@ export default function AdminBolsaPilot() {
         <h3 className="text-sm font-bold text-white uppercase tracking-wider">
           1. Fichas candidatas / aprobadas ({data.offers.length})
         </h3>
+        <form
+          className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!authorized || !sourceUrl.trim() || prepareDraft.isPending) return;
+            prepareDraft.mutate({
+              sourceType: "compatible_url",
+              intakeChannel: "mesa_coincidencias",
+              inventoryOrigin: "aliado",
+              sourceUrl: sourceUrl.trim(),
+              photosAuthorized: true,
+              diffusionAuthorized: true,
+            });
+          }}
+        >
+          <label className="block text-xs font-bold text-zinc-200">
+            Enlace de la ficha
+            <input
+              type="url"
+              required
+              maxLength={600}
+              value={sourceUrl}
+              onChange={(event) => setSourceUrl(event.target.value)}
+              className="mt-1.5 block min-h-11 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 text-sm text-white"
+            />
+          </label>
+          <label className="flex items-start gap-2 text-xs text-zinc-300">
+            <input
+              type="checkbox"
+              required
+              checked={authorized}
+              onChange={(event) => setAuthorized(event.target.checked)}
+              className="accent-primary"
+            />
+            Tengo autorización para republicar la ficha y sus fotos.
+          </label>
+          <button
+            type="submit"
+            disabled={!authorized || !sourceUrl.trim() || prepareDraft.isPending}
+            className="btn-gold min-h-11 px-4 text-xs font-bold disabled:opacity-40"
+          >
+            {prepareDraft.isPending ? "Importando…" : "Importar ficha"}
+          </button>
+        </form>
         {data.offers.map((o) => {
           const badge = statusBadgeInfo(o.status);
           return (
@@ -113,6 +171,16 @@ export default function AdminBolsaPilot() {
                 </span>
               </div>
               <div className="font-bold text-white text-sm">{o.title}</div>
+              {o.featureGroups && (
+                <div className="text-xs text-zinc-300 space-y-1">
+                  {o.featureGroups.internal.length > 0 && (
+                    <p><strong>Internas</strong> · {o.featureGroups.internal.join(" · ")}</p>
+                  )}
+                  {o.featureGroups.external.length > 0 && (
+                    <p><strong>Externas</strong> · {o.featureGroups.external.join(" · ")}</p>
+                  )}
+                </div>
+              )}
               {(o.privateExpediente?.origenNombre || o.privateExpediente?.sourceUrl) && (
                 <div className="text-[11px] text-zinc-400 break-all">
                   Expediente privado (origen):{" "}
@@ -120,6 +188,11 @@ export default function AdminBolsaPilot() {
                     .filter(Boolean)
                     .join(" · ")}
                 </div>
+              )}
+              {o.privateExpediente?.sourceUrl && /^https:\/\//i.test(o.privateExpediente.sourceUrl) && (
+                <a href={o.privateExpediente.sourceUrl} target="_blank" rel="noreferrer" className="inline-block text-xs text-primary underline">
+                  Revisar ficha de origen
+                </a>
               )}
               {o.findings.length > 0 && (
                 <div className="text-xs text-red-300">Hallazgos: {o.findings.join(" | ")}</div>

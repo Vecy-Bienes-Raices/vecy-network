@@ -31,6 +31,7 @@ import { findDivipolaInText, lookupDivipolaMunicipality } from "./divipola";
 import { deducirGeografiaTripartita } from "./geography";
 import { extractFallbackDataFromText, isPhoneNumberNotPrice } from "./janIA";
 import { findVeredaInText } from "./veredas-lookup";
+import { stripExternalBrokerContactsFromText } from "../../shared/antiBypassSanitizer";
 
 export type SupportedPortalName =
   | "Wasi"
@@ -657,6 +658,32 @@ interface StructuredExtractCandidate {
   sourcesUsed: string[];
 }
 
+function readEmbeddedListing($: cheerio.CheerioAPI) {
+  for (const script of $("script").toArray()) {
+    const json = $(script).html()?.match(/^\s*window\.__FICHA__\s*=\s*(\{[\s\S]*\})\s*;?\s*$/)?.[1];
+    if (!json) continue;
+    try {
+      const listing = JSON.parse(json)?.inmueble;
+      if (listing && typeof listing === "object" && !Array.isArray(listing)) return listing;
+    } catch {
+      // El contenido debe ser JSON. La importación continúa con las otras fuentes.
+    }
+  }
+}
+
+function readEmbeddedFeatureLabels(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const labels = value.slice(0, 100).flatMap((entry: unknown) => {
+    if (typeof entry !== "string") return [];
+    const label = entry.trim().replace(/\s+/g, " ");
+    const clean = scrubCompetitorAndContactInfo(stripExternalBrokerContactsFromText(label));
+    return label && label.length <= 160 && label === clean && !/[<>@]|\b(?:tel|mailto):/i.test(label)
+      ? [label]
+      : [];
+  });
+  return [...new Map(labels.map(label => [normKey(label), label])).values()];
+}
+
 function flattenJsonLdNodes(parsed: unknown): Record<string, any>[] {
   const nodes: Record<string, any>[] = [];
   const visit = (item: unknown) => {
@@ -882,6 +909,31 @@ export function extractPropertyFromHtml(
     sourcesUsed: [],
   };
 
+  const embeddedListing = readEmbeddedListing($);
+  if (embeddedListing) {
+    const { precios, areas, detalles, ubicacion } = embeddedListing;
+    Object.assign(structured, extractFromObjectCandidate({
+      title: embeddedListing.titulo,
+      description: embeddedListing.descripcion,
+      propertyType: embeddedListing.tipo_inmueble,
+      transactionType: embeddedListing.tipo_negocio,
+      salePrice: precios?.venta,
+      rentPrice: precios?.alquiler,
+      adminFee: precios?.administracion,
+      areaTotal: areas?.total ?? areas?.lote ?? areas?.construida,
+      bedrooms: detalles?.habitaciones,
+      bathrooms: detalles?.banos,
+      garages: detalles?.parqueaderos,
+      stratum: detalles?.estrato,
+      yearBuilt: detalles?.ano_construccion,
+      city: ubicacion?.ciudad,
+      department: ubicacion?.departamento,
+      neighborhood: ubicacion?.barrio || ubicacion?.zona,
+      images: embeddedListing.imagenes,
+    }));
+    if (structured.title || structured.description) structured.sourcesUsed.push("__FICHA__");
+  }
+
   // 1. Extraer __NEXT_DATA__ ANTES de limpiar <script>
   const nextDataRaw = $("#__NEXT_DATA__").html();
   if (nextDataRaw) {
@@ -994,6 +1046,7 @@ export function extractPropertyFromHtml(
     structured.salePrice ||
       structured.rentPrice ||
       structured.areaTotal ||
+      structured.sourcesUsed.includes("__FICHA__") ||
       structured.sourcesUsed.includes("__NEXT_DATA__") ||
       structured.sourcesUsed.includes("json-ld"),
   );
@@ -1214,7 +1267,9 @@ export function extractPropertyFromHtml(
       zone: locality || neighborhood || city,
       addressNeighborhood: neighborhood,
       areaTotal: areaTotalNum > 0 ? String(areaTotalNum) : "",
-      areaConstruida: areaTotalNum > 0 ? String(areaTotalNum) : "",
+      areaConstruida: embeddedListing
+        ? String(parseNumericValue(embeddedListing.areas?.construida) || areaTotalNum || "")
+        : areaTotalNum > 0 ? String(areaTotalNum) : "",
       areaPrivada: areaPrivateNum > 0 ? String(areaPrivateNum) : "",
       yearBuilt,
       bedrooms,
@@ -1228,8 +1283,8 @@ export function extractPropertyFromHtml(
       estarTv: 0,
       depositos: 0,
       piso: structured.floor || (colombianParsed.floor ? String(colombianParsed.floor) : ""),
-      selectedInternas,
-      selectedExternas,
+      selectedInternas: readEmbeddedFeatureLabels(embeddedListing?.caracteristicas?.internas) ?? selectedInternas,
+      selectedExternas: readEmbeddedFeatureLabels(embeddedListing?.caracteristicas?.externas) ?? selectedExternas,
       images: [], // CERO medios externos copiados
       videoUrl: null,
       republishToVecyStore: true,
@@ -1308,6 +1363,12 @@ export function extractLinkMediaCandidatesFromHtml(
       existing.suspicionReason = "Señal de marca de agua, logo, QR o contacto en la imagen del enlace";
     }
   };
+
+  const embeddedPhotos = readEmbeddedListing($)?.imagenes;
+  if (Array.isArray(embeddedPhotos)) {
+    declaredPhotoCount = embeddedPhotos.length || null;
+    for (const media of embeddedPhotos.slice(0, 12)) pushUrl(media?.url);
+  }
 
   const inspectJsonObjForImages = (root: unknown) => {
     const queue: unknown[] = [root];

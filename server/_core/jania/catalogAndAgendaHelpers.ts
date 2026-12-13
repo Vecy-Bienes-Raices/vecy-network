@@ -12,10 +12,11 @@ import {
   VECY_CANONICAL_AGENDA_URL,
 } from "../../../shared/agendaServices";
 import { filterPublicSafePropertyImages } from "../../../shared/antiBypassSanitizer";
+import { CATALOG_FRESHNESS_DAYS } from "../publicVisibilityPolicy";
 
 export const VECY_CANONICAL_PUBLIC_ORIGIN = "https://vecygroup.com";
 export const VECY_CANONICAL_REQUIREMENTS_URL = "https://vecygroup.com/requerimientos";
-export const CATALOG_FRESHNESS_DAYS = 15;
+export { CATALOG_FRESHNESS_DAYS } from "../publicVisibilityPolicy";
 
 const PROPERTY_TYPE_SYNONYMS: Array<{ enumValue: string; tokens: string[] }> = [
   {

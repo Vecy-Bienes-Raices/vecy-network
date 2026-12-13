@@ -4257,6 +4257,49 @@ Aplica de inmediato tu superpoder proactivo para enamorarlo y fidelizarlo:
     }
   }
 
+  // 📋 CONTINUAR BORRADOR INCREMENTAL ACTIVO ANTES DEL GUARDADO DIRECTO (para respuestas cortas)
+  if (!hasImage && !hasPdf) {
+    try {
+      const [{ getActiveRequirementDraft, handleIncrementalRequirementDraftTurn }, { getActiveOfferDraft, handleIncrementalOfferDraftTurn }] =
+        await Promise.all([import("../requirementDraftService"), import("../offerDraftService")]);
+      const [hasReqDraft, hasOfferDraft] = await Promise.all([
+        getActiveRequirementDraft(userId),
+        getActiveOfferDraft(userId),
+      ]);
+      if (hasReqDraft) {
+        const draftReply = await handleIncrementalRequirementDraftTurn({
+          userId,
+          userName,
+          displayName: displayName || realName,
+          messageText: clean,
+          isFounder: isEduardo || isJani,
+        });
+        if (draftReply) {
+          appendDmHistory(userId, "user", clean);
+          appendDmHistory(userId, "assistant", draftReply);
+          markUserGreetedToday(userId);
+          return draftReply;
+        }
+      } else if (hasOfferDraft) {
+        const offerDraftReply = await handleIncrementalOfferDraftTurn({
+          userId,
+          userName,
+          displayName: displayName || realName,
+          messageText: clean,
+          isFounder: isEduardo || isJani,
+        });
+        if (offerDraftReply) {
+          appendDmHistory(userId, "user", clean);
+          appendDmHistory(userId, "assistant", offerDraftReply);
+          markUserGreetedToday(userId);
+          return offerDraftReply;
+        }
+      }
+    } catch (activeDraftErr: any) {
+      console.warn("[dmHandler] Error continuando borrador activo en DM:", activeDraftErr?.message);
+    }
+  }
+
   // 🏠 GUARDADO DIRECTO DE INMUEBLES / DEMANDAS COMPLETAS DESDE CHAT PRIVADO DM A POSTGRESQL (v34.56)
   const dmDirectListingCheck = isDirectDmPropertyOfferOrCompleteDemand(clean, hasImage || hasPdf);
   if (dmDirectListingCheck.shouldSave && process.env.NODE_ENV !== "test") {
@@ -4332,6 +4375,26 @@ Aplica de inmediato tu superpoder proactivo para enamorarlo y fidelizarlo:
     }
   } catch (draftErr: any) {
     console.warn("[dmHandler] Error en ficha incremental de requerimiento:", draftErr?.message);
+  }
+
+  // 🏠 FICHA ULTRA-COMPLETA DE OFERTAS POR DM ("UNA SOLA PREGUNTA A LA VEZ" — v34.68):
+  try {
+    const { handleIncrementalOfferDraftTurn } = await import("../offerDraftService");
+    const offerDraftReply = await handleIncrementalOfferDraftTurn({
+      userId,
+      userName,
+      displayName: displayName || realName,
+      messageText: clean,
+      isFounder: isEduardo || isJani,
+    });
+    if (offerDraftReply) {
+      appendDmHistory(userId, "user", clean);
+      appendDmHistory(userId, "assistant", offerDraftReply);
+      markUserGreetedToday(userId);
+      return offerDraftReply;
+    }
+  } catch (offerDraftErr: any) {
+    console.warn("[dmHandler] Error en ficha incremental de oferta:", offerDraftErr?.message);
   }
 
   // Procesamiento con IA Pura (Gemini + JANIA_DM_TOOLS)

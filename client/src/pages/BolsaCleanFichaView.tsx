@@ -62,6 +62,12 @@ export default function BolsaCleanFichaView() {
   }
 
   const { offer, contactChannel } = linkQuery.data;
+  const featureSections = [
+    { title: "Características internas", items: offer.featureGroups?.internal || [] },
+    { title: "Características externas", items: offer.featureGroups?.external || [] },
+  ];
+  const groupedFeatures = new Set(featureSections.flatMap(section => section.items));
+  const otherFeatures = offer.features.filter(feature => !groupedFeatures.has(feature));
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 py-6 px-3 sm:px-6 overflow-x-hidden">
@@ -98,10 +104,22 @@ export default function BolsaCleanFichaView() {
             {offer.bedrooms != null && <span className="px-2 py-1 rounded bg-zinc-950 border border-zinc-800">{offer.bedrooms} alcobas</span>}
             {offer.bathrooms != null && <span className="px-2 py-1 rounded bg-zinc-950 border border-zinc-800">{offer.bathrooms} baños</span>}
             {offer.garages != null && <span className="px-2 py-1 rounded bg-zinc-950 border border-zinc-800">{offer.garages} garajes</span>}
-            {offer.features.map((f, i) => (
+            {otherFeatures.map((f, i) => (
               <span key={i} className="px-2 py-1 rounded bg-zinc-950 border border-zinc-800">{f}</span>
             ))}
           </div>
+          {featureSections.filter(section => section.items.length > 0).map(section => (
+            <section key={section.title} className="space-y-2">
+              <h2 className="text-xs font-bold text-zinc-200">{section.title}</h2>
+              <ul className="flex flex-wrap gap-2 text-xs text-zinc-300">
+                {section.items.map(feature => (
+                  <li key={feature} className="px-2 py-1 rounded bg-zinc-950 border border-zinc-800 break-words">
+                    {feature}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
             <button
               type="button"

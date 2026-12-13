@@ -1,5 +1,11 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
+import { properties, requirements } from "../../drizzle/schema";
+import { getDb } from "../db";
+import {
+  filterCurrentStoreSnapshots,
+  isStorePublicationCurrent,
+} from "../_core/publicVisibilityPolicy";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "../_core/trpc";
 import { getUserEffectiveEntitlements } from "../_core/planEntitlements";
 import {
@@ -34,12 +40,32 @@ import {
 import { completeOfferDraftPhotos, prepareAuthorizedOfferDraft } from "../_core/authorizedDraftImportService";
 
 export const bolsaPilotRouter = router({
-  listCleanOffers: publicProcedure.query(() => {
-    return listApprovedCleanOffers();
+  listCleanOffers: publicProcedure.query(async () => {
+    const snapshots = listApprovedCleanOffers();
+    const now = new Date();
+    try {
+      const db = await getDb();
+      if (db) {
+        return await filterCurrentStoreSnapshots(db, properties, snapshots, (item) => item.propertyId, now);
+      }
+    } catch {
+      // Fallback seguro a la fecha propia de publicación del snapshot cuando la BD no está disponible
+    }
+    return snapshots.filter((item) => isStorePublicationCurrent({ createdAt: item.publishedAt }, now));
   }),
 
-  listCleanDemands: publicProcedure.query(() => {
-    return listApprovedCleanDemands();
+  listCleanDemands: publicProcedure.query(async () => {
+    const snapshots = listApprovedCleanDemands();
+    const now = new Date();
+    try {
+      const db = await getDb();
+      if (db) {
+        return await filterCurrentStoreSnapshots(db, requirements, snapshots, (item) => item.requirementId, now);
+      }
+    } catch {
+      // Fallback seguro a la fecha propia de publicación del snapshot cuando la BD no está disponible
+    }
+    return snapshots.filter((item) => isStorePublicationCurrent({ createdAt: item.publishedAt }, now));
   }),
 
   resolveShareLink: publicProcedure
@@ -237,6 +263,11 @@ export const bolsaPilotRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin" && (
+        input.intakeChannel === "mesa_coincidencias" || input.intakeChannel === "grupo_enlace" || input.privateGroupId
+      )) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Solo Administración puede importar fichas de la Mesa o de grupos." });
+      }
       try {
         return await prepareAuthorizedOfferDraft({
           ...input,

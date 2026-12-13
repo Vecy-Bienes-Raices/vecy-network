@@ -93,8 +93,14 @@ export interface WebAgentLoopResult {
 export async function runWebAgentToolLoop(params: WebAgentLoopParams): Promise<WebAgentLoopResult> {
   const callLlm = params.invokeLlmFn ?? invokeLLM;
   const runTool = params.executeToolFn ?? executeJaniaDmTool;
-  const effectiveUserId = params.isAdmin && !String(params.userId || "").startsWith("web-admin-")
-    ? `web-admin-${params.userId}`
+  const rawUid = String(params.userId || "").trim();
+  const webUserMatch = /^web-(?:admin-web-user-|user-|admin-)(\d+)$/i.exec(rawUid);
+  const effectiveUserId = params.isAdmin
+    ? webUserMatch
+      ? `web-admin-${webUserMatch[1]}`
+      : rawUid.startsWith("web-admin-")
+        ? rawUid
+        : `web-admin-${rawUid}`
     : params.userId;
 
   // Regla Gemini: googleSearch (enableSearch) no puede combinarse con functionDeclarations.

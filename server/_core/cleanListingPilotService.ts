@@ -119,9 +119,11 @@ export interface CleanOfferPublicView {
   garages: number | null;
   stratum: number | null;
   features: string[];
+  featureGroups?: { internal: string[]; external: string[] };
   approvedPhotos: string[];
   approvedThumbnails: string[];
   pdfUrl: string;
+  publishedAt?: string;
   contactChannel: string;
   inventoryOrigin: "propio_vecy" | "aliado";
   bolsaEnabled: boolean;
@@ -168,6 +170,7 @@ export interface CleanDemandPublicView {
   generalZone: string;
   budgetMin: string | null;
   budgetMax: string | null;
+  publishedAt?: string;
   areaMin: string | null;
   bedroomsMin: number | null;
   bathroomsMin: number | null;
@@ -347,9 +350,16 @@ export function toPublicCleanOfferPayload(rec: CleanOfferInternalRecord): CleanO
     garages: rec.garages,
     stratum: rec.stratum,
     features: [...rec.features],
+    ...(rec.featureGroups && {
+      featureGroups: {
+        internal: [...rec.featureGroups.internal],
+        external: [...rec.featureGroups.external],
+      },
+    }),
     approvedPhotos: [...rec.approvedPhotos],
     approvedThumbnails: [...rec.approvedThumbnails],
     pdfUrl: rec.pdfUrl,
+    publishedAt: rec.publishedAt ?? rec.approvedAt ?? rec.updatedAt,
     contactChannel: VECY_PUBLIC_ONLY_CONTACT,
     inventoryOrigin: rec.inventoryOrigin || "aliado",
     bolsaEnabled: rec.bolsaEnabled && rec.status === "approved",
@@ -367,6 +377,7 @@ export function toPublicCleanDemandPayload(rec: CleanDemandInternalRecord): Clea
     generalZone: rec.generalZone,
     budgetMin: rec.budgetMin,
     budgetMax: rec.budgetMax,
+    publishedAt: rec.publishedAt ?? rec.approvedAt ?? rec.updatedAt,
     areaMin: rec.areaMin,
     bedroomsMin: rec.bedroomsMin,
     bathroomsMin: rec.bathroomsMin,
@@ -510,6 +521,7 @@ export async function submitOfferForCleanReview(params: {
   garages?: number | null;
   stratum?: number | null;
   features?: string[];
+  featureGroups?: CleanOfferPublicView["featureGroups"];
   inspectionInput: OfferCleanlinessInput;
   approvedMedia?: SavedCleanMediaResult[];
   privateExpediente: PrivateOfferExpediente;
@@ -553,7 +565,19 @@ export async function submitOfferForCleanReview(params: {
     visCtx,
   );
 
-  const inspection = inspectOfferForCleanliness(params.inspectionInput);
+  const featureGroups = params.featureGroups && {
+    internal: [...params.featureGroups.internal],
+    external: [...params.featureGroups.external],
+  };
+  const features = [...new Set([
+    ...(params.features || []),
+    ...(featureGroups?.internal || []),
+    ...(featureGroups?.external || []),
+  ])];
+  const inspection = inspectOfferForCleanliness({
+    ...params.inspectionInput,
+    features: [...new Set([...features, ...(params.inspectionInput.features || [])])],
+  });
   const findings = [...inspection.findings];
 
   if (isGroup && !cleanLinkEligible) {
@@ -570,7 +594,8 @@ export async function submitOfferForCleanReview(params: {
     price: params.price,
     rentPrice: params.rentPrice,
     generalZone: params.generalZone,
-    features: params.features || [],
+    features,
+    featureGroups,
     mediaIds: mediaList.map((m) => m.mediaId),
   });
 
@@ -616,6 +641,7 @@ export async function submitOfferForCleanReview(params: {
       : "aliado");
 
   const nowIso = new Date().toISOString();
+  const previous = CLEAN_OFFERS_BY_PROP.get(params.propertyId);
   const record: CleanOfferInternalRecord = {
     publicRef,
     propertyId: params.propertyId,
@@ -633,7 +659,8 @@ export async function submitOfferForCleanReview(params: {
     bathrooms: params.bathrooms ?? null,
     garages: params.garages ?? null,
     stratum: params.stratum ?? null,
-    features: [...(params.features || [])],
+    features,
+    ...(featureGroups && { featureGroups }),
     approvedPhotos: mediaList.map((m) => m.photoUrl),
     approvedThumbnails: mediaList.map((m) => m.thumbUrl),
     mediaIds: mediaList.map((m) => m.mediaId),
@@ -652,6 +679,7 @@ export async function submitOfferForCleanReview(params: {
     privateExpediente: params.privateExpediente,
     approvedBy: status === "approved" ? params.autoApproveIfCleanByAdmin : undefined,
     approvedAt: status === "approved" ? nowIso : undefined,
+    publishedAt: previous?.publishedAt ?? previous?.approvedAt ?? (status === "approved" ? nowIso : undefined),
     updatedAt: nowIso,
   };
 
@@ -728,6 +756,10 @@ export async function approveCleanOfferVersion(params: {
   const nextTitle = params.cleanTitle ?? current.title;
   const nextDescription = params.cleanDescription ?? current.description;
   const nextFeatures = params.cleanFeatures ?? current.features;
+  const featureGroups = current.featureGroups && {
+    internal: current.featureGroups.internal.filter(feature => nextFeatures.includes(feature)),
+    external: current.featureGroups.external.filter(feature => nextFeatures.includes(feature)),
+  };
   const nextZone = params.cleanGeneralZone ?? current.generalZone;
   const nextPrice = params.cleanPrice !== undefined ? params.cleanPrice : current.price;
   const nextRentPrice = params.cleanRentPrice !== undefined ? params.cleanRentPrice : current.rentPrice;
@@ -784,6 +816,7 @@ export async function approveCleanOfferVersion(params: {
     title: nextTitle,
     description: nextDescription,
     features: [...nextFeatures],
+    ...(featureGroups && { featureGroups }),
     generalZone: nextZone,
     price: nextPrice,
     rentPrice: nextRentPrice,
@@ -805,10 +838,12 @@ export async function approveCleanOfferVersion(params: {
       rentPrice: nextRentPrice,
       generalZone: nextZone,
       features: nextFeatures,
+      featureGroups,
       mediaIds: nextMediaIds,
     }),
     approvedBy: params.approvedByName,
     approvedAt: nowIso,
+    publishedAt: current.publishedAt ?? current.approvedAt ?? nowIso,
     revokedAt: undefined,
     revokeReason: undefined,
     updatedAt: nowIso,
@@ -835,6 +870,7 @@ export async function markOfferModifiedNeedsRevalidation(params: {
     rentPrice: current.rentPrice,
     generalZone: current.generalZone,
     features: current.features,
+    featureGroups: current.featureGroups,
     mediaIds: current.mediaIds,
   });
 
@@ -942,6 +978,7 @@ export async function submitDemandForCleanReview(params: {
         : "pending_review";
 
   const nowIso = new Date().toISOString();
+  const previous = CLEAN_DEMANDS_BY_REQ.get(params.requirementId);
   const record: CleanDemandInternalRecord = {
     publicRef: params.publicRef || `VCY-DM-${params.requirementId}`,
     requirementId: params.requirementId,
@@ -971,6 +1008,7 @@ export async function submitDemandForCleanReview(params: {
     privateExpediente: params.privateExpediente,
     approvedBy: status === "approved" ? params.autoApproveIfCleanByAdmin : undefined,
     approvedAt: status === "approved" ? nowIso : undefined,
+    publishedAt: previous?.publishedAt ?? previous?.approvedAt ?? (status === "approved" ? nowIso : undefined),
     updatedAt: nowIso,
   };
 
@@ -1036,6 +1074,7 @@ export async function approveCleanDemandVersion(params: {
     findings: [],
     approvedBy: params.approvedByName,
     approvedAt: nowIso,
+    publishedAt: current.publishedAt ?? current.approvedAt ?? nowIso,
     revokedAt: undefined,
     revokeReason: undefined,
     updatedAt: nowIso,
