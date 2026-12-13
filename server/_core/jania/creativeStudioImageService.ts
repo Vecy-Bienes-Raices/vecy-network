@@ -8,15 +8,15 @@ import { execFileSync } from "child_process";
  * ESTUDIO CREATIVO IA & MOTOR DE PORTADAS EDITORIALES 1:1 — JANIA v33.67
  * Doctrina Fundacional de Eduardo A. Rivera — VECY BIENES RAÍCES
  * ═══════════════════════════════════════════════════════════════════════════
- * 1. CANON SAGRADO INMUTABLE DE JANIA (Fisonomía Oficial):
- *    - Render 3D estilizado de ultra-alta definición (estilo Pixar/Disney).
- *    - Cabello SIEMPRE negro azabache profundo brillante (deep glossy jet-black bob haircut, CERO cabello castaño).
- *    - Corte bob voluminoso con raya lateral, gafas translúcidas color lila/lavanda suave,
- *      ojos expresivos color miel/avellana oscuro, aretes de diamantes brillantes, sonrisa cálida y ejecutiva.
- *    - Broche circular dorado oficial de "Vecy" (con techo de casa y sonrisa curva dorada) en el pecho.
- *    - Variación libre y dinámica de poses, vestuario de Alta Costura (Oro Líquido, Púrpura Imperial,
- *      Traje Sastre Blanco Marfil Cuello Mao con Oro, Magma Volcánico, Esmeralda Seda, Blazer Ejecutivo Negro/Oro)
- *      y escenarios según la historia o publicación.
+ * 1. CANON OFICIAL ACTUALIZADO DE JANIA (Fisonomía Oficial v34.68):
+ *    - Mujer ejecutiva colombiana fotorrealista, rostro amable y expresivo,
+ *      ojos oscuros cálidos, gafas translúcidas color violeta/lavanda.
+ *    - Cabello corte bob SIEMPRE negro azabache profundo brillante con mechas violeta/morado
+ *      (deep glossy jet-black bob haircut with violet highlights, CERO cabello castaño).
+ *    - Pañoleta de seda dorada al cuello o blazer ejecutivo gris/negro/púrpura/azul,
+ *      y broche circular negro y dorado oficial de "Vecy" (techo de casa y sonrisa) en la solapa.
+ *    - Escenarios reales en Bogotá: oficina ejecutiva VECY con ventanal panorámico a los cerros,
+ *      plaza Usaquén con tablet, sector residencial con llaves, edificio corporativo y café bogotano.
  *
  * 2. COLORES Y ARQUITECTURA DE LA OFICINA INSTITUCIONAL VECY BIENES RAÍCES:
  *    - Negro carbón mate (#0A0A0A / #111111) + Oro Imperial / Champán (#D4AF37 / #BF953F).
@@ -34,10 +34,10 @@ import { execFileSync } from "child_process";
  */
 
 export const JANIA_SACRED_VISUAL_CANON = {
-  hair: "Cabello SIEMPRE negro azabache profundo brillante (deep glossy jet-black bob haircut, CERO cabello castaño ni tonos claros)",
+  hair: "Cabello bob SIEMPRE negro azabache profundo brillante con mechas moradas/violeta sutiles (deep glossy jet-black bob haircut with violet highlights, CERO cabello castaño ni tonos claros)",
   faceAndStyle:
-    "3D Pixar/Disney executive Colombian woman, expressive warm hazel-brown eyes, translucent lilac/lavender glasses, diamond stud earrings, warm confident smile",
-  brooch: "official circular gold Vecy brooch with house roof and smile emblem on chest",
+    "Photorealistic executive Colombian woman, expressive warm dark eyes, translucent violet-tinted glasses, golden silk neck scarf, tailored executive blazer, warm confident smile",
+  brooch: "official circular black and gold Vecy brooch with house roof and smile emblem on lapel",
   wardrobeCollection: [
     "jania_anfitriona_cafe_1x1.jpg",
     "jania_couture_oro_liquido_1x1.png",
