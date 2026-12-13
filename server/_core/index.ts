@@ -959,6 +959,24 @@ async function startServer() {
           }
         }
 
+        const uploadPurpose = String(req.body?.purpose || req.query?.purpose || "").trim().toLowerCase();
+        let photoGate: { status: string; clean: boolean } | undefined;
+        if (uploadPurpose === "property_photo" && String(req.file.mimetype || "").startsWith("image/")) {
+          const { inspectPropertyPhotoForCleanGate } = await import("./jania/vision");
+          const b64 = fs.readFileSync(req.file.path).toString("base64");
+          const inspection = await inspectPropertyPhotoForCleanGate(b64, req.file.mimetype);
+          if (!inspection.clean && inspection.status === "contaminated") {
+            try { fs.unlinkSync(req.file.path); } catch {}
+            return res.status(422).json({
+              error: inspection.userMessage,
+              code: "PHOTO_CONTAMINATED",
+              reasons: inspection.reasons,
+              hasWindowSignWithPhone: inspection.hasWindowSignWithPhone,
+            });
+          }
+          photoGate = { status: inspection.status, clean: inspection.clean };
+        }
+
         writePrivateAttachmentMeta(req.file.filename, {
           ownerUserId: user ? String(user.id) : null,
           sessionId,
@@ -968,7 +986,7 @@ async function startServer() {
 
         const fileUrl = `/api/janIA/attachments/${req.file.filename}`;
         console.log(`[UPLOAD-ROUTE] Archivo guardado en bóveda privada: ${req.file.path} ➔ URL autorizada: ${fileUrl}`);
-        return res.json({ fileUrl, filename: req.file.filename });
+        return res.json({ fileUrl, filename: req.file.filename, ...(photoGate ? { photoGate } : {}) });
       } catch (err: any) {
         try { if (req.file?.path && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path); } catch {}
         console.error("[UPLOAD-ROUTE] Error al registrar metadatos de adjunto:", err);

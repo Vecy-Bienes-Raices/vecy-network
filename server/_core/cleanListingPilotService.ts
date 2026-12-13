@@ -38,7 +38,9 @@ export interface CleanlinessInspectionResult {
   findings: string[];
 }
 
-export type CleanOfferIntakeChannel = "directo" | "mesa_coincidencias" | "grupo_enlace";
+export type CleanOfferIntakeChannel = "directo" | "mesa_coincidencias" | "grupo_enlace" | "grupo1_vitrina_auto";
+
+export const OFFICIAL_GROUP1_VITRINA_JID = "120363260108880069@g.us";
 
 export interface CleanOfferPhotoInput {
   url: string;
@@ -54,8 +56,15 @@ export function isGroupOrDeskCleanLinkOfferEligible(params: {
   intakeChannel?: CleanOfferIntakeChannel | null;
   diffusionAuthorized?: boolean | null;
   sourceUrl?: string | null;
+  origenId?: string | null;
 }): boolean {
   const ch = params.intakeChannel || "directo";
+  if (ch === "grupo1_vitrina_auto") {
+    return (
+      params.diffusionAuthorized === true &&
+      String(params.origenId || "").trim().toLowerCase() === OFFICIAL_GROUP1_VITRINA_JID
+    );
+  }
   return (
     (ch === "grupo_enlace" || ch === "mesa_coincidencias") &&
     params.diffusionAuthorized === true &&
@@ -643,6 +652,7 @@ export async function submitOfferForCleanReview(params: {
   const cleanLinkEligible = isGroupOrDeskCleanLinkOfferEligible({
     intakeChannel: params.intakeChannel,
     diffusionAuthorized: params.diffusionAuthorized,
+    origenId: params.privateExpediente.origenId,
     sourceUrl:
       params.privateExpediente.sourceUrl ||
       params.privateExpediente.externalUrl ||
@@ -859,6 +869,7 @@ export async function approveCleanOfferVersion(params: {
   const cleanLinkEligible = isGroupOrDeskCleanLinkOfferEligible({
     intakeChannel: current.intakeChannel,
     diffusionAuthorized: current.diffusionAuthorized,
+    origenId: current.privateExpediente.origenId,
     sourceUrl: current.privateExpediente.sourceUrl || current.privateExpediente.externalUrl,
   });
 
@@ -1370,6 +1381,7 @@ export function isApprovedCleanOfferGroupLinkException(rec: CleanOfferInternalRe
   return isGroupOrDeskCleanLinkOfferEligible({
     intakeChannel: rec.intakeChannel,
     diffusionAuthorized: rec.diffusionAuthorized,
+    origenId: rec.privateExpediente.origenId,
     sourceUrl: rec.privateExpediente.sourceUrl || rec.privateExpediente.externalUrl,
   });
 }

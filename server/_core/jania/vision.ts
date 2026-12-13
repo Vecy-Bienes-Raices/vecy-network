@@ -282,3 +282,236 @@ export async function extractFlyerVisionSafely(imageBufferBase64: string, explic
   };
 }
 
+export interface PropertyPhotoGateResult {
+  clean: boolean;
+  status: "clean" | "contaminated" | "unverified";
+  hasWatermarkOrLogo: boolean;
+  hasWindowSignWithPhone: boolean;
+  hasQrOrContactOverlay: boolean;
+  reasons: string[];
+  userMessage: string;
+}
+
+const PHOTO_GATE_CACHE_TTL_MS = 10 * 60 * 1000;
+const MAX_PHOTO_GATE_CACHE_ENTRIES = 200;
+const propertyPhotoGateCache = new Map<string, { result: PropertyPhotoGateResult; expiresAt: number }>();
+
+export function clearPropertyPhotoGateCacheForTests(): void {
+  propertyPhotoGateCache.clear();
+}
+
+function buildPhotoGateRejectionMessage(flags: {
+  hasWatermarkOrLogo: boolean;
+  hasWindowSignWithPhone: boolean;
+  hasQrOrContactOverlay: boolean;
+  reasons: string[];
+}): string {
+  const details: string[] = [];
+  if (flags.hasWindowSignWithPhone) {
+    details.push("un letrero físico en ventana/balcón/fachada con número telefónico o aviso comercial");
+  }
+  if (flags.hasWatermarkOrLogo) {
+    details.push("una marca de agua o logo de otra inmobiliaria/portal");
+  }
+  if (flags.hasQrOrContactOverlay) {
+    details.push("teléfonos, enlaces, redes sociales o códigos QR visibles");
+  }
+  const detailText =
+    details.length > 0
+      ? details.join(" y ")
+      : flags.reasons.join(", ") || "elementos de contacto externo";
+  return `Foto rechazada por JanIA: detectamos ${detailText}. Retira el aviso, recorta la imagen o sube una foto limpia para proteger la publicación en VECY.`;
+}
+
+/**
+ * Portero Visual de Fotos ($0 COP — pool gratuito Gemini + caché SHA-256).
+ * Detecta marcas de agua, logos ajenos, códigos QR, teléfonos impresos y letreros
+ * físicos pegados en ventanas/balcones/rejas/fachadas con números visibles.
+ */
+export async function inspectPropertyPhotoForCleanGate(
+  imageBufferBase64: string,
+  explicitMimeType?: string,
+  customAnalyzer?: (cleanB64: string, mimeType: string) => Promise<{
+    hasWatermarkOrLogo?: boolean;
+    hasWindowSignWithPhone?: boolean;
+    hasQrOrContactOverlay?: boolean;
+    reasons?: string[];
+  } | null>,
+): Promise<PropertyPhotoGateResult> {
+  const cleanB64 = String(imageBufferBase64 || "").replace(/\s+/g, "");
+  if (!cleanB64 || !/^[A-Za-z0-9+/]+={0,2}$/.test(cleanB64) || cleanB64.length % 4 !== 0) {
+    return {
+      clean: false,
+      status: "contaminated",
+      hasWatermarkOrLogo: false,
+      hasWindowSignWithPhone: false,
+      hasQrOrContactOverlay: false,
+      reasons: ["imagen ilegible o formato inválido"],
+      userMessage: "Foto rechazada por JanIA: el archivo no es una imagen legible. Sube un JPG, PNG o WEBP válido.",
+    };
+  }
+
+  const imageHash = crypto.createHash("sha256").update(cleanB64).digest("hex");
+  const cached = propertyPhotoGateCache.get(imageHash);
+  if (cached && Date.now() < cached.expiresAt) {
+    return { ...cached.result, reasons: [...cached.result.reasons] };
+  }
+
+  const resolvedMime = detectImageMimeType(cleanB64, explicitMimeType);
+
+  const finalize = (parsed: {
+    hasWatermarkOrLogo?: boolean;
+    hasWindowSignWithPhone?: boolean;
+    hasQrOrContactOverlay?: boolean;
+    reasons?: string[];
+  }): PropertyPhotoGateResult => {
+    const hasWatermarkOrLogo = Boolean(parsed.hasWatermarkOrLogo);
+    const hasWindowSignWithPhone = Boolean(parsed.hasWindowSignWithPhone);
+    const hasQrOrContactOverlay = Boolean(parsed.hasQrOrContactOverlay);
+    const reasons = Array.isArray(parsed.reasons)
+      ? parsed.reasons.map((r) => String(r).trim()).filter(Boolean)
+      : [];
+    const contaminated = hasWatermarkOrLogo || hasWindowSignWithPhone || hasQrOrContactOverlay;
+    const out: PropertyPhotoGateResult = contaminated
+      ? {
+          clean: false,
+          status: "contaminated",
+          hasWatermarkOrLogo,
+          hasWindowSignWithPhone,
+          hasQrOrContactOverlay,
+          reasons: reasons.length > 0 ? reasons : ["elemento de contacto detectado en imagen"],
+          userMessage: buildPhotoGateRejectionMessage({
+            hasWatermarkOrLogo,
+            hasWindowSignWithPhone,
+            hasQrOrContactOverlay,
+            reasons,
+          }),
+        }
+      : {
+          clean: true,
+          status: "clean",
+          hasWatermarkOrLogo: false,
+          hasWindowSignWithPhone: false,
+          hasQrOrContactOverlay: false,
+          reasons: [],
+          userMessage: "Foto verificada y limpia por JanIA.",
+        };
+
+    if (propertyPhotoGateCache.size >= MAX_PHOTO_GATE_CACHE_ENTRIES) {
+      const oldest = propertyPhotoGateCache.keys().next().value;
+      if (oldest) propertyPhotoGateCache.delete(oldest);
+    }
+    propertyPhotoGateCache.set(imageHash, {
+      result: { ...out, reasons: [...out.reasons] },
+      expiresAt: Date.now() + PHOTO_GATE_CACHE_TTL_MS,
+    });
+    return out;
+  };
+
+  if (customAnalyzer) {
+    try {
+      const customRes = await customAnalyzer(cleanB64, resolvedMime);
+      if (customRes) return finalize(customRes);
+    } catch {
+      // Fallback defensivo debajo
+    }
+  }
+
+  if (process.env.NODE_ENV === "test") {
+    return {
+      clean: true,
+      status: "unverified",
+      hasWatermarkOrLogo: false,
+      hasWindowSignWithPhone: false,
+      hasQrOrContactOverlay: false,
+      reasons: [],
+      userMessage: "Foto aceptada en modo pruebas sin consumo de red.",
+    };
+  }
+
+  const freeKeys = geminiKeyManager.getFreeKeys();
+  if (freeKeys.length === 0) {
+    return {
+      clean: true,
+      status: "unverified",
+      hasWatermarkOrLogo: false,
+      hasWindowSignWithPhone: false,
+      hasQrOrContactOverlay: false,
+      reasons: [],
+      userMessage: "Foto subida (verificación visual en espera de cuota gratuita).",
+    };
+  }
+
+  const gatePrompt = `Eres el Portero Visual de Seguridad de VECY Bienes Raíces Colombia.
+Inspecciona minuciosamente esta fotografía de un inmueble para detectar si expone contactos directos o marcas ajenas antes de publicarla en la tienda pública.
+
+Revisa con mucho detalle TODA la imagen (esquinas, centro, vidrios, balcones, rejas, fachadas, puertas y zonas semitransparentes):
+1. "hasWatermarkOrLogo": true si hay marca de agua digital, logotipo, sello o texto de otro portal inmobiliario o inmobiliaria (ej: FincaRaíz, Metrocuadrado, Ciencuadras, Properati, Wasi, Remax, Century21, etc.) en cualquier parte de la foto.
+2. "hasWindowSignWithPhone": true si en la escena real aparece un LETRERO, AVISO, PENDÓN, CARTEL o CALCOMANÍA de "SE VENDE", "SE ARRIENDA", "FOR SALE", etc., pegado en una ventana, balcón, reja, puerta o fachada donde sea legible un número de teléfono, celular, WhatsApp o nombre de inmobiliaria/agente. (Si es un letrero genérico ilegible o placa de nomenclatura urbana como "Cra 15 # 120", pon false).
+3. "hasQrOrContactOverlay": true si hay texto sobreimpreso o pegado con teléfono, WhatsApp, correo electrónico, @usuario, página web o código QR.
+4. "reasons": arreglo breve en español describiendo exactamente qué encontraste (vacío [] si está limpia).
+
+Devuelve EXCLUSIVAMENTE un JSON válido:
+{"hasWatermarkOrLogo": boolean, "hasWindowSignWithPhone": boolean, "hasQrOrContactOverlay": boolean, "reasons": string[]}`;
+
+  const models = [
+    "gemini-3.5-flash-lite",
+    "gemini-flash-lite-latest",
+    "gemini-3.1-flash-lite",
+    "gemini-3.5-flash",
+  ];
+  const payload = {
+    contents: [
+      {
+        parts: [
+          { text: gatePrompt },
+          { inline_data: { mime_type: resolvedMime, data: cleanB64 } },
+        ],
+      },
+    ],
+    generationConfig: {
+      temperature: 0.05,
+      response_mime_type: "application/json",
+    },
+  };
+
+  const startIdx = visionRoundRobinOffset % freeKeys.length;
+  visionRoundRobinOffset = (visionRoundRobinOffset + 1) % freeKeys.length;
+
+  for (const model of models) {
+    for (let offset = 0; offset < freeKeys.length; offset++) {
+      const apiKey = freeKeys[(startIdx + offset) % freeKeys.length];
+      if (geminiKeyManager.isKeyInCooldown(apiKey, model)) continue;
+      assertKeyAllowedForExecution(apiKey);
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+      try {
+        const response = await axios.post(apiUrl, payload, { timeout: 12000 });
+        geminiKeyManager.recordLlmUsage(false, { model });
+        const textCandidate = response.data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (textCandidate && typeof textCandidate === "string") {
+          const parsed = JSON.parse(textCandidate);
+          return finalize(parsed);
+        }
+      } catch (err: any) {
+        const status = err.response?.status;
+        if (status === 402 || status === 403) {
+          geminiKeyManager.markKeyCooldown(apiKey, 900, `PhotoGate HTTP ${status}`);
+        } else if (status === 429 || status === 503) {
+          geminiKeyManager.markKeyCooldown(apiKey, 60, `PhotoGate HTTP ${status}`, model);
+        }
+        continue;
+      }
+    }
+  }
+
+  return {
+    clean: true,
+    status: "unverified",
+    hasWatermarkOrLogo: false,
+    hasWindowSignWithPhone: false,
+    hasQrOrContactOverlay: false,
+    reasons: [],
+    userMessage: "Foto subida (verificación visual en espera de disponibilidad).",
+  };
+}
+

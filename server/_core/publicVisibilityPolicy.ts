@@ -100,6 +100,7 @@ export async function filterCurrentStoreSnapshots<T extends { publishedAt?: stri
         return false;
       }
 
+      if ((snapshot as any)?.intakeChannel === "grupo1_vitrina_auto") return false;
       if (!isCurrentSnapshot) return false;
       if (isGroupLinkAllowed) return true;
       if (options?.getFallbackCandidate) {

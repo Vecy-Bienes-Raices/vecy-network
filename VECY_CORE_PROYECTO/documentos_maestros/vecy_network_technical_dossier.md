@@ -330,6 +330,12 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
+### v34.71 — Portero Automático JanIA (Texto + Visión de Letreros), Auto-aprobación y Campaña Grupo 1/2/3/Canal
+
+- `server/_core/jania/vision.ts` + `server/_core/index.ts`: `inspectPropertyPhotoForCleanGate` (`$0 COP` claves gratuitas + caché SHA-256) conectado en `/api/janIA/upload` (`purpose=property_photo`), rechazando con HTTP `422` fotos con marcas de agua, QR o letreros físicos en ventanas/fachadas con teléfono.
+- `server/_core/jania/autoGatekeeperService.ts` + `cleanListingPilotService.ts` + routers/handlers (`properties.ts`, `janIA.ts`, `matching.ts`, `dmListingAndMatchService.ts`, `propertiesHandler.ts`): limpieza automática con aviso `VECY_GATEKEEPER_CONTACT_REMOVED_NOTICE`, auto-aprobación en Ofertas/Demandas registradas y ofertas limpias del Grupo 1 oficial (`grupo1_vitrina_auto`), manteniendo privados los grupos externos.
+- `server/_core/jania/group1VitrinaCampaignService.ts` + `bolsaPilot.ts` + `Admin.tsx` + `AdminBolsaPilot.tsx`: pestaña **`Portero IA y Bolsa`** con contador de alertas (`alertsSummary.totalAlerts`), gestión de Demandas y disparador idempotente 1-clic de comunicado + encuesta (4 opciones) para Grupo 1 y propaganda para Grupo 2, 3 y Canal Oficial (`janiaAutoGatekeeperAndCampaignV34_71.test.ts`).
+
 ### v34.70 — Borrado seguro de inmuebles con FKs, búsqueda por ID/código y sección «Mis Inmuebles»
 
 - `server/routers/properties.ts`: `deletePropertyWithDependencies` ejecuta limpieza transaccional en cascada (desvinculación de `notificationLogs.matchId`, `matchFeedback.matchId`, `clientLedger.shareId`, `leads.propertyId`, `matchFeedback.propertyId` y eliminación en `clientLedger`, `shares`, `referralLinks`, `propertyMatches`, `propertyImages`, `propertyPublicationHistory`, `requirementProposals`), revoca ficha limpia vía `revokeCleanOfferVersion` e invalida cachés.

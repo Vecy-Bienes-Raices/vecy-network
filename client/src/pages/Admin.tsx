@@ -35,7 +35,7 @@ const tabs = [
   { id: 'properties', label: 'Inmuebles', icon: Building2 },
   { id: 'requirements', label: 'Requerimientos', icon: ClipboardList },
   { id: 'matches', label: 'Coincidencias', icon: Sparkles },
-  { id: 'bolsa_pilot', label: 'Piloto Bolsa', icon: Shield },
+  { id: 'bolsa_pilot', label: 'Portero IA y Bolsa', icon: Shield },
   { id: 'whatsapp_inbox', label: 'Bandeja JanIA', icon: MessageSquare },
   { id: 'agenda', label: 'Citas y Agenda', icon: CalendarCheck },
   { id: 'emails', label: 'Correos Certificados', icon: Mail },
@@ -135,6 +135,12 @@ export default function Admin() {
   }, []);
 
   const isStrictAdmin = Boolean(user && user.role === 'admin');
+  const bolsaAlertsQuery = trpc.bolsaPilot.adminListDesk.useQuery(undefined, {
+    enabled: isStrictAdmin,
+    staleTime: 60000,
+    refetchOnWindowFocus: false,
+  });
+  const bolsaAlertsCount = Number((bolsaAlertsQuery.data as any)?.alertsSummary?.totalAlerts || 0);
   const visibleTabs = isStrictAdmin
     ? tabs
     : tabs.filter((t) => !ADMIN_ONLY_TABS.has(t.id));
@@ -378,6 +384,7 @@ export default function Admin() {
           {visibleTabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = effectiveActiveTab === tab.id;
+            const badgeCount = tab.id === 'bolsa_pilot' ? bolsaAlertsCount : 0;
             return (
               <button
                 key={tab.id}
@@ -401,10 +408,20 @@ export default function Admin() {
                     <span className="truncate flex-1 text-left">
                       {tab.label}
                     </span>
+                    {badgeCount > 0 && (
+                      <span className="px-1.5 py-0.5 text-[10px] font-black rounded-full bg-amber-500 text-black shrink-0">
+                        {badgeCount}
+                      </span>
+                    )}
                     {isActive && (
                       <span className="w-1.5 h-1.5 rounded-full bg-primary shadow-[0_0_8px_#bf953f] shrink-0" />
                     )}
                   </>
+                )}
+                {!sidebarExpanded && badgeCount > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 text-[9px] font-black rounded-full bg-amber-500 text-black flex items-center justify-center">
+                    {badgeCount}
+                  </span>
                 )}
               </button>
             );

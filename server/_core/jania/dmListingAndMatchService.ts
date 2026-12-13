@@ -244,6 +244,7 @@ export function formatUserMatchCodesMessage(params: {
   savedRecordCode?: string;
   savedKind?: "offer" | "demand";
   includeRegistrationCue?: boolean;
+  gatekeeperNotice?: string | null;
 }): string {
   const nameSuffix = params.displayName ? `, ${params.displayName}` : "";
   const lines: string[] = [];
@@ -253,6 +254,10 @@ export function formatUserMatchCodesMessage(params: {
     lines.push(
       `✅ *¡Listo${nameSuffix}!* Guardé ${kindLabel} en la base de datos oficial de *VECY BIENES RAÍCES* con el código *${params.savedRecordCode}* y ya quedó activo en nuestro radar 24/7. 🏠✨`,
     );
+  }
+
+  if (params.gatekeeperNotice) {
+    lines.push(`🛡️ ${params.gatekeeperNotice}`);
   }
 
   if (params.matches.length > 0) {
@@ -551,6 +556,67 @@ export async function saveDmListingAndCheckMatches(params: {
   void gte;
 
   const includeRegistrationCue = await isUnregisteredForWebPortal(params.userId);
+  let gatekeeperNotice: string | null = null;
+
+  try {
+    const {
+      evaluateAndCleanOfferTextForAutoGate,
+      evaluateAndCleanDemandTextForAutoGate,
+      autoApproveRegisteredOfferInCleanStore,
+      autoApproveRegisteredDemandInCleanStore,
+    } = await import("./autoGatekeeperService");
+    const webMatch = String(params.userId || "").match(WEB_AUTHENTICATED_USER_ID_RE);
+    const ownerUserId = webMatch ? Number(webMatch[1]) : null;
+    const isDmOrigin = !/^(?:web-|guest-)/i.test(String(params.userId || ""));
+
+    if (savedKind === "offer") {
+      const gate = evaluateAndCleanOfferTextForAutoGate({
+        title: params.text.slice(0, 120),
+        description: params.text,
+        knownAgentNames: params.displayName ? [params.displayName] : [],
+      });
+      gatekeeperNotice = gate.noticeForUser;
+      if (!includeRegistrationCue) {
+        await autoApproveRegisteredOfferInCleanStore({
+          propertyId: res.savedId,
+          propertyType: "apartment",
+          transactionType: "venta",
+          city: "Bogotá",
+          generalZone: "Bogotá",
+          title: gate.cleanedTitle,
+          description: gate.cleanedDescription || gate.cleanedTitle,
+          agentId: ownerUserId,
+          agentName: params.displayName || params.userName || null,
+          origenTipo: isDmOrigin ? "dm_whatsapp_jania" : "web_chat_jania",
+          rawText: params.text,
+          originChannel: isDmOrigin ? "dm_whatsapp" : "web",
+        });
+      }
+    } else {
+      const gate = evaluateAndCleanDemandTextForAutoGate({
+        title: params.text.slice(0, 120),
+        rawText: params.text,
+        knownPersonNames: params.displayName ? [params.displayName] : [],
+      });
+      gatekeeperNotice = gate.noticeForUser;
+      if (!includeRegistrationCue) {
+        await autoApproveRegisteredDemandInCleanStore({
+          requirementId: res.savedId,
+          transactionType: "venta",
+          propertyType: "apartment",
+          city: "Bogotá",
+          generalZone: "Bogotá",
+          summary: gate.cleanedSummary || gate.cleanedTitle,
+          userId: ownerUserId,
+          requesterName: params.displayName || params.userName || null,
+          origenTipo: isDmOrigin ? "dm_whatsapp_jania" : "web_chat_jania",
+          rawText: params.text,
+        });
+      }
+    }
+  } catch (gateErr: any) {
+    console.warn("[dmListingAndMatchService] Aviso en Portero Automático:", gateErr?.message || gateErr);
+  }
 
   return {
     saved: true,
@@ -562,6 +628,7 @@ export async function saveDmListingAndCheckMatches(params: {
       savedRecordCode: savedCode,
       savedKind,
       includeRegistrationCue,
+      gatekeeperNotice,
     }),
   };
 }

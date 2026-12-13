@@ -337,8 +337,20 @@ export const matchingRouter = router({
           ? (input.idUsuarioWhatsapp?.trim() || (ctx.user as any).phone?.trim() || null)
           : ((ctx.user as any).phone?.trim() || null);
 
+      const {
+        evaluateAndCleanDemandTextForAutoGate,
+        autoApproveRegisteredDemandInCleanStore,
+      } = await import("../_core/jania/autoGatekeeperService");
+      const rawTitle = `Busco ${input.tipoInmuebleDeseado} en ${input.tipoNegocioDeseado} en ${input.zonaDeseada || input.ciudadDeseada}`;
+      const gate = evaluateAndCleanDemandTextForAutoGate({
+        title: rawTitle,
+        notes: input.zonaDeseada || "",
+        knownPersonNames: ctx.user.name ? [ctx.user.name] : [],
+      });
+
       const newReq = await db.insert(requirements).values({
         userId: ctx.user.id,
+        name: gate.cleanedTitle,
         tipoInmuebleDeseado: input.tipoInmuebleDeseado,
         tipoNegocioDeseado: input.tipoNegocioDeseado,
         ciudadDeseada: input.ciudadDeseada,
@@ -351,6 +363,7 @@ export const matchingRouter = router({
         status: "active",
         nombreUsuarioWhatsapp: ctx.user.name || null,
         idUsuarioWhatsapp: effectivePhone,
+        origenTipo: ctx.user.role === "admin" ? "web_admin_unified" : "web_portal_user",
         caracteristicasDeseadas: {
           ...(input.interiorExterior ? { interiorExterior: input.interiorExterior } : {}),
           ...(input.pisoDeseado !== undefined ? { pisoDeseado: input.pisoDeseado } : {})
@@ -359,6 +372,28 @@ export const matchingRouter = router({
 
       const reqId = newReq[0].id;
       const req = newReq[0];
+
+      try {
+        await autoApproveRegisteredDemandInCleanStore({
+          requirementId: reqId,
+          transactionType: req.tipoNegocioDeseado,
+          propertyType: req.tipoInmuebleDeseado,
+          city: req.ciudadDeseada,
+          generalZone: req.zonaDeseada || req.ciudadDeseada,
+          budgetMin: req.presupuestoMin,
+          budgetMax: req.presupuestoMax,
+          bedroomsMin: req.habitacionesMin,
+          bathroomsMin: req.banosMin,
+          garagesMin: req.parqueaderosMin,
+          summary: gate.cleanedTitle,
+          userId: ctx.user.id,
+          requesterName: ctx.user.name || null,
+          requesterPhone: effectivePhone,
+          origenTipo: req.origenTipo,
+        });
+      } catch (gateErr: any) {
+        console.warn("[matching.createRequirement] Aviso en Portero Automático:", gateErr?.message || gateErr);
+      }
 
       // Buscar todos los inmuebles disponibles
       const activeProps = await db.select().from(properties).where(eq(properties.available, true));
@@ -381,7 +416,12 @@ export const matchingRouter = router({
         }).onConflictDoNothing();
       }
 
-      return { requirementId: reqId, matchesFound: matches.length };
+      return {
+        requirementId: reqId,
+        matchesFound: matches.length,
+        gatekeeperNotice: gate.noticeForUser,
+        gatekeeperContactRemoved: gate.contactRemoved,
+      };
     }),
 
   /**

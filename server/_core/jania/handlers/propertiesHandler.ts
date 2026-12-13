@@ -167,6 +167,41 @@ export async function dispatchPostSaveMatchAndAlert(params: {
   const isGroup1Official = isGroup && resolveOfficialVecyGroupKey(groupJid || undefined, groupName || undefined) === "grupo1";
 
   if (isGroup1Official) {
+    if (isProperty && !deps && process.env.NODE_ENV !== "test") {
+      void import("../autoGatekeeperService")
+        .then(({ autoApproveRegisteredOfferInCleanStore }) =>
+          autoApproveRegisteredOfferInCleanStore({
+            propertyId: Number(savedRecord.id),
+            propertyType: savedRecord.propertyType || "apartment",
+            transactionType: savedRecord.transactionType || "venta",
+            city: savedRecord.addressCity || savedRecord.city || "Bogotá",
+            generalZone: savedRecord.addressNeighborhood || savedRecord.zone || savedRecord.city || "Bogotá",
+            title: savedRecord.name || "Inmueble en vitrina VECY",
+            description: savedRecord.description || savedRecord.rawText || savedRecord.name,
+            price: savedRecord.price,
+            rentPrice: savedRecord.rentPrice,
+            areaTotal: savedRecord.areaTotal,
+            bedrooms: savedRecord.bedrooms,
+            bathrooms: savedRecord.bathrooms,
+            garages: savedRecord.garages,
+            stratum: savedRecord.stratum,
+            agentId: savedRecord.agentId ?? null,
+            agentName: publisherName,
+            origenTipo: "grupo_whatsapp",
+            origenId: groupJid || VECY_OFFICIAL_GROUPS.grupo1.id,
+            origenNombre: groupName || VECY_OFFICIAL_GROUPS.grupo1.name,
+            rawText: savedRecord.rawText || savedRecord.description || null,
+            groupJid: groupJid || VECY_OFFICIAL_GROUPS.grupo1.id,
+            publisherJid,
+            originChannel: "grupo_whatsapp",
+            inventoryOrigin: "aliado",
+          }),
+        )
+        .catch((err) =>
+          console.warn("[dispatchPostSaveMatchAndAlert] Aviso auto-vitrina Grupo 1:", err?.message || err),
+        );
+    }
+
     const matchingMod = (!deps?.findMatchesForProperty || !deps?.findMatchesForRequirement)
       ? await import("../../matching")
       : null;

@@ -1,3 +1,9 @@
+### Portero Automático JanIA (Texto + Visión de Letreros), Auto-aprobación y Campaña Grupo 1 (`v34.71.0`) — 2026-12-13
+
+- Implementado `inspectPropertyPhotoForCleanGate` en `server/_core/jania/vision.ts` (`$0 COP` pool gratuito + caché SHA-256) y conectado en `/api/janIA/upload` (`purpose=property_photo`, HTTP `422`) para rechazar fotos con marca de agua, logo externo, QR o **letreros pegados en ventanas con número telefónico**.
+- Creado `autoGatekeeperService.ts` y conectado en `properties.ts`, `janIA.ts`, `matching.ts`, `dmListingAndMatchService.ts` y `propertiesHandler.ts`: auto-limpieza con aviso tipo Airbnb/MercadoLibre, auto-aprobación de Ofertas/Demandas registradas y ofertas limpias del Grupo 1 oficial (`grupo1_vitrina_auto`, excluyendo grupos externos y opt-out).
+- Creado `group1VitrinaCampaignService.ts` (comunicado + encuesta de 4 opciones para Grupo 1 y propaganda para Grupo 2, Grupo 3 y Canal con `https://vecygroup.com/planes`), conectado a `bolsaPilot.ts`, `Admin.tsx` (**`Portero IA y Bolsa`** con contador de alertas) y `AdminBolsaPilot.tsx` (`janiaAutoGatekeeperAndCampaignV34_71.test.ts`, `VECY_VERSION = "v34.71"`).
+
 ### Borrado Seguro, Búsqueda por ID/Código y Sección «Mis Inmuebles» (`v34.70.0`) — 2026-12-13
 
 - Corregido el error de llave foránea al eliminar inmuebles en `server/routers/properties.ts` (`deletePropertyWithDependencies` en transacción + revocación en `cleanListingPilotService.ts` + invalidación de cachés), conservando el historial de `leads` y `matchFeedback` con FK `null`.

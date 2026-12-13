@@ -45,19 +45,23 @@ export default function AdminProperties() {
 
     for (const file of filesArray) {
       const data = new FormData();
+      data.append('purpose', 'property_photo');
       data.append('file', file);
       try {
-        const response = await fetch('/api/janIA/upload', {
+        const response = await fetch('/api/janIA/upload?purpose=property_photo', {
           method: 'POST',
           body: data,
         });
-        if (!response.ok) throw new Error('Upload failed');
+        if (!response.ok) {
+          const errJson = await response.json().catch(() => null);
+          throw new Error(errJson?.error || 'Upload failed');
+        }
         const resJson = await response.json();
         if (resJson.fileUrl) {
           newImages.push(resJson.fileUrl);
         }
-      } catch (err) {
-        toast.error(`Error al subir ${file.name}`);
+      } catch (err: any) {
+        toast.error(err?.message && err.message !== 'Upload failed' ? `${file.name}: ${err.message}` : `Error al subir ${file.name}`, { duration: 8000 });
       }
     }
     setFormData(prev => ({ ...prev, images: newImages }));
@@ -79,7 +83,15 @@ export default function AdminProperties() {
 
 
   const createMutation = trpc.properties.create.useMutation({
-    onSuccess: () => { toast.success('✅ Inmueble publicado'); refetch(); cancelForm(); },
+    onSuccess: (created: any) => {
+      if (created?.gatekeeperNotice) {
+        toast.warning(created.gatekeeperNotice, { duration: 9000 });
+      } else {
+        toast.success('✅ Inmueble publicado y aprobado por JanIA');
+      }
+      refetch();
+      cancelForm();
+    },
     onError: (e) => toast.error('Error: ' + e.message),
   });
 

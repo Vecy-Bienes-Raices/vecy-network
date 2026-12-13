@@ -184,7 +184,10 @@ es, cotizaciones y contratación personalizada con Eduardo y Jani en VECY BIENES
 - **Prohibición Absoluta de Duplicar o Forzar Saludos**: JAMÁS volver a reenviar manualmente o forzar un segundo saludo si ya se emitió uno en una conversación. Lo que quedó, quedó.
 - **Preservación de la Identidad de IA Pura**: Forzar correcciones o dobles saludos hace que JanIA se perciba como un bot rígido o manipulado externamente. JanIA debe operar con autonomía orgánica total, esperando siempre la respuesta del usuario para continuar la conversación con fluidez y naturalidad.
 
-## 🔖 VERSIÓN EN PRODUCCIÓN: v34.70 — Diciembre 2026
+## 🔖 VERSIÓN EN PRODUCCIÓN: v34.71 — Diciembre 2026
+- **v34.71.0 (`v34.71`):** **Portero Automático de JanIA (Texto + Visión de Fotos con Detección de Letreros en Ventanas), Auto-aprobación y Campaña Grupo 1/2/3/Canal (`vision.ts`, `autoGatekeeperService.ts`, `group1VitrinaCampaignService.ts`, `cleanListingPilotService.ts`, `Admin.tsx`, `AdminBolsaPilot.tsx`)** — Valida fotos en `/api/janIA/upload?purpose=property_photo` (`422` ante marcas de agua, QR o letreros con teléfono en ventanas), limpia contactos en Ofertas/Demandas con aviso tipo Airbnb/MercadoLibre, auto-aprueba fichas elegibles y ofertas limpias del Grupo 1 oficial (`grupo1_vitrina_auto` con opt-out), añade contador de alertas en **`Portero IA y Bolsa`** y dispara el comunicado + encuesta de 4 opciones en Grupo 1 con propaganda para Grupo 2, 3 y Canal (`janiaAutoGatekeeperAndCampaignV34_71.test.ts`).
+
+### v34.70 — Diciembre 2026
 - **v34.70.0 (`v34.70`):** **Borrado Seguro de Inmuebles con Limpieza de FKs, Búsqueda por ID/Código y Filtro «Mis Inmuebles» (`server/routers/properties.ts`, `shared/propertyAdminSearch.ts`, `AdminProperties.tsx`, `AgentDashboard.tsx`)** — Resuelve `Failed query: delete from "properties"` mediante `deletePropertyWithDependencies` en transacción (desvinculando `notificationLogs`, `matchFeedback`, `leads`, `clientLedger.shareId` y limpiando tablas hijas `NOT NULL` + revocación en Bolsa), habilita búsqueda por `#id` y código `ID-...` (ej. `ID-BOG-LA 01`), agrega el filtro **«Mis Inmuebles»** en `/admin` y suma buscador + botón **«Eliminar Inmueble»** en `/agent-dashboard` (`propertyDeleteAndAdminSearchV34_70.test.ts`).
 
 ### v34.69 — Diciembre 2026

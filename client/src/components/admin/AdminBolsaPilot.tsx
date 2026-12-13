@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
-import { ShieldCheck, CheckCircle2, Ban, CalendarCheck, Coins } from "lucide-react";
+import { ShieldCheck, CheckCircle2, Ban, CalendarCheck, Coins, Send, Bot, AlertTriangle } from "lucide-react";
 
 function statusBadgeInfo(status: string) {
   if (status === "missing_photos") {
@@ -22,6 +22,8 @@ function statusBadgeInfo(status: string) {
 export default function AdminBolsaPilot() {
   const utils = trpc.useUtils();
   const deskQuery = trpc.bolsaPilot.adminListDesk.useQuery();
+  const campaignQuery = trpc.bolsaPilot.adminGetVitrinaCampaignStatus.useQuery();
+  const [showCampaignPreview, setShowCampaignPreview] = useState(false);
   const [simCommission, setSimCommission] = useState<string>("15000000");
   const [sourceUrl, setSourceUrl] = useState("");
   const [authorized, setAuthorized] = useState(false);
@@ -82,6 +84,35 @@ export default function AdminBolsaPilot() {
     onError: (err) => toast.error(err.message),
   });
 
+  const approveDemand = trpc.bolsaPilot.approveCleanDemand.useMutation({
+    onSuccess: () => {
+      toast.success("Demanda limpia aprobada");
+      void utils.bolsaPilot.adminListDesk.invalidate();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const revokeDemand = trpc.bolsaPilot.revokeCleanDemand.useMutation({
+    onSuccess: () => {
+      toast.success("Demanda retirada de la vitrina pública");
+      void utils.bolsaPilot.adminListDesk.invalidate();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const dispatchCampaign = trpc.bolsaPilot.adminDispatchVitrinaCampaign.useMutation({
+    onSuccess: (res) => {
+      if (res.skippedAlreadySent) {
+        toast.info("Este comunicado ya fue enviado anteriormente.");
+      } else {
+        const sentOk = res.results.filter((r) => r.ok).length;
+        toast.success(`Campaña despachada (${sentOk}/${res.results.length} envíos exitosos).`);
+      }
+      void utils.bolsaPilot.adminGetVitrinaCampaignStatus.invalidate();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
   const data = deskQuery.data;
   if (!data) {
     return (
@@ -91,17 +122,124 @@ export default function AdminBolsaPilot() {
     );
   }
 
+  const alertsSummary = data.alertsSummary || {
+    pendingExceptionsCount: 0,
+    pendingVisitsCount: 0,
+    totalAlerts: 0,
+    autoApprovedOffersCount: 0,
+    autoApprovedDemandsCount: 0,
+  };
+  const campaignData = campaignQuery.data;
+
   return (
     <div className="space-y-6 p-4 sm:p-6">
-      <div className="rounded-2xl border border-amber-500/30 bg-zinc-900 p-4 space-y-1">
-        <div className="flex items-center gap-2 text-amber-400 font-bold text-sm">
-          <ShieldCheck className="w-4 h-4" />
-          <span>Mesa Privada — Piloto Bolsa Colaborativa (Solo Jani y Eduardo)</span>
+      <div className="rounded-2xl border border-amber-500/30 bg-zinc-900 p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-amber-400 font-bold text-sm">
+            <ShieldCheck className="w-4 h-4" />
+            <span>Portero Automático JanIA y Bolsa Colaborativa (Solo Jani y Eduardo)</span>
+          </div>
+          {alertsSummary.totalAlerts > 0 && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">
+              <AlertTriangle className="w-3.5 h-3.5" />
+              {alertsSummary.totalAlerts} alerta(s) requieren revisión
+            </span>
+          )}
         </div>
         <p className="text-xs text-zinc-400">
-          Revisión de fichas limpias, citas de difusores, atribución única y simulación del 10 % sin cobros reales.
+          JanIA revisa y aprueba automáticamente Ofertas, Demandas y fotos de usuarios registrados y ofertas limpias del Grupo 1. Aquí solo atiendes excepciones, citas pendientes o comunicados.
         </p>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-xs">
+          <div className="rounded-xl bg-zinc-950/80 border border-emerald-500/20 p-2.5">
+            <div className="text-zinc-400 text-[10px] uppercase">Ofertas Auto-Aprobadas</div>
+            <div className="text-emerald-400 font-black text-base flex items-center gap-1"><Bot className="w-3.5 h-3.5" /> {alertsSummary.autoApprovedOffersCount}</div>
+          </div>
+          <div className="rounded-xl bg-zinc-950/80 border border-emerald-500/20 p-2.5">
+            <div className="text-zinc-400 text-[10px] uppercase">Demandas Auto-Aprobadas</div>
+            <div className="text-emerald-400 font-black text-base flex items-center gap-1"><Bot className="w-3.5 h-3.5" /> {alertsSummary.autoApprovedDemandsCount}</div>
+          </div>
+          <div className="rounded-xl bg-zinc-950/80 border border-amber-500/20 p-2.5">
+            <div className="text-zinc-400 text-[10px] uppercase">Excepciones Pendientes</div>
+            <div className="text-amber-300 font-black text-base">{alertsSummary.pendingExceptionsCount}</div>
+          </div>
+          <div className="rounded-xl bg-zinc-950/80 border border-amber-500/20 p-2.5">
+            <div className="text-zinc-400 text-[10px] uppercase">Citas por Confirmar</div>
+            <div className="text-amber-300 font-black text-base">{alertsSummary.pendingVisitsCount}</div>
+          </div>
+        </div>
       </div>
+
+      {/* Comunicado + Encuesta Grupo 1 y Difusión en Grupo 2, 3 y Canal */}
+      <section className="rounded-2xl border border-[#d4af37]/30 bg-zinc-900/70 p-4 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-bold text-white flex items-center gap-2">
+              <Send className="w-4 h-4 text-[#d4af37]" />
+              Comunicado y Encuesta Oficial Grupo 1 + Difusión (Grupo 2, 3 y Canal)
+            </h3>
+            <p className="text-xs text-zinc-400 mt-0.5">
+              {campaignData?.sent
+                ? `Enviado el ${new Date(campaignData.sentAt || "").toLocaleString("es-CO")}`
+                : "Listo para enviar a los grupos oficiales y Canal de WhatsApp con 1 clic."}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setShowCampaignPreview((p) => !p)}
+              className="px-3 py-2 rounded-xl border border-white/15 bg-zinc-950 text-xs font-semibold text-zinc-200 hover:text-white cursor-pointer"
+            >
+              {showCampaignPreview ? "Ocultar vista previa" : "Ver textos y encuesta"}
+            </button>
+            <button
+              type="button"
+              disabled={dispatchCampaign.isPending}
+              onClick={() => {
+                const msg = campaignData?.sent
+                  ? "¿Volver a enviar este comunicado + encuesta a Grupo 1, 2, 3 y Canal?"
+                  : "¿Enviar ahora el comunicado + encuesta al Grupo 1 y la propaganda al Grupo 2, 3 y Canal?";
+                if (confirm(msg)) {
+                  dispatchCampaign.mutate({ force: Boolean(campaignData?.sent) });
+                }
+              }}
+              className="btn-gold px-4 py-2 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <Send className="w-3.5 h-3.5" />
+              {dispatchCampaign.isPending
+                ? "Enviando a WhatsApp..."
+                : campaignData?.sent
+                  ? "Reenviar Campaña"
+                  : "Enviar Comunicado y Encuesta Ahora"}
+            </button>
+          </div>
+        </div>
+        {showCampaignPreview && campaignData?.preview && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 text-xs">
+            <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-3 space-y-2">
+              <div className="font-bold text-[#d4af37]">Grupo 1 — Comunicado + Encuesta (4 opciones)</div>
+              <pre className="whitespace-pre-wrap font-sans text-zinc-300 leading-relaxed">{campaignData.preview.grupo1Text}</pre>
+              <div className="border-t border-zinc-800 pt-2 text-zinc-200">
+                <p className="font-bold">{campaignData.preview.grupo1Poll.question}</p>
+                <ul className="mt-1 space-y-0.5 text-zinc-400">
+                  {campaignData.preview.grupo1Poll.options.map((opt) => (
+                    <li key={opt}>• {opt}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+            <div className="space-y-3">
+              <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-3 space-y-1">
+                <div className="font-bold text-[#d4af37]">Grupo 2 — Propaganda</div>
+                <pre className="whitespace-pre-wrap font-sans text-zinc-300 leading-relaxed">{campaignData.preview.grupo2Text}</pre>
+              </div>
+              <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-3 space-y-1">
+                <div className="font-bold text-[#d4af37]">Grupo 3 y Canal Oficial — Propaganda</div>
+                <pre className="whitespace-pre-wrap font-sans text-zinc-300 leading-relaxed">{campaignData.preview.grupo3Text}</pre>
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
 
       <section className="space-y-3">
         <h3 className="text-sm font-bold text-white uppercase tracking-wider">
@@ -263,7 +401,66 @@ export default function AdminBolsaPilot() {
 
       <section className="space-y-3">
         <h3 className="text-sm font-bold text-white uppercase tracking-wider">
-          2. Solicitudes de visita de difusores ({data.desk.visitRequests.length})
+          2. Demandas candidatas / aprobadas ({(data.demands || []).length})
+        </h3>
+        {(data.demands || []).length === 0 ? (
+          <p className="text-xs text-zinc-500">Sin demandas pendientes ni registradas aún en la vitrina limpia.</p>
+        ) : (
+          (data.demands || []).map((d: any) => {
+            const badge = statusBadgeInfo(d.status);
+            return (
+              <div
+                key={d.requirementId}
+                className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-amber-300">
+                    <span>{d.publicRef}</span>
+                    <span className={`px-2 py-0.5 rounded-full border font-sans font-bold text-[11px] ${badge.cls}`}>
+                      {badge.label}
+                    </span>
+                  </div>
+                  <div className="font-bold text-white text-sm">{d.summary}</div>
+                  <div className="text-xs text-zinc-400">
+                    {d.city} · {d.generalZone} · Presupuesto: {d.budgetMax ? `$${Number(d.budgetMax).toLocaleString("es-CO")}` : "A convenir"}
+                  </div>
+                  {Array.isArray(d.findings) && d.findings.length > 0 && (
+                    <div className="text-xs text-red-300">Hallazgos: {d.findings.join(" | ")}</div>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={approveDemand.isPending}
+                    onClick={() =>
+                      approveDemand.mutate({
+                        requirementId: d.requirementId,
+                        autoCleanContactsAndBrands: true,
+                      })
+                    }
+                    className="px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-xs font-bold inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" /> Aprobar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      revokeDemand.mutate({ requirementId: d.requirementId, reason: "Retiro administrativo" })
+                    }
+                    className="px-3 py-1.5 rounded-lg bg-red-500/20 text-red-300 border border-red-500/30 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Ban className="w-3.5 h-3.5" /> Retirar
+                  </button>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </section>
+
+      <section className="space-y-3">
+        <h3 className="text-sm font-bold text-white uppercase tracking-wider">
+          3. Solicitudes de visita de difusores ({data.desk.visitRequests.length})
         </h3>
         {data.desk.visitRequests.map((vr) => (
           <div

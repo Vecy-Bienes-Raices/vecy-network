@@ -1041,8 +1041,12 @@ export default function UnifiedPublishModal({
 
   // Mutación crear Inmueble (Oferta)
   const createPropMutation = trpc.properties.create.useMutation({
-    onSuccess: () => {
-      toast.success('¡Inmueble publicado exitosamente en la Red Vecy!');
+    onSuccess: (created: any) => {
+      if (created?.gatekeeperNotice) {
+        toast.warning(created.gatekeeperNotice, { duration: 9000 });
+      } else {
+        toast.success('¡Inmueble publicado y aprobado por JanIA en la Red Vecy!');
+      }
       resetPropForm();
       onSuccess?.();
       onClose();
@@ -1345,16 +1349,22 @@ export default function UnifiedPublishModal({
         try {
           const optimized = await compressImageForWeb(file);
           const formData = new FormData();
+          formData.append('purpose', 'property_photo');
           formData.append('file', optimized);
 
-          const res = await fetch('/api/janIA/upload', {
+          const res = await fetch('/api/janIA/upload?purpose=property_photo', {
             method: 'POST',
             body: formData,
           });
 
           if (!res.ok) {
-            const errText = await res.text().catch(() => '');
-            console.error(`Error HTTP ${res.status} al subir ${file.name}:`, errText);
+            const errJson = await res.json().catch(() => null);
+            const errMsg = errJson?.error || (await res.text().catch(() => ''));
+            if (res.status === 422 && errMsg) {
+              toast.error(`${file.name}: ${errMsg}`, { duration: 9000 });
+            } else {
+              console.error(`Error HTTP ${res.status} al subir ${file.name}:`, errMsg);
+            }
             return;
           }
 
@@ -1655,11 +1665,15 @@ export default function UnifiedPublishModal({
   });
 
   const createReqMutation = trpc.janIA.createRequirement.useMutation({
-    onSuccess: () => {
+    onSuccess: (created: any) => {
       try {
         clearPendingRequirementDraft(localStorage);
       } catch (_) {}
-      toast.success('¡Requerimiento publicado exitosamente en la Red Vecy!');
+      if (created?.gatekeeperNotice) {
+        toast.warning(created.gatekeeperNotice, { duration: 9000 });
+      } else {
+        toast.success('¡Requerimiento publicado y aprobado por JanIA en la Red Vecy!');
+      }
       resetReqForm();
       onSuccess?.();
       onClose();

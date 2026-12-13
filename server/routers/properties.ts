@@ -1153,8 +1153,22 @@ export const propertiesRouter = router({
               .filter(Boolean)
               .join(", ") || providedRawText || null;
 
+      const {
+        evaluateAndCleanOfferTextForAutoGate,
+        autoApproveRegisteredOfferInCleanStore,
+      } = await import("../_core/jania/autoGatekeeperService");
+      const gate = evaluateAndCleanOfferTextForAutoGate({
+        title: input.name,
+        description: input.description,
+        location: input.location,
+        knownAgentNames: ctx.user.name ? [ctx.user.name] : [],
+      });
+
       const newProperty = await db.insert(properties).values({
         ...input,
+        name: gate.cleanedTitle,
+        description: gate.cleanedDescription || undefined,
+        location: gate.cleanedLocation || input.location,
         rawText: effectiveRawText,
         addressCity: input.addressCity || input.city || null,
         origenTipo: input.sourceUrl ? "web_url_import" : "web_admin_unified",
@@ -1195,6 +1209,37 @@ export const propertiesRouter = router({
           }
         }
 
+        try {
+          await autoApproveRegisteredOfferInCleanStore({
+            propertyId: created.id,
+            propertyType: created.propertyType,
+            transactionType: created.transactionType,
+            city: created.addressCity || created.city || "Bogotá",
+            generalZone: created.addressNeighborhood || created.zone || created.city || "Bogotá",
+            title: created.name,
+            description: created.description || effectiveRawText || created.name,
+            price: created.price,
+            rentPrice: created.rentPrice,
+            areaTotal: created.areaTotal,
+            bedrooms: created.bedrooms,
+            bathrooms: created.bathrooms,
+            garages: created.garages,
+            stratum: created.stratum,
+            agentId: ctx.user.id,
+            agentName: ctx.user.name,
+            agentPhone: (ctx.user as any).phone ?? null,
+            origenTipo: created.origenTipo,
+            origenNombre: created.origenNombre,
+            sourceUrl: created.sourceUrl,
+            rawText: effectiveRawText,
+            originChannel: "web",
+            inventoryOrigin: ctx.user.role === "admin" ? "propio_vecy" : "aliado",
+            photos: Array.isArray(input.images) ? input.images : [],
+          });
+        } catch (gateErr: any) {
+          console.warn("[properties.create] Aviso en Portero Automático:", gateErr?.message || gateErr);
+        }
+
         import("../_core/matching")
           .then(({ findMatchesForProperty }) =>
             findMatchesForProperty(created.id).catch((err) =>
@@ -1205,7 +1250,11 @@ export const propertiesRouter = router({
       }
 
       invalidatePropertiesListCache();
-      return created;
+      return {
+        ...created,
+        gatekeeperNotice: gate.noticeForUser,
+        gatekeeperContactRemoved: gate.contactRemoved,
+      };
     }),
 
   parseText: publicProcedure

@@ -466,12 +466,51 @@ export const bolsaPilotRouter = router({
     }),
 
   adminListDesk: adminProcedure.query(() => {
+    const offers = listAllCleanOffersForAdmin();
+    const demands = listAllCleanDemandsForAdmin();
+    const desk = getAdminBolsaDeskSnapshot();
+
+    const exceptionStatuses = new Set(["pending_review", "missing_photos", "blocked_contaminated", "needs_revalidation"]);
+    const pendingOffers = offers.filter((o) => exceptionStatuses.has(o.status)).length;
+    const pendingDemands = demands.filter((d) => exceptionStatuses.has(d.status)).length;
+    const pendingVisitsCount = (desk.visitRequests || []).filter((v) => v.status === "recibida_por_vecy").length;
+
     return {
-      offers: listAllCleanOffersForAdmin(),
-      demands: listAllCleanDemandsForAdmin(),
-      desk: getAdminBolsaDeskSnapshot(),
+      offers,
+      demands,
+      desk,
+      alertsSummary: {
+        pendingOffersCount: pendingOffers,
+        pendingDemandsCount: pendingDemands,
+        pendingExceptionsCount: pendingOffers + pendingDemands,
+        pendingVisitsCount,
+        totalAlerts: pendingOffers + pendingDemands + pendingVisitsCount,
+        autoApprovedOffersCount: offers.filter((o) => o.status === "approved").length,
+        autoApprovedDemandsCount: demands.filter((d) => d.status === "approved").length,
+      },
     };
   }),
+
+  adminGetVitrinaCampaignStatus: adminProcedure.query(async () => {
+    const { getVitrinaCampaignPreviewAndStatus } = await import("../_core/jania/group1VitrinaCampaignService");
+    return await getVitrinaCampaignPreviewAndStatus();
+  }),
+
+  adminDispatchVitrinaCampaign: adminProcedure
+    .input(z.object({ force: z.boolean().optional() }).optional())
+    .mutation(async ({ input }) => {
+      try {
+        const { dispatchVitrinaCampaignToOfficialChannels } = await import(
+          "../_core/jania/group1VitrinaCampaignService"
+        );
+        return await dispatchVitrinaCampaignToOfficialChannels({ force: Boolean(input?.force) });
+      } catch (err: any) {
+        throw new TRPCError({
+          code: "PRECONDITION_FAILED",
+          message: err?.message || "No se pudo enviar la campaña en WhatsApp.",
+        });
+      }
+    }),
 
   adminConfirmVisit: adminProcedure
     .input(

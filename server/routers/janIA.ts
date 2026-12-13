@@ -2873,9 +2873,23 @@ Devuelve ÚNICAMENTE el objeto JSON sin bloques de código ni comentarios.`;
         idUsuarioWhatsapp: effectiveContactPhone || "",
       }, false);
 
+      const {
+        evaluateAndCleanDemandTextForAutoGate,
+        autoApproveRegisteredDemandInCleanStore,
+      } = await import("../_core/jania/autoGatekeeperService");
+      const gate = evaluateAndCleanDemandTextForAutoGate({
+        title: input.name,
+        notes: input.otrasEspecificaciones,
+        rawText: input.rawText,
+        knownPersonNames: [effectiveContactName],
+      });
+      if (gate.cleanedSummary && typeof mergedFeatures === "object") {
+        (mergedFeatures as any).otrasEspecificaciones = gate.cleanedSummary;
+      }
+
       const inserted = await db.insert(requirements).values({
         userId: ctx.user.id,
-        name: input.name,
+        name: gate.cleanedTitle,
         tipoInmuebleDeseado: input.tipoInmuebleDeseado as any,
         tipoNegocioDeseado: input.tipoNegocioDeseado as any,
         ciudadDeseada: effectiveCity,
@@ -2906,11 +2920,40 @@ Devuelve ÚNICAMENTE el objeto JSON sin bloques de código ni comentarios.`;
       invalidateRequirementsCache();
       const created = inserted[0];
       if (created?.id) {
+        try {
+          await autoApproveRegisteredDemandInCleanStore({
+            requirementId: created.id,
+            transactionType: created.tipoNegocioDeseado,
+            propertyType: created.tipoInmuebleDeseado,
+            city: effectiveCity,
+            generalZone: effectiveNeighborhood || effectiveZone || effectiveCity,
+            budgetMin: created.presupuestoMin,
+            budgetMax: created.presupuestoMax,
+            areaMin: created.areaMin,
+            bedroomsMin: created.habitacionesMin,
+            bathroomsMin: created.banosMin,
+            garagesMin: created.parqueaderosMin,
+            summary: gate.cleanedSummary || gate.cleanedTitle,
+            userId: ctx.user.id,
+            requesterName: effectiveContactName,
+            requesterPhone: effectiveContactPhone,
+            origenTipo: created.origenTipo,
+            origenNombre: created.origenNombre,
+            rawText: consolidatedRawText,
+          });
+        } catch (gateErr: any) {
+          console.warn("[createRequirement] Aviso en Portero Automático:", gateErr?.message || gateErr);
+        }
+
         findMatchesForRequirement(created.id).catch((err) =>
           console.warn("[createRequirement] Error calculando matches en background:", err?.message || err)
         );
       }
-      return created;
+      return {
+        ...created,
+        gatekeeperNotice: gate.noticeForUser,
+        gatekeeperContactRemoved: gate.contactRemoved,
+      };
     }),
 
   /**
