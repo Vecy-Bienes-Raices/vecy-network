@@ -184,7 +184,10 @@ es, cotizaciones y contratación personalizada con Eduardo y Jani en VECY BIENES
 - **Prohibición Absoluta de Duplicar o Forzar Saludos**: JAMÁS volver a reenviar manualmente o forzar un segundo saludo si ya se emitió uno en una conversación. Lo que quedó, quedó.
 - **Preservación de la Identidad de IA Pura**: Forzar correcciones o dobles saludos hace que JanIA se perciba como un bot rígido o manipulado externamente. JanIA debe operar con autonomía orgánica total, esperando siempre la respuesta del usuario para continuar la conversación con fluidez y naturalidad.
 
-## 🔖 VERSIÓN EN PRODUCCIÓN: v34.71 — Diciembre 2026
+## 🔖 VERSIÓN EN PRODUCCIÓN: v34.72 — Diciembre 2026
+- **v34.72.0 (`v34.72`):** **Serie Evolutiva VECY en 10 Capítulos Continuos (Lunes a Viernes · 10:15 a. m. y 7:15 p. m., `evolutionSeriesCampaignService.ts`, `cronService.ts`, `bolsaPilot.ts`, `AdminBolsaPilot.tsx`)** — Organiza las 9 imágenes `1:1` y el video MP4 en `client/public/assets/jania/serie-evolutiva/`, programa los crons L–V `10:15 a. m.` y `7:15 p. m.` (`America/Bogota`) con capítulo completo en el Canal Oficial y preámbulo + `@todos` (`mentionAll: true`) + encuesta en los 3 Grupos Oficiales (cierre Cap. 10 con comunicado y encuesta de 4 opciones del Grupo 1), persistencia idempotente en `pendingSessions` y control en **`Portero IA y Bolsa`** (`evolutionSeriesCampaignV34_72.test.ts`).
+
+### v34.71 — Diciembre 2026
 - **v34.71.0 (`v34.71`):** **Portero Automático de JanIA (Texto + Visión de Fotos con Detección de Letreros en Ventanas), Auto-aprobación y Campaña Grupo 1/2/3/Canal (`vision.ts`, `autoGatekeeperService.ts`, `group1VitrinaCampaignService.ts`, `cleanListingPilotService.ts`, `Admin.tsx`, `AdminBolsaPilot.tsx`)** — Valida fotos en `/api/janIA/upload?purpose=property_photo` (`422` ante marcas de agua, QR o letreros con teléfono en ventanas), limpia contactos en Ofertas/Demandas con aviso tipo Airbnb/MercadoLibre, auto-aprueba fichas elegibles y ofertas limpias del Grupo 1 oficial (`grupo1_vitrina_auto` con opt-out), añade contador de alertas en **`Portero IA y Bolsa`** y dispara el comunicado + encuesta de 4 opciones en Grupo 1 con propaganda para Grupo 2, 3 y Canal (`janiaAutoGatekeeperAndCampaignV34_71.test.ts`).
 
 ### v34.70 — Diciembre 2026

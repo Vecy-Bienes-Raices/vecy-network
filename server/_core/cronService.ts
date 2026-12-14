@@ -2286,6 +2286,28 @@ export function initCronScheduler() {
     }
   }, { timezone: 'America/Bogota' });
 
+  // 🚀 LUNES A VIERNES 10:15 AM — Serie Evolutiva VECY (Capítulos impares 1,3,5,7,9)
+  cron.schedule('15 10 * * 1-5', async () => {
+    try {
+      const { dispatchScheduledEvolutionSlot } = await import('./jania/evolutionSeriesCampaignService');
+      const res = await dispatchScheduledEvolutionSlot('morning');
+      console.log('[CRON-EVOLUTION-SERIES] Slot mañana (10:15 AM):', res);
+    } catch (err: any) {
+      console.warn('[CRON-EVOLUTION-SERIES] ⚠️ Error en slot mañana:', err?.message || err);
+    }
+  }, { timezone: 'America/Bogota' });
+
+  // 🌙 LUNES A VIERNES 07:15 PM — Serie Evolutiva VECY (Capítulos pares 2,4,6,8,10)
+  cron.schedule('15 19 * * 1-5', async () => {
+    try {
+      const { dispatchScheduledEvolutionSlot } = await import('./jania/evolutionSeriesCampaignService');
+      const res = await dispatchScheduledEvolutionSlot('evening');
+      console.log('[CRON-EVOLUTION-SERIES] Slot noche (07:15 PM):', res);
+    } catch (err: any) {
+      console.warn('[CRON-EVOLUTION-SERIES] ⚠️ Error en slot noche:', err?.message || err);
+    }
+  }, { timezone: 'America/Bogota' });
+
   // 📍 CADA 15 MINUTOS — Despacho automático de confirmación y dirección 24h antes por WhatsApp y Correo (Doctrina Eduardo A. Rivera v34.04)
   cron.schedule('*/15 * * * *', async () => {
     try {

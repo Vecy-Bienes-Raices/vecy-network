@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
-import { ShieldCheck, CheckCircle2, Ban, CalendarCheck, Coins, Send, Bot, AlertTriangle } from "lucide-react";
+import { ShieldCheck, CheckCircle2, Ban, CalendarCheck, Coins, Send, Bot, AlertTriangle, Play, Pause, Film } from "lucide-react";
 
 function statusBadgeInfo(status: string) {
   if (status === "missing_photos") {
@@ -23,6 +23,7 @@ export default function AdminBolsaPilot() {
   const utils = trpc.useUtils();
   const deskQuery = trpc.bolsaPilot.adminListDesk.useQuery();
   const campaignQuery = trpc.bolsaPilot.adminGetVitrinaCampaignStatus.useQuery();
+  const evolutionSeriesQuery = trpc.bolsaPilot.adminGetEvolutionSeriesStatus.useQuery();
   const [showCampaignPreview, setShowCampaignPreview] = useState(false);
   const [simCommission, setSimCommission] = useState<string>("15000000");
   const [sourceUrl, setSourceUrl] = useState("");
@@ -113,6 +114,27 @@ export default function AdminBolsaPilot() {
     onError: (err) => toast.error(err.message),
   });
 
+  const toggleSeriesEnabled = trpc.bolsaPilot.adminSetEvolutionSeriesEnabled.useMutation({
+    onSuccess: (st) => {
+      toast.success(st.enabled ? "Serie Evolutiva ACTIVADA (10:15 a. m. y 7:15 p. m.)" : "Serie Evolutiva PAUSADA");
+      void utils.bolsaPilot.adminGetEvolutionSeriesStatus.invalidate();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const dispatchSeriesChapter = trpc.bolsaPilot.adminDispatchEvolutionChapter.useMutation({
+    onSuccess: (res) => {
+      if (res.skippedAlreadySent) {
+        toast.info(`El Capítulo ${res.chapter} ya fue enviado antes.`);
+      } else {
+        const okCount = res.results.filter((r) => r.ok).length;
+        toast.success(`Capítulo ${res.chapter} enviado (${okCount}/${res.results.length} entregas).`);
+      }
+      void utils.bolsaPilot.adminGetEvolutionSeriesStatus.invalidate();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
   const data = deskQuery.data;
   if (!data) {
     return (
@@ -168,6 +190,115 @@ export default function AdminBolsaPilot() {
           </div>
         </div>
       </div>
+
+      {/* Serie Evolutiva VECY — 10 Capítulos (Lunes a Viernes · 10:15 a. m. y 7:15 p. m.) */}
+      {evolutionSeriesQuery.data && (
+        <section className="rounded-2xl border border-[#d4af37]/35 bg-zinc-900/80 p-4 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                <Bot className="w-4 h-4 text-[#d4af37]" />
+                Serie Evolutiva VECY — 10 Capítulos (Lunes a Viernes · 10:15 a. m. y 7:15 p. m.)
+              </h3>
+              <p className="text-xs text-zinc-400 mt-0.5">
+                Progreso: <strong className="text-white">{evolutionSeriesQuery.data.sentCount} / {evolutionSeriesQuery.data.totalChapters}</strong> capítulos publicados · Canal Oficial (completo) + Grupos 1, 2 y 3 (resumen + @todos + encuesta).
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <span
+                className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+                  evolutionSeriesQuery.data.completed
+                    ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
+                    : evolutionSeriesQuery.data.enabled
+                      ? "bg-amber-500/20 text-amber-300 border-amber-500/40"
+                      : "bg-zinc-800 text-zinc-400 border-zinc-700"
+                }`}
+              >
+                {evolutionSeriesQuery.data.completed
+                  ? "Serie Completada"
+                  : evolutionSeriesQuery.data.enabled
+                    ? "Activa (Automática)"
+                    : "Pausada"}
+              </span>
+              <button
+                type="button"
+                disabled={toggleSeriesEnabled.isPending}
+                onClick={() =>
+                  toggleSeriesEnabled.mutate({ enabled: !evolutionSeriesQuery.data!.enabled })
+                }
+                className="px-3 py-1.5 rounded-xl border border-white/15 bg-zinc-950 text-xs font-bold text-white inline-flex items-center gap-1.5 hover:border-[#d4af37]/60 cursor-pointer disabled:opacity-50"
+              >
+                {evolutionSeriesQuery.data.enabled ? (
+                  <>
+                    <Pause className="w-3.5 h-3.5 text-amber-400" /> Pausar Serie
+                  </>
+                ) : (
+                  <>
+                    <Play className="w-3.5 h-3.5 text-emerald-400" /> Activar Serie
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {evolutionSeriesQuery.data.chapters.map((ch) => {
+              const isSent = Boolean(ch.sentInfo);
+              return (
+                <div
+                  key={ch.chapter}
+                  className="rounded-xl border border-zinc-800 bg-zinc-950/90 p-3 flex items-center gap-3"
+                >
+                  {ch.mediaType === "video" ? (
+                    <div className="w-16 h-16 rounded-lg bg-[#d4af37]/15 border border-[#d4af37]/40 flex flex-col items-center justify-center shrink-0 text-[#d4af37]">
+                      <Film className="w-5 h-5" />
+                      <span className="text-[9px] font-black mt-0.5">VIDEO MP4</span>
+                    </div>
+                  ) : (
+                    <img
+                      src={ch.publicUrl}
+                      alt={ch.title}
+                      className="w-16 h-16 rounded-lg object-cover border border-zinc-800 shrink-0"
+                    />
+                  )}
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                      <span className="font-mono font-bold text-[#d4af37]">Cap. {ch.chapter}</span>
+                      <span className="text-zinc-400">· {ch.dayLabel} {ch.timeLabel}</span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                          isSent
+                            ? "bg-emerald-500/20 text-emerald-300"
+                            : "bg-zinc-800 text-zinc-400"
+                        }`}
+                      >
+                        {isSent ? "Enviado" : "Programado"}
+                      </span>
+                    </div>
+                    <p className="text-xs font-bold text-white line-clamp-2">{ch.title}</p>
+                    <button
+                      type="button"
+                      disabled={dispatchSeriesChapter.isPending}
+                      onClick={() => {
+                        const msg = isSent
+                          ? `¿Reenviar el Capítulo ${ch.chapter} (${ch.title}) a Canal y Grupos 1, 2 y 3?`
+                          : `¿Enviar ahora mismo el Capítulo ${ch.chapter} (${ch.title}) a Canal y Grupos 1, 2 y 3?`;
+                        if (confirm(msg)) {
+                          dispatchSeriesChapter.mutate({ chapter: ch.chapter, force: isSent });
+                        }
+                      }}
+                      className="mt-1 px-2.5 py-1 rounded-lg bg-[#d4af37]/15 hover:bg-[#d4af37]/25 border border-[#d4af37]/40 text-[#fcf6ba] text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    >
+                      <Send className="w-3 h-3" />
+                      {isSent ? "Reenviar capítulo" : "Enviar ahora"}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Comunicado + Encuesta Grupo 1 y Difusión en Grupo 2, 3 y Canal */}
       <section className="rounded-2xl border border-[#d4af37]/30 bg-zinc-900/70 p-4 space-y-3">

@@ -1,3 +1,9 @@
+### Serie Evolutiva VECY en 10 Capítulos (Lunes a Viernes · 10:15 a. m. y 7:15 p. m.) (`v34.72.0`) — 2026-12-14
+
+- Guardadas las 9 piezas `1:1` (`cap01`..`cap09`) y el video MP4 (`cap10-gran-cierre-match.mp4`) en `client/public/assets/jania/serie-evolutiva/`.
+- Creado `server/_core/jania/evolutionSeriesCampaignService.ts` con los 10 capítulos continuos: versión completa en el Canal Oficial y preámbulo + `@todos` (`mentionAll: true`) + encuesta en Grupo 1, 2 y 3, cerrando el Cap. 10 (viernes 7:15 p. m.) con el comunicado y la encuesta exacta de 4 opciones del Grupo 1.
+- Conectado en `cronService.ts` (`15 10 * * 1-5` y `15 19 * * 1-5` `America/Bogota`, activo por defecto con persistencia `vecy_evolution_series_10_v1` en `pendingSessions`), `bolsaPilot.ts` y `AdminBolsaPilot.tsx` (`evolutionSeriesCampaignV34_72.test.ts`, `VECY_VERSION = "v34.72"`).
+
 ### Portero Automático JanIA (Texto + Visión de Letreros), Auto-aprobación y Campaña Grupo 1 (`v34.71.0`) — 2026-12-13
 
 - Implementado `inspectPropertyPhotoForCleanGate` en `server/_core/jania/vision.ts` (`$0 COP` pool gratuito + caché SHA-256) y conectado en `/api/janIA/upload` (`purpose=property_photo`, HTTP `422`) para rechazar fotos con marca de agua, logo externo, QR o **letreros pegados en ventanas con número telefónico**.

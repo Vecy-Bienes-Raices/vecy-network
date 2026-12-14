@@ -512,6 +512,40 @@ export const bolsaPilotRouter = router({
       }
     }),
 
+  adminGetEvolutionSeriesStatus: adminProcedure.query(async () => {
+    const { getEvolutionSeriesStatus } = await import(
+      "../_core/jania/evolutionSeriesCampaignService"
+    );
+    return await getEvolutionSeriesStatus();
+  }),
+
+  adminSetEvolutionSeriesEnabled: adminProcedure
+    .input(z.object({ enabled: z.boolean() }))
+    .mutation(async ({ input }) => {
+      const { setEvolutionSeriesEnabled } = await import(
+        "../_core/jania/evolutionSeriesCampaignService"
+      );
+      return await setEvolutionSeriesEnabled(input.enabled);
+    }),
+
+  adminDispatchEvolutionChapter: adminProcedure
+    .input(z.object({ chapter: z.number().int().min(1).max(10), force: z.boolean().optional() }))
+    .mutation(async ({ input }) => {
+      try {
+        const { dispatchEvolutionSeriesChapter } = await import(
+          "../_core/jania/evolutionSeriesCampaignService"
+        );
+        return await dispatchEvolutionSeriesChapter(input.chapter, {
+          force: Boolean(input.force),
+        });
+      } catch (err: any) {
+        throw new TRPCError({
+          code: "PRECONDITION_FAILED",
+          message: err?.message || "No se pudo enviar el capítulo en WhatsApp.",
+        });
+      }
+    }),
+
   adminConfirmVisit: adminProcedure
     .input(
       z.object({

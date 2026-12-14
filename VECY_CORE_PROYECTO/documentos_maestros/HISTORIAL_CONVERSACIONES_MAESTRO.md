@@ -7,6 +7,16 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 📅 [2026-12-14] — JanIA v34.72: Serie Evolutiva VECY en 10 Capítulos Continuos (Lunes a Viernes · 10:15 a. m. y 7:15 p. m.) (`v34.72` - `34.72.0`)
+
+1. **Solicitud de Eduardo A. Rivera:** Pidió contar la historia completa y la propuesta de valor de **VECY — La Evolución Inevitable** en **10 capítulos continuos** (de lunes a viernes: mañana `10:15 a. m.` y noche `7:15 p. m.`, una sola publicación por capítulo en el Canal Oficial y resumen/preámbulo con `@todos` + encuesta en los 3 Grupos Oficiales), cerrando el viernes noche con el comunicado oficial y encuesta de 4 opciones del Grupo 1; además entregó las **9 imágenes `1:1`** y el video **`vecy_match.mp4`**.
+2. **Multimedia optimizada (`client/public/assets/jania/serie-evolutiva/`):** Guardadas y normalizadas `cap01-armagedon-evolutivo.jpg` .. `cap09-comunidad-conectada.jpg` (`1080×1080`) + `cap10-gran-cierre-match.mp4` (`8.65 MB`).
+3. **Orquestador y Crons (`evolutionSeriesCampaignService.ts`, `cronService.ts`):**
+   - `EVOLUTION_SERIES_CHAPTERS` (10 capítulos continuos con versión completa para el Canal y preámbulo `@todos` + `mentionAll: true` + encuesta para Grupo 1, 2 y 3).
+   - Crons `15 10 * * 1-5` y `15 19 * * 1-5` (`America/Bogota`) activos por defecto y persistencia idempotente en PostgreSQL (`pendingSessions`, clave `vecy_evolution_series_10_v1`) con cierre automático tras completar el Cap. 10.
+4. **Control en `/admin` (`bolsaPilot.ts` + `AdminBolsaPilot.tsx`):** Tablero de progreso `X / 10`, vista de miniaturas, botón **Pausar / Activar Serie** y botón **`Enviar ahora`** por capítulo.
+5. **Pruebas y verificación:** Creada `server/__tests__/evolutionSeriesCampaignV34_72.test.ts` (`4` pruebas a `$0 COP`); validado con `npm run check`, `NODE_ENV=test npm test` y `npm run build`.
+
 ### 📅 [2026-12-13] — JanIA v34.71: Portero Automático de JanIA (Texto + Visión de Fotos con Letreros en Ventanas), Auto-aprobación, Alertas en /admin y Campaña Grupo 1/2/3/Canal (`v34.71` - `34.71.0`)
 
 1. **Solicitud de Eduardo A. Rivera:** Pidió eliminar el trabajo manual en `Piloto Bolsa` haciendo que **JanIA** revise y apruebe automáticamente Ofertas y Demandas (web, chat web, DM y ofertas limpias del Grupo 1), retire contactos con aviso tipo Airbnb/MercadoLibre, rechace fotos con marcas de agua o **letreros pegados en ventanas con número telefónico**, renueve la vista de alertas en `/admin` y prepare el comunicado + encuesta de 4 opciones para el Grupo 1 con propaganda para Grupo 2, Grupo 3 y Canal Oficial (`https://vecygroup.com/planes`).

@@ -330,6 +330,12 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
+### v34.72 — Serie Evolutiva VECY en 10 Capítulos (Lunes a Viernes · 10:15 a. m. y 7:15 p. m.)
+
+- `client/public/assets/jania/serie-evolutiva/`: 9 imágenes `1080×1080` (`cap01`..`cap09`) + `cap10-gran-cierre-match.mp4` (`8.65 MB`).
+- `server/_core/jania/evolutionSeriesCampaignService.ts` + `cronService.ts`: crons `15 10 * * 1-5` y `15 19 * * 1-5` (`America/Bogota`) con envío idempotente en `pendingSessions` (`vecy_evolution_series_10_v1`), texto completo en Canal Oficial y resumen + `@todos` (`mentionAll: true`) + encuesta en los 3 Grupos Oficiales.
+- `server/routers/bolsaPilot.ts` + `AdminBolsaPilot.tsx`: panel de progreso `X / 10`, pausa/reactivación y disparo manual por capítulo (`evolutionSeriesCampaignV34_72.test.ts`, `VECY_VERSION = "v34.72"`).
+
 ### v34.71 — Portero Automático JanIA (Texto + Visión de Letreros), Auto-aprobación y Campaña Grupo 1/2/3/Canal
 
 - `server/_core/jania/vision.ts` + `server/_core/index.ts`: `inspectPropertyPhotoForCleanGate` (`$0 COP` claves gratuitas + caché SHA-256) conectado en `/api/janIA/upload` (`purpose=property_photo`), rechazando con HTTP `422` fotos con marcas de agua, QR o letreros físicos en ventanas/fachadas con teléfono.
