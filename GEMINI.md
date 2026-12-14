@@ -1,3 +1,9 @@
+### Pausa Automática de Avisos Rutinarios durante la Serie Evolutiva (`v34.73.0`) — 2026-12-14
+
+- Agregado `isRoutineBroadcastPausedForEvolutionSeries()` en `server/_core/jania/evolutionSeriesCampaignService.ts` y conectado en `publishTodayTipNow(false)`, `publishEveningPollNow(false)` y `publishEveningServicesNow(false)` dentro de `server/_core/cronService.ts`.
+- Pausa automáticamente de lunes a viernes (tanto los crons de 8:45 a. m. / 6:30 p. m. como el failsafe minutero) mientras la Serie Evolutiva VECY esté activa y el Cap. 10 siga pendiente, reactivando los avisos rutinarios automáticamente el sábado 8:45 a. m. o al concluir el Cap. 10.
+- Añadido indicador visual en `AdminBolsaPilot.tsx` (`routineBroadcastsPaused`) y suite `routineBroadcastPauseV34_73.test.ts` (`VECY_VERSION = "v34.73"`, `package.json` `34.73.0`).
+
 ### Serie Evolutiva VECY en 10 Capítulos (Lunes a Viernes · 10:15 a. m. y 7:15 p. m.) (`v34.72.0`) — 2026-12-14
 
 - Guardadas las 9 piezas `1:1` (`cap01`..`cap09`) y el video MP4 (`cap10-gran-cierre-match.mp4`) en `client/public/assets/jania/serie-evolutiva/`.

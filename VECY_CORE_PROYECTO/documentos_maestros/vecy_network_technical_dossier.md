@@ -330,6 +330,12 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
+### v34.73 — Pausa Automática de Avisos Rutinarios durante la Serie Evolutiva VECY
+
+- `server/_core/jania/evolutionSeriesCampaignService.ts`: `isRoutineBroadcastPausedForEvolutionSeries()` evalúa el estado persistido en PostgreSQL (`enabled && !completed && !sentChapters["10"]`) y día hábil (`America/Bogota`) para pausar avisos rutinarios durante la semana de emisión de la Serie Evolutiva, exponiendo `routineBroadcastsPaused` en `getEvolutionSeriesStatus()`.
+- `server/_core/cronService.ts`: `publishTodayTipNow(false)` (`08:45`), `publishEveningPollNow(false)` (`18:30` Mar/Jue) y `publishEveningServicesNow(false)` (`18:30` Vie) omiten envíos rutinarios (incluyendo las ventanas del failsafe minutero) hasta completar el Cap. 10 o llegar el fin de semana.
+- `client/src/components/admin/AdminBolsaPilot.tsx`: muestra el aviso de pausa automática en **`Portero IA y Bolsa`** (`routineBroadcastPauseV34_73.test.ts`, `VECY_VERSION = "v34.73"`).
+
 ### v34.72 — Serie Evolutiva VECY en 10 Capítulos (Lunes a Viernes · 10:15 a. m. y 7:15 p. m.)
 
 - `client/public/assets/jania/serie-evolutiva/`: 9 imágenes `1080×1080` (`cap01`..`cap09`) + `cap10-gran-cierre-match.mp4` (`8.65 MB`).

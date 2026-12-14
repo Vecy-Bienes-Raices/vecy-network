@@ -1607,7 +1607,18 @@ export function sanitizeChannelContent(text: string): string {
  *   3. Función "Preguntar" (`sendQuestionPrompt` con `contextInfo: { isQuestion: true }`).
  * - Anuncio activo de todos los servicios de JanIA (incluyendo Estudio Creativo de Imágenes por WhatsApp y PDFs membretados).
  */
+async function getEvolutionRoutinePauseStatus(force: boolean) {
+  if (force) return { paused: false, reason: 'forced' };
+  const { isRoutineBroadcastPausedForEvolutionSeries } = await import('./jania/evolutionSeriesCampaignService');
+  return isRoutineBroadcastPausedForEvolutionSeries();
+}
+
 export async function publishEveningPollNow(force: boolean = false) {
+  const pauseStatus = await getEvolutionRoutinePauseStatus(force);
+  if (pauseStatus.paused) {
+    console.log(`[CRON-POLL] ⏸️ Encuesta vespertina rutinaria pausada por Serie Evolutiva VECY (${pauseStatus.reason}).`);
+    return { success: false, skipped: true, reason: pauseStatus.reason };
+  }
   const dateBogota = getBogotaDateString();
   const d = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Bogota" }));
   const startOfYear = new Date(d.getFullYear(), 0, 1);
@@ -1714,6 +1725,11 @@ export async function publishEveningPollNow(force: boolean = false) {
  * Viernes (06:30 PM) — Atomicidad estricta garantizada.
  */
 export async function publishEveningServicesNow(force: boolean = false) {
+  const pauseStatus = await getEvolutionRoutinePauseStatus(force);
+  if (pauseStatus.paused) {
+    console.log(`[CRON-SERVICES] ⏸️ Servicios vespertinos rutinarios pausados por Serie Evolutiva VECY (${pauseStatus.reason}).`);
+    return { success: false, skipped: true, reason: pauseStatus.reason };
+  }
   const dateBogota = getBogotaDateString();
   const lock = await acquireBroadcastLock('canal_evening_services', 'servicios_verificacion', dateBogota, force);
   if (!lock.allowed) {
@@ -2479,6 +2495,11 @@ function buildMorningTeaserFallback(topicTitle: string): string {
  * - ESTADOS DE WHATSAPP (status@broadcast): Gancho escrito en texto limpio con enlace directo al Canal.
  */
 export async function publishTodayTipNow(force: boolean = true) {
+  const pauseStatus = await getEvolutionRoutinePauseStatus(force);
+  if (pauseStatus.paused) {
+    console.log(`[CRON-SERVICE] ⏸️ Píldora matutina rutinaria pausada por Serie Evolutiva VECY (${pauseStatus.reason}).`);
+    return { skipped: true, reason: pauseStatus.reason };
+  }
   const dateKey = getBogotaDateString();
   const baseTip = getCalendarTipForDate();
   const recentTopics = await getRecentBroadcastTopics(60).catch(() => []);

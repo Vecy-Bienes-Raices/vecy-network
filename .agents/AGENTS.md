@@ -184,7 +184,10 @@ es, cotizaciones y contratación personalizada con Eduardo y Jani en VECY BIENES
 - **Prohibición Absoluta de Duplicar o Forzar Saludos**: JAMÁS volver a reenviar manualmente o forzar un segundo saludo si ya se emitió uno en una conversación. Lo que quedó, quedó.
 - **Preservación de la Identidad de IA Pura**: Forzar correcciones o dobles saludos hace que JanIA se perciba como un bot rígido o manipulado externamente. JanIA debe operar con autonomía orgánica total, esperando siempre la respuesta del usuario para continuar la conversación con fluidez y naturalidad.
 
-## 🔖 VERSIÓN EN PRODUCCIÓN: v34.72 — Diciembre 2026
+## 🔖 VERSIÓN EN PRODUCCIÓN: v34.73 — Diciembre 2026
+- **v34.73.0 (`v34.73`):** **Pausa Automática de Avisos Rutinarios durante la Serie Evolutiva VECY (`evolutionSeriesCampaignService.ts`, `cronService.ts`, `AdminBolsaPilot.tsx`)** — Pausa de lunes a viernes los despachos rutinarios (`publishTodayTipNow(false)`, `publishEveningPollNow(false)` y `publishEveningServicesNow(false)`, tanto en cron como en failsafe minutero) mientras la Serie Evolutiva VECY esté activa y el Cap. 10 pendiente, reactivándolos automáticamente el sábado 8:45 a. m. o al finalizar el Cap. 10 (`routineBroadcastPauseV34_73.test.ts`).
+
+### v34.72 — Diciembre 2026
 - **v34.72.0 (`v34.72`):** **Serie Evolutiva VECY en 10 Capítulos Continuos (Lunes a Viernes · 10:15 a. m. y 7:15 p. m., `evolutionSeriesCampaignService.ts`, `cronService.ts`, `bolsaPilot.ts`, `AdminBolsaPilot.tsx`)** — Organiza las 9 imágenes `1:1` y el video MP4 en `client/public/assets/jania/serie-evolutiva/`, programa los crons L–V `10:15 a. m.` y `7:15 p. m.` (`America/Bogota`) con capítulo completo en el Canal Oficial y preámbulo + `@todos` (`mentionAll: true`) + encuesta en los 3 Grupos Oficiales (cierre Cap. 10 con comunicado y encuesta de 4 opciones del Grupo 1), persistencia idempotente en `pendingSessions` y control en **`Portero IA y Bolsa`** (`evolutionSeriesCampaignV34_72.test.ts`).
 
 ### v34.71 — Diciembre 2026

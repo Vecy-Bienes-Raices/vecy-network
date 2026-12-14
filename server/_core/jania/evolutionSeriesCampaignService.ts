@@ -563,11 +563,30 @@ export async function setEvolutionSeriesEnabled(enabled: boolean): Promise<Evolu
   return next;
 }
 
+export async function isRoutineBroadcastPausedForEvolutionSeries(
+  now: Date = new Date(),
+): Promise<{ paused: boolean; reason: string }> {
+  const state = await loadStateFromDb();
+  if (!state.enabled) {
+    return { paused: false, reason: "series_disabled" };
+  }
+  if (state.completed || Boolean(state.sentChapters["10"])) {
+    return { paused: false, reason: "series_completed" };
+  }
+  const { dayOfWeek } = getBogotaScheduleParts(now);
+  if (dayOfWeek < 1 || dayOfWeek > 5) {
+    return { paused: false, reason: "weekend_routine_allowed" };
+  }
+  return { paused: true, reason: "paused_during_evolution_series_week" };
+}
+
 export async function getEvolutionSeriesStatus() {
   const state = await loadStateFromDb();
+  const pauseStatus = await isRoutineBroadcastPausedForEvolutionSeries();
   return {
     enabled: state.enabled,
     completed: state.completed,
+    routineBroadcastsPaused: pauseStatus.paused,
     sentCount: Object.keys(state.sentChapters).length,
     totalChapters: EVOLUTION_SERIES_CHAPTERS.length,
     chapters: EVOLUTION_SERIES_CHAPTERS.map((ch) => ({

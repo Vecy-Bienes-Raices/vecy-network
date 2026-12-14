@@ -203,6 +203,11 @@ export default function AdminBolsaPilot() {
               <p className="text-xs text-zinc-400 mt-0.5">
                 Progreso: <strong className="text-white">{evolutionSeriesQuery.data.sentCount} / {evolutionSeriesQuery.data.totalChapters}</strong> capítulos publicados · Canal Oficial (completo) + Grupos 1, 2 y 3 (resumen + @todos + encuesta).
               </p>
+              {evolutionSeriesQuery.data.routineBroadcastsPaused && (
+                <p className="text-[11px] text-amber-300 mt-1">
+                  Avisos rutinarios (8:45 a. m. y 6:30 p. m.) pausados automáticamente hasta finalizar el Cap. 10 del viernes.
+                </p>
+              )}
             </div>
             <div className="flex items-center gap-2">
               <span

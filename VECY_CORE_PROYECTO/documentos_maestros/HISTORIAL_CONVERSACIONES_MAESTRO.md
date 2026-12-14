@@ -7,6 +7,15 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 📅 [2026-12-14] — JanIA v34.73: Pausa Automática de Avisos Rutinarios durante la Serie Evolutiva VECY (`v34.73` - `34.73.0`)
+
+1. **Solicitud de Eduardo A. Rivera:** Pidió detener todos los avisos publicitarios rutinarios de JanIA en el Canal Oficial y los Grupos 2 y 3 desde el martes hasta el viernes para no saturar al público mientras se emiten los 10 capítulos de la **Serie Evolutiva VECY** (manteniendo el video original `cap10-gran-cierre-match.mp4` para el cierre del viernes).
+2. **Pausa automática vinculada al estado de la Serie (`evolutionSeriesCampaignService.ts`, `cronService.ts`):**
+   - Agregado `isRoutineBroadcastPausedForEvolutionSeries()` en `evolutionSeriesCampaignService.ts`: pausa los despachos rutinarios de lunes a viernes (hora `America/Bogota`) mientras la serie siga activa y el Capítulo 10 no se haya completado, reactivándolos automáticamente en fin de semana (sábado 8:45 a. m.) o apenas termine el Cap. 10.
+   - Conectado en `publishTodayTipNow(false)` (8:45 a. m. diario), `publishEveningPollNow(false)` (6:30 p. m. Mar/Jue) y `publishEveningServicesNow(false)` (6:30 p. m. Vie), cubriendo tanto los crons programados como las ventanas del failsafe minutero sin afectar los envíos de la Serie Evolutiva, el re-matching nocturno (`03:45`), recordatorios de citas ni cola CRM.
+3. **Observabilidad en `/admin` (`AdminBolsaPilot.tsx`):** `getEvolutionSeriesStatus()` expone `routineBroadcastsPaused` y muestra en **`Portero IA y Bolsa`** la nota informativa cuando la pausa automática está vigente.
+4. **Pruebas y verificación:** Creada `server/__tests__/routineBroadcastPauseV34_73.test.ts` (`5` pruebas a `$0 COP`); validado con `npm run check`, `NODE_ENV=test npm test` y `npm run build`.
+
 ### 📅 [2026-12-14] — JanIA v34.72: Serie Evolutiva VECY en 10 Capítulos Continuos (Lunes a Viernes · 10:15 a. m. y 7:15 p. m.) (`v34.72` - `34.72.0`)
 
 1. **Solicitud de Eduardo A. Rivera:** Pidió contar la historia completa y la propuesta de valor de **VECY — La Evolución Inevitable** en **10 capítulos continuos** (de lunes a viernes: mañana `10:15 a. m.` y noche `7:15 p. m.`, una sola publicación por capítulo en el Canal Oficial y resumen/preámbulo con `@todos` + encuesta en los 3 Grupos Oficiales), cerrando el viernes noche con el comunicado oficial y encuesta de 4 opciones del Grupo 1; además entregó las **9 imágenes `1:1`** y el video **`vecy_match.mp4`**.
