@@ -15,6 +15,7 @@ export type OfficialGroupKey = "grupo1" | "grupo2" | "grupo3";
 export type GroupModerationAction =
   | "ALLOW"
   | "GUIDE_VIDEO_KEEP"
+  | "DELETE_SILENT"
   | "DELETE_AND_WARN"
   | "DELETE_AND_REDIRECT_LISTING"
   | "DELETE_AND_REDIRECT_QUERY";
@@ -648,6 +649,47 @@ export function analyzeGroup1VideoListing(params: {
   };
 }
 
+const WHATSAPP_AUTO_REPLY_PATTERNS: RegExp[] = [
+  /fuera de (?:mi |nuestro )?horario(?:s)? (?:laboral|de atencion|de oficina)/i,
+  /en este momento (?:no me encuentro|no puedo responder|no podemos atender|no estamos disponibles|me encuentro fuera)/i,
+  /gracias por (?:tu mensaje|comunicarte|escribirnos|contactarnos|escribir).{0,120}(?:revisare|respondere|responderemos|atenderemos|tan pronto|posible|horario|en breve|momento|disponible)/i,
+  /(?:mensaje|respuesta) automatic[ao]/i,
+  /tan pronto como (?:me |nos )?sea posible.{0,80}(?:respond|atend|comunic|revis)/i,
+  /thank you for (?:your message|contacting).{0,120}(?:away|out of office|as soon as possible|business hours)/i,
+  /\b(?:currently away|out of office|outside (?:my|our) business hours)\b/i,
+];
+
+/**
+ * Detecta respuestas automáticas de ausencia o bienvenida de WhatsApp Business
+ * (p. ej. "En este momento me encuentro fuera de mi horario laboral...") para
+ * eliminarlas en silencio de los grupos oficiales sin responder como consulta.
+ */
+export function detectWhatsAppAutoReplyMessage(text: string): {
+  isAutoReply: boolean;
+  reason?: string;
+} {
+  if (!text || typeof text !== "string" || text.trim().length < 10) {
+    return { isAutoReply: false };
+  }
+  if (hasStrongRealEstateListingSignals(text)) {
+    return { isAutoReply: false };
+  }
+  const normalized = text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (WHATSAPP_AUTO_REPLY_PATTERNS.some((re) => re.test(normalized))) {
+    return {
+      isAutoReply: true,
+      reason: "respuesta automática de ausencia/saludo de WhatsApp Business",
+    };
+  }
+  return { isAutoReply: false };
+}
+
 /**
  * Política unificada de moderación previa para Grupo 1, Grupo 2 y Grupo 3.
  * Protege a los fundadores (Eduardo y Jani), elimina de ipso facto spam, política,
@@ -682,6 +724,16 @@ export function evaluateGroupModerationPolicy(params: {
       senderHadRecentListing: params.senderHadRecentListing,
       fallbackName: params.fallbackName,
     });
+  }
+
+  const autoReply = detectWhatsAppAutoReplyMessage(textWithoutAtAll);
+  if (autoReply.isAutoReply) {
+    return {
+      action: "DELETE_SILENT",
+      shouldDelete: true,
+      reactionEmoji: "",
+      reason: autoReply.reason,
+    };
   }
 
   const strictOffTopic = checkStrictOffTopic(textWithoutAtAll);
@@ -805,8 +857,67 @@ export function buildGroup2Or3ListingRedirectMessage(
   );
 }
 
-const CONSULTATIVE_QUESTION_SIGNALS_RE =
-  /[¿?]|\b(?:consulta|pregunt|duda|ley\s+820|ley\s+675|impuesto|retenci[oó]n|escritura|notar[ií]a|ctl|certificado\s+de\s+tradici[oó]n|matr[ií]cula\s+inmobiliaria|predial|idu|aval[uú]o|valor\s+(?:del\s+)?m2|cu[aá]nto\s+vale|sondeo|acm|contrato|minuta|cl[aá]usula|promesa\s+de|demanda\s+judicial|embargo|sucesi[oó]n|audita|revisa|analiza|swap\s+test|c[oó]mo\s+(?:hago|calculo|redacto|verifico))\b/i;
+const CONSULTATIVE_TECHNICAL_TERMS_RE =
+  /\b(?:consulta|pregunt|duda|ley\s+820|ley\s+675|impuesto|retenci[oó]n|escritura|notar[ií]a|ctl|certificado\s+de\s+tradici[oó]n|matr[ií]cula\s+inmobiliaria|predial|idu|aval[uú]o|valor\s+(?:del\s+)?m2|cu[aá]nto\s+vale|sondeo|acm|contrato|minuta|cl[aá]usula|promesa\s+de|demanda\s+judicial|embargo|sucesi[oó]n|audita|revisa|analiza|swap\s+test|c[oó]mo\s+(?:hago|calculo|redacto|verifico))\b/i;
+
+const CONSULTATIVE_QUESTION_SIGNALS_RE = new RegExp(
+  `[¿?]|${CONSULTATIVE_TECHNICAL_TERMS_RE.source}`,
+  "i",
+);
+
+const SOCIAL_OR_SHORT_INTERACTION_RE =
+  /^(?:(?:hola|buenos\s+d[ií]as|buenas\s+tardes|buenas\s+noches|feliz\s+(?:d[ií]a|tarde|noche|semana)|saludos|gracias|muchas\s+gracias|mil\s+gracias|excelente|genial|s[uú]per|super|perfecto|ok(?:ay)?|listo|de\s+una|bien|aprobado|votado|bendiciones|me\s+interesa|te\s+escribo\s+al\s+interno|info(?:\s+(?:al\s+interno|por\s+favor))?|env[ií]ame\s+info|sigue\s+disponible\??|est[aá]\s+disponible\??|ya\s+se\s+vendi[oó]\??|compartimos|50\s*\/\s*50|colegaje|dale|claro|totalmente|as[ií]\s+es|de\s+acuerdo)[\s!.,;?🙏👍🤝👏🎉✨🔥💯👌😊]*)+$/i;
+
+const CONSULTATIVE_QUESTION_INTENT_RE =
+  /\b(?:c[oó]mo|cu[aá]nto|cu[aá]l(?:es)?|d[oó]nde|por\s+qu[eé]|qu[eé]\s+pasa|se\s+puede|es\s+legal|necesito\s+saber|alguien\s+sabe|qui[eé]n\s+sabe|me\s+ayudan|asesor[ií]a|recomiendan)\b/i;
+
+export type Group1NonListingCategory =
+  | "AUTO_REPLY"
+  | "REAL_CONSULTATION"
+  | "SOCIAL_OR_SHORT_COMMENT"
+  | "OFF_TOPIC_COMMENT";
+
+/**
+ * Clasifica un mensaje de Grupo 1 que NO es oferta ni demanda para responder
+ * coherentemente según su naturaleza real (evitando tratar respuestas automáticas
+ * o comentarios cotidianos como si fueran "consultas jurídicas o de avalúo").
+ */
+export function classifyGroup1NonListingMessage(text: string): Group1NonListingCategory {
+  if (detectWhatsAppAutoReplyMessage(text).isAutoReply) {
+    return "AUTO_REPLY";
+  }
+
+  const stripped = String(text || "")
+    .replace(/@todos\b|@all\b|@\d{5,18}\b/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (stripped.length < 6) {
+    return "SOCIAL_OR_SHORT_COMMENT";
+  }
+
+  const hasTechnicalTerm = CONSULTATIVE_TECHNICAL_TERMS_RE.test(stripped);
+  if (
+    stripped.length <= 90 &&
+    !hasTechnicalTerm &&
+    SOCIAL_OR_SHORT_INTERACTION_RE.test(stripped)
+  ) {
+    return "SOCIAL_OR_SHORT_COMMENT";
+  }
+
+  const hasQuestionMark = /[¿?]/.test(stripped);
+  if (hasTechnicalTerm || (hasQuestionMark && CONSULTATIVE_QUESTION_INTENT_RE.test(stripped))) {
+    return "REAL_CONSULTATION";
+  }
+
+  // Solo emojis o signos de puntuación sin palabras reales
+  const alphaWords = stripped.replace(/[^\p{L}\p{N}]/gu, "");
+  if (alphaWords.length < 4 || (stripped.length <= 55 && !hasQuestionMark)) {
+    return "SOCIAL_OR_SHORT_COMMENT";
+  }
+
+  return "OFF_TOPIC_COMMENT";
+}
 
 const DEMAND_INTENT_FAMILY_RE =
   /\b(?:busc(?:o|a|amos|ando)|se\s+busca|requier(?:o|e|en|imos)|requerimientos?|solicitud(?:es)?|solicit(?:o|a|amos|an)|demanda(?:\s+(?:activa|urgente|de|para|inmobiliaria))?|necesit(?:o|a|amos|an)|necesidad(?:\s+(?:de|urgente|inmobiliaria))?|me\s+piden|nos\s+piden|cliente\s+(?:quiere|busca|necesita|requiere|compra|arrienda)|estamos\s+ubicando|ubicando\s+(?:casa|apto|apartamento|bodega|lote|local|oficina|finca|inmueble)|marcas?\s+en\s+expansi[oó]n|compro|compramos|quiero\s+(?:comprar|arrendar|rentar|alquilar))\b/i;

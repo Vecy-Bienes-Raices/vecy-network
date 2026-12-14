@@ -1295,25 +1295,34 @@ function buildExplanationResult(
   };
 }
 
+const REAL_ESTATE_PROPERTY_CORE_RE =
+  /\b(?:casa|casas|casa\s*(?:quinta|campestre|lote)|casalotes?|apartamento|apartamentos|apto|aptos|apartaestudios?|aptoestudios?|bodega|bodegas|oficina|oficinas|local|locales|lote|lotes|finca|fincas|edificio|edificios|penthouse|ph|consultorio|consultorios|cabana|cabanas|terreno|terrenos|predio|predios|inmueble|inmuebles|propiedad|propiedades|hotel|hoteles|hostal|hostales|parque\s+industrial|condominio|conjunto|parcela|duplex|triplex|loft|estacion\s+de\s+servicio|estacion\s+de\s+gasolina)\b/i;
+
+const REAL_ESTATE_PORTAL_URL_RE =
+  /(?:wasi\.co|fincaraiz\.com|metrocuadrado\.com|ciencuadras\.com|properati\.com|habi\.co|qrador\.com)/i;
+
+const REAL_ESTATE_SPEC_OR_COMMERCIAL_RE =
+  /\b(?:venta|vendo|vende|arriendo|arrendo|arrienda|renta|rento|alquilo|alquiler|permuta|permuto|oferto|ofrezco|busco|requiero|requerimiento|demanda|habitacion(?:es)?|alcoba(?:s)?|bano(?:s)?|estrato|parqueadero(?:s)?|garaje(?:s)?|m2|mts2?|metros|area|millones|canon|administracion|fachada|chimenea|balcon(?:es)?|estudio|niveles|pisos|cocina|hectareas?|fanegadas?|disponible)\b/i;
+
+const STRICT_NON_REAL_ESTATE_RE =
+  /\b(?:prestamos\s+de\s+dinero|creditos\s+al\s+instante|prestamos\s+gota\s+a\s+gota|trading|criptomonedas|bitcoin|inversionistas\s+forex|oferta\s+de\s+empleo|se\s+busca\s+conductor|se\s+busca\s+vigilante|servicios\s+de\s+mudanza|carbon\s+termico|carbon\s+mineral|carbon\s+coque|antracita|oro\s+de\s+aluvion|chatarra|lingotes|viajes?\s+de\s+arena)\b/i;
+
+const CONTEXTUAL_CONSTRUCTION_OR_LOGISTICS_RE =
+  /\b(?:canteras?|minas?\s+de|caliza|piedra\s+y\s+arena|arena\s+y\s+piedra|triturado|recebo|balasto|petroleo|gasolina|crudo|esmeraldas|cemento|varillas?|ladrillos?|bloque\s+estructural|tejas\s+de\s+zinc|hierro\s+figurado|material(?:es)?\s+de\s+construccion|concreto\s+premezclado|volquetas?|retroexcavadora|maquinaria\s+amarilla|tractomulas?|cargador\s+frontal|camion\s+sencillo|camiones\s+doble\s+troque|transporte\s+de\s+carga|fletes\s+pesados)\b/i;
+
+function hasRealEstateListingContext(normalizedText: string): boolean {
+  const hasPropertyType =
+    REAL_ESTATE_PROPERTY_CORE_RE.test(normalizedText) ||
+    REAL_ESTATE_PORTAL_URL_RE.test(normalizedText);
+  return hasPropertyType && REAL_ESTATE_SPEC_OR_COMMERCIAL_RE.test(normalizedText);
+}
+
 export function isNonRealEstateText(text: string | null | undefined): boolean {
   if (!text) return false;
   const t = text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  const forbidden = [
-    // Minería, Canteras, Carbón y Materiales Pétreos
-    "cantera", "canteras", "mina de", "minas de", "carbon termico", "carbon mineral", "carbon coque", "antracita",
-    "caliza", "piedra y arena", "arena y piedra", "triturado", "recebo", "balasto", "viaje de arena", "viajes de arena",
-    "petroleo", "gasolina", "crudo", "esmeraldas", "oro de aluvion", "chatarra", "lingotes",
-    // Materiales de Construcción y Ferretería
-    "cemento", "varilla", "varillas", "ladrillo", "ladrillos", "bloque estructural", "tejas de zinc",
-    "hierro figurado", "material de construccion", "materiales de construccion", "concreto premezclado",
-    // Maquinaria Pesada, Vehículos y Transporte
-    "volqueta", "volquetas", "retroexcavadora", "maquinaria amarilla", "tractomula", "tractomulas",
-    "cargador frontal", "camion sencillo", "camiones doble troque", "transporte de carga", "fletes pesados",
-    // Servicios No Inmobiliarios, Empleo, Finanzas y Cripto
-    "prestamos de dinero", "creditos al instante", "prestamos gota a gota", "trading", "criptomonedas", "bitcoin",
-    "inversionistas forex", "oferta de empleo", "se busca conductor", "se busca vigilante", "servicios de mudanza"
-  ];
-  return forbidden.some(term => t.includes(term));
+  if (STRICT_NON_REAL_ESTATE_RE.test(t)) return true;
+  if (!CONTEXTUAL_CONSTRUCTION_OR_LOGISTICS_RE.test(t)) return false;
+  return !hasRealEstateListingContext(t);
 }
 
 export function normalizeCanonicalCity(city: string | null | undefined): string {

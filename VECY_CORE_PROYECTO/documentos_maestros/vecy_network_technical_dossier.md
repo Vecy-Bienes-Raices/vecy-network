@@ -330,6 +330,12 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
+### v34.74 — Razonamiento Coherente en Grupos, Borrado Silencioso de Auto-Respuestas y Filtro Contextual
+
+- `server/_core/matching.ts`: `isNonRealEstateText()` separa términos estrictamente no inmobiliarios de términos constructivos/logísticos (`ladrillo`, `cemento`, `recebo`, `tractomula`, etc.), protegiendo fichas inmobiliarias con `hasRealEstateListingContext()`.
+- `server/_core/jania/groupModerationService.ts`: incorpora `detectWhatsAppAutoReplyMessage()` con acción `DELETE_SILENT` en `evaluateGroupModerationPolicy()` y el clasificador `classifyGroup1NonListingMessage()`.
+- `server/_core/whatsapp-match.ts` + `propertiesHandler.ts`: ejecutan `DELETE_SILENT` en mensajes entrantes, preguntas directas y buffer sin reaccionar ni responder texto, y reemplazan el `else` ciego de Grupo 1 por respuestas coherentes (`groupReasoningAndRealEstateFilterV34_74.test.ts`, `VECY_VERSION = "v34.74"`).
+
 ### v34.73 — Pausa Automática de Avisos Rutinarios durante la Serie Evolutiva VECY
 
 - `server/_core/jania/evolutionSeriesCampaignService.ts`: `isRoutineBroadcastPausedForEvolutionSeries()` evalúa el estado persistido en PostgreSQL (`enabled && !completed && !sentChapters["10"]`) y día hábil (`America/Bogota`) para pausar avisos rutinarios durante la semana de emisión de la Serie Evolutiva, exponiendo `routineBroadcastsPaused` en `getEvolutionSeriesStatus()`.

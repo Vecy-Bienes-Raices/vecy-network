@@ -184,7 +184,10 @@ es, cotizaciones y contratación personalizada con Eduardo y Jani en VECY BIENES
 - **Prohibición Absoluta de Duplicar o Forzar Saludos**: JAMÁS volver a reenviar manualmente o forzar un segundo saludo si ya se emitió uno en una conversación. Lo que quedó, quedó.
 - **Preservación de la Identidad de IA Pura**: Forzar correcciones o dobles saludos hace que JanIA se perciba como un bot rígido o manipulado externamente. JanIA debe operar con autonomía orgánica total, esperando siempre la respuesta del usuario para continuar la conversación con fluidez y naturalidad.
 
-## 🔖 VERSIÓN EN PRODUCCIÓN: v34.73 — Diciembre 2026
+## 🔖 VERSIÓN EN PRODUCCIÓN: v34.74 — Diciembre 2026
+- **v34.74.0 (`v34.74`):** **Razonamiento Coherente de JanIA en Grupos, Borrado Silencioso de Auto-Respuestas WhatsApp Business y Filtro Inmobiliario Contextual (`matching.ts`, `groupModerationService.ts`, `whatsapp-match.ts`, `propertiesHandler.ts`)** — Convierte `isNonRealEstateText()` a detección contextual con `\b` para proteger fichas reales con `fachada ladrillo`, `cemento`, `recebo`, `tractomula` o `gasolina`; agrega `detectWhatsAppAutoReplyMessage()` (`DELETE_SILENT`) para suprimir respuestas automáticas de WhatsApp Business sin responderlas y `classifyGroup1NonListingMessage()` para evitar confundir comentarios o saludos en Grupo 1 con consultas jurídicas o de avalúo (`groupReasoningAndRealEstateFilterV34_74.test.ts`).
+
+### v34.73 — Diciembre 2026
 - **v34.73.0 (`v34.73`):** **Pausa Automática de Avisos Rutinarios durante la Serie Evolutiva VECY (`evolutionSeriesCampaignService.ts`, `cronService.ts`, `AdminBolsaPilot.tsx`)** — Pausa de lunes a viernes los despachos rutinarios (`publishTodayTipNow(false)`, `publishEveningPollNow(false)` y `publishEveningServicesNow(false)`, tanto en cron como en failsafe minutero) mientras la Serie Evolutiva VECY esté activa y el Cap. 10 pendiente, reactivándolos automáticamente el sábado 8:45 a. m. o al finalizar el Cap. 10 (`routineBroadcastPauseV34_73.test.ts`).
 
 ### v34.72 — Diciembre 2026

@@ -48,6 +48,7 @@ import {
   buildGroupDeleteKey,
   buildNormalizedChatStateNode,
   detectGroupAddressingMode,
+  detectWhatsAppAutoReplyMessage,
   evaluateGroupMediaModerationDecision,
   evaluateGroupModerationPolicy,
   isBotGroupAdmin,
@@ -2610,6 +2611,13 @@ export class JaniaMatchBot {
                 fallbackName: msg.pushName || undefined,
               });
 
+              if (modDecision.action === 'DELETE_SILENT') {
+                console.log(`[GROUP-MODERATION-SILENT-DELETE] 🔇 Eliminando silenciosamente en ${chatId}: ${modDecision.reason}`);
+                await this.logToDb(chatId, 'janIA', `[GROUP-MODERATION-SILENT-DELETE] ${modDecision.reason}`);
+                this.deleteGroupMessageAsAdmin(chatId, msg.key, participantJidForMention, 800).catch(() => {});
+                continue;
+              }
+
               if (modDecision.action === 'DELETE_AND_WARN' && modDecision.warningMessage) {
                 await this.safeReact(chatId, msg.key, '🚫', 'WARNING-REACT');
                 await this.queuedSend(chatId, modDecision.warningMessage, {
@@ -3876,6 +3884,13 @@ export class JaniaMatchBot {
           return;
         }
       }
+      if (isOfficialGroup && !isFounderSender && detectWhatsAppAutoReplyMessage(bodyText).isAutoReply) {
+        console.log(`[GROUP-MODERATION-SILENT-DELETE] 🔇 Eliminando silenciosamente auto-respuesta en ${chatId} dentro de handleDirectGroupQuestion.`);
+        await this.sock.sendPresenceUpdate('paused', chatId).catch(() => {});
+        await this.logToDb(chatId, 'janIA', `[GROUP-MODERATION-SILENT-DELETE] respuesta automática de WhatsApp Business`);
+        await this.deleteGroupMessageAsAdmin(chatId, msg.key, participantJidForMention, 800);
+        return;
+      }
       const isMainGroupChat = chatId === this.targetGroupId;
       if (isMainGroupChat) {
         if (hasDirectMention) {
@@ -5133,26 +5148,33 @@ export class JaniaMatchBot {
 
           // Si el usuario cometió una infracción o publicó en grupo equivocado en un grupo oficial (1, 2 o 3)
           if (result.classification === "VIOLACION_DE_NORMAS" && isOfficial && !isFounderBuffer) {
-            if (lastMsg && lastMsg.key && lastMsg.key.id && !lastMsg.key.fromMe) {
-              // 1. Reaccionar PRIMERO con 🚫 en los grupos oficiales
-              await this.safeReact(chatId, lastMsg.key, '🚫', 'WARNING-REACT');
-            }
-            if (result.response && result.response.trim() !== "") {
-              const { mentionText } = buildBlueMentionTag(bufferParticipantJid, userName);
-              const textToDeliver = result.response.includes(mentionText)
-                ? result.response
-                : `${mentionText}\n${result.response}`;
-              // 2. Enviar el texto cordial de advertencia y redirección citando el mensaje con etiqueta @ azul
-              await this.queuedSend(chatId, textToDeliver, {
-                mentions: [bufferParticipantJid],
-                quoted: lastMsg,
-                allowGroupMessage: true,
-              });
-              await this.logToDb(chatId, 'janIA', `[GROUP-WARNING] ${textToDeliver}`);
-            }
-            // 3. Si ocurrió en cualquier grupo oficial (1, 2 o 3), eliminar el mensaje indebido de inmediato como administradora (soporte LID)
-            if (lastMsg?.key?.id && (isBotAdmin || isOfficial)) {
-              await this.deleteGroupMessageAsAdmin(chatId, lastMsg.key, bufferParticipantJid, 1200);
+            if ((result as any).silentDelete === true) {
+              console.log(`[GROUP-MODERATION-SILENT-DELETE] 🔇 Eliminando silenciosamente desde buffer en ${chatId}.`);
+              if (lastMsg?.key?.id && (isBotAdmin || isOfficial)) {
+                await this.deleteGroupMessageAsAdmin(chatId, lastMsg.key, bufferParticipantJid, 800);
+              }
+            } else {
+              if (lastMsg && lastMsg.key && lastMsg.key.id && !lastMsg.key.fromMe) {
+                // 1. Reaccionar PRIMERO con 🚫 en los grupos oficiales
+                await this.safeReact(chatId, lastMsg.key, '🚫', 'WARNING-REACT');
+              }
+              if (result.response && result.response.trim() !== "") {
+                const { mentionText } = buildBlueMentionTag(bufferParticipantJid, userName);
+                const textToDeliver = result.response.includes(mentionText)
+                  ? result.response
+                  : `${mentionText}\n${result.response}`;
+                // 2. Enviar el texto cordial de advertencia y redirección citando el mensaje con etiqueta @ azul
+                await this.queuedSend(chatId, textToDeliver, {
+                  mentions: [bufferParticipantJid],
+                  quoted: lastMsg,
+                  allowGroupMessage: true,
+                });
+                await this.logToDb(chatId, 'janIA', `[GROUP-WARNING] ${textToDeliver}`);
+              }
+              // 3. Si ocurrió en cualquier grupo oficial (1, 2 o 3), eliminar el mensaje indebido de inmediato como administradora (soporte LID)
+              if (lastMsg?.key?.id && (isBotAdmin || isOfficial)) {
+                await this.deleteGroupMessageAsAdmin(chatId, lastMsg.key, bufferParticipantJid, 1200);
+              }
             }
           }
         }

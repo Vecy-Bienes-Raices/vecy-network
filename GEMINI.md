@@ -1,3 +1,9 @@
+### Razonamiento Coherente en Grupos, Auto-Respuestas Silenciosas y Filtro Contextual (`v34.74.0`) — 2026-12-14
+
+- Refactorizado `isNonRealEstateText()` en `server/_core/matching.ts` con límites de palabra (`\b`) y contexto inmobiliario (`hasRealEstateListingContext()`), evitando falsos rechazos `🚫` en fichas con términos como `fachada ladrillo`, `cemento`, `recebo`, `tractomula` o `gasolina`.
+- Agregados `detectWhatsAppAutoReplyMessage()` (`DELETE_SILENT`) y `classifyGroup1NonListingMessage()` en `server/_core/jania/groupModerationService.ts`, conectados en `whatsapp-match.ts` y `propertiesHandler.ts` para eliminar en silencio auto-respuestas de WhatsApp Business y responder coherentemente en Grupo 1 sin confundir comentarios cotidianos con consultas jurídicas.
+- Creada suite `groupReasoningAndRealEstateFilterV34_74.test.ts` (`6` pruebas `$0 COP`, `VECY_VERSION = "v34.74"`, `package.json` `34.74.0`).
+
 ### Pausa Automática de Avisos Rutinarios durante la Serie Evolutiva (`v34.73.0`) — 2026-12-14
 
 - Agregado `isRoutineBroadcastPausedForEvolutionSeries()` en `server/_core/jania/evolutionSeriesCampaignService.ts` y conectado en `publishTodayTipNow(false)`, `publishEveningPollNow(false)` y `publishEveningServicesNow(false)` dentro de `server/_core/cronService.ts`.

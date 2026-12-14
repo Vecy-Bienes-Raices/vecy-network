@@ -7,6 +7,16 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 📅 [2026-12-14] — JanIA v34.74: Razonamiento Coherente en Grupos, Borrado Silencioso de Auto-Respuestas WhatsApp Business y Filtro Inmobiliario Contextual (`v34.74` - `34.74.0`)
+
+1. **Solicitud de Eduardo A. Rivera:** Reportó con capturas reales del Grupo 1 dos fallos de criterio de JanIA: (a) reaccionar con `🚫` a una casa real en venta en Santa Bárbara (enlace `info.wasi.co`) por mencionar `"fachada ladrillo"`, y (b) tras eliminar correctamente la respuesta automática de ausencia de WhatsApp Business de un colega disparada por `@todos`, responderle como si hubiera hecho una *"consulta jurídica, procedimental o de avalúo"*.
+2. **Filtro contextual anti-falsos-positivos (`server/_core/matching.ts`):**
+   - Mejorado `isNonRealEstateText()` con límites de palabra (`\b`) y detección `hasRealEstateListingContext()`: términos constructivos o logísticos (`ladrillo`, `cemento`, `varilla`, `recebo`, `tractomula`, `gasolina`, etc.) ya no bloquean con `🚫` fichas inmobiliarias reales de casas, apartamentos, bodegas, fincas o locales, manteniendo el bloqueo estricto para ventas de materiales, maquinaria, préstamos, empleo y cripto.
+3. **Borrado silencioso de auto-respuestas y respuestas coherentes (`groupModerationService.ts`, `whatsapp-match.ts`, `propertiesHandler.ts`):**
+   - Agregado `detectWhatsAppAutoReplyMessage()` y acción `DELETE_SILENT` en `evaluateGroupModerationPolicy()` + `messages.upsert` + `handleDirectGroupQuestion` + `processGroupBuffer` para eliminar respuestas automáticas de WhatsApp Business sin reaccionar con `🚫` ni responderles texto alguno.
+   - Agregado `classifyGroup1NonListingMessage()` en `propertiesHandler.ts` reemplazando el `else` ciego: distingue `AUTO_REPLY`, `SOCIAL_OR_SHORT_COMMENT` (silencio), `REAL_CONSULTATION` (redirección a Grupo 2) y `OFF_TOPIC_COMMENT` (aviso coherente de canal exclusivo para Ofertas y Demandas sin inventar consultas jurídicas).
+4. **Pruebas y verificación:** Creada `server/__tests__/groupReasoningAndRealEstateFilterV34_74.test.ts` (`6` pruebas a `$0 COP`); validado con `npm run check`, `NODE_ENV=test npm test` y `npm run build`.
+
 ### 📅 [2026-12-14] — JanIA v34.73: Pausa Automática de Avisos Rutinarios durante la Serie Evolutiva VECY (`v34.73` - `34.73.0`)
 
 1. **Solicitud de Eduardo A. Rivera:** Pidió detener todos los avisos publicitarios rutinarios de JanIA en el Canal Oficial y los Grupos 2 y 3 desde el martes hasta el viernes para no saturar al público mientras se emiten los 10 capítulos de la **Serie Evolutiva VECY** (manteniendo el video original `cap10-gran-cierre-match.mp4` para el cierre del viernes).

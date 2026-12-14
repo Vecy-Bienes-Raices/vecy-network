@@ -137,6 +137,7 @@ import {
 } from "../sessionManager";
 import { VECY_OFFICIAL_GROUPS, resolveOfficialVecyGroupKey } from "../../../../shared/const";
 import { dispatchGroup1MatchAlertIfEligible } from "../group1CommunityService";
+import { classifyGroup1NonListingMessage } from "../groupModerationService";
 
 export interface PostSaveMatchDispatchDeps {
   findMatchesForProperty?: (propertyId: number) => Promise<any[]>;
@@ -3411,15 +3412,22 @@ Por lo tanto, DEBES hacer lo siguiente:
         result.classification = "VIOLACION_DE_NORMAS";
         result.reactionEmoji = "🚫";
       } else {
-        const textWithoutMentions = textLower
-          .replace(/@todos\b|@all\b|@\d{5,18}\b/gi, "")
-          .trim();
-        if (textWithoutMentions.length < 6) {
+        const nonListingKind = classifyGroup1NonListingMessage(messageToProcess);
+        if (nonListingKind === "AUTO_REPLY") {
+          result.response = "";
+          result.classification = "VIOLACION_DE_NORMAS";
+          result.reactionEmoji = "";
+          (result as any).silentDelete = true;
+        } else if (nonListingKind === "SOCIAL_OR_SHORT_COMMENT") {
           result.response = "";
           result.classification = "CONSULTA_GENERAL";
           result.reactionEmoji = "";
+        } else if (nonListingKind === "REAL_CONSULTATION") {
+          result.response = `💡 *${VECY_OFFICIAL_GROUPS.grupo2.name}* 💡\n\n${greetingPrefix}, veo que tienes una consulta jurídica, procedimental o de avalúo. Para darte una respuesta detallada con mis motores legales y de mercado sin saturar este canal de ofertas y requerimientos, te invito a realizar tu pregunta en nuestro grupo especializado **${VECY_OFFICIAL_GROUPS.grupo2.name}**:\n👉 ${VECY_OFFICIAL_GROUPS.grupo2.inviteLink}\n\n¡Allí te responderé al instante con toda la información! 🚀🎯`;
+          result.classification = "VIOLACION_DE_NORMAS";
+          result.reactionEmoji = "🚫";
         } else {
-          result.response = `💡 *𝗩𝗘𝗖𝗬 𝗧𝗜𝗣𝗦💡/𝗡𝗢𝗧𝗜𝗖𝗜𝗔𝗦📰/𝗖𝗢𝗡𝗦𝗨𝗟𝗧𝗔𝗦 𝗜𝗡𝗠𝗢𝗕𝗜𝗟𝗜𝗔𝗥𝗜𝗔𝗦⁉️🏠* 💡\n\n${greetingPrefix}, veo que tienes una consulta jurídica, procedimental o de avalúo. Para darte una respuesta detallada con mis motores legales y de mercado sin saturar este canal de ofertas y requerimientos, te invito a realizar tu pregunta en nuestro grupo especializado **𝗩𝗘𝗖𝗬 𝗧𝗜𝗣𝗦💡/𝗡𝗢𝗧𝗜𝗖𝗜𝗔𝗦📰/𝗖𝗢𝗡𝗦𝗨𝗟𝗧𝗔𝗦 𝗜𝗡𝗠𝗢𝗕𝗜𝗟𝗜𝗔𝗥𝗜𝗔𝗦⁉️🏠**:\n👉 https://chat.whatsapp.com/KpH8Ty80idk5C7PM87R1ae\n\n¡Allí te responderé al instante con toda la información! 🚀🎯`;
+          result.response = `📌 *CANAL EXCLUSIVO DE OFERTAS Y DEMANDAS* 📌\n\n${greetingPrefix}, este grupo es exclusivo para publicar **ofertas y requerimientos inmobiliarios**. Para conversar, opinar o resolver dudas sin saturar las publicaciones de negocios, te invitamos a hacerlo en:\n• *Consultas, tips y avalúos:* ${VECY_OFFICIAL_GROUPS.grupo2.inviteLink}\n• *Comunidad y proyecto VECY:* ${VECY_OFFICIAL_GROUPS.grupo3.inviteLink}\n\n_Eliminaré este comentario para mantener limpio el canal de ofertas y demandas._ 🤝`;
           result.classification = "VIOLACION_DE_NORMAS";
           result.reactionEmoji = "🚫";
         }
