@@ -1579,6 +1579,28 @@ Dirección obligatoria:
     }
   });
 
+  app.get('/api/admin/whatsapp-diagnostics', async (req: any, res: any) => {
+    try {
+      const { authorizeTelemetryHttpRequest, getWhatsAppAndIngestionDiagnostics } = await import('./telemetryAndAlertsService');
+      const auth = await authorizeTelemetryHttpRequest(req);
+      if (!auth.authorized) {
+        return res.status(403).json({ error: 'Forbidden: se requiere sesión admin o token administrativo válido.' });
+      }
+      const { VECY_VERSION } = await import('../../shared/const');
+      const diagnostics = await getWhatsAppAndIngestionDiagnostics();
+      return res.status(200).json({
+        ok: true,
+        authMode: auth.mode,
+        version: VECY_VERSION,
+        dateKey: diagnostics.todayIngestion.dateKey,
+        diagnostics,
+      });
+    } catch (err: any) {
+      console.error('[ADMIN-WHATSAPP-DIAGNOSTICS] Error:', err?.message || err);
+      return res.status(500).json({ error: err?.message || 'Error obteniendo diagnóstico de WhatsApp' });
+    }
+  });
+
   app.post('/api/admin/telemetry/evaluate-alerts', async (req: any, res: any) => {
     try {
       const { authorizeTelemetryHttpRequest, evaluateAndDispatchCostAlerts } = await import('./telemetryAndAlertsService');

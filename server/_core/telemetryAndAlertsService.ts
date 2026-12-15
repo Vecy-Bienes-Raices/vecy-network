@@ -10,7 +10,8 @@
  */
 
 import type { Request } from "express";
-import { VECY_VERSION } from "../../shared/const";
+import { gte } from "drizzle-orm";
+import { VECY_OFFICIAL_GROUPS, VECY_VERSION } from "../../shared/const";
 import { getLlmUsageStats, isTestEnvironment, type LlmUsageStats } from "./geminiKeyManager";
 import { getTtsUsageStats, type TtsUsageStats } from "./whatsapp-utils";
 import { getUserRoleDistributionStats, type RoleDistributionStats } from "./jania/sessionManager";
@@ -36,6 +37,45 @@ export interface CostAlertRecord {
   dispatchedAt: string;
 }
 
+export interface TodayIngestionBreakdown {
+  dateKey: string;
+  dbAvailable: boolean;
+  propertiesToday: number;
+  propertiesGrupo1Today: number;
+  propertiesExternalGroupsToday: number;
+  propertiesDirectOrWebToday: number;
+  requirementsToday: number;
+  requirementsGrupo1Today: number;
+  requirementsExternalGroupsToday: number;
+  requirementsDirectOrWebToday: number;
+  matchesToday: number;
+}
+
+export interface WhatsAppAndIngestionDiagnostics {
+  socket: Record<string, any>;
+  e2eeShield: {
+    emptyEncParticipantsFilteredCount: number;
+    emptyEncStanzasDroppedCount: number;
+    encryptEmptyFallbackCount: number;
+    lastEmptyEncFilteredAt: number | null;
+    retryRequestDelayMs: number;
+    maxMsgRetryCount: number;
+    safeReactTimeoutMs: number;
+  };
+  signalErrors: Record<string, any>;
+  pipeline: {
+    ciphertextStubCount: number;
+    lastCiphertextStubAt: number | null;
+    recentCiphertextEvents: Array<{ at: string; chatId: string; isGroup: boolean; stubParams: string }>;
+    reactionsDeliveredCount: number;
+    reactionsTimeoutCount: number;
+    reactionsFailedCount: number;
+    lastReactionDeliveredAt: number | null;
+    lastReactionError: string | null;
+  };
+  todayIngestion: TodayIngestionBreakdown;
+}
+
 export interface OperationalTelemetrySnapshot {
   version: string;
   environment: string;
@@ -59,6 +99,7 @@ export interface OperationalTelemetrySnapshot {
     totalAlertsDispatchedToday: number;
     dispatchedToday: CostAlertRecord[];
   };
+  whatsappDiagnostics?: WhatsAppAndIngestionDiagnostics;
 }
 
 export interface EvaluateCostAlertsOptions {
@@ -113,13 +154,109 @@ export function getCostAlertRecipientPhone(): string {
   return custom.length >= 10 ? custom : DEFAULT_EDUARDO_ALERT_PHONE;
 }
 
+function tallyOriginBreakdown(
+  rows: Array<{ origenTipo?: string | null; origenId?: string | null }>,
+  grupo1Id: string,
+): { total: number; grupo1: number; externalGroups: number; directOrWeb: number } {
+  let grupo1 = 0;
+  let externalGroups = 0;
+  let directOrWeb = 0;
+  for (const row of rows) {
+    if (row.origenTipo === "grupo") {
+      if (row.origenId === grupo1Id) {
+        grupo1++;
+      } else {
+        externalGroups++;
+      }
+    } else {
+      directOrWeb++;
+    }
+  }
+  return { total: rows.length, grupo1, externalGroups, directOrWeb };
+}
+
+/**
+ * Consolida el diagnóstico en vivo de WhatsApp / Baileys / Signal E2EE
+ * junto con el conteo de ingestas del día en PostgreSQL (sin requerir SSH).
+ */
+export async function getWhatsAppAndIngestionDiagnostics(): Promise<WhatsAppAndIngestionDiagnostics> {
+  const dateKey = getBogotaDateKey();
+  const { janiaMatchBot } = await import("./whatsapp-match");
+  const botDiag = janiaMatchBot.getSignalAndPipelineDiagnostics();
+
+  const todayIngestion: TodayIngestionBreakdown = {
+    dateKey,
+    dbAvailable: false,
+    propertiesToday: 0,
+    propertiesGrupo1Today: 0,
+    propertiesExternalGroupsToday: 0,
+    propertiesDirectOrWebToday: 0,
+    requirementsToday: 0,
+    requirementsGrupo1Today: 0,
+    requirementsExternalGroupsToday: 0,
+    requirementsDirectOrWebToday: 0,
+    matchesToday: 0,
+  };
+
+  if (process.env.NODE_ENV !== "test") {
+    try {
+      const { getDb } = await import("../db");
+      const db = await getDb();
+      if (db) {
+        const { properties, requirements, propertyMatches } = await import("../../drizzle/schema");
+        const startOfBogotaDay = new Date(`${dateKey}T00:00:00-05:00`);
+        const grupo1Id = VECY_OFFICIAL_GROUPS.grupo1.id;
+
+        const [propRows, reqRows, matchRows] = await Promise.all([
+          db
+            .select({ origenTipo: properties.origenTipo, origenId: properties.origenId })
+            .from(properties)
+            .where(gte(properties.createdAt, startOfBogotaDay)),
+          db
+            .select({ origenTipo: requirements.origenTipo, origenId: requirements.origenId })
+            .from(requirements)
+            .where(gte(requirements.createdAt, startOfBogotaDay)),
+          db
+            .select({ id: propertyMatches.id })
+            .from(propertyMatches)
+            .where(gte(propertyMatches.createdAt, startOfBogotaDay)),
+        ]);
+
+        const propTally = tallyOriginBreakdown(propRows, grupo1Id);
+        const reqTally = tallyOriginBreakdown(reqRows, grupo1Id);
+
+        todayIngestion.dbAvailable = true;
+        todayIngestion.propertiesToday = propTally.total;
+        todayIngestion.propertiesGrupo1Today = propTally.grupo1;
+        todayIngestion.propertiesExternalGroupsToday = propTally.externalGroups;
+        todayIngestion.propertiesDirectOrWebToday = propTally.directOrWeb;
+        todayIngestion.requirementsToday = reqTally.total;
+        todayIngestion.requirementsGrupo1Today = reqTally.grupo1;
+        todayIngestion.requirementsExternalGroupsToday = reqTally.externalGroups;
+        todayIngestion.requirementsDirectOrWebToday = reqTally.directOrWeb;
+        todayIngestion.matchesToday = matchRows.length;
+      }
+    } catch (err: any) {
+      console.warn("[WHATSAPP-DIAGNOSTICS] Error consultando ingesta diaria en PostgreSQL:", err?.message || err);
+    }
+  }
+
+  return {
+    ...botDiag,
+    todayIngestion,
+  };
+}
+
 /**
  * Construye la fotografía consolidada de telemetría operativa (LLM + TTS + Roles + Alertas).
  */
 export async function getOperationalTelemetrySnapshot(): Promise<OperationalTelemetrySnapshot> {
   const llm = getLlmUsageStats();
   const tts = getTtsUsageStats();
-  const roles = await getUserRoleDistributionStats();
+  const [roles, whatsappDiagnostics] = await Promise.all([
+    getUserRoleDistributionStats(),
+    getWhatsAppAndIngestionDiagnostics().catch(() => undefined),
+  ]);
   const dateKey = llm.dateKey || tts.dateKey || getBogotaDateKey();
   ensureAlertDateWindow(dateKey);
 
@@ -167,6 +304,7 @@ export async function getOperationalTelemetrySnapshot(): Promise<OperationalTele
       totalAlertsDispatchedToday: dispatchedToday.length,
       dispatchedToday,
     },
+    ...(whatsappDiagnostics ? { whatsappDiagnostics } : {}),
   };
 }
 

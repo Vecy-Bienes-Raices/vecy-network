@@ -1,3 +1,9 @@
+### Intercepción Real Baileys E2EE, Agilización Signal/Reacciones y Diagnóstico `/admin` (`v34.76.0`) — 2026-12-15
+
+- Agregados `hasOpenLibsignalSession()` y `filterParticipantsWithOpenSignalSessions()` en `server/_core/whatsapp-match.ts` conectados al hook nativo `patchMessageBeforeSending` de `makeWASocket`, suprimiendo dispositivos sin sesión Signal abierta antes de `createParticipantNodes` para proteger el móvil Infinix contra `e2ee_stanza_queue` (corrigiendo que Baileys 6.7.x capturaba `sendNode` por closure).
+- Retirados los timers duplicados de `CB:receipt` / `CB:notification` (fin de `receiptFailsafeAckCount` >40k), ajustados `retryRequestDelayMs` (`2500` → `900` ms), `maxMsgRetryCount` acotado en `2` y timeout de `safeReact` (`10000` → `25000` ms), e instrumentado registro de stubs `CIPHERTEXT` y reacciones.
+- Agregados `getSignalPatchDiagnostics()` en `patchSignal.ts`, `getWhatsAppAndIngestionDiagnostics()` en `telemetryAndAlertsService.ts` (con conteos diarios de PostgreSQL), `GET /api/admin/whatsapp-diagnostics` en `index.ts` y tarjeta en `AdminTelemetry.tsx` (`whatsappSignalLayerAndDiagnosticsV34_76.test.ts`, `VECY_VERSION = "v34.76"`, `package.json` `34.76.0`).
+
 ### Escudo Anti-Saturación E2EE del Teléfono Principal (`v34.75.0`) — 2026-12-14
 
 - Agregado `sanitizeEmptyEncryptedParticipantNodes()` en `server/_core/whatsapp-match.ts` e integrado en el interceptor de `sendNode` para filtrar nodos `<to><enc>` de 0 bytes (`Buffer.alloc(0)`) antes de salir hacia WhatsApp, eliminando tormentas de fallos `pkmsg` / `e2ee_stanza_queue` en el móvil sin abortar entregas grupales.

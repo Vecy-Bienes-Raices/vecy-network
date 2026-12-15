@@ -7,6 +7,17 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 📅 [2026-12-15] — JanIA v34.76: Intercepción Real Baileys E2EE Pre-Cifrado, Fin de ACKs Duplicados, Recuperación Signal/Reacciones y Diagnóstico Vivo en `/admin` (`v34.76` - `34.76.0`)
+
+1. **Solicitud de Eduardo A. Rivera:** Reportó intermitencias y omisiones de reacciones/ingesta tras limpiar `.baileys_auth` y desplegar `v34.75.0`, solicitando auditar `v34.75.0`/`v34.74.0`, corregir los cuellos de botella en Baileys/Signal sin volver a saturar `e2ee_stanza_queue` (tope 256 MB RAM del Infinix) y habilitar diagnóstico autenticado en `/admin` sin depender de SSH.
+2. **Intercepción real pre-cifrado y supresión de ACKs duplicados (`server/_core/whatsapp-match.ts`):**
+   - Comprobado que Baileys 6.7.x captura `sendNode` por closure antes de exponer el socket, lo que dejaba inactivo el interceptor de `this.sock.sendNode` y generaba >40.900 `<ack>` failsafe duplicados en `<receipt>` y `<notification>`.
+   - Conectado `patchMessageBeforeSending` en `makeWASocket` usando `hasOpenLibsignalSession()` + `filterParticipantsWithOpenSignalSessions()` para excluir dispositivos sin sesión Signal abierta en distribuciones grupales (`skmsg`) antes de `createParticipantNodes`, manteniendo la entrega al grupo e impidiendo nodos `<to><enc/>` vacíos en el móvil.
+   - Retirados los timers duplicados de `CB:receipt` y `CB:notification` (conservando `CB:status` y `CB:message`), agilizados `retryRequestDelayMs: 900` y timeout de `safeReact` a `25000 ms` manteniendo acotado `maxMsgRetryCount: 2`, e instrumentados contadores de `CIPHERTEXT` stubs, filtros `<enc>` y entregas/timeouts de reacciones.
+3. **Observabilidad en `/admin` sin SSH (`patchSignal.ts`, `telemetryAndAlertsService.ts`, `index.ts`, `AdminTelemetry.tsx`):**
+   - Agregado `getSignalPatchDiagnostics()` en `patchSignal.ts` (enmascarando direcciones Signal) y `getWhatsAppAndIngestionDiagnostics()` con conteo diario desde PostgreSQL (`properties`, `requirements`, `propertyMatches`), expuesto en `GET /api/admin/whatsapp-diagnostics`, `telemetry.whatsappDiagnostics` y la tarjeta visual en `AdminTelemetry.tsx`.
+4. **Pruebas y verificación:** Creada `server/__tests__/whatsappSignalLayerAndDiagnosticsV34_76.test.ts` (`4` pruebas `$0 COP`); validado con `npm run check`, `NODE_ENV=test npm test`, `npm run build` y verificación en vivo de `/api/health` + `/api/admin/whatsapp-diagnostics`.
+
 ### 📅 [2026-12-14] — JanIA v34.75: Escudo Anti-Saturación E2EE del Teléfono Principal (`v34.75` - `34.75.0`)
 
 1. **Solicitud de Eduardo A. Rivera:** Reportó la parálisis de la app WhatsApp Normal (`com.whatsapp`, `+573192919978`) en su Infinix HOT 50 Pro+ tras múltiples despliegues y solicitó diagnosticar la causa real y blindar `vecy-network` para evitar que vuelva a suceder.

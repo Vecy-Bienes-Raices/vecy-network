@@ -330,6 +330,11 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
+### v34.76 — Intercepción Real Baileys E2EE, Agilización Signal/Reacciones y Diagnóstico Vivo en `/admin`
+
+- `server/_core/whatsapp-match.ts`: conecta `filterParticipantsWithOpenSignalSessions()` y `hasOpenLibsignalSession()` al hook nativo `patchMessageBeforeSending` de `makeWASocket` (bypass real del closure interno de `sendNode` en Baileys), suprime timers failsafe duplicados en `CB:receipt`/`CB:notification`, ajusta `retryRequestDelayMs: 900` y timeout `safeReact: 25000 ms` manteniendo `maxMsgRetryCount: 2`, e instrumenta métricas de stubs `CIPHERTEXT` y reacciones.
+- `server/_core/patchSignal.ts`, `telemetryAndAlertsService.ts`, `server/_core/index.ts`, `client/src/components/admin/AdminTelemetry.tsx`: exponen `getSignalPatchDiagnostics()`, `getWhatsAppAndIngestionDiagnostics()` (con ingesta diaria de PostgreSQL) y `GET /api/admin/whatsapp-diagnostics` (`whatsappSignalLayerAndDiagnosticsV34_76.test.ts`, `VECY_VERSION = "v34.76"`).
+
 ### v34.75 — Escudo Anti-Saturación E2EE del Teléfono Principal
 
 - `server/_core/whatsapp-match.ts`: incorpora `sanitizeEmptyEncryptedParticipantNodes()` en `sendNode` para descartar nodos `<to><enc>` de 0 bytes sin abortar envíos grupales, y ajusta `retryRequestDelayMs` a `2500 ms` y `startPresenceLoop` a `8000 ms`.

@@ -3,7 +3,7 @@ try {
   dns.setDefaultResultOrder('ipv4first');
 } catch (e) { }
 
-import { applySignalPatches } from './patchSignal';
+import { applySignalPatches, getSignalPatchDiagnostics } from './patchSignal';
 applySignalPatches();
 
 import _baileys, {
@@ -166,6 +166,79 @@ export function sanitizeEmptyEncryptedParticipantNodes(node: any): {
     droppedEmptyParticipants,
     shouldDropStanza,
   };
+}
+
+/**
+ * Evalúa si un registro serializado de `libsignal.SessionRecord` tiene al menos una sesión abierta
+ * (equivalente exacto a `SessionRecord.prototype.haveOpenSession()` + `isClosed()`).
+ */
+export function hasOpenLibsignalSession(serializedSession: any): boolean {
+  if (!serializedSession || typeof serializedSession !== 'object') return false;
+  const sessions = serializedSession._sessions;
+  if (!sessions || typeof sessions !== 'object') return false;
+  for (const key of Object.keys(sessions)) {
+    const sess = sessions[key];
+    if (
+      sess &&
+      sess.indexInfo &&
+      sess.indexInfo.closed === -1 &&
+      typeof sess.registrationId === 'number'
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * 🛡️ DOCTRINA v34.76 — Blindaje Real Pre-Cifrado en `patchMessageBeforeSending`:
+ * Baileys 6.7.x captura `sendNode` internamente por closure y no pasa por `sock.sendNode`.
+ * Este filtro inspecciona en lote qué destinatarios tienen sesión Signal abierta antes de
+ * `createParticipantNodes`: en distribuciones grupal de SenderKey (`skmsg`), descarta los
+ * dispositivos sin sesión abierta (evitando nodos `<to><enc/>` vacíos o tormentas `e2ee_stanza_queue`
+ * en el Infinix), mientras conserva la entrega íntegra de `<enc type="skmsg">` al grupo.
+ */
+export async function filterParticipantsWithOpenSignalSessions(params: {
+  jids: string[];
+  getSessionsBatch: (addrs: string[]) => Promise<Record<string, any>>;
+  toSignalAddr: (jid: string) => string;
+  isGroupSenderKeyDistribution: boolean;
+}): Promise<{ keptJids: string[]; droppedJids: string[] }> {
+  const uniqueJids = Array.from(new Set((params.jids || []).filter(Boolean)));
+  if (uniqueJids.length === 0) {
+    return { keptJids: [], droppedJids: [] };
+  }
+
+  const addrByJid = new Map<string, string>();
+  const uniqueAddrs: string[] = [];
+  for (const jid of uniqueJids) {
+    const addr = params.toSignalAddr(jid);
+    addrByJid.set(jid, addr);
+    if (addr && !uniqueAddrs.includes(addr)) {
+      uniqueAddrs.push(addr);
+    }
+  }
+
+  const sessionsMap = await params.getSessionsBatch(uniqueAddrs);
+  const keptJids: string[] = [];
+  const droppedJids: string[] = [];
+
+  for (const jid of uniqueJids) {
+    const addr = addrByJid.get(jid);
+    const sess = addr ? sessionsMap?.[addr] : undefined;
+    if (hasOpenLibsignalSession(sess)) {
+      keptJids.push(jid);
+    } else {
+      droppedJids.push(jid);
+    }
+  }
+
+  // En DMs pequeños 1-a-1 donde ningún dispositivo tiene sesión aún, permitir rescate vía assertSessions.
+  if (!params.isGroupSenderKeyDistribution && keptJids.length === 0 && uniqueJids.length <= 4) {
+    return { keptJids: uniqueJids, droppedJids: [] };
+  }
+
+  return { keptJids, droppedJids };
 }
 
 // Helper para desenrollar mensajes envueltos en ephemeral, viewOnce, editados, etc.
@@ -370,6 +443,18 @@ export class JaniaMatchBot {
   private participatingGroupsCache: { data: any[]; fetchedAt: number } | null = null;
   private recentGroup1ListingBySender: Map<string, number> = new Map();
   private subscribedPresenceTargets: Map<string, number> = new Map();
+  private emptyEncParticipantsFilteredCount: number = 0;
+  private emptyEncStanzasDroppedCount: number = 0;
+  private encryptEmptyFallbackCount: number = 0;
+  private lastEmptyEncFilteredAt: number | null = null;
+  private ciphertextStubCount: number = 0;
+  private lastCiphertextStubAt: number | null = null;
+  private recentCiphertextEvents: Array<{ at: string; chatId: string; isGroup: boolean; stubParams: string }> = [];
+  private reactionsDeliveredCount: number = 0;
+  private reactionsTimeoutCount: number = 0;
+  private reactionsFailedCount: number = 0;
+  private lastReactionDeliveredAt: number | null = null;
+  private lastReactionError: string | null = null;
 
   public getHealthSnapshot() {
     const isEventBufferStuck = Boolean(this.sock?.ev?.isBuffering?.());
@@ -397,6 +482,32 @@ export class JaniaMatchBot {
       lastIncomingMessageAt: this.lastIncomingMessageAt || null,
       lastDisconnectCode: this.lastDisconnectCode,
       lastDisconnectReason: this.lastDisconnectReason,
+    };
+  }
+
+  public getSignalAndPipelineDiagnostics() {
+    return {
+      socket: this.getHealthSnapshot(),
+      e2eeShield: {
+        emptyEncParticipantsFilteredCount: this.emptyEncParticipantsFilteredCount,
+        emptyEncStanzasDroppedCount: this.emptyEncStanzasDroppedCount,
+        encryptEmptyFallbackCount: this.encryptEmptyFallbackCount,
+        lastEmptyEncFilteredAt: this.lastEmptyEncFilteredAt,
+        retryRequestDelayMs: 900,
+        maxMsgRetryCount: 2,
+        safeReactTimeoutMs: 25000,
+      },
+      signalErrors: getSignalPatchDiagnostics(),
+      pipeline: {
+        ciphertextStubCount: this.ciphertextStubCount,
+        lastCiphertextStubAt: this.lastCiphertextStubAt,
+        recentCiphertextEvents: [...this.recentCiphertextEvents],
+        reactionsDeliveredCount: this.reactionsDeliveredCount,
+        reactionsTimeoutCount: this.reactionsTimeoutCount,
+        reactionsFailedCount: this.reactionsFailedCount,
+        lastReactionDeliveredAt: this.lastReactionDeliveredAt,
+        lastReactionError: this.lastReactionError,
+      },
     };
   }
 
@@ -1715,11 +1826,41 @@ export class JaniaMatchBot {
         connectTimeoutMs: 90000, // Aumentado a 90s para conexiones lentas
         defaultQueryTimeoutMs: 90000,
         keepAliveIntervalMs: 20000, // Ping Keep-Alive de WebSocket cada 20 segundos
-        maxMsgRetryCount: 2, // 🛡️ Acota reintentos Signal para erradicar tormentas rate-overlimit en grupos
-        retryRequestDelayMs: 2500, // 🛡️ Espaciado seguro (v34.75) para no inundar e2ee_stanza_queue del teléfono principal
+        maxMsgRetryCount: 2, // 🛡️ Acota reintentos Signal para erradicar tormentas rate-overlimit en grupos (protege Infinix)
+        retryRequestDelayMs: 900, // 🛡️ Agiliza cola global retryMutex sin saturar e2ee_stanza_queue del móvil (v34.76)
         msgRetryCounterCache: this.getMsgRetryCounterCache() as any,
         cachedGroupMetadata: async (jid: string) => this.getCachedGroupMetadata(jid),
         emitOwnEvents: true,
+        patchMessageBeforeSending: async (message: any, recipientJids?: string[]) => {
+          try {
+            if (
+              !Array.isArray(recipientJids) ||
+              recipientJids.length === 0 ||
+              !this.sock?.signalRepository?.jidToSignalProtocolAddress ||
+              !this.sock?.authState?.keys?.get
+            ) {
+              return message;
+            }
+            const isGroupSenderKeyDistribution = Boolean((message as any)?.senderKeyDistributionMessage);
+            const filtered = await filterParticipantsWithOpenSignalSessions({
+              jids: recipientJids,
+              getSessionsBatch: async (addrs: string[]) =>
+                (await this.sock.authState.keys.get('session', addrs)) || {},
+              toSignalAddr: (targetJid: string) =>
+                this.sock.signalRepository.jidToSignalProtocolAddress(targetJid),
+              isGroupSenderKeyDistribution,
+            });
+            if (filtered.droppedJids.length > 0) {
+              this.emptyEncParticipantsFilteredCount += filtered.droppedJids.length;
+              this.lastEmptyEncFilteredAt = Date.now();
+              console.warn(
+                `[JanIA-Signal] 🛡️ Filtrados ${filtered.droppedJids.length}/${recipientJids.length} dispositivos sin sesión Signal abierta en patchMessageBeforeSending (protección e2ee_stanza_queue móvil).`,
+              );
+              return filtered.keptJids.map((recipientJid) => ({ recipientJid, ...message }));
+            }
+          } catch (_) { }
+          return message;
+        },
         getMessage: async (key: proto.IMessageKey) => {
           if (key?.id && this.messageStore.has(key.id)) {
             const stored = this.messageStore.get(key.id);
@@ -1741,9 +1882,12 @@ export class JaniaMatchBot {
             if (node?.tag === 'message') {
               const sanitized = sanitizeEmptyEncryptedParticipantNodes(node);
               if (sanitized.droppedEmptyParticipants > 0) {
+                this.emptyEncParticipantsFilteredCount += sanitized.droppedEmptyParticipants;
+                this.lastEmptyEncFilteredAt = Date.now();
                 console.warn(`[JanIA-Signal] 🛡️ Filtrados ${sanitized.droppedEmptyParticipants} nodos <enc> vacíos (0 bytes) antes de enviar stanza id=${node?.attrs?.id || 'n/a'} (protección e2ee_stanza_queue móvil).`);
               }
               if (sanitized.shouldDropStanza) {
+                this.emptyEncStanzasDroppedCount++;
                 console.warn(`[JanIA-Signal] 🛡️ Stanza <message> id=${node?.attrs?.id || 'n/a'} omitida por contener únicamente ciphertext vacío.`);
                 return;
               }
@@ -1780,13 +1924,8 @@ export class JaniaMatchBot {
           this.ackTopLevelStanza(node, 'status').catch(() => {});
         });
 
-        this.sock.ws.on('CB:receipt', (node: any) => {
-          this.scheduleStanzaAckFailsafe(node, 'receipt', 7000);
-        });
-
-        this.sock.ws.on('CB:notification', (node: any) => {
-          this.scheduleStanzaAckFailsafe(node, 'notification', 8000);
-        });
+        // Baileys 6.7.x acusa <receipt> y <notification> nativamente en su finally interno;
+        // no duplicar con failsafe ACKs que inflan receiptFailsafeAckCount.
 
         this.sock.ws.on('CB:message', (node: any) => {
           this.lastWsMessageNodeAt = Date.now();
@@ -1913,6 +2052,7 @@ export class JaniaMatchBot {
                 await (this.sock as any).assertSessions([params.jid], true);
                 return await origEncryptMessage(params);
               } catch (retryErr) {
+                this.encryptEmptyFallbackCount++;
                 console.warn(`[JanIA-Signal] ⚠️ Dispositivo ${params.jid} sin sesión abierta en WhatsApp. Omitiendo nodo para preservar la entrega al grupo.`);
                 return { type: 'pkmsg', ciphertext: Buffer.alloc(0) };
               }
@@ -2119,6 +2259,23 @@ export class JaniaMatchBot {
         // 🛡️ BLINDAJE DE PROTOCOLO Y SISTEMA WHATSAPP:
         // Ignorar stubs (cambios de código de seguridad, cambios de número, añadidos/removidos, llamadas, etc.)
         if ((msg as any).messageStubType) {
+          if (Number((msg as any).messageStubType) === Number(proto.WebMessageInfo.StubType.CIPHERTEXT)) {
+            this.ciphertextStubCount++;
+            this.lastCiphertextStubAt = Date.now();
+            const stubChat = cleanJid(msg.key?.remoteJid || 'desconocido');
+            const stubParams = Array.isArray((msg as any).messageStubParameters)
+              ? (msg as any).messageStubParameters.slice(0, 2).join(', ').slice(0, 120)
+              : '';
+            this.recentCiphertextEvents.push({
+              at: new Date().toISOString(),
+              chatId: stubChat.endsWith('@g.us') ? stubChat : `***${stubChat.slice(-14)}`,
+              isGroup: stubChat.endsWith('@g.us'),
+              stubParams,
+            });
+            if (this.recentCiphertextEvents.length > 15) {
+              this.recentCiphertextEvents.splice(0, this.recentCiphertextEvents.length - 15);
+            }
+          }
           continue;
         }
 
@@ -4830,12 +4987,14 @@ export class JaniaMatchBot {
         }
 
         console.log(`[JANIA-${reason}] 🎯 Despachando reacción ${emoji} a ${chatId} (Msg ID: ${msgId})...`);
-        // Timeout de 10s para permitir encriptación completa en grupos masivos de más de 900 miembros
+        // Timeout de 25s para permitir cifrado/distribución inicial tras re-pairing en grupos masivos
         await Promise.race([
           this.sock.sendMessage(chatId, { react: { text: emoji, key: msgKey } }),
-          new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout 10s reacción")), 10000))
+          new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout 25s reacción")), 25000))
         ]);
         this.lastReactionTimestamp = Date.now();
+        this.reactionsDeliveredCount++;
+        this.lastReactionDeliveredAt = this.lastReactionTimestamp;
         console.log(`[JANIA-${reason}] ✅ Reacción ${emoji} ENTREGADA NATIVAMENTE en WhatsApp`);
 
         if (this.reactedMessageIds.size > 1500) {
@@ -4849,6 +5008,12 @@ export class JaniaMatchBot {
         this.reactedMessageIds.delete(reactKey);
 
         const errMsg = err?.message || String(err);
+        if (errMsg.includes("Timeout")) {
+          this.reactionsTimeoutCount++;
+        } else {
+          this.reactionsFailedCount++;
+        }
+        this.lastReactionError = `${new Date().toISOString()} ${errMsg.slice(0, 120)}`;
         const isNotAuth = errMsg.includes("not-authorized") || !this.isReady;
         if (isNotAuth) {
           console.warn(`[JANIA-${reason}] ⚠️ Reacción ${emoji} omitida por estado no autorizado o socket desconectado (${errMsg}).`);

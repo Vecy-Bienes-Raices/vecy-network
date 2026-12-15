@@ -70,6 +70,7 @@ export default function AdminTelemetry() {
 
   const { llm, tts, roles, alerts } = data;
   const adres = (data as any).adres;
+  const waDiag = (data as any).whatsappDiagnostics;
 
   return (
     <div className="space-y-6 pt-6">
@@ -330,6 +331,98 @@ export default function AdminTelemetry() {
               Para activar consulta EPS 100% sin fricción ni CAPTCHA, configura <code className="font-mono text-amber-200">VERIFIK_API_TOKEN</code> (o <code className="font-mono text-amber-200">ADRES_EXTERNAL_API_URL</code> + <code className="font-mono text-amber-200">ADRES_EXTERNAL_API_KEY</code>) en el <code className="font-mono text-amber-200">.env</code> del VPS.
             </p>
           )}
+        </div>
+      )}
+
+      {/* Diagnóstico WhatsApp / Signal E2EE & Ingesta de Hoy */}
+      {waDiag && (
+        <div className="bg-card/80 border border-white/10 rounded-2xl p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div
+                className={`p-2 rounded-xl ${
+                  waDiag.socket?.isReady
+                    ? 'bg-emerald-500/15 text-emerald-400'
+                    : 'bg-red-500/15 text-red-400'
+                }`}
+              >
+                <Activity className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-foreground">
+                  Diagnóstico WhatsApp / Signal E2EE &amp; Ingesta Hoy
+                </h3>
+                <p className="text-[11px] text-muted-foreground">
+                  Socket Baileys, escudo móvil Infinix (`e2ee_stanza_queue`), reacciones e ingresos en PostgreSQL ({waDiag.todayIngestion?.dateKey || data.dateKey})
+                </p>
+              </div>
+            </div>
+            <span
+              className={`text-[11px] font-mono px-2.5 py-0.5 rounded-full border ${
+                waDiag.socket?.isReady
+                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                  : 'bg-red-500/15 text-red-300 border-red-500/30'
+              }`}
+            >
+              {waDiag.socket?.isReady ? 'BAILEYS CONECTADO' : 'DESCONECTADO'} · WS: {waDiag.socket?.wsMessagesReceivedCount ?? 0}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+            <div className="bg-black/30 rounded-xl p-3 border border-white/5 space-y-1">
+              <p className="text-muted-foreground text-[11px]">Escudo Infinix E2EE</p>
+              <p className="text-lg font-black text-emerald-400">
+                {waDiag.e2eeShield?.emptyEncParticipantsFilteredCount ?? 0} filtrados
+              </p>
+              <p className="text-[11px] text-zinc-400">
+                Retry: {waDiag.e2eeShield?.retryRequestDelayMs ?? 900} ms · Máx: {waDiag.e2eeShield?.maxMsgRetryCount ?? 2} · Timeout react: {Math.round((waDiag.e2eeShield?.safeReactTimeoutMs ?? 25000) / 1000)} s
+              </p>
+              <p className="text-[11px] text-zinc-500 font-mono">
+                Receipt failsafe: {waDiag.socket?.receiptFailsafeAckCount ?? 0} · Notif: {waDiag.socket?.notificationFailsafeAckCount ?? 0}
+              </p>
+            </div>
+
+            <div className="bg-black/30 rounded-xl p-3 border border-white/5 space-y-1">
+              <p className="text-muted-foreground text-[11px]">Signal / Descifrado</p>
+              <p className="text-lg font-black text-amber-300">
+                {waDiag.pipeline?.ciphertextStubCount ?? 0} CIPHERTEXT
+              </p>
+              <p className="text-[11px] text-zinc-400">
+                Bad MAC: {waDiag.signalErrors?.badMacCount ?? 0} · No matching: {waDiag.signalErrors?.noMatchingSessionsCount ?? 0}
+              </p>
+              <p className="text-[11px] text-zinc-500">
+                Key used: {waDiag.signalErrors?.keyUsedAlreadyCount ?? 0} · Purgas: {waDiag.signalErrors?.purgedSessionsCount ?? 0} · Cooldown: {waDiag.signalErrors?.cooldownSuppressedCount ?? 0}
+              </p>
+            </div>
+
+            <div className="bg-black/30 rounded-xl p-3 border border-white/5 space-y-1">
+              <p className="text-muted-foreground text-[11px]">Reacciones WhatsApp</p>
+              <p className="text-lg font-black text-sky-400">
+                {waDiag.pipeline?.reactionsDeliveredCount ?? 0} entregadas
+              </p>
+              <p className="text-[11px] text-zinc-400">
+                Timeouts: {waDiag.pipeline?.reactionsTimeoutCount ?? 0} · Fallos: {waDiag.pipeline?.reactionsFailedCount ?? 0}
+              </p>
+              {waDiag.pipeline?.lastReactionError && (
+                <p className="text-[10px] text-red-300/90 font-mono truncate" title={waDiag.pipeline.lastReactionError}>
+                  Últ. error: {waDiag.pipeline.lastReactionError}
+                </p>
+              )}
+            </div>
+
+            <div className="bg-black/30 rounded-xl p-3 border border-white/5 space-y-1">
+              <p className="text-muted-foreground text-[11px]">Ingesta Hoy (PostgreSQL)</p>
+              <p className="text-lg font-black text-primary">
+                {waDiag.todayIngestion?.propertiesToday ?? 0} ofertas · {waDiag.todayIngestion?.requirementsToday ?? 0} demandas
+              </p>
+              <p className="text-[11px] text-zinc-400">
+                Grupo 1: {(waDiag.todayIngestion?.propertiesGrupo1Today ?? 0) + (waDiag.todayIngestion?.requirementsGrupo1Today ?? 0)} · Externos: {(waDiag.todayIngestion?.propertiesExternalGroupsToday ?? 0) + (waDiag.todayIngestion?.requirementsExternalGroupsToday ?? 0)}
+              </p>
+              <p className="text-[11px] text-zinc-500">
+                DM/Web: {(waDiag.todayIngestion?.propertiesDirectOrWebToday ?? 0) + (waDiag.todayIngestion?.requirementsDirectOrWebToday ?? 0)} · Matches hoy: {waDiag.todayIngestion?.matchesToday ?? 0}
+              </p>
+            </div>
+          </div>
         </div>
       )}
 

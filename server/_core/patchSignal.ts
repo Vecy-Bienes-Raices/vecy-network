@@ -33,10 +33,79 @@ function getLibSignal(): any {
  */
 const SIGNAL_REPAIR_COOLDOWN_MS = 5 * 60 * 1000; // 5 min entre purgas por dirección Signal (evita tormentas PreKey/e2ee_stanza_queue en el móvil)
 const SIGNAL_REPAIR_MAX_ENTRIES = 2000;
+const SIGNAL_DIAGNOSTICS_MAX_EVENTS = 15;
 const lastSignalPurgeByAddr = new Map<string, number>();
+
+export interface SignalPatchEvent {
+  at: string;
+  kind: string;
+  action: string;
+  addrSuffix: string;
+}
+
+export interface SignalPatchDiagnostics {
+  badMacCount: number;
+  noMatchingSessionsCount: number;
+  keyUsedAlreadyCount: number;
+  overLimitCount: number;
+  purgedSessionsCount: number;
+  cooldownSuppressedCount: number;
+  lastErrorAt: number | null;
+  recentEvents: SignalPatchEvent[];
+}
+
+const signalDiagnostics: SignalPatchDiagnostics = {
+  badMacCount: 0,
+  noMatchingSessionsCount: 0,
+  keyUsedAlreadyCount: 0,
+  overLimitCount: 0,
+  purgedSessionsCount: 0,
+  cooldownSuppressedCount: 0,
+  lastErrorAt: null,
+  recentEvents: [],
+};
+
+function maskSignalAddr(addrStr: string): string {
+  const clean = (addrStr || 'desconocido').trim();
+  const base = clean.split('.')[0] || clean;
+  if (base.length <= 4) return clean;
+  const suffix = clean.includes('.') ? `.${clean.split('.').slice(1).join('.')}` : '';
+  return `***${base.slice(-4)}${suffix}`;
+}
+
+function recordSignalEvent(kind: string, action: string, addrStr: string, nowMs: number): void {
+  signalDiagnostics.lastErrorAt = nowMs;
+  signalDiagnostics.recentEvents.push({
+    at: new Date(nowMs).toISOString(),
+    kind,
+    action,
+    addrSuffix: maskSignalAddr(addrStr),
+  });
+  if (signalDiagnostics.recentEvents.length > SIGNAL_DIAGNOSTICS_MAX_EVENTS) {
+    signalDiagnostics.recentEvents.splice(
+      0,
+      signalDiagnostics.recentEvents.length - SIGNAL_DIAGNOSTICS_MAX_EVENTS,
+    );
+  }
+}
+
+export function getSignalPatchDiagnostics(): SignalPatchDiagnostics {
+  return {
+    ...signalDiagnostics,
+    recentEvents: [...signalDiagnostics.recentEvents],
+  };
+}
 
 export function resetSignalRepairCooldownsForTests(): void {
   lastSignalPurgeByAddr.clear();
+  signalDiagnostics.badMacCount = 0;
+  signalDiagnostics.noMatchingSessionsCount = 0;
+  signalDiagnostics.keyUsedAlreadyCount = 0;
+  signalDiagnostics.overLimitCount = 0;
+  signalDiagnostics.purgedSessionsCount = 0;
+  signalDiagnostics.cooldownSuppressedCount = 0;
+  signalDiagnostics.lastErrorAt = null;
+  signalDiagnostics.recentEvents = [];
 }
 
 /**
@@ -52,22 +121,30 @@ export function shouldPurgeSignalSessionOnError(
 ): { shouldPurge: boolean; reason: string } {
   if (!errMsg) return { shouldPurge: false, reason: 'empty_error' };
   if (errMsg.includes('Key used already')) {
+    signalDiagnostics.keyUsedAlreadyCount++;
+    recordSignalEvent('Key used already', 'duplicate_key_session_healthy', addrStr, nowMs);
     return { shouldPurge: false, reason: 'duplicate_key_session_healthy' };
   }
 
-  const isUnrecoverable =
-    errMsg.includes('No matching sessions') ||
-    errMsg.includes('Over 2000') ||
-    errMsg.includes('Over 500000') ||
-    errMsg.includes('Bad MAC');
+  const isNoMatching = errMsg.includes('No matching sessions');
+  const isOverLimit = errMsg.includes('Over 2000') || errMsg.includes('Over 500000');
+  const isBadMac = errMsg.includes('Bad MAC');
+  const isUnrecoverable = isNoMatching || isOverLimit || isBadMac;
 
   if (!isUnrecoverable) {
     return { shouldPurge: false, reason: 'recoverable_error' };
   }
 
+  if (isBadMac) signalDiagnostics.badMacCount++;
+  if (isNoMatching) signalDiagnostics.noMatchingSessionsCount++;
+  if (isOverLimit) signalDiagnostics.overLimitCount++;
+
+  const kindLabel = isBadMac ? 'Bad MAC' : isNoMatching ? 'No matching sessions' : 'Over limit';
   const key = (addrStr || 'desconocido').trim();
   const lastAt = lastSignalPurgeByAddr.get(key) || 0;
   if (lastAt > 0 && (nowMs - lastAt) < SIGNAL_REPAIR_COOLDOWN_MS) {
+    signalDiagnostics.cooldownSuppressedCount++;
+    recordSignalEvent(kindLabel, 'cooldown_active', addrStr, nowMs);
     return { shouldPurge: false, reason: 'cooldown_active' };
   }
 
@@ -76,6 +153,8 @@ export function shouldPurgeSignalSessionOnError(
     if (oldestKey) lastSignalPurgeByAddr.delete(oldestKey);
   }
   lastSignalPurgeByAddr.set(key, nowMs);
+  signalDiagnostics.purgedSessionsCount++;
+  recordSignalEvent(kindLabel, 'unrecoverable_session_purged', addrStr, nowMs);
   return { shouldPurge: true, reason: 'unrecoverable_session_purged' };
 }
 
