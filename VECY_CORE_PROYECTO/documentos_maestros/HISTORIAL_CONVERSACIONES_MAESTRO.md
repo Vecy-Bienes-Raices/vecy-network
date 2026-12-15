@@ -7,6 +7,14 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 📅 [2026-12-15] — JanIA v34.78: Reacciones y Stickers 3D Exclusivos para Grupos Oficiales y DM (Captura 100 % Silenciosa en Grupos Externos · `v34.78` - `34.78.0`)
+
+1. **Solicitud de Eduardo A. Rivera:** Aprobó restringir todas las reacciones con emojis y el despacho de stickers 3D de JanIA únicamente a los **3 Grupos Oficiales de VECY** y al **DM privado (`+573192919978`)**, operando en los grupos externos en **captura 100 % silenciosa** para evitar incomodidad a terceros y reducir tráfico E2EE sobre el teléfono principal Infinix.
+2. **Política centralizada y guardas (`server/_core/whatsapp-match.ts`):**
+   - Agregados `shouldAllowGroupReactionOrSticker()` y `isOfficialGroupJid()`: habilitan reacciones/stickers en `grupo1`, `grupo2`, `grupo3` y DMs (`@s.whatsapp.net` / `@lid`), y los suprimen en cualquier grupo externo `@g.us`.
+   - Conectado en `safeReact()`, `FAST-REACT` (`handleIncomingGroupMessage`), `MULTI-REACT` y `BUFFER-REACT` (`processGroupBuffer`), y `GROUP-STICKER` (`handleDirectGroupQuestion`), manteniendo intactos `extractFlyerVisionSafely`, extracción completa de datos, guardado en PostgreSQL, matching y `DM-STICKER`.
+3. **Pruebas y verificación:** Creada `server/__tests__/officialOnlyReactionsAndStickersV34_78.test.ts` (`3` pruebas `$0 COP`); validado con `npm run check`, `NODE_ENV=test npm test`, `npm run build` y despliegue en Contabo VPS.
+
 ### 📅 [2026-12-15] — JanIA v34.77: Rastreo Real de Stubs `CIPHERTEXT`, Embudo `messages.upsert` y Recuperación Acotada de Sesiones (`v34.77` - `34.77.0`)
 
 1. **Diagnóstico confirmado con la captura de `/admin?tab=telemetry` (`v34.76.0`):** Mostró `WS: 12`, `0 CIPHERTEXT`, `0 reacciones entregadas/fallidas`, `0 Bad MAC / No matching` e `Ingesta Hoy: 4 ofertas · 6 demandas (Grupo 1: 0 · Externos: 10)`. Se verificó que los stubs `CIPHERTEXT` de Baileys llegaban sin `msg.message` y se descartaban en `if (!msg.key || !msg.message) continue;` **antes** de contarlos o procesarlos.

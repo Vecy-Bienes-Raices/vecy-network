@@ -1,3 +1,7 @@
+### Reacciones y Stickers 3D Exclusivos en Grupos Oficiales y DM (`v34.78.0`) — 2026-12-15
+
+- Agregado `shouldAllowGroupReactionOrSticker()` / `isOfficialGroupJid()` en `server/_core/whatsapp-match.ts`, suprimiendo reacciones (`FAST-REACT`, `MULTI-REACT`, `BUFFER-REACT`, `safeReact`) y `GROUP-STICKER` en grupos externos mientras mantiene intacta la captura silenciosa (texto, fotos/visión, enlaces, PostgreSQL y MATCH) y preserva reacciones + stickers 3D en los 3 Grupos Oficiales y DMs (`officialOnlyReactionsAndStickersV34_78.test.ts`, `VECY_VERSION = "v34.78"`, `package.json` `34.78.0`).
+
 ### Rastreo Real `CIPHERTEXT`, Embudo `messages.upsert` y Recuperación Signal (`v34.77.0`) — 2026-12-15
 
 - Movida la detección de `messageStubType` / `StubType.CIPHERTEXT` en `server/_core/whatsapp-match.ts` antes de `if (!msg.key || !msg.message) continue;` (los stubs `CIPHERTEXT` llegan sin `msg.message`) y añadido `shouldTriggerCiphertextSessionAssert()` con cooldown de 10 minutos por participante.

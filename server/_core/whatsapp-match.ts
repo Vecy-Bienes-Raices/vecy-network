@@ -281,6 +281,30 @@ export function shouldTriggerCiphertextSessionAssert(
   return true;
 }
 
+/**
+ * 🛡️ DOCTRINA v34.78 — Política Oficial de Reacciones y Stickers 3D:
+ * Permite reacciones con emojis y stickers 3D únicamente en los 3 Grupos Oficiales VECY
+ * y en DMs privados (+573192919978). Los grupos externos operan en captura 100 % silenciosa.
+ */
+export function shouldAllowGroupReactionOrSticker(
+  chatId: string,
+  officialGroupIds?: { grupo1?: string; grupo2?: string; grupo3?: string },
+): boolean {
+  const cleanId = cleanJid(chatId || '');
+  if (!cleanId) return false;
+  if (!cleanId.endsWith('@g.us')) return true;
+
+  if (
+    (officialGroupIds?.grupo1 && cleanId === cleanJid(officialGroupIds.grupo1)) ||
+    (officialGroupIds?.grupo2 && cleanId === cleanJid(officialGroupIds.grupo2)) ||
+    (officialGroupIds?.grupo3 && cleanId === cleanJid(officialGroupIds.grupo3))
+  ) {
+    return true;
+  }
+
+  return resolveOfficialVecyGroupKey(cleanId) !== null;
+}
+
 // Helper para desenrollar mensajes envueltos en ephemeral, viewOnce, editados, etc.
 export function unwrapMessage(msgObj: any): any {
   if (!msgObj) return msgObj;
@@ -588,6 +612,17 @@ export class JaniaMatchBot {
         recentUpsertTraces: [...this.recentUpsertTraces],
       },
     };
+  }
+
+  private isOfficialGroupJid(chatId: string): boolean {
+    return (
+      chatId.endsWith('@g.us') &&
+      shouldAllowGroupReactionOrSticker(chatId, {
+        grupo1: this.targetGroupId,
+        grupo2: this.buzonGroupId,
+        grupo3: this.circuloGroupId,
+      })
+    );
   }
 
   private getMsgRetryCounterCache() {
@@ -4753,9 +4788,9 @@ export class JaniaMatchBot {
           }
         }
 
-        // 🎨 Despacho Contextual de Stickers 3D Oficiales de JanIA en Grupos (v34.00 — Doctrina Eduardo A. Rivera)
-        if (groupStickerBuffer && Buffer.isBuffer(groupStickerBuffer)) {
-          console.log(`[JANIA-MATCH] [GROUP-STICKER] Despachando sticker 3D oficial de JanIA en grupo ${chatId}`);
+        // 🎨 Despacho Contextual de Stickers 3D Oficiales de JanIA en Grupos Oficiales (v34.00 / v34.78)
+        if (isOfficialGroup && groupStickerBuffer && Buffer.isBuffer(groupStickerBuffer)) {
+          console.log(`[JANIA-MATCH] [GROUP-STICKER] Despachando sticker 3D oficial de JanIA en grupo oficial ${chatId}`);
           await this.queuedSend(chatId, {
             sticker: groupStickerBuffer
           }, { mentions: groupMentions, allowExternalGroupResponse: true, skipDelay: true });
@@ -4763,7 +4798,7 @@ export class JaniaMatchBot {
 
         // Registrar la respuesta enviada por JanIA en la BD de mensajes para mantener el hilo de la conversación
         await this.logToDb(chatId, 'janIA', textToDeliver);
-      } else if (result && result.reactionEmoji && this.sock) {
+      } else if (isOfficialGroup && result && result.reactionEmoji && this.sock) {
         await this.sock.sendMessage(chatId, { react: { text: result.reactionEmoji, key: msg.key } }).catch(() => { });
       }
 
@@ -4994,7 +5029,7 @@ export class JaniaMatchBot {
         }
       }
 
-      if (fastEmoji && chatId !== this.buzonGroupId) {
+      if (isOfficialGroup && fastEmoji && chatId !== this.buzonGroupId) {
         this.safeReact(chatId, msg.key, fastEmoji, 'FAST-REACT');
       }
     }
@@ -5067,6 +5102,9 @@ export class JaniaMatchBot {
 
   private async safeReact(chatId: string, msgKey: proto.IMessageKey, emoji: string, reason: string = 'REACT') {
     if (!msgKey || !msgKey.id || !emoji || !this.sock) return;
+    if (chatId.endsWith('@g.us') && !this.isOfficialGroupJid(chatId)) {
+      return;
+    }
 
     const msgId = msgKey.id;
     const reactKey = `${chatId}_${msgId}`;
@@ -5343,8 +5381,8 @@ export class JaniaMatchBot {
             bufferedMsg.flyerVisionData
           );
 
-          const isOfficialGroupSingle = chatId === this.targetGroupId || chatId === this.buzonGroupId || chatId === this.circuloGroupId;
-          if (result) {
+          const isOfficialGroupSingle = this.isOfficialGroupJid(chatId);
+          if (isOfficialGroupSingle && result) {
             const emoji = this.getReactionEmoji(result, isOfficialGroupSingle);
             if (emoji && bufferedMsg.originalMsg?.key && bufferedMsg.originalMsg.key.id) {
               this.safeReact(chatId, bufferedMsg.originalMsg.key, emoji, 'MULTI-REACT');
@@ -5465,9 +5503,9 @@ export class JaniaMatchBot {
         );
       }
 
-      // --- REACCIONAR A LA PUBLICACIÓN EN GRUPOS (ASÍNCRONO Y SEGURO) ---
-      const isOfficialGroup = chatId === this.targetGroupId || chatId === this.buzonGroupId || chatId === this.circuloGroupId;
-      if (result) {
+      // --- REACCIONAR A LA PUBLICACIÓN EN GRUPOS OFICIALES (CAPTURA SILENCIOSA EN EXTERNOS) ---
+      const isOfficialGroup = this.isOfficialGroupJid(chatId);
+      if (isOfficialGroup && result) {
         const emoji = this.getReactionEmoji(result, isOfficialGroup);
         if (emoji) {
           const lastMsg = buffer.messages[buffer.messages.length - 1]?.originalMsg;

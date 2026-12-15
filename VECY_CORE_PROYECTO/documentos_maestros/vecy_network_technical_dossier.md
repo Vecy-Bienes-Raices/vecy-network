@@ -330,6 +330,10 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
+### v34.78 — Reacciones y Stickers 3D Exclusivos en Grupos Oficiales y DM
+
+- `server/_core/whatsapp-match.ts`: introduce `shouldAllowGroupReactionOrSticker()` y `isOfficialGroupJid()` en `safeReact()`, `FAST-REACT`, `MULTI-REACT`, `BUFFER-REACT` y `GROUP-STICKER`, dejando los grupos externos en captura 100 % silenciosa (sin emitir reacciones ni stickers) y preservando reacciones, moderación y stickers 3D en los 3 Grupos Oficiales y DMs (`officialOnlyReactionsAndStickersV34_78.test.ts`, `VECY_VERSION = "v34.78"`).
+
 ### v34.77 — Rastreo Real `CIPHERTEXT`, Embudo `messages.upsert` y Recuperación Acotada de Sesiones
 
 - `server/_core/whatsapp-match.ts`: reordena el chequeo de `StubType.CIPHERTEXT` antes de `if (!msg.key || !msg.message)` en `messages.upsert`, agrega `shouldTriggerCiphertextSessionAssert()` (cooldown de 10 min por participante) y contabiliza el embudo completo + `recentUpsertTraces` en `getSignalAndPipelineDiagnostics()`.
