@@ -72,6 +72,16 @@ export interface WhatsAppAndIngestionDiagnostics {
     reactionsFailedCount: number;
     lastReactionDeliveredAt: number | null;
     lastReactionError: string | null;
+    upsertTotalCount: number;
+    skippedNoMessageOtherCount: number;
+    skippedProtocolOrReactionCount: number;
+    skippedEmptyBodyCount: number;
+    skippedAgeCount: number;
+    skippedOwnOrStatusCount: number;
+    enteredGroupListingCount: number;
+    enteredDmCount: number;
+    ciphertextAssertSessionsCount: number;
+    recentUpsertTraces: Array<{ at: string; chatId: string; stage: string; detail: string }>;
   };
   todayIngestion: TodayIngestionBreakdown;
 }

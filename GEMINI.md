@@ -1,3 +1,8 @@
+### Rastreo Real `CIPHERTEXT`, Embudo `messages.upsert` y Recuperación Signal (`v34.77.0`) — 2026-12-15
+
+- Movida la detección de `messageStubType` / `StubType.CIPHERTEXT` en `server/_core/whatsapp-match.ts` antes de `if (!msg.key || !msg.message) continue;` (los stubs `CIPHERTEXT` llegan sin `msg.message`) y añadido `shouldTriggerCiphertextSessionAssert()` con cooldown de 10 minutos por participante.
+- Añadido embudo completo de `messages.upsert` (`upsertTotalCount`, `skippedNoMessageOtherCount`, `skippedProtocolOrReactionCount`, `skippedEmptyBodyCount`, `skippedAgeCount`, `skippedOwnOrStatusCount`, `enteredGroupListingCount`, `enteredDmCount`, `ciphertextAssertSessionsCount`, `recentUpsertTraces`) en `telemetryAndAlertsService.ts` y `AdminTelemetry.tsx` (`whatsappUpsertFunnelAndCiphertextV34_77.test.ts`, `VECY_VERSION = "v34.77"`).
+
 ### Intercepción Real Baileys E2EE, Agilización Signal/Reacciones y Diagnóstico `/admin` (`v34.76.0`) — 2026-12-15
 
 - Agregados `hasOpenLibsignalSession()` y `filterParticipantsWithOpenSignalSessions()` en `server/_core/whatsapp-match.ts` conectados al hook nativo `patchMessageBeforeSending` de `makeWASocket`, suprimiendo dispositivos sin sesión Signal abierta antes de `createParticipantNodes` para proteger el móvil Infinix contra `e2ee_stanza_queue` (corrigiendo que Baileys 6.7.x capturaba `sendNode` por closure).

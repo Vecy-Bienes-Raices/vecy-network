@@ -7,6 +7,15 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 📅 [2026-12-15] — JanIA v34.77: Rastreo Real de Stubs `CIPHERTEXT`, Embudo `messages.upsert` y Recuperación Acotada de Sesiones (`v34.77` - `34.77.0`)
+
+1. **Diagnóstico confirmado con la captura de `/admin?tab=telemetry` (`v34.76.0`):** Mostró `WS: 12`, `0 CIPHERTEXT`, `0 reacciones entregadas/fallidas`, `0 Bad MAC / No matching` e `Ingesta Hoy: 4 ofertas · 6 demandas (Grupo 1: 0 · Externos: 10)`. Se verificó que los stubs `CIPHERTEXT` de Baileys llegaban sin `msg.message` y se descartaban en `if (!msg.key || !msg.message) continue;` **antes** de contarlos o procesarlos.
+2. **Embudo real de `messages.upsert` y refresco Signal seguro (`server/_core/whatsapp-match.ts`):**
+   - Movido el chequeo de `messageStubType` / `StubType.CIPHERTEXT` **antes** de `if (!msg.key || !msg.message) continue;` y agregado `shouldTriggerCiphertextSessionAssert()` (dispara `assertSessions([participant], false)` no bloqueante con cooldown de 10 minutos por participante ante `No session found` / `No matching sessions` / `Bad MAC` / `No sender key`).
+   - Agregados contadores de embudo (`upsertTotalCount`, `skippedNoMessageOtherCount`, `skippedProtocolOrReactionCount`, `skippedEmptyBodyCount`, `skippedAgeCount`, `skippedOwnOrStatusCount`, `enteredGroupListingCount`, `enteredDmCount`, `ciphertextAssertSessionsCount`) y `recentUpsertTraces` (máx. 15, enmascarando chats privados).
+3. **Observabilidad en `/admin` (`telemetryAndAlertsService.ts`, `AdminTelemetry.tsx`):** Expuesta la línea de embudo `messages.upsert` y las últimas 8 trazas en **`Telemetría API`** sin requerir SSH.
+4. **Pruebas y verificación:** Creada `server/__tests__/whatsappUpsertFunnelAndCiphertextV34_77.test.ts` (`3` pruebas `$0 COP`); validado con `npm run check`, `NODE_ENV=test npm test`, `npm run build` y despliegue en Contabo VPS.
+
 ### 📅 [2026-12-15] — JanIA v34.76: Intercepción Real Baileys E2EE Pre-Cifrado, Fin de ACKs Duplicados, Recuperación Signal/Reacciones y Diagnóstico Vivo en `/admin` (`v34.76` - `34.76.0`)
 
 1. **Solicitud de Eduardo A. Rivera:** Reportó intermitencias y omisiones de reacciones/ingesta tras limpiar `.baileys_auth` y desplegar `v34.75.0`, solicitando auditar `v34.75.0`/`v34.74.0`, corregir los cuellos de botella en Baileys/Signal sin volver a saturar `e2ee_stanza_queue` (tope 256 MB RAM del Infinix) y habilitar diagnóstico autenticado en `/admin` sin depender de SSH.

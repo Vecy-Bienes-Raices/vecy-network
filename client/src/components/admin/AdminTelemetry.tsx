@@ -423,6 +423,26 @@ export default function AdminTelemetry() {
               </p>
             </div>
           </div>
+
+          <div className="bg-black/30 rounded-xl p-3 border border-white/5 space-y-2 text-[11px]">
+            <p className="text-muted-foreground">
+              Embudo <code className="font-mono">messages.upsert</code>:{' '}
+              <span className="font-mono text-zinc-300">
+                Upserts: {waDiag.pipeline?.upsertTotalCount ?? 0} · CIPHERTEXT: {waDiag.pipeline?.ciphertextStubCount ?? 0} · Sin msg: {waDiag.pipeline?.skippedNoMessageOtherCount ?? 0} · Protocolo/React: {waDiag.pipeline?.skippedProtocolOrReactionCount ?? 0} · Vacíos: {waDiag.pipeline?.skippedEmptyBodyCount ?? 0} · Antiguos: {waDiag.pipeline?.skippedAgeCount ?? 0} · A listado grupo: {waDiag.pipeline?.enteredGroupListingCount ?? 0} · A DM: {waDiag.pipeline?.enteredDmCount ?? 0} · AssertSessions: {waDiag.pipeline?.ciphertextAssertSessionsCount ?? 0}
+              </span>
+            </p>
+            {Array.isArray(waDiag.pipeline?.recentUpsertTraces) && waDiag.pipeline.recentUpsertTraces.length > 0 && (
+              <div className="space-y-1 pt-1 border-t border-white/5 font-mono text-[10px] text-zinc-400">
+                {waDiag.pipeline.recentUpsertTraces.slice(-8).reverse().map((ev: any, idx: number) => (
+                  <div key={`${ev.at}-${idx}`} className="truncate">
+                    <span className="text-zinc-500">{String(ev.at || '').slice(11, 19)}</span> ·{' '}
+                    <span className="text-amber-300">{ev.stage}</span> ·{' '}
+                    <span className="text-zinc-300">{ev.chatId}</span> · {ev.detail}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
 

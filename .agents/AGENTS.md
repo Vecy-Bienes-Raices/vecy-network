@@ -184,7 +184,10 @@ es, cotizaciones y contratación personalizada con Eduardo y Jani en VECY BIENES
 - **Prohibición Absoluta de Duplicar o Forzar Saludos**: JAMÁS volver a reenviar manualmente o forzar un segundo saludo si ya se emitió uno en una conversación. Lo que quedó, quedó.
 - **Preservación de la Identidad de IA Pura**: Forzar correcciones o dobles saludos hace que JanIA se perciba como un bot rígido o manipulado externamente. JanIA debe operar con autonomía orgánica total, esperando siempre la respuesta del usuario para continuar la conversación con fluidez y naturalidad.
 
-## 🔖 VERSIÓN EN PRODUCCIÓN: v34.76 — Diciembre 2026
+## 🔖 VERSIÓN EN PRODUCCIÓN: v34.77 — Diciembre 2026
+- **v34.77.0 (`v34.77`):** **Rastreo Real de Stubs `CIPHERTEXT`, Embudo `messages.upsert` y Recuperación Acotada de Sesiones (`whatsapp-match.ts`, `telemetryAndAlertsService.ts`, `AdminTelemetry.tsx`)** — Evalúa `messageStubType` / `StubType.CIPHERTEXT` antes de `if (!msg.key || !msg.message)` (donde Baileys descarta stubs sin payload), activa `shouldTriggerCiphertextSessionAssert()` con cooldown de 10 min por participante e instrumenta todo el embudo + últimas 8 trazas en **`Telemetría API`** (`whatsappUpsertFunnelAndCiphertextV34_77.test.ts`).
+
+### v34.76 — Diciembre 2026
 - **v34.76.0 (`v34.76`):** **Intercepción Real Baileys E2EE Pre-Cifrado, Fin de ACKs Duplicados, Recuperación Signal/Reacciones y Diagnóstico en `/admin` (`whatsapp-match.ts`, `patchSignal.ts`, `telemetryAndAlertsService.ts`, `index.ts`, `AdminTelemetry.tsx`)** — Filtra dispositivos sin sesión Signal abierta en `patchMessageBeforeSending` (`hasOpenLibsignalSession` / `filterParticipantsWithOpenSignalSessions`) antes de `createParticipantNodes`; elimina ACKs failsafe duplicados en `CB:receipt`/`CB:notification`; ajusta `retryRequestDelayMs: 900` y timeout de `safeReact` (`25 s`) manteniendo `maxMsgRetryCount: 2`; agrega `GET /api/admin/whatsapp-diagnostics` y panel visual con conteo diario de PostgreSQL (`whatsappSignalLayerAndDiagnosticsV34_76.test.ts`).
 
 ### v34.75 — Diciembre 2026

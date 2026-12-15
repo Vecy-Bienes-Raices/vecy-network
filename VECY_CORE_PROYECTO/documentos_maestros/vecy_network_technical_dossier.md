@@ -330,6 +330,11 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
+### v34.77 — Rastreo Real `CIPHERTEXT`, Embudo `messages.upsert` y Recuperación Acotada de Sesiones
+
+- `server/_core/whatsapp-match.ts`: reordena el chequeo de `StubType.CIPHERTEXT` antes de `if (!msg.key || !msg.message)` en `messages.upsert`, agrega `shouldTriggerCiphertextSessionAssert()` (cooldown de 10 min por participante) y contabiliza el embudo completo + `recentUpsertTraces` en `getSignalAndPipelineDiagnostics()`.
+- `server/_core/telemetryAndAlertsService.ts` + `AdminTelemetry.tsx`: exponen el embudo y últimas trazas en **`Telemetría API`** (`whatsappUpsertFunnelAndCiphertextV34_77.test.ts`, `VECY_VERSION = "v34.77"`).
+
 ### v34.76 — Intercepción Real Baileys E2EE, Agilización Signal/Reacciones y Diagnóstico Vivo en `/admin`
 
 - `server/_core/whatsapp-match.ts`: conecta `filterParticipantsWithOpenSignalSessions()` y `hasOpenLibsignalSession()` al hook nativo `patchMessageBeforeSending` de `makeWASocket` (bypass real del closure interno de `sendNode` en Baileys), suprime timers failsafe duplicados en `CB:receipt`/`CB:notification`, ajusta `retryRequestDelayMs: 900` y timeout `safeReact: 25000 ms` manteniendo `maxMsgRetryCount: 2`, e instrumenta métricas de stubs `CIPHERTEXT` y reacciones.

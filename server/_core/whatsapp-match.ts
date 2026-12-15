@@ -241,6 +241,46 @@ export async function filterParticipantsWithOpenSignalSessions(params: {
   return { keptJids, droppedJids };
 }
 
+const CIPHERTEXT_ASSERT_COOLDOWN_MS = 10 * 60 * 1000;
+const CIPHERTEXT_ASSERT_MAX_ENTRIES = 1000;
+
+/**
+ * Determina si un stub CIPHERTEXT en grupo justifica un refresco puntual de sesión Signal
+ * (con cooldown de 10 minutos por participante para no generar tormentas en el teléfono principal).
+ */
+export function shouldTriggerCiphertextSessionAssert(
+  participantJid: string,
+  stubParams: string,
+  cooldownMap: Map<string, number>,
+  nowMs: number = Date.now(),
+): boolean {
+  const cleanParticipant = (participantJid || '').trim();
+  if (!cleanParticipant || cleanParticipant.endsWith('@g.us')) {
+    return false;
+  }
+  const paramsLower = (stubParams || '').toLowerCase();
+  const isSessionFailure =
+    paramsLower.includes('no session found') ||
+    paramsLower.includes('no matching sessions') ||
+    paramsLower.includes('bad mac') ||
+    paramsLower.includes('no sender key');
+  if (!isSessionFailure) {
+    return false;
+  }
+
+  const lastAt = cooldownMap.get(cleanParticipant) || 0;
+  if (lastAt > 0 && (nowMs - lastAt) < CIPHERTEXT_ASSERT_COOLDOWN_MS) {
+    return false;
+  }
+
+  if (cooldownMap.size >= CIPHERTEXT_ASSERT_MAX_ENTRIES) {
+    const oldest = cooldownMap.keys().next().value;
+    if (oldest !== undefined) cooldownMap.delete(oldest);
+  }
+  cooldownMap.set(cleanParticipant, nowMs);
+  return true;
+}
+
 // Helper para desenrollar mensajes envueltos en ephemeral, viewOnce, editados, etc.
 export function unwrapMessage(msgObj: any): any {
   if (!msgObj) return msgObj;
@@ -455,6 +495,35 @@ export class JaniaMatchBot {
   private reactionsFailedCount: number = 0;
   private lastReactionDeliveredAt: number | null = null;
   private lastReactionError: string | null = null;
+  private upsertTotalCount: number = 0;
+  private skippedNoMessageOtherCount: number = 0;
+  private skippedProtocolOrReactionCount: number = 0;
+  private skippedEmptyBodyCount: number = 0;
+  private skippedAgeCount: number = 0;
+  private skippedOwnOrStatusCount: number = 0;
+  private enteredGroupListingCount: number = 0;
+  private enteredDmCount: number = 0;
+  private ciphertextAssertSessionsCount: number = 0;
+  private ciphertextAssertCooldownMap: Map<string, number> = new Map();
+  private recentUpsertTraces: Array<{ at: string; chatId: string; stage: string; detail: string }> = [];
+
+  private recordUpsertTrace(chatId: string, stage: string, detail: string) {
+    const rawChat = cleanJid(chatId || 'desconocido');
+    const safeChat = rawChat.endsWith('@g.us')
+      ? rawChat
+      : rawChat === 'desconocido' || rawChat === 'n/a'
+        ? rawChat
+        : `***${rawChat.slice(-14)}`;
+    this.recentUpsertTraces.push({
+      at: new Date().toISOString(),
+      chatId: safeChat,
+      stage,
+      detail: String(detail || '').slice(0, 120),
+    });
+    if (this.recentUpsertTraces.length > 15) {
+      this.recentUpsertTraces.splice(0, this.recentUpsertTraces.length - 15);
+    }
+  }
 
   public getHealthSnapshot() {
     const isEventBufferStuck = Boolean(this.sock?.ev?.isBuffering?.());
@@ -507,6 +576,16 @@ export class JaniaMatchBot {
         reactionsFailedCount: this.reactionsFailedCount,
         lastReactionDeliveredAt: this.lastReactionDeliveredAt,
         lastReactionError: this.lastReactionError,
+        upsertTotalCount: this.upsertTotalCount,
+        skippedNoMessageOtherCount: this.skippedNoMessageOtherCount,
+        skippedProtocolOrReactionCount: this.skippedProtocolOrReactionCount,
+        skippedEmptyBodyCount: this.skippedEmptyBodyCount,
+        skippedAgeCount: this.skippedAgeCount,
+        skippedOwnOrStatusCount: this.skippedOwnOrStatusCount,
+        enteredGroupListingCount: this.enteredGroupListingCount,
+        enteredDmCount: this.enteredDmCount,
+        ciphertextAssertSessionsCount: this.ciphertextAssertSessionsCount,
+        recentUpsertTraces: [...this.recentUpsertTraces],
       },
     };
   }
@@ -2248,17 +2327,14 @@ export class JaniaMatchBot {
       }
 
       for (const msg of m.messages) {
+        this.upsertTotalCount++;
         if (msg?.key?.id) {
           this.markMessageUpserted(msg.key.id);
         }
-        if (!msg.key || !msg.message) continue;
-        if (msg.key.id && msg.message) {
-          this.saveMessageToStore(msg.key.id, msg.message);
-        }
 
-        // 🛡️ BLINDAJE DE PROTOCOLO Y SISTEMA WHATSAPP:
-        // Ignorar stubs (cambios de código de seguridad, cambios de número, añadidos/removidos, llamadas, etc.)
-        if ((msg as any).messageStubType) {
+        // 🛡️ BLINDAJE DE PROTOCOLO Y RASTREO REAL DE STUBS CIPHERTEXT (v34.77):
+        // Debe ejecutarse ANTES de comprobar `!msg.message`, ya que los stubs CIPHERTEXT llegan sin `msg.message`.
+        if ((msg as any)?.messageStubType) {
           if (Number((msg as any).messageStubType) === Number(proto.WebMessageInfo.StubType.CIPHERTEXT)) {
             this.ciphertextStubCount++;
             this.lastCiphertextStubAt = Date.now();
@@ -2266,17 +2342,39 @@ export class JaniaMatchBot {
             const stubParams = Array.isArray((msg as any).messageStubParameters)
               ? (msg as any).messageStubParameters.slice(0, 2).join(', ').slice(0, 120)
               : '';
+            const safeStubChat = stubChat.endsWith('@g.us') ? stubChat : `***${stubChat.slice(-14)}`;
             this.recentCiphertextEvents.push({
               at: new Date().toISOString(),
-              chatId: stubChat.endsWith('@g.us') ? stubChat : `***${stubChat.slice(-14)}`,
+              chatId: safeStubChat,
               isGroup: stubChat.endsWith('@g.us'),
               stubParams,
             });
             if (this.recentCiphertextEvents.length > 15) {
               this.recentCiphertextEvents.splice(0, this.recentCiphertextEvents.length - 15);
             }
+            this.recordUpsertTrace(stubChat, 'CIPHERTEXT', stubParams || 'sin detalle');
+            const stubParticipant = cleanJid(msg.key?.participant || (msg as any)?.participant || '');
+            if (
+              stubChat.endsWith('@g.us') &&
+              typeof (this.sock as any)?.assertSessions === 'function' &&
+              shouldTriggerCiphertextSessionAssert(stubParticipant, stubParams, this.ciphertextAssertCooldownMap)
+            ) {
+              this.ciphertextAssertSessionsCount++;
+              (this.sock as any).assertSessions([stubParticipant], false).catch(() => {});
+            }
+          } else {
+            this.skippedProtocolOrReactionCount++;
           }
           continue;
+        }
+
+        if (!msg.key || !msg.message) {
+          this.skippedNoMessageOtherCount++;
+          this.recordUpsertTrace(msg?.key?.remoteJid || 'n/a', 'SKIP_NO_MESSAGE', 'sin msg.message');
+          continue;
+        }
+        if (msg.key.id && msg.message) {
+          this.saveMessageToStore(msg.key.id, msg.message);
         }
 
         const fromMe = msg.key.fromMe;
@@ -2309,6 +2407,7 @@ export class JaniaMatchBot {
           senderId.endsWith('@newsletter') ||
           rawChatId.includes('@newsletter')
         ) {
+          this.skippedOwnOrStatusCount++;
           continue;
         }
 
@@ -2338,6 +2437,8 @@ export class JaniaMatchBot {
           const msgAgeSeconds = Math.floor(Date.now() / 1000) - Number(timestamp);
           const maxAgeAllowed = isGroup ? 900 : 1800; // 15 min en grupos, 30 min en DMs privados
           if (msgAgeSeconds > maxAgeAllowed) {
+            this.skippedAgeCount++;
+            this.recordUpsertTrace(chatId, 'SKIP_AGE', `${msgAgeSeconds}s > ${maxAgeAllowed}s`);
             continue;
           }
         }
@@ -2349,6 +2450,7 @@ export class JaniaMatchBot {
             // Omitir únicamente mensajes emitidos programáticamente por JanIA en esta sesión (tips automáticos, difusiones, etc.)
             const msgId = msg.key?.id || '';
             if (this.botSentMessageIds.has(msgId)) {
+              this.skippedOwnOrStatusCount++;
               continue;
             }
 
@@ -2370,11 +2472,14 @@ export class JaniaMatchBot {
               (rawMsg as any)?.e2eNotificationMessage ||
               (rawMsg as any)?.keyTransparency
             ) {
+              this.skippedProtocolOrReactionCount++;
+              this.recordUpsertTrace(chatId, 'SKIP_PROTOCOL', Object.keys(rawMsg || {}).slice(0, 4).join(','));
               continue;
             }
 
             // Ignorar stickers
             if (rawMsg?.stickerMessage) {
+              this.skippedProtocolOrReactionCount++;
               continue;
             }
 
@@ -2382,6 +2487,7 @@ export class JaniaMatchBot {
             // Las reacciones a mensajes ajenos (reactionMessage) NUNCA son publicaciones inmobiliarias
             // ni demandas. Ignorarlas de raíz erradica la saturación del buffer y consumo espurio de cuota LLM.
             if (rawMsg?.reactionMessage) {
+              this.skippedProtocolOrReactionCount++;
               continue;
             }
 
@@ -2390,6 +2496,7 @@ export class JaniaMatchBot {
             // 2. Si Eduardo o Jani escriben manualmente desde el WhatsApp Web / celular de JanIA en cualquier grupo (!botSentMessageIds.has(msgId)),
             //    JanIA registra la toma de control humana, guarda silencio absoluto y cede el control.
             if (this.isFromOwnBotAccount(msg, senderId)) {
+              this.skippedOwnOrStatusCount++;
               if (msgId && !this.botSentMessageIds.has(msgId)) {
                 this.registerManualGroupTakeover(chatId, msgId);
                 console.log(`[JANIA-HUMAN-TAKEOVER] 🛡️ Intervención manual detectada desde la cuenta de JanIA (${senderId}) en el grupo ${chatId} (msgId=${msgId}). JanIA guarda silencio absoluto.`);
@@ -2618,6 +2725,8 @@ export class JaniaMatchBot {
 
             // 🛡️ DESCARTAR MENSAJES VACÍOS SIN TEXTO NI MULTIMEDIA:
             if (!body.trim() && !hasRawMedia) {
+              this.skippedEmptyBodyCount++;
+              this.recordUpsertTrace(chatId, 'SKIP_EMPTY_BODY', `keys=${Object.keys(rawMsg || {}).slice(0, 6).join(',')}`);
               continue;
             }
 
@@ -2958,6 +3067,8 @@ export class JaniaMatchBot {
                   : hasDirectMention;
 
             if (isListing) {
+              this.enteredGroupListingCount++;
+              this.recordUpsertTrace(chatId, 'ENTERED_GROUP_LISTING', `len=${body.length},media=${hasRawMedia}`);
               if (isMainGroup && !isVideoMessage) {
                 if (this.recentGroup1ListingBySender.size >= 200) {
                   const oldestKey = this.recentGroup1ListingBySender.keys().next().value;
@@ -2991,6 +3102,8 @@ export class JaniaMatchBot {
 
           // --- FLUJO 2: CHATS PRIVADOS (DMs) ---
           if (!isGroup) {
+            this.enteredDmCount++;
+            this.recordUpsertTrace(chatId, 'ENTERED_DM', `type=${Object.keys(unwrapMessage(msg.message) || {}).slice(0, 3).join(',')}`);
             let resolvedSenderId = senderId;
             if (senderId.endsWith('@lid')) {
               const keyPn = (msg.key as any)?.senderPn || (msg.key as any)?.participantPn;
