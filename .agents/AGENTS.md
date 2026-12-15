@@ -184,7 +184,10 @@ es, cotizaciones y contratación personalizada con Eduardo y Jani en VECY BIENES
 - **Prohibición Absoluta de Duplicar o Forzar Saludos**: JAMÁS volver a reenviar manualmente o forzar un segundo saludo si ya se emitió uno en una conversación. Lo que quedó, quedó.
 - **Preservación de la Identidad de IA Pura**: Forzar correcciones o dobles saludos hace que JanIA se perciba como un bot rígido o manipulado externamente. JanIA debe operar con autonomía orgánica total, esperando siempre la respuesta del usuario para continuar la conversación con fluidez y naturalidad.
 
-## 🔖 VERSIÓN EN PRODUCCIÓN: v34.74 — Diciembre 2026
+## 🔖 VERSIÓN EN PRODUCCIÓN: v34.75 — Diciembre 2026
+- **v34.75.0 (`v34.75`):** **Escudo Anti-Saturación E2EE del Teléfono Principal (`whatsapp-match.ts`, `patchSignal.ts`)** — Filtra con `sanitizeEmptyEncryptedParticipantNodes()` nodos `<enc>` vacíos de 0 bytes antes de `sendNode` para impedir tormentas `pkmsg` / `e2ee_stanza_queue` en el móvil sin interrumpir envíos grupales; incorpora `shouldPurgeSignalSessionOnError()` con cooldown de 5 min por JID y omisión de `'Key used already'`, y suaviza `retryRequestDelayMs` (`2500 ms`) y `startPresenceLoop` (`8000 ms`) (`signalE2eeMobileQueueShieldV34_75.test.ts`).
+
+### v34.74 — Diciembre 2026
 - **v34.74.0 (`v34.74`):** **Razonamiento Coherente de JanIA en Grupos, Borrado Silencioso de Auto-Respuestas WhatsApp Business y Filtro Inmobiliario Contextual (`matching.ts`, `groupModerationService.ts`, `whatsapp-match.ts`, `propertiesHandler.ts`)** — Convierte `isNonRealEstateText()` a detección contextual con `\b` para proteger fichas reales con `fachada ladrillo`, `cemento`, `recebo`, `tractomula` o `gasolina`; agrega `detectWhatsAppAutoReplyMessage()` (`DELETE_SILENT`) para suprimir respuestas automáticas de WhatsApp Business sin responderlas y `classifyGroup1NonListingMessage()` para evitar confundir comentarios o saludos en Grupo 1 con consultas jurídicas o de avalúo (`groupReasoningAndRealEstateFilterV34_74.test.ts`).
 
 ### v34.73 — Diciembre 2026

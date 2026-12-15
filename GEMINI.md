@@ -1,3 +1,9 @@
+### Escudo Anti-Saturación E2EE del Teléfono Principal (`v34.75.0`) — 2026-12-14
+
+- Agregado `sanitizeEmptyEncryptedParticipantNodes()` en `server/_core/whatsapp-match.ts` e integrado en el interceptor de `sendNode` para filtrar nodos `<to><enc>` de 0 bytes (`Buffer.alloc(0)`) antes de salir hacia WhatsApp, eliminando tormentas de fallos `pkmsg` / `e2ee_stanza_queue` en el móvil sin abortar entregas grupales.
+- Agregado `shouldPurgeSignalSessionOnError()` en `server/_core/patchSignal.ts` con cooldown de 5 minutos por dirección Signal y exclusión de `'Key used already'` para evitar purgas masivas repetidas de sesiones (`deleteAllSessions`), y ajustados `retryRequestDelayMs` (`500` → `2500` ms) e intervalo default de `startPresenceLoop` (`3500` → `8000` ms).
+- Creada suite `signalE2eeMobileQueueShieldV34_75.test.ts` (`5` pruebas `$0 COP`, `VECY_VERSION = "v34.75"`, `package.json` `34.75.0`).
+
 ### Razonamiento Coherente en Grupos, Auto-Respuestas Silenciosas y Filtro Contextual (`v34.74.0`) — 2026-12-14
 
 - Refactorizado `isNonRealEstateText()` en `server/_core/matching.ts` con límites de palabra (`\b`) y contexto inmobiliario (`hasRealEstateListingContext()`), evitando falsos rechazos `🚫` en fichas con términos como `fachada ladrillo`, `cemento`, `recebo`, `tractomula` o `gasolina`.

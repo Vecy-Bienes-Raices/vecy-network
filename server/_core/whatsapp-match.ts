@@ -87,6 +87,87 @@ const cleanJid = (jid: string) => {
   return jid.split(':')[0];
 };
 
+function isEmptyEncryptedBinaryNode(encNode: any): boolean {
+  if (!encNode || encNode.tag !== 'enc') return false;
+  const content = encNode.content;
+  if (content == null) return true;
+  if (content instanceof Uint8Array || Buffer.isBuffer(content)) {
+    return content.byteLength === 0;
+  }
+  if (typeof content === 'string') {
+    return content.length === 0;
+  }
+  return false;
+}
+
+/**
+ * 🛡️ DOCTRINA v34.75 — Escudo Anti-Saturación e2ee_stanza_queue del Teléfono Principal:
+ * Cuando encryptMessage devuelve ciphertext vacío (0 bytes) por sesión cerrada de un participante,
+ * filtra ese nodo <to><enc/></to> antes de enviarlo al servidor de WhatsApp para no provocar
+ * fallos de descifrado Signal ni tormentas de reintentos E2EE en el móvil, preservando la entrega
+ * al resto del grupo.
+ */
+export function sanitizeEmptyEncryptedParticipantNodes(node: any): {
+  node: any;
+  droppedEmptyParticipants: number;
+  shouldDropStanza: boolean;
+} {
+  if (!node || node.tag !== 'message' || !Array.isArray(node.content)) {
+    return { node, droppedEmptyParticipants: 0, shouldDropStanza: false };
+  }
+
+  let droppedEmptyParticipants = 0;
+  let hadEncryptedContent = false;
+  let hasValidEncryptedContent = false;
+  const newContent: any[] = [];
+
+  for (const child of node.content) {
+    if (child?.tag === 'participants' && Array.isArray(child.content)) {
+      const keptParticipants: any[] = [];
+      for (const participantNode of child.content) {
+        if (participantNode?.tag === 'to' && Array.isArray(participantNode.content)) {
+          const encChild = participantNode.content.find((c: any) => c?.tag === 'enc');
+          if (encChild) {
+            hadEncryptedContent = true;
+            if (isEmptyEncryptedBinaryNode(encChild)) {
+              droppedEmptyParticipants++;
+              continue;
+            }
+            hasValidEncryptedContent = true;
+          }
+        }
+        keptParticipants.push(participantNode);
+      }
+      if (keptParticipants.length > 0) {
+        newContent.push({ ...child, content: keptParticipants });
+      }
+      continue;
+    }
+
+    if (child?.tag === 'enc') {
+      hadEncryptedContent = true;
+      if (isEmptyEncryptedBinaryNode(child)) {
+        droppedEmptyParticipants++;
+        continue;
+      }
+      hasValidEncryptedContent = true;
+    }
+
+    newContent.push(child);
+  }
+
+  if (droppedEmptyParticipants === 0) {
+    return { node, droppedEmptyParticipants: 0, shouldDropStanza: false };
+  }
+
+  const shouldDropStanza = hadEncryptedContent && !hasValidEncryptedContent;
+  return {
+    node: { ...node, content: newContent },
+    droppedEmptyParticipants,
+    shouldDropStanza,
+  };
+}
+
 // Helper para desenrollar mensajes envueltos en ephemeral, viewOnce, editados, etc.
 export function unwrapMessage(msgObj: any): any {
   if (!msgObj) return msgObj;
@@ -683,7 +764,7 @@ export class JaniaMatchBot {
   public startPresenceLoop(
     jid: string,
     type: 'composing' | 'recording' = 'composing',
-    intervalMs: number = 3500
+    intervalMs: number = 8000
   ): (opts?: { sendPaused?: boolean }) => void {
     const targets = this.resolvePresenceTargetJids(jid);
     if (!this.sock || targets.length === 0) return () => {};
@@ -1635,7 +1716,7 @@ export class JaniaMatchBot {
         defaultQueryTimeoutMs: 90000,
         keepAliveIntervalMs: 20000, // Ping Keep-Alive de WebSocket cada 20 segundos
         maxMsgRetryCount: 2, // 🛡️ Acota reintentos Signal para erradicar tormentas rate-overlimit en grupos
-        retryRequestDelayMs: 500,
+        retryRequestDelayMs: 2500, // 🛡️ Espaciado seguro (v34.75) para no inundar e2ee_stanza_queue del teléfono principal
         msgRetryCounterCache: this.getMsgRetryCounterCache() as any,
         cachedGroupMetadata: async (jid: string) => this.getCachedGroupMetadata(jid),
         emitOwnEvents: true,
@@ -1651,12 +1732,23 @@ export class JaniaMatchBot {
         },
       });
 
-      // Interceptar sendNode saliente para cancelar failsafes cuando Baileys ya envió el <ack> nativo
-      // y normalizar chatstate (@lid / sin sufijo :device) para preservar '[...]' y '🎙️'
+      // Interceptar sendNode saliente para cancelar failsafes cuando Baileys ya envió el <ack> nativo,
+      // eliminar nodos <enc> vacíos de 0 bytes (v34.75) y normalizar chatstate (@lid / sin sufijo :device)
       if (this.sock && typeof this.sock.sendNode === 'function') {
         const originalSendNode = this.sock.sendNode.bind(this.sock);
         this.sock.sendNode = async (node: any) => {
           try {
+            if (node?.tag === 'message') {
+              const sanitized = sanitizeEmptyEncryptedParticipantNodes(node);
+              if (sanitized.droppedEmptyParticipants > 0) {
+                console.warn(`[JanIA-Signal] 🛡️ Filtrados ${sanitized.droppedEmptyParticipants} nodos <enc> vacíos (0 bytes) antes de enviar stanza id=${node?.attrs?.id || 'n/a'} (protección e2ee_stanza_queue móvil).`);
+              }
+              if (sanitized.shouldDropStanza) {
+                console.warn(`[JanIA-Signal] 🛡️ Stanza <message> id=${node?.attrs?.id || 'n/a'} omitida por contener únicamente ciphertext vacío.`);
+                return;
+              }
+              node = sanitized.node;
+            }
             if (node?.tag === 'ack' && node?.attrs?.id) {
               this.markStanzaAcked(node.attrs.class, node.attrs.id);
             } else if (node?.tag === 'chatstate' && node?.attrs?.to) {

@@ -7,6 +7,16 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 📅 [2026-12-14] — JanIA v34.75: Escudo Anti-Saturación E2EE del Teléfono Principal (`v34.75` - `34.75.0`)
+
+1. **Solicitud de Eduardo A. Rivera:** Reportó la parálisis de la app WhatsApp Normal (`com.whatsapp`, `+573192919978`) en su Infinix HOT 50 Pro+ tras múltiples despliegues y solicitó diagnosticar la causa real y blindar `vecy-network` para evitar que vuelva a suceder.
+2. **Diagnóstico forense vía ADB (`logcat` + `dropbox` + `QueueStoreCache`):** WhatsApp Normal acumuló cientos de miles de filas en sus colas internas `e2ee_stanza_queue` / `chat_stanza_queue` / `unordered_stanza_queue` (`3.92 GB`), desbordando el techo de `256 MB` de RAM Java (`OutOfMemoryError` en `QueueStoreCache.init()`). En el código de JanIA se detectaron 3 amplificadores E2EE: inyección de `pkmsg` vacío (`Buffer.alloc(0)`), purga sin cooldown (`deleteAllSessions`) incluyendo `'Key used already'`, y ráfagas `retryRequestDelayMs: 500` / `startPresenceLoop: 3500ms`.
+3. **Blindaje aditivo (`whatsapp-match.ts`, `patchSignal.ts`):**
+   - `sanitizeEmptyEncryptedParticipantNodes()` conectado al interceptor `sendNode` elimina nodos `<to><enc>` de 0 bytes conservando el despacho al resto del grupo (o descarta la stanza si todos los `<enc>` quedaron vacíos).
+   - `shouldPurgeSignalSessionOnError()` evita purgar por `'Key used already'` y aplica cooldown de 5 minutos por dirección Signal (máx. 2.000 entradas).
+   - Ajustados `retryRequestDelayMs: 2500` y `startPresenceLoop` default a `8000ms`.
+4. **Pruebas y verificación:** Creada `server/__tests__/signalE2eeMobileQueueShieldV34_75.test.ts` (`5` pruebas `$0 COP`); validado con `npm run check`, `NODE_ENV=test npm test` y `npm run build`.
+
 ### 📅 [2026-12-14] — JanIA v34.74: Razonamiento Coherente en Grupos, Borrado Silencioso de Auto-Respuestas WhatsApp Business y Filtro Inmobiliario Contextual (`v34.74` - `34.74.0`)
 
 1. **Solicitud de Eduardo A. Rivera:** Reportó con capturas reales del Grupo 1 dos fallos de criterio de JanIA: (a) reaccionar con `🚫` a una casa real en venta en Santa Bárbara (enlace `info.wasi.co`) por mencionar `"fachada ladrillo"`, y (b) tras eliminar correctamente la respuesta automática de ausencia de WhatsApp Business de un colega disparada por `@todos`, responderle como si hubiera hecho una *"consulta jurídica, procedimental o de avalúo"*.

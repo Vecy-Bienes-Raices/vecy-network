@@ -31,6 +31,54 @@ function getLibSignal(): any {
  *    insalvable (MAC errónea o sesión rota), se purgan las sesiones obsoletas del registro (record)
  *    para permitir que el protocolo Signal renegocie un PreKeyWhisperMessage limpio de inmediato.
  */
+const SIGNAL_REPAIR_COOLDOWN_MS = 5 * 60 * 1000; // 5 min entre purgas por dirección Signal (evita tormentas PreKey/e2ee_stanza_queue en el móvil)
+const SIGNAL_REPAIR_MAX_ENTRIES = 2000;
+const lastSignalPurgeByAddr = new Map<string, number>();
+
+export function resetSignalRepairCooldownsForTests(): void {
+  lastSignalPurgeByAddr.clear();
+}
+
+/**
+ * Determina si un error de descifrado Signal amerita purgar sesiones del registro,
+ * protegiendo al teléfono principal de tormentas de renegociaciones PreKey (v34.75).
+ * - Nunca purga por 'Key used already' (duplicado/retransmisión normal; la sesión sigue íntegra).
+ * - Aplica cooldown de 5 minutos por dirección Signal (addrStr).
+ */
+export function shouldPurgeSignalSessionOnError(
+  errMsg: string,
+  addrStr: string,
+  nowMs: number = Date.now(),
+): { shouldPurge: boolean; reason: string } {
+  if (!errMsg) return { shouldPurge: false, reason: 'empty_error' };
+  if (errMsg.includes('Key used already')) {
+    return { shouldPurge: false, reason: 'duplicate_key_session_healthy' };
+  }
+
+  const isUnrecoverable =
+    errMsg.includes('No matching sessions') ||
+    errMsg.includes('Over 2000') ||
+    errMsg.includes('Over 500000') ||
+    errMsg.includes('Bad MAC');
+
+  if (!isUnrecoverable) {
+    return { shouldPurge: false, reason: 'recoverable_error' };
+  }
+
+  const key = (addrStr || 'desconocido').trim();
+  const lastAt = lastSignalPurgeByAddr.get(key) || 0;
+  if (lastAt > 0 && (nowMs - lastAt) < SIGNAL_REPAIR_COOLDOWN_MS) {
+    return { shouldPurge: false, reason: 'cooldown_active' };
+  }
+
+  if (lastSignalPurgeByAddr.size >= SIGNAL_REPAIR_MAX_ENTRIES) {
+    const oldestKey = lastSignalPurgeByAddr.keys().next().value;
+    if (oldestKey) lastSignalPurgeByAddr.delete(oldestKey);
+  }
+  lastSignalPurgeByAddr.set(key, nowMs);
+  return { shouldPurge: true, reason: 'unrecoverable_session_purged' };
+}
+
 export function applySignalPatches() {
   if (isPatched) return;
 
@@ -78,22 +126,17 @@ export function applySignalPatches() {
     }
   };
 
-  // 2. Auto-reparación y purga de sesiones desfasadas
+  // 2. Auto-reparación y purga controlada (con cooldown anti-tormenta) de sesiones desfasadas
   proto.decryptWhisperMessage = async function (data: any) {
     try {
       return await originalDecryptWhisperMessage.call(this, data);
     } catch (err: any) {
       const errMsg = err?.message || String(err);
-      const isUnrecoverable =
-        errMsg.includes('No matching sessions') ||
-        errMsg.includes('Over 2000') ||
-        errMsg.includes('Over 500000') ||
-        errMsg.includes('Bad MAC') ||
-        errMsg.includes('Key used already');
+      const addrStr = this.addr ? this.addr.toString() : 'desconocido';
+      const decision = shouldPurgeSignalSessionOnError(errMsg, addrStr);
 
-      if (isUnrecoverable) {
-        const addrStr = this.addr ? this.addr.toString() : 'desconocido';
-        console.warn(`[SIGNAL-AUTO-REPAIR] 🛠️ Sesión criptográfica desincronizada para ${addrStr} (${errMsg}). Purgando sesiones corruptas para forzar nuevo handshake PreKey.`);
+      if (decision.shouldPurge) {
+        console.warn(`[SIGNAL-AUTO-REPAIR] 🛠️ Sesión criptográfica desincronizada para ${addrStr} (${errMsg}). Purgando sesiones corruptas (cooldown 5 min) para forzar nuevo handshake PreKey.`);
         try {
           const record = await this.getRecord();
           if (record && typeof record.deleteAllSessions === 'function') {

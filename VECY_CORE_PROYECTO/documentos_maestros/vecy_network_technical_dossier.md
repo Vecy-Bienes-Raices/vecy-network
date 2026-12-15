@@ -330,6 +330,11 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
+### v34.75 — Escudo Anti-Saturación E2EE del Teléfono Principal
+
+- `server/_core/whatsapp-match.ts`: incorpora `sanitizeEmptyEncryptedParticipantNodes()` en `sendNode` para descartar nodos `<to><enc>` de 0 bytes sin abortar envíos grupales, y ajusta `retryRequestDelayMs` a `2500 ms` y `startPresenceLoop` a `8000 ms`.
+- `server/_core/patchSignal.ts`: incorpora `shouldPurgeSignalSessionOnError()` con cooldown de 5 minutos por dirección Signal y exclusión de `'Key used already'` para evitar tormentas `PreKey` (`signalE2eeMobileQueueShieldV34_75.test.ts`, `VECY_VERSION = "v34.75"`).
+
 ### v34.74 — Razonamiento Coherente en Grupos, Borrado Silencioso de Auto-Respuestas y Filtro Contextual
 
 - `server/_core/matching.ts`: `isNonRealEstateText()` separa términos estrictamente no inmobiliarios de términos constructivos/logísticos (`ladrillo`, `cemento`, `recebo`, `tractomula`, etc.), protegiendo fichas inmobiliarias con `hasRealEstateListingContext()`.
