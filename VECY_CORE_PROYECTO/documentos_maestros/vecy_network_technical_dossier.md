@@ -330,6 +330,11 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
+### v34.81 — Blindaje Total de Detección, Razonamiento y Concordancia de Género M/F/N en DM, Web y Vocativos
+
+- `server/_core/nameAndGenderResolver.ts` + `server/_core/jania/parsers.ts`: amplían diccionarios colombianos de nombres F/M (`Marisol`, `Liseth`, `Jazmín`, `Jhonny`, `Ferney`, `Harvey`, `Eddu`, `Chalo`) e introducen `fixNamedVocativeGenderMismatches()` dentro de `enforceGenderConcordance()` (activo también en `gender: "N"`), protegiendo la voz femenina en primera persona de JanIA.
+- `server/_core/jania/handlers/dmHandler.ts` + `promptRagService.ts` + `webChatService.ts`: recalculan `nameInfo` sobre `"Eduardo"` / `"Jani"` / `trustedContact` (evitando herencia de `"Vecy Bienes Raíces"` -> `"colega"` -> `isFemale: true`) y adoptan tri-estado explícito `F` / `M` / `N` en prompts DM y Chat Web (`genderReasoningAndConcordanceV34_81.test.ts`, `VECY_VERSION = "v34.81"`).
+
 ### v34.80 — Fix `thought_signature` en Bucle Multi-Herramienta Gemini DM/Web, Fin Saludos Repetidos en Fallback y Calendario Bogotá
 
 - `server/_core/llm.ts`, `server/_core/jania/handlers/dmHandler.ts`, `server/_core/jania/webToolsService.ts`: conservan `thoughtSignature` y `modelParts` en respuestas `functionCall`, agregan `flattenToolsToText` para rescates sin `tools`, rescatan datos de `lastToolExecution` vía `synthesizeToolResponseWithGemini` si falla el paso 2, y respetan `isOngoingChat` dentro del `catch (err)` de `dmHandler.ts` evitando re-saludos enlatados.

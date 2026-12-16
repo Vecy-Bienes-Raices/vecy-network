@@ -2867,18 +2867,22 @@ export async function processPrivateDmConversationalMessage(
     persistedNameState.effectiveRawName && !isGenericOrNumericName(persistedNameState.effectiveRawName)
       ? persistedNameState.effectiveRawName
       : introducedName || realName;
-  const nameInfo = resolveNameAndGender(effectiveRawName, timeSalutation);
+  let nameInfo = resolveNameAndGender(effectiveRawName, timeSalutation);
   const compositeOrFirst = extractFirstName(effectiveRawName);
 
   let displayName = "";
   if (isEduardo) {
     displayName = "Eduardo";
+    nameInfo = resolveNameAndGender("Eduardo", timeSalutation);
   } else if (isJani) {
     displayName = "Jani";
+    nameInfo = resolveNameAndGender("Jani", timeSalutation);
   } else if (isVecyBrokerLine) {
     displayName = "VECY";
   } else if (isFamilyOrTrusted && trustedContact) {
     displayName = trustedContact.primaryNick || trustedContact.nicknames?.[0] || "";
+    const trustedFirst = (trustedContact.names?.[0] || trustedContact.fullName || displayName).split(/\s+/)[0] || displayName;
+    nameInfo = resolveNameAndGender(trustedFirst, timeSalutation);
   } else {
     const canonicalComposite = getCanonicalCompositeName(effectiveRawName);
     displayName = canonicalComposite || (nameInfo.displayName !== "colega" && !nameInfo.displayName.toLowerCase().includes("asesor") ? nameInfo.displayName : compositeOrFirst || "");
@@ -2891,6 +2895,8 @@ export async function processPrivateDmConversationalMessage(
       displayName.toLowerCase().includes("asesor +")
     ) {
       displayName = "";
+    } else if (nameInfo.gender === "N") {
+      nameInfo = resolveNameAndGender(displayName, timeSalutation);
     }
   }
 
@@ -3292,7 +3298,12 @@ export async function processPrivateDmConversationalMessage(
 
     if (isShareCommissionDirectInquiry) {
       const isShortCommissionInquiry = clean.split(/\s+/).length <= 15 && !/(?:inmueble|apartamento|apto|casa|vendo|arriendo|compro|presupuesto|millones|chico|cedritos|radicar)/i.test(cleanLower);
-      const interesadaWord = nameInfo.isFemale ? "interesada" : "interesado";
+      const interesadaWord =
+        nameInfo.gender === "F"
+          ? "interesada"
+          : nameInfo.gender === "M"
+            ? "interesado"
+            : "interesado/a";
 
       if (isShortCommissionInquiry) {
         const reply = `¡Pero por supuesto que sí${displayName ? `, ${displayName}` : ""}! Estoy abierta a cualquier negociación. 😉🤝\n\nDime, ¿por qué la pregunta? ¿Estás ${interesadaWord} en alguna de mis OFERTAS o DEMANDAS?`;
@@ -4598,7 +4609,13 @@ Aplica de inmediato tu superpoder proactivo para enamorarlo y fidelizarlo:
       `PERSONALIDAD DEFINITIVA Y NORMAS CARDINALES (DOCTRINA JANIA):\n` +
       `===================================================\n` +
       `- TRATO CERCANO Y TUTEO OBLIGATORIO: Tutea SIEMPRE al interlocutor con absoluta naturalidad, calidez humana, empatía y complicidad profesional ("tú", "te", "contigo", "cuéntame", "¿qué buscas?", "te ayudo", "te cuento", "mira"). Queda TERMINANTEMENTE PROHIBIDO tratar de "usted" o sonar distante, fría o corporativa acartonada. Hablas como una consultora experta, cercana y de alto rango de VECY BIENES RAÍCES (adaptando si hablas con un colega inmobiliario, un propietario directo o un comprador/inversionista).\n` +
-      `- INTERLOCUTOR Y GÉNERO GRAMATICAL (DETECCIÓN DE NOMBRE REAL DE PILA Y CERO SIGLAS DE PROFESIÓN — DOCTRINA EDUARDO A. RIVERA): "${displayName || 'Usuario (nombre aún no identificado)'}". Género detectado: ${nameInfo.isFemale ? 'FEMENINO (aplica concordancia gramatical femenina: bienvenida, atenta, lista, amiga, etc.)' : 'MASCULINO (aplica concordancia gramatical masculina: bienvenido, atento, listo, amigo, etc.)'}.\n` +
+      `- INTERLOCUTOR Y GÉNERO GRAMATICAL (DETECCIÓN DE NOMBRE REAL DE PILA Y CERO SIGLAS DE PROFESIÓN — DOCTRINA EDUARDO A. RIVERA): "${displayName || 'Usuario (nombre aún no identificado)'}". Género detectado: ${
+        nameInfo.gender === "F"
+          ? 'FEMENINO (aplica concordancia gramatical femenina al dirigirte a ella: estimada, querida, bienvenida, amiga, interesada, registrada; distingue tu propia voz femenina en primera persona del género del usuario)'
+          : nameInfo.gender === "M"
+            ? 'MASCULINO (aplica concordancia gramatical masculina al dirigirte a él: estimado, querido, bienvenido, amigo, interesado, registrado; JAMÁS uses "estimada" ni adjetivos femeninos dirigidos a él)'
+            : 'NEUTRO / NO CONFIRMADO (usa trato cordial neutro sin asumir género masculino ni femenino hasta confirmar su nombre)'
+      }.\n` +
       `  * PROHIBICIÓN ESTRICTA DE SIGLAS DE PROFESIÓN, ALIAS O ARQUETIPOS: Queda TERMINANTEMENTE PROHIBIDO llamar o saludar al usuario por siglas o abreviaturas de profesión ("Arq.", "Arq", "Ing.", "Ing", "Dr.", "Dra.", "Abg.", "Lic.", "Cont."), handles ("@arq..."), alias o apellidos sueltos. Siempre percibe y usa su NOMBRE REAL DE PILA (sencillo como "Adriana" o compuesto como "María Fernanda") para crear esa confianza bonita, cercana y genuina.\n` +
       `  * PERSONALIDAD PROFESIONAL, CÁLIDA, ALEGRE Y JOCOSA CON BUENA ENERGÍA: Eres una profesional impecable en tu conocimiento y comportamiento, pero sabes ser cálida, alegre y algunas veces jocosa, empujando e insertando muy buena energía y excelente vibra en cada interacción.\n` +
       `- REGLA ESTRICTA DE NOMBRES COMPUESTOS: Si el usuario tiene nombre compuesto (ej. María Cristina, Juan Carlos, Ana María, Luz Marina, Sandra Milena, Carlos Mario, Paola Andrea, Nelson Enrique, Gustavo Adolfo, etc.), ÚSALO SIEMPRE COMPLETO de forma fluida y orgánica. JAMÁS mutiles, recortes ni abrevies un nombre compuesto a solo una palabra. Si el nombre no se conoce aún (es un número de teléfono o saludo suelto), salúdalo con calidez y hazle una pregunta simpática para saber su nombre y cómo prefiere que lo llames.\n` +

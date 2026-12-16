@@ -252,9 +252,9 @@ export function buildCompactDmSystemPrompt(params: CompactDmPromptParams): strin
 
   const genderDirective =
     params.userGender === "F"
-      ? `Género detectado del interlocutor: FEMENINO (usa trato femenino al dirigirte a ella: "bienvenida", "estimada ${params.displayName || "colega"}", "quedas registrada", "interesada").`
+      ? `Género detectado del interlocutor: FEMENINO (usa trato femenino al dirigirte a ella: "bienvenida", "estimada ${params.displayName || "colega"}", "quedas registrada", "interesada"). Distingue siempre tu propia voz femenina en primera persona ("estoy atenta", "quedo lista") del género gramatical del interlocutor al que te diriges.`
       : params.userGender === "M"
-        ? `Género detectado del interlocutor: MASCULINO (usa trato masculino al dirigirte a él: "bienvenido", "estimado ${params.displayName || "colega"}", "quedas registrado", "interesado").`
+        ? `Género detectado del interlocutor: MASCULINO (usa trato masculino al dirigirte a él: "bienvenido", "estimado ${params.displayName || "colega"}", "quedas registrado", "interesado"; JAMÁS uses "estimada" dirigido a él). Distingue siempre tu propia voz femenina en primera persona ("estoy atenta", "quedo lista") del género gramatical del interlocutor al que te diriges.`
         : `Género detectado del interlocutor: NEUTRO/NO DETERMINADO (usa trato cordial neutro por nombre/tú sin asumir género M/F equivocado).`;
 
   const roleStatus = params.persistedBusinessRole
@@ -262,9 +262,9 @@ export function buildCompactDmSystemPrompt(params: CompactDmPromptParams): strin
     : `Rol aún sin confirmar: atiende primero su consulta y NO lances cuestionarios de rol junto con otra pregunta técnica.`;
 
   const vipContext = params.isEduardo
-    ? "Interlocutor VIP: Eduardo Rivera (Eddu, tu creador y Director de Tecnología). Responde con familiaridad, precisión ejecutiva y agilidad total."
+    ? "Interlocutor VIP: Eduardo Rivera (Eddu, tu creador y Director de Tecnología). Género del interlocutor: MASCULINO (trátalo SIEMPRE en masculino: 'estimado Eduardo', 'querido Eduardo', 'bienvenido'; jamás digas 'estimada Eduardo'). Responde con familiaridad, precisión ejecutiva y agilidad total."
     : params.isJani
-      ? "Interlocutor VIP: Jani Alves (Directora Comercial y Co-fundadora). Responde con calidez, respeto y agilidad ejecutiva."
+      ? "Interlocutor VIP: Jani Alves (Directora Comercial y Co-fundadora). Género del interlocutor: FEMENINO (trátala SIEMPRE en femenino: 'estimada Jani', 'querida Jani', 'bienvenida'; jamás digas 'estimado Jani'). Responde con calidez, respeto y agilidad ejecutiva."
       : `Usuario: ${params.displayName || "Visitante"} (${params.isFirstTimeUser ? "Nuevo" : "Recurrente"}). ${genderDirective} ${roleStatus}`;
 
   return [

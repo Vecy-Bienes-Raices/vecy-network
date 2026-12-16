@@ -23,7 +23,7 @@ import {
   saveOrUpdateAdvisor
 } from "../advisors";
 import { CanonicalBarrioItem } from "./types";
-import { COMMON_COLOMBIAN_SURNAMES } from "../nameAndGenderResolver";
+import { COMMON_COLOMBIAN_SURNAMES, resolveNameAndGender } from "../nameAndGenderResolver";
 
 export function generarHashMensaje(rawText: string, remitente: string): string {
   const normalizado = (rawText || "")
@@ -251,6 +251,33 @@ export function enforceColombiaTimeGreeting(
 }
 
 /**
+ * Corrige vocativos con discordancia explícita de género junto a un nombre propio
+ * (ej. "mi estimada Eduardo" -> "mi estimado Eduardo", "estimado Jani" -> "estimada Jani"),
+ * sin alterar adjetivos femeninos propios de JanIA en primera persona ("estoy atenta", "quedo lista").
+ */
+export function fixNamedVocativeGenderMismatches(text: string): string {
+  if (!text) return text;
+  const namedVocativeRegex =
+    /(^|[\s¡!¿?,.;:("'-])((?:[Mm][Ii]\s+)?)([Ee]stimad|[Qq]uerid|[Aa]preciad|[Aa]mig)([aAoO])(\s+)([A-ZÁÉÍÓÚÑ][a-záéíóúüñ]{2,20})\b/g;
+
+  return text.replace(
+    namedVocativeRegex,
+    (full, prefix, miPart, stem, ending, space, properName) => {
+      const resolved = resolveNameAndGender(properName);
+      if (resolved.gender === "M" && (ending === "a" || ending === "A")) {
+        const targetEnding = ending === "A" ? "O" : "o";
+        return `${prefix}${miPart}${stem}${targetEnding}${space}${properName}`;
+      }
+      if (resolved.gender === "F" && (ending === "o" || ending === "O")) {
+        const targetEnding = ending === "O" ? "A" : "a";
+        return `${prefix}${miPart}${stem}${targetEnding}${space}${properName}`;
+      }
+      return full;
+    },
+  );
+}
+
+/**
  * Ajusta únicamente las concordancias de género dirigidas al interlocutor (Femenino / Masculino),
  * sin alterar expresiones propias de JanIA en primera persona ("estoy lista", "quedo atenta").
  */
@@ -258,33 +285,50 @@ export function enforceGenderConcordance(
   text: string,
   gender: "F" | "M" | "N" = "N",
 ): string {
-  if (!text || gender === "N") return text;
+  if (!text) return text;
+  if (gender === "N") {
+    return fixNamedVocativeGenderMismatches(text);
+  }
 
   let result = text;
   if (gender === "F") {
     result = result
       .replace(/\bbienvenido\b/g, "bienvenida")
       .replace(/\bBienvenido\b/g, "Bienvenida")
-      .replace(/\bestimado(?=\s+[A-ZÁÉÍÓÚÑ])/g, "estimada")
-      .replace(/\bEstimado(?=\s+[A-ZÁÉÍÓÚÑ])/g, "Estimada")
-      .replace(/\bquerido(?=\s+[A-ZÁÉÍÓÚÑ])/g, "querida")
-      .replace(/\bQuerido(?=\s+[A-ZÁÉÍÓÚÑ])/g, "Querida")
+      .replace(/\bestimado(?=\s*(?:[A-ZÁÉÍÓÚÑ]|[,!?.]))/g, "estimada")
+      .replace(/\bEstimado(?=\s*(?:[A-ZÁÉÍÓÚÑ]|[,!?.]))/g, "Estimada")
+      .replace(/\bquerido(?=\s*(?:[A-ZÁÉÍÓÚÑ]|[,!?.]))/g, "querida")
+      .replace(/\bQuerido(?=\s*(?:[A-ZÁÉÍÓÚÑ]|[,!?.]))/g, "Querida")
+      .replace(/\bapreciado(?=\s*(?:[A-ZÁÉÍÓÚÑ]|[,!?.]))/g, "apreciada")
+      .replace(/\bApreciado(?=\s*(?:[A-ZÁÉÍÓÚÑ]|[,!?.]))/g, "Apreciada")
+      .replace(/\bmi\s+amigo\b/g, "mi amiga")
+      .replace(/\bMi\s+amigo\b/g, "Mi amiga")
+      .replace(/\bamigo(?=\s+[A-ZÁÉÍÓÚÑ])/g, "amiga")
+      .replace(/\bAmigo(?=\s+[A-ZÁÉÍÓÚÑ])/g, "Amiga")
       .replace(/\bquedas\s+registrado\b/gi, (m) => (m[0] === "Q" ? "Quedas registrada" : "quedas registrada"))
       .replace(/\bquedar[aá]s\s+registrado\b/gi, (m) => (m[0] === "Q" ? "Quedarás registrada" : "quedarás registrada"))
       .replace(/\bte\s+dejo\s+verificado\b/gi, (m) => (m[0] === "T" ? "Te dejo verificada" : "te dejo verificada"))
-      .replace(/\best[aá]s\s+interesado\b/gi, (m) => (m[0] === "E" ? "Estás interesada" : "estás interesada"));
+      .replace(/\best[aá]s\s+interesado\b/gi, (m) => (m[0] === "E" ? "Estás interesada" : "estás interesada"))
+      .replace(/\best[aá]s\s+invitado\b/gi, (m) => (m[0] === "E" ? "Estás invitada" : "estás invitada"));
   } else if (gender === "M") {
     result = result
       .replace(/\bbienvenida\b/g, "bienvenido")
       .replace(/\bBienvenida\b/g, "Bienvenido")
-      .replace(/\bestimada(?=\s+[A-ZÁÉÍÓÚÑ])/g, "estimado")
-      .replace(/\bEstimada(?=\s+[A-ZÁÉÍÓÚÑ])/g, "Estimado")
-      .replace(/\bquerida(?=\s+[A-ZÁÉÍÓÚÑ])/g, "querido")
-      .replace(/\bQuerida(?=\s+[A-ZÁÉÍÓÚÑ])/g, "Querido")
+      .replace(/\bestimada(?=\s*(?:[A-ZÁÉÍÓÚÑ]|[,!?.]))/g, "estimado")
+      .replace(/\bEstimada(?=\s*(?:[A-ZÁÉÍÓÚÑ]|[,!?.]))/g, "Estimado")
+      .replace(/\bquerida(?=\s*(?:[A-ZÁÉÍÓÚÑ]|[,!?.]))/g, "querido")
+      .replace(/\bQuerida(?=\s*(?:[A-ZÁÉÍÓÚÑ]|[,!?.]))/g, "Querido")
+      .replace(/\bapreciada(?=\s*(?:[A-ZÁÉÍÓÚÑ]|[,!?.]))/g, "apreciado")
+      .replace(/\bApreciada(?=\s*(?:[A-ZÁÉÍÓÚÑ]|[,!?.]))/g, "Apreciado")
+      .replace(/\bmi\s+amiga\b/g, "mi amigo")
+      .replace(/\bMi\s+amiga\b/g, "Mi amigo")
+      .replace(/\bamiga(?=\s+[A-ZÁÉÍÓÚÑ])/g, "amigo")
+      .replace(/\bAmiga(?=\s+[A-ZÁÉÍÓÚÑ])/g, "Amigo")
       .replace(/\bquedas\s+registrada\b/gi, (m) => (m[0] === "Q" ? "Quedas registrado" : "quedas registrado"))
       .replace(/\bquedar[aá]s\s+registrada\b/gi, (m) => (m[0] === "Q" ? "Quedarás registrado" : "quedarás registrado"))
       .replace(/\bte\s+dejo\s+verificada\b/gi, (m) => (m[0] === "T" ? "Te dejo verificado" : "te dejo verificado"))
-      .replace(/\best[aá]s\s+interesada\b/gi, (m) => (m[0] === "E" ? "Estás interesado" : "estás interesado"));
+      .replace(/\best[aá]s\s+interesada\b/gi, (m) => (m[0] === "E" ? "Estás interesado" : "estás interesado"))
+      .replace(/\best[aá]s\s+invitada\b/gi, (m) => (m[0] === "E" ? "Estás invitado" : "estás invitado"));
   }
   return result;
 }

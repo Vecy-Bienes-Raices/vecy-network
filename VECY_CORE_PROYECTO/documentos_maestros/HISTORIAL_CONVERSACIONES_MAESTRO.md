@@ -7,6 +7,18 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 📅 [2026-12-16] — JanIA v34.81: Blindaje Total de Detección, Razonamiento y Concordancia de Género M/F/N en DM, Web y Vocativos (`v34.81` - `34.81.0`)
+
+1. **Solicitud de Eduardo A. Rivera:** Reportó con captura real de WhatsApp (`00:29` COL) que JanIA ya razonó con fluidez y herramientas tras `v34.80.0` (y su consulta de antecedentes funcionó bien), pero le dijo `"mi estimada Eduardo"`, solicitando mejorar la detección, comprensión y razonamiento del género masculino/femenino (ej. `"estimado Eduardo"` vs. `"estimada Jani"`).
+2. **Causa raíz verificada (`nameAndGenderResolver.ts`, `dmHandler.ts`, `parsers.ts`, `webChatService.ts`):**
+   - Al escribir desde WhatsApp Business `"Vecy Bienes Raíces"`, `resolveNameAndGender("Vecy Bienes Raíces")` devolvía `displayName: "colega"`, `isFemale: true` (por terminar en `-a`) y `gender: "N"`.
+   - Aunque `dmHandler.ts` fijaba `displayName = "Eduardo"`, nunca recalculaba `nameInfo` y pasaba `nameInfo.isFemale ? 'FEMENINO' : 'MASCULINO'` al prompt (e igual en `webChatService.ts`), inyectando género FEMENINO para Eduardo; además `enforceGenderConcordance(..., "N")` no corregía vocativos explícitos con nombre propio.
+3. **Corrección integral en 3 capas (`v34.81.0`):**
+   - `server/_core/nameAndGenderResolver.ts`: ampliados nombres femeninos sin `-a` (`Marisol`, `Maribel`, `Liseth`, `Jazmín`, `Noemí`, etc.) y excepciones masculinas en `-y`/`-a` (`Jhonny`, `Ferney`, `Harvey`, `Eloy`, `Eddu`, `Chalo`), preservando retrocompatibilidad de `"colega"`.
+   - `server/_core/jania/parsers.ts`: agregado `fixNamedVocativeGenderMismatches()` (repara `"mi estimada Eduardo"` -> `"mi estimado Eduardo"` y `"estimado Jani"` -> `"estimada Jani"` incluso cuando `gender === "N"`) y ampliado `enforceGenderConcordance()` con `querido/a`, `apreciado/a`, `mi amigo/a` e `invitado/a`, protegiendo siempre la voz femenina propia de JanIA (`"estoy atenta"`, `"estoy lista"`).
+   - `server/_core/jania/handlers/dmHandler.ts`, `promptRagService.ts` y `webChatService.ts`: recálculo de `nameInfo` con la identidad real de `Eduardo`, `Jani`, `trustedContact` o `displayName`, y manejo explícito tri-estado `F` / `M` / `N` en prompts DM y Chat Web.
+4. **Pruebas y verificación:** Creada `server/__tests__/genderReasoningAndConcordanceV34_81.test.ts` (`5` pruebas `$0 COP`); validado con `npm run check`, `NODE_ENV=test npm test`, `npm run build` y despliegue verificado en Contabo VPS.
+
 ### 📅 [2026-12-15] — JanIA v34.80: Fix `thought_signature` en Tool-Calling Gemini DM/Web, Fin de Saludos Repetidos en Fallback y Calendario Bogotá (`v34.80` - `34.80.0`)
 
 1. **Solicitud de Eduardo A. Rivera:** Reportó con 4 audios reales por DM que JanIA le respondía con mensajes repetidos de saludo (`"¡Buenas noches, Eduardo! Estoy 100% activa..."`) como si fuera la primera conversación del día y fallaba al consultar por matches o empresas (`Multiproyectos S.A.S.`).

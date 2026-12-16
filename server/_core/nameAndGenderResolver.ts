@@ -162,14 +162,20 @@ const FEMALE_EXPLICIT_NAMES = new Set([
   "jani", "lincy", "claudeth", "mapau", "majo", "caro", "vicky", "gaby", "isa", "kata",
   "betty", "lupe", "pao", "aleja", "yulieth", "julieth", "xiomara", "nathaly", "nataly",
   "aracely", "magaly", "sindy", "cindy", "michelle", "nicolle", "yudy", "mery", "dary",
-  "yanet", "yenny", "lady", "lizeth", "sol", "irene", "nieves"
+  "yanet", "yenny", "lady", "lizeth", "sol", "irene", "nieves",
+  "liseth", "lisseth", "lizet", "yuliet", "juliet", "maribel", "marisol",
+  "maryluz", "mariluz", "yazmin", "jazmin", "jazmín", "yasmin", "yasmín",
+  "nahomi", "naomi", "noemi", "noemí", "saray", "sarai", "heidi", "heidy",
+  "marilyn", "lilibeth", "yurley", "yurleidy", "yuly", "july", "kely",
+  "nelly", "nely", "fanny", "fany", "nancy", "magali", "araceli",
+  "nayeli", "areli", "celeste", "iris", "doris", "gladis", "zuley", "zulay"
 ]);
 
 // 3. Excepciones Masculinas que terminan en 'A'
 const MALE_EXCEPTIONS_ENDING_IN_A = new Set([
   "luca", "borja", "joshua", "bautista", "nikola", "sasha", "elias", "elías", "ezra", "tobias", "tobías",
   "matias", "matías", "jeremias", "jeremías", "isaias", "isaías", "jonas", "jonás", "nicolas",
-  "nicolás", "tomas", "tomás", "lucas"
+  "nicolás", "tomas", "tomás", "lucas", "eddu", "edu", "chalo"
 ]);
 
 // 4. Apellidos Colombianos Comunes (para evitar unirlos como nombres de pila o usarlos como vocativos directos)
@@ -478,8 +484,13 @@ export function resolveNameAndGender(rawName: string, timeGreeting?: string): Na
       firstWordClean.endsWith("ie")
     )
   ) {
-    // Verificar si no es un nombre masculino obvio en -y (ej: Henry, Anthony, Freddy, Dany)
-    const maleYExceptions = ["henry", "anthony", "freddy", "fredy", "dany", "danny", "geovanny", "giovanni", "johnny", "tony", "andy"];
+    // Verificar si no es un nombre masculino obvio en -y (ej: Henry, Anthony, Freddy, Dany, Jhonny, Ferney)
+    const maleYExceptions = [
+      "henry", "anthony", "freddy", "fredy", "dany", "danny", "geovanny", "giovanni", "johnny", "tony", "andy",
+      "yony", "jhonny", "jhony", "ronny", "rony", "sammy", "jimmy", "willy", "billy", "teddy",
+      "harry", "larry", "barry", "terry", "gary", "perry", "jerry", "cory", "roddy", "rudy",
+      "yefry", "jeffry", "geovany", "giovany", "yovanny", "yovany", "ferney", "harvey", "eloy", "roy", "troy"
+    ];
     if (!maleYExceptions.includes(firstWordClean)) {
       isFemale = true;
     }

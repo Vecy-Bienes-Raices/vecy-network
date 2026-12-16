@@ -1089,9 +1089,16 @@ export async function buildWebChatLlmContext(params: {
     .filter(Boolean)
     .join("\n");
 
+  const genderLabel =
+    nameInfo.gender === "F"
+      ? "Femenino (usa trato femenino: estimada, bienvenida)"
+      : nameInfo.gender === "M"
+        ? "Masculino (usa trato masculino: estimado, bienvenido)"
+        : "Neutro / aún no confirmado (no asumas género masculino ni femenino)";
+
   const userContextInstruction = isRegistered
-    ? `\n\n[INFORMACIÓN DEL USUARIO EN SESIÓN WEB]:\n- Estado: REGISTRADO EN VECY BIENES RAÍCES ✅\n- Nombre resuelto: "${resolvedDisplayName || registeredName}" (Género gramatical detectado: ${nameInfo.isFemale ? "Femenino" : "Masculino"})\n- Hoy en Bogotá: ${colDateTime.fullFormatted} (${timeGreeting})\n- Conversación en curso: ${hasPreviousMessages ? "SÍ (no repitas saludos iniciales ni el nombre en cada frase)" : "NO (primer turno: saluda con calidez por su nombre)"}\n`
-    : `\n\n[INFORMACIÓN DEL VISITANTE WEB]:\n- Estado: ${resolvedDisplayName ? `IDENTIFICADO EN CHAT COMO "${resolvedDisplayName}" ✅` : "VISITANTE AÚN SIN NOMBRE EN EL CHAT"}\n- Género gramatical detectado: ${nameInfo.isFemale ? "Femenino" : "Masculino"}\n- Hoy en Bogotá: ${colDateTime.fullFormatted} (${timeGreeting})\n- Conversación en curso: ${hasPreviousMessages ? "SÍ (mantén la continuidad sin repetir saludos)" : "NO (primer mensaje)"}\n- INSTRUCCIÓN:\n  1. ${resolvedDisplayName ? `Ya sabes que se llama "${resolvedDisplayName}"; trátalo(a) de tú con ese nombre de forma orgánica sin volver a preguntarle cómo se llama.` : `Si aún no conoces su nombre, saluda con calidez ("${timeGreeting}") y pregunta brevemente con quién tienes el gusto de hablar para llamarlo(a) por su nombre y adaptar tu género gramatical.`}\n  2. Invítalo(a) con sutileza cuando aporte valor a registrarse gratis en https://vecygroup.com/ (KYC Ultra-Light) para guardar historial y publicar ilimitadamente.\n`;
+    ? `\n\n[INFORMACIÓN DEL USUARIO EN SESIÓN WEB]:\n- Estado: REGISTRADO EN VECY BIENES RAÍCES ✅\n- Nombre resuelto: "${resolvedDisplayName || registeredName}" (Género gramatical detectado: ${genderLabel})\n- Hoy en Bogotá: ${colDateTime.fullFormatted} (${timeGreeting})\n- Conversación en curso: ${hasPreviousMessages ? "SÍ (no repitas saludos iniciales ni el nombre en cada frase)" : "NO (primer turno: saluda con calidez por su nombre)"}\n`
+    : `\n\n[INFORMACIÓN DEL VISITANTE WEB]:\n- Estado: ${resolvedDisplayName ? `IDENTIFICADO EN CHAT COMO "${resolvedDisplayName}" ✅` : "VISITANTE AÚN SIN NOMBRE EN EL CHAT"}\n- Género gramatical detectado: ${genderLabel}\n- Hoy en Bogotá: ${colDateTime.fullFormatted} (${timeGreeting})\n- Conversación en curso: ${hasPreviousMessages ? "SÍ (mantén la continuidad sin repetir saludos)" : "NO (primer mensaje)"}\n- INSTRUCCIÓN:\n  1. ${resolvedDisplayName ? `Ya sabes que se llama "${resolvedDisplayName}"; trátalo(a) de tú con ese nombre de forma orgánica sin volver a preguntarle cómo se llama.` : `Si aún no conoces su nombre, saluda con calidez ("${timeGreeting}") y pregunta brevemente con quién tienes el gusto de hablar para llamarlo(a) por su nombre y adaptar tu género gramatical.`}\n  2. Invítalo(a) con sutileza cuando aporte valor a registrarse gratis en https://vecygroup.com/ (KYC Ultra-Light) para guardar historial y publicar ilimitadamente.\n`;
 
   const needsLiveSearch = /\b(?:noticias?|actualidad|hoy|2025|2026|tendencias?|tasas?\s+de\s+inter[eé]s|banrep|banco\s+de\s+la\s+rep[uú]blica|d[oó]lar|trm|uvt|salario\s+m[ií]nimo|dane|camacol|fedelonjas|inflaci[oó]n|ipc|mercado\s+mundial|global)\b/i.test(
     message

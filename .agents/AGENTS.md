@@ -184,7 +184,10 @@ es, cotizaciones y contratación personalizada con Eduardo y Jani en VECY BIENES
 - **Prohibición Absoluta de Duplicar o Forzar Saludos**: JAMÁS volver a reenviar manualmente o forzar un segundo saludo si ya se emitió uno en una conversación. Lo que quedó, quedó.
 - **Preservación de la Identidad de IA Pura**: Forzar correcciones o dobles saludos hace que JanIA se perciba como un bot rígido o manipulado externamente. JanIA debe operar con autonomía orgánica total, esperando siempre la respuesta del usuario para continuar la conversación con fluidez y naturalidad.
 
-## 🔖 VERSIÓN EN PRODUCCIÓN: v34.80 — Diciembre 2026
+## 🔖 VERSIÓN EN PRODUCCIÓN: v34.81 — Diciembre 2026
+- **v34.81.0 (`v34.81`):** **Blindaje Total de Detección, Razonamiento y Concordancia de Género M/F/N (`nameAndGenderResolver.ts`, `parsers.ts`, `dmHandler.ts`, `promptRagService.ts`, `webChatService.ts`)** — Corrige el fallo donde un perfil corporativo (`"Vecy Bienes Raíces"`) caía en `"colega"` -> `isFemale: true` -> `"mi estimada Eduardo"`: recalcula `nameInfo` con el nombre real de `Eduardo` / `Jani` / `trustedContact`, reemplaza ternarios binarios `isFemale` por tri-estado `F`/`M`/`N` en prompts DM y Web, añade `fixNamedVocativeGenderMismatches()` incluso en género neutro `N` protegiendo la primera persona femenina de JanIA, y amplía diccionarios colombianos F/M (`genderReasoningAndConcordanceV34_81.test.ts`).
+
+### v34.80 — Diciembre 2026
 - **v34.80.0 (`v34.80`):** **Fix `thought_signature` en Bucle Multi-Herramienta Gemini DM/Web, Fin de Saludos Repetidos en Fallback y Calendario Bogotá (`llm.ts`, `dmHandler.ts`, `webToolsService.ts`, `sessionManager.ts`, `whatsapp-match.ts`)** — Conserva `thoughtSignature` y `modelParts` en llamadas `functionCall`, aplana turnos de herramientas (`flattenToolsToText: true`) en rescates sin `tools` para evitar HTTP `400` y cascadas `429`, respeta `isOngoingChat` dentro del `catch` de `dmHandler.ts` (erradicando respuestas enlatadas con saludo repetido ante fallos de red/cuota), corrige `GREETED_TODAY` / `hasGreetedUserToday` a horario oficial `America/Bogota`, e incluye `'no sessions available'` en `shouldTriggerCiphertextSessionAssert()` (`geminiThoughtSignatureAndOngoingChatV34_80.test.ts`).
 
 ### v34.79 — Diciembre 2026
