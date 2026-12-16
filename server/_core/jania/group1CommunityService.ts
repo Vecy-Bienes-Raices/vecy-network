@@ -14,6 +14,7 @@ import { VECY_OFFICIAL_GROUPS } from "../../../shared/const";
 import { buildBlueMentionTag, GroupParticipantLike } from "./groupModerationService";
 import { sanitizeMatchPublicText } from "./dmListingAndMatchService";
 import { hasStrongRealEstateListingSignals } from "./heuristics";
+import { getGreetingByTime } from "../whatsapp-utils";
 
 export const GROUP1_WELCOME_BATCH_SIZE = 10;
 export const GROUP1_WELCOME_SESSION_KEY = "group1_welcome_batch_v1";
@@ -51,6 +52,8 @@ export interface Group1MatchAlertPayload {
   text: string;
   mentions: string[];
   matchCodes: string[];
+  publisherJid?: string;
+  isCounterpartAlert?: boolean;
 }
 
 export type Group1MatchAlertSender = (
@@ -521,20 +524,57 @@ export async function handleGroup1DirectMention(params: {
   };
 }
 
-function findCounterpartJidInGroup(
-  counterpartWhatsappId: string | null | undefined,
+const GROUP1_COUNTERPART_DEDUP_MS = 5 * 60 * 1000;
+const MAX_GROUP1_COUNTERPART_ALERTS_PER_INGEST = 3;
+
+function isPhoneTailMatch(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  if (a.length < 10 || a.length > 12 || b.length < 10 || b.length > 12) return false;
+  return a.slice(-10) === b.slice(-10);
+}
+
+function sameMemberIdentity(jidA?: string | null, jidB?: string | null): boolean {
+  const normA = normalizeParticipantJid(jidA);
+  const normB = normalizeParticipantJid(jidB);
+  if (normA && normB && normA === normB) return true;
+  const digitsA = extractCoreDigits(jidA);
+  const digitsB = extractCoreDigits(jidB);
+  if (!digitsA || !digitsB) return false;
+  if (digitsA === digitsB) return true;
+  return isPhoneTailMatch(digitsA, digitsB);
+}
+
+function getMemberIdentityKey(rawJid?: string | null): string {
+  const digits = extractCoreDigits(rawJid);
+  if (!digits) return "";
+  if (digits.length >= 10 && digits.length <= 12) return digits.slice(-10);
+  return digits;
+}
+
+/**
+ * Resuelve el JID exacto con el que un participante figura en `groupMetadata.participants`
+ * (soportando mapeo bidireccional PN ↔ `@lid`), para garantizar menciones en azul en WhatsApp 2026.
+ */
+export function resolveGroupMemberMentionJid(
+  rawJid: string | null | undefined,
   groupParticipants?: GroupParticipantLike[],
 ): string | null {
-  const digits = extractCoreDigits(counterpartWhatsappId);
-  if (digits.length < 7 || !Array.isArray(groupParticipants) || groupParticipants.length === 0) {
+  const rawNorm = normalizeParticipantJid(rawJid);
+  const rawDigits = extractCoreDigits(rawJid);
+  if (!rawDigits || rawDigits.length < 7 || !Array.isArray(groupParticipants) || groupParticipants.length === 0) {
     return null;
   }
-  const tail = digits.slice(-10);
+
   for (const p of groupParticipants) {
     const candidates = [p.id, p.lid, p.phoneNumber].filter(Boolean) as string[];
     for (const c of candidates) {
+      const cNorm = normalizeParticipantJid(c);
       const cDigits = extractCoreDigits(c);
-      if (cDigits.length >= 10 && cDigits.slice(-10) === tail) {
+      if (
+        (rawNorm && cNorm && cNorm === rawNorm) ||
+        (cDigits && cDigits === rawDigits) ||
+        isPhoneTailMatch(cDigits, rawDigits)
+      ) {
         return normalizeParticipantJid(p.id || p.lid || p.phoneNumber || c);
       }
     }
@@ -542,9 +582,16 @@ function findCounterpartJidInGroup(
   return null;
 }
 
+function findCounterpartJidInGroup(
+  counterpartWhatsappId: string | null | undefined,
+  groupParticipants?: GroupParticipantLike[],
+): string | null {
+  return resolveGroupMemberMentionJid(counterpartWhatsappId, groupParticipants);
+}
+
 /**
  * Construye una sola tarjeta consolidada de alerta MATCH (#M...) para Grupo 1 (≥ 85%),
- * con menciones azules seguras y cero contactos externos expuestos.
+ * con menciones azules seguras (@lid + PN), saludo horario Colombia y cero contactos externos expuestos.
  */
 export function buildGroup1MatchAlertPayload(params: {
   isProperty: boolean;
@@ -571,8 +618,11 @@ export function buildGroup1MatchAlertPayload(params: {
   }
 
   const mentions: string[] = [];
-  const pubNormalized = normalizeParticipantJid(params.publisherJid);
-  const pubTag = buildBlueMentionTag(pubNormalized || params.publisherJid, params.publisherName);
+  const resolvedPublisherJid =
+    resolveGroupMemberMentionJid(params.publisherJid, params.groupParticipants) ||
+    normalizeParticipantJid(params.publisherJid) ||
+    params.publisherJid;
+  const pubTag = buildBlueMentionTag(resolvedPublisherJid, params.publisherName);
   if (pubTag.mentionJid) mentions.push(pubTag.mentionJid);
 
   const matchCodes: string[] = [];
@@ -592,7 +642,7 @@ export function buildGroup1MatchAlertPayload(params: {
 
     const counterpartGroupJid = findCounterpartJidInGroup(m.idUsuarioWhatsapp, params.groupParticipants);
     let counterpartMentionSuffix = "";
-    if (counterpartGroupJid && counterpartGroupJid !== pubTag.mentionJid) {
+    if (counterpartGroupJid && !sameMemberIdentity(counterpartGroupJid, pubTag.mentionJid)) {
       // Doctrina anti-bypass: jamás exponer dígitos telefónicos ni @mención de la contraparte en texto visible del grupo.
       counterpartMentionSuffix = " · 🔒 Contraparte verificada en Red VECY";
     }
@@ -605,10 +655,11 @@ export function buildGroup1MatchAlertPayload(params: {
 
   const pubKindLabel = params.isProperty ? "tu Oferta" : "tu Demanda";
   const pubTitle = sanitizePublicSnippet(params.savedRecord?.name || params.savedRecord?.rawText, 75);
+  const greeting = getGreetingByTime();
 
   const text =
     `🎯 *¡MATCH DETECTADO POR JANIA!* 🎯\n\n` +
-    `Hola ${pubTag.mentionText} 👋🏻, encontré *${uniqueMatches.length} coincidencia(s) ≥ 85%* para ${pubKindLabel}${pubTitle ? ` (*${pubTitle}*)` : ""}:\n\n` +
+    `¡${greeting}, ${pubTag.mentionText}! 👋🏻 Encontré *${uniqueMatches.length} coincidencia(s) ≥ 85%* para ${pubKindLabel}${pubTitle ? ` (*${pubTitle}*)` : ""}:\n\n` +
     `${matchLines.join("\n\n")}\n\n` +
     `📲 *¿Cómo conectar de inmediato?*\n` +
     `Escribe ahora mismo a *Eduardo Rivera o Jani Alves al ${OFFICIAL_BROKER_PHONE_DISPLAY}* indicando el código (${matchCodes.join(", ")}) para validar disponibilidad, agendar por *Vecy Agenda Pro* y coordinar el cierre (*40/20/40* colaborativo o *50/50* en directos VECY). 🤝✨`;
@@ -617,7 +668,17 @@ export function buildGroup1MatchAlertPayload(params: {
     text,
     mentions,
     matchCodes,
+    publisherJid: pubTag.mentionJid || resolvedPublisherJid,
+    isCounterpartAlert: false,
   };
+}
+
+function recordDedupKey(key: string): void {
+  if (recentMatchAlertDispatchMap.size >= 300) {
+    const oldest = recentMatchAlertDispatchMap.keys().next().value;
+    if (oldest) recentMatchAlertDispatchMap.delete(oldest);
+  }
+  recentMatchAlertDispatchMap.set(key, Date.now());
 }
 
 export function registerGroup1MatchAlertSender(sender: Group1MatchAlertSender | null): void {
@@ -647,11 +708,12 @@ export async function dispatchGroup1MatchAlertIfEligible(params: {
   const preflight = buildGroup1MatchAlertPayload(params);
   if (!preflight) return false;
 
-  if (recentMatchAlertDispatchMap.size >= 300) {
-    const oldest = recentMatchAlertDispatchMap.keys().next().value;
-    if (oldest) recentMatchAlertDispatchMap.delete(oldest);
+  recordDedupKey(dedupKey);
+  for (const m of params.matches) {
+    if (Number(m?.score || 0) >= 85 && m?.matchId) {
+      recordDedupKey(`counterpart:match:${m.matchId}`);
+    }
   }
-  recentMatchAlertDispatchMap.set(dedupKey, Date.now());
 
   await matchAlertSender(params.groupId, (groupParticipants) =>
     buildGroup1MatchAlertPayload({
@@ -660,6 +722,207 @@ export async function dispatchGroup1MatchAlertIfEligible(params: {
     }),
   );
   return true;
+}
+
+/**
+ * Construye alerta bidireccional de MATCH en Grupo 1 cuando ingresa una oferta/demanda desde fuera del Grupo 1
+ * (grupo externo, DM o web) y cruza ≥ 85 % contra una publicación vigente de un miembro del Grupo 1.
+ * Arroba en azul únicamente al miembro del Grupo 1 sin revelar datos ni origen de la contraparte externa.
+ */
+export function buildGroup1CounterpartMatchAlertPayload(params: {
+  isIncomingProperty: boolean;
+  incomingRecord: any;
+  memberRecordMatches: any[];
+  memberWhatsappId: string;
+  memberFallbackName?: string;
+  groupParticipants?: GroupParticipantLike[];
+}): Group1MatchAlertPayload | null {
+  const qualified = (params.memberRecordMatches || [])
+    .filter((m) => Number(m?.score || 0) >= 85 && m?.matchId)
+    .sort((a, b) => Number(b?.score || 0) - Number(a?.score || 0));
+
+  if (qualified.length === 0) return null;
+  if (!params.memberWhatsappId || isBotCoreJid(params.memberWhatsappId)) return null;
+  if (sameMemberIdentity(params.memberWhatsappId, params.incomingRecord?.idUsuarioWhatsapp)) {
+    return null;
+  }
+
+  let resolvedMemberJid: string | null = null;
+  if (Array.isArray(params.groupParticipants) && params.groupParticipants.length > 0) {
+    resolvedMemberJid = resolveGroupMemberMentionJid(params.memberWhatsappId, params.groupParticipants);
+    if (!resolvedMemberJid) return null;
+  } else {
+    const originatedInGroup1 = qualified.some((m) => m?.origenId === VECY_OFFICIAL_GROUPS.grupo1.id);
+    if (!originatedInGroup1) return null;
+    resolvedMemberJid = normalizeParticipantJid(params.memberWhatsappId) || null;
+  }
+
+  if (!resolvedMemberJid || isBotCoreJid(resolvedMemberJid)) return null;
+
+  const memberTag = buildBlueMentionTag(resolvedMemberJid, params.memberFallbackName);
+  if (!memberTag.mentionJid) return null;
+
+  const seenIds = new Set<string>();
+  const uniqueMatches: any[] = [];
+  for (const m of qualified) {
+    const codeKey = String(m.matchId);
+    if (seenIds.has(codeKey)) continue;
+    seenIds.add(codeKey);
+    uniqueMatches.push(m);
+    if (uniqueMatches.length >= 5) break;
+  }
+
+  const incomingKindLabel = params.isIncomingProperty ? "nueva Oferta" : "nueva Demanda";
+  const memberKindLabel = params.isIncomingProperty ? "tu Demanda vigente" : "tu Oferta vigente";
+  const incomingZone =
+    sanitizePublicSnippet(
+      params.incomingRecord?.addressNeighborhood ||
+        params.incomingRecord?.zone ||
+        params.incomingRecord?.zonaDeseada ||
+        params.incomingRecord?.addressCity ||
+        params.incomingRecord?.city ||
+        params.incomingRecord?.ciudadDeseada ||
+        "Colombia",
+      45,
+    ) || "Colombia";
+  const incomingPriceVal = params.isIncomingProperty
+    ? params.incomingRecord?.price || params.incomingRecord?.rentPrice
+    : params.incomingRecord?.presupuestoMax || params.incomingRecord?.price;
+  const incomingPriceLabel = formatCopLabel(incomingPriceVal);
+  const incomingTitle =
+    sanitizePublicSnippet(
+      params.incomingRecord?.name || params.incomingRecord?.rawText || params.incomingRecord?.description,
+      85,
+    ) || "Oportunidad compatible";
+
+  const matchCodes: string[] = [];
+  const matchLines: string[] = [];
+  for (const m of uniqueMatches) {
+    const code = `#M${m.matchId}`;
+    matchCodes.push(code);
+    const score = Math.round(Number(m.score || 85));
+    matchLines.push(
+      `• *${code}* (${score}% afinidad) — ${incomingTitle}\n` +
+      `  📍 ${incomingZone} · 💰 ${incomingPriceLabel} · 🔒 Contraparte verificada en Red VECY`,
+    );
+  }
+
+  const greeting = getGreetingByTime();
+  const text =
+    `🎯 *¡NUEVO MATCH EN LA RED VECY!* 🎯\n\n` +
+    `¡${greeting}, ${memberTag.mentionText}! 👋🏻 Acaba de ingresar una *${incomingKindLabel}* compatible (*≥ 85%*) con ${memberKindLabel}:\n\n` +
+    `${matchLines.join("\n\n")}\n\n` +
+    `📲 *¿Cómo conectar de inmediato?*\n` +
+    `Escribe ahora mismo a *Eduardo Rivera o Jani Alves al ${OFFICIAL_BROKER_PHONE_DISPLAY}* indicando el código (${matchCodes.join(", ")}) para validar disponibilidad, agendar por *Vecy Agenda Pro* y coordinar el cierre (*40/20/40* colaborativo o *50/50* en directos VECY). 🤝✨`;
+
+  return {
+    text,
+    mentions: [memberTag.mentionJid],
+    matchCodes,
+    publisherJid: memberTag.mentionJid,
+    isCounterpartAlert: true,
+  };
+}
+
+/**
+ * Despacha alertas bidireccionales al Grupo 1 (máx. 3 por ingreso) cuando una publicación externa/DM/Web
+ * cruza ≥ 85 % con ofertas/demandas vigentes de miembros del Grupo 1.
+ */
+export async function dispatchGroup1CounterpartMatchAlertsIfEligible(params: {
+  isIncomingProperty: boolean;
+  incomingRecord: any;
+  matches: any[];
+  groupId?: string;
+}): Promise<number> {
+  if (!matchAlertSender) return 0;
+  if (!params.incomingRecord?.id || !Array.isArray(params.matches) || params.matches.length === 0) {
+    return 0;
+  }
+  // Candado anti-bypass: las publicaciones del Grupo 1 usan exclusivamente la alerta única al publicador.
+  if (params.incomingRecord?.origenId === VECY_OFFICIAL_GROUPS.grupo1.id) {
+    return 0;
+  }
+
+  const incomingDedupKey = `counterpart:incoming:${params.isIncomingProperty ? "prop" : "req"}:${params.incomingRecord.id}`;
+  const lastIncomingSent = recentMatchAlertDispatchMap.get(incomingDedupKey) || 0;
+  if (lastIncomingSent > 0 && Date.now() - lastIncomingSent < GROUP1_COUNTERPART_DEDUP_MS) {
+    return 0;
+  }
+
+  const groupedByMember = new Map<
+    string,
+    { memberWhatsappId: string; memberFallbackName?: string; maxScore: number; matches: any[] }
+  >();
+
+  for (const m of params.matches) {
+    const score = Number(m?.score || 0);
+    if (score < 85 || !m?.matchId || !m?.idUsuarioWhatsapp) continue;
+    const rawWa = String(m.idUsuarioWhatsapp).trim();
+    if (!rawWa || isBotCoreJid(rawWa)) continue;
+    if (sameMemberIdentity(rawWa, params.incomingRecord?.idUsuarioWhatsapp)) continue;
+
+    const identityKey = getMemberIdentityKey(rawWa);
+    if (!identityKey) continue;
+
+    const existing = groupedByMember.get(identityKey);
+    if (existing) {
+      existing.matches.push(m);
+      if (score > existing.maxScore) existing.maxScore = score;
+    } else {
+      groupedByMember.set(identityKey, {
+        memberWhatsappId: rawWa,
+        memberFallbackName: m.nombreUsuarioWhatsapp || undefined,
+        maxScore: score,
+        matches: [m],
+      });
+    }
+  }
+
+  if (groupedByMember.size === 0) return 0;
+
+  const orderedGroups = Array.from(groupedByMember.values()).sort((a, b) => b.maxScore - a.maxScore);
+  const targetGroupId = params.groupId || VECY_OFFICIAL_GROUPS.grupo1.id;
+  const now = Date.now();
+  let sentCount = 0;
+
+  for (const group of orderedGroups) {
+    if (sentCount >= MAX_GROUP1_COUNTERPART_ALERTS_PER_INGEST) break;
+
+    const sortedMatches = [...group.matches].sort((a, b) => Number(b?.score || 0) - Number(a?.score || 0));
+    const freshMatches = sortedMatches.filter((m) => {
+      const last = recentMatchAlertDispatchMap.get(`counterpart:match:${m.matchId}`) || 0;
+      return last === 0 || now - last >= GROUP1_COUNTERPART_DEDUP_MS;
+    });
+    if (freshMatches.length === 0) continue;
+
+    let dispatchedForMember = false;
+    await matchAlertSender(targetGroupId, (groupParticipants) => {
+      const built = buildGroup1CounterpartMatchAlertPayload({
+        isIncomingProperty: params.isIncomingProperty,
+        incomingRecord: params.incomingRecord,
+        memberRecordMatches: freshMatches,
+        memberWhatsappId: group.memberWhatsappId,
+        memberFallbackName: group.memberFallbackName,
+        groupParticipants,
+      });
+      if (!built) return null;
+      dispatchedForMember = true;
+      for (const m of freshMatches) {
+        recordDedupKey(`counterpart:match:${m.matchId}`);
+      }
+      return built;
+    });
+
+    if (dispatchedForMember) {
+      sentCount++;
+    }
+  }
+
+  if (sentCount > 0) {
+    recordDedupKey(incomingDedupKey);
+  }
+
+  return sentCount;
 }
 
 async function persistWelcomeQueueToDb(queue: string[]): Promise<void> {

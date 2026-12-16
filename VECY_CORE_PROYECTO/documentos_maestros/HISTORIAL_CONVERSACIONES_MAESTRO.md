@@ -7,6 +7,15 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 📅 [2026-12-16] — JanIA v34.82: Menciones Azules Garantizadas (`@lid` + PN), Alertas Bidireccionales MATCH en Grupo 1 con Citado e Invalidación Inmediata de Mesa (`v34.82` - `34.82.0`)
+
+1. **Solicitud de Eduardo A. Rivera:** Pidió revisar y perfeccionar las notificaciones de MATCH en el Grupo 1 oficial (`@` en azul por participante), conservando el formato `#M...` + `% afinidad` + zona + precio sin contactos y asegurando que los matches armados suban de inmediato a la Mesa de Coincidencias.
+2. **Mejoras integradas (`v34.82.0`):**
+   - `server/_core/jania/group1CommunityService.ts`: agregado `resolveGroupMemberMentionJid()` para mapear PN ↔ `@lid` contra `groupMetadata.participants` (pintando `@` azul garantizado en WhatsApp 2026), saludo horario oficial de Colombia (`getGreetingByTime()`), y alertas bidireccionales (`buildGroup1CounterpartMatchAlertPayload` / `dispatchGroup1CounterpartMatchAlertsIfEligible`, máx. 3 por ingreso, dedup 5 min, anti-auto-match y candado anti-bypass hermético) cuando una oferta/demanda externa, DM o web hace match `≥ 85 %` con un miembro del Grupo 1.
+   - `server/_core/whatsapp-match.ts`: caché acotada `recentGroup1OriginalMsgBySender` y `resolveQuotedForGroup1MatchAlert()` para citar (`quoted`) el mensaje original en alertas inmediatas del Grupo 1 sin citar mensajes ajenos en alertas de contraparte.
+   - `server/_core/matching.ts`, `propertiesHandler.ts`, `adminMatchAssistantService.ts` y `server/routers/janIA.ts`: candado `skipCounterpartGroup1Alert: true` en publicaciones propias de Grupo 1, recálculos masivos admin y acciones de asistente; suscripción a `vrifEvents` (`match:created` / `match:updated`) para invalidar al instante `cachedAllMatchesData` y reflejar todo match armado de forma inmediata en `/admin?tab=matches`.
+3. **Pruebas y verificación:** Creada `server/__tests__/group1BlueMentionsBidirectionalMatchV34_82.test.ts` (`5` pruebas `$0 COP`); validado con `npm run check`, `NODE_ENV=test npm test`, `npm run build` y verificación en vivo en Contabo VPS.
+
 ### 📅 [2026-12-16] — JanIA v34.81: Blindaje Total de Detección, Razonamiento y Concordancia de Género M/F/N en DM, Web y Vocativos (`v34.81` - `34.81.0`)
 
 1. **Solicitud de Eduardo A. Rivera:** Reportó con captura real de WhatsApp (`00:29` COL) que JanIA ya razonó con fluidez y herramientas tras `v34.80.0` (y su consulta de antecedentes funcionó bien), pero le dijo `"mi estimada Eduardo"`, solicitando mejorar la detección, comprensión y razonamiento del género masculino/femenino (ej. `"estimado Eduardo"` vs. `"estimada Jani"`).

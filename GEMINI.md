@@ -1,3 +1,9 @@
+### Menciones Azules `@lid`/PN, Alertas Bidireccionales MATCH en Grupo 1 con Citado y Visibilidad Inmediata en Mesa (`v34.82.0`) — 2026-12-16
+
+- Resuelto el fallo donde las alertas de MATCH en el Grupo 1 oficial no siempre pintaban `@` en azul (cuando el participante en WhatsApp 2026 figuraba como `@lid` frente a PN o viceversa), no citaban la publicación original ni notificaban al miembro del Grupo 1 cuando el cruce `≥ 85 %` entraba desde grupos externos, DM o Portal Web.
+- Implementado en `group1CommunityService.ts` (`resolveGroupMemberMentionJid`, saludo horario oficial `getGreetingByTime()`, `buildGroup1CounterpartMatchAlertPayload` y `dispatchGroup1CounterpartMatchAlertsIfEligible` con máx. 3 contrapartes/ingreso, consolidación y dedup 5 min sin exponer jamás datos externos ni arrobar ambas puntas), `whatsapp-match.ts` (caché acotada de mensajes originales del Grupo 1 + `resolveQuotedForGroup1MatchAlert`), `matching.ts` / `propertiesHandler.ts` / `adminMatchAssistantService.ts` (`skipCounterpartGroup1Alert: true` en ingresos de Grupo 1, recálculos batch y acciones admin) y `server/routers/janIA.ts` (`vrifEvents.on("match:created" / "match:updated")` -> `invalidateAdminMatchesCache()`).
+- Validado con `group1BlueMentionsBidirectionalMatchV34_82.test.ts` (`5` pruebas `$0 COP`, `VECY_VERSION = "v34.82"`, `package.json` `34.82.0`).
+
 ### Blindaje Total de Detección, Razonamiento y Concordancia de Género M/F/N (`v34.81.0`) — 2026-12-16
 
 - Diagnosticada en producción la causa raíz del trato `"mi estimada Eduardo"` al escribir Eduardo desde su cuenta WhatsApp `"Vecy Bienes Raíces"`: `resolveNameAndGender("Vecy Bienes Raíces")` devolvía `displayName: "colega"`, `isFemale: true` (terminado en `-a`) y `gender: "N"`; luego `dmHandler.ts` (y `webChatService.ts`) usaban `nameInfo.isFemale ? 'FEMENINO' : 'MASCULINO'` para inyectar el género en el prompt, y `enforceGenderConcordance(..., "N")` omitía corregir vocativos con nombre propio.

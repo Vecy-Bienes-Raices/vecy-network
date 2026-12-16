@@ -533,6 +533,7 @@ export class JaniaMatchBot {
   private msgRetryCounterMap: Map<string, { val: unknown; exp: number }> = new Map();
   private participatingGroupsCache: { data: any[]; fetchedAt: number } | null = null;
   private recentGroup1ListingBySender: Map<string, number> = new Map();
+  private recentGroup1OriginalMsgBySender: Map<string, { msg: any; ts: number }> = new Map();
   private subscribedPresenceTargets: Map<string, number> = new Map();
   private emptyEncParticipantsFilteredCount: number = 0;
   private emptyEncStanzasDroppedCount: number = 0;
@@ -2332,11 +2333,44 @@ export class JaniaMatchBot {
           } catch (_) {}
           const payload = buildPayload(participants);
           if (!payload) return;
+          const quotedMsg = resolveQuotedForGroup1MatchAlert(payload, () => {
+            const lookupCandidates: string[] = [];
+            if (payload.publisherJid) lookupCandidates.push(payload.publisherJid);
+            if (Array.isArray(participants) && payload.publisherJid) {
+              const pubNorm = cleanJid(payload.publisherJid);
+              const pubDigits = pubNorm.split('@')[0].split(':')[0].replace(/\D/g, '');
+              for (const p of participants) {
+                const cands = [p?.id, p?.lid, p?.phoneNumber].filter(Boolean) as string[];
+                const matchesP = cands.some((c) => {
+                  const cNorm = cleanJid(c);
+                  const cDigits = cNorm.split('@')[0].split(':')[0].replace(/\D/g, '');
+                  if (cNorm === pubNorm || (pubDigits && cDigits === pubDigits)) return true;
+                  return (
+                    pubDigits.length >= 10 &&
+                    pubDigits.length <= 12 &&
+                    cDigits.length >= 10 &&
+                    cDigits.length <= 12 &&
+                    pubDigits.slice(-10) === cDigits.slice(-10)
+                  );
+                });
+                if (matchesP) {
+                  lookupCandidates.push(...cands);
+                  break;
+                }
+              }
+            }
+            return this.findRecentGroup1OriginalMsg(lookupCandidates);
+          });
           await this.queuedSend(targetG1, payload.text, {
             mentions: payload.mentions,
             allowGroupMessage: true,
+            ...(quotedMsg ? { quoted: quotedMsg } : {}),
           });
-          await this.logToDb(targetG1, 'janIA', `[GRUPO1-MATCH-ALERT] ${payload.matchCodes.join(', ')}`);
+          await this.logToDb(
+            targetG1,
+            'janIA',
+            `[GRUPO1-MATCH-ALERT${payload.isCounterpartAlert ? '-COUNTERPART' : ''}] ${payload.matchCodes.join(', ')}`,
+          );
         });
       }
     });
@@ -3140,6 +3174,10 @@ export class JaniaMatchBot {
                 }
                 this.recentGroup1ListingBySender.set(senderId, Date.now());
                 this.recentGroup1ListingBySender.set(participantJidForMention, Date.now());
+                this.rememberGroup1OriginalMsg(
+                  [senderId, participantJidForMention, msg?.key?.participant, (msg?.key as any)?.participantPn],
+                  msg,
+                );
               }
               await this.handleIncomingGroupMessage(msg, chatId, body, imageBufferImmediate, pdfBufferImmediate, pdfMimeTypeImmediate);
               continue;
@@ -5287,6 +5325,55 @@ export class JaniaMatchBot {
 
 
 
+  private rememberGroup1OriginalMsg(jids: Array<string | null | undefined>, msg: any): void {
+    if (!msg?.key?.id) return;
+    const now = Date.now();
+    const keys = new Set<string>();
+    for (const raw of jids) {
+      if (!raw || typeof raw !== 'string') continue;
+      const norm = cleanJid(raw);
+      if (!norm) continue;
+      keys.add(norm);
+      const digits = norm.split('@')[0].split(':')[0].replace(/\D/g, '');
+      if (digits.length >= 7) {
+        keys.add(`d:${digits}`);
+        if (digits.length >= 10 && digits.length <= 12) {
+          keys.add(`t:${digits.slice(-10)}`);
+        }
+      }
+    }
+    if (keys.size === 0) return;
+    for (const k of keys) {
+      if (this.recentGroup1OriginalMsgBySender.size >= 300) {
+        const oldest = this.recentGroup1OriginalMsgBySender.keys().next().value;
+        if (oldest) this.recentGroup1OriginalMsgBySender.delete(oldest);
+      }
+      this.recentGroup1OriginalMsgBySender.set(k, { msg, ts: now });
+    }
+  }
+
+  private findRecentGroup1OriginalMsg(jids: Array<string | null | undefined>): any | undefined {
+    const now = Date.now();
+    const TTL_MS = 5 * 60 * 1000;
+    for (const raw of jids) {
+      if (!raw || typeof raw !== 'string') continue;
+      const norm = cleanJid(raw);
+      const digits = norm.split('@')[0].split(':')[0].replace(/\D/g, '');
+      const candidates = [norm];
+      if (digits.length >= 7) candidates.push(`d:${digits}`);
+      if (digits.length >= 10 && digits.length <= 12) candidates.push(`t:${digits.slice(-10)}`);
+      for (const c of candidates) {
+        const entry = this.recentGroup1OriginalMsgBySender.get(c);
+        if (!entry) continue;
+        if (now - entry.ts <= TTL_MS && entry.msg?.key?.id) {
+          return entry.msg;
+        }
+        this.recentGroup1OriginalMsgBySender.delete(c);
+      }
+    }
+    return undefined;
+  }
+
   private async processGroupBuffer(bufferKey: string) {
     const buffer = this.messageBuffers.get(bufferKey);
     if (!buffer) return;
@@ -5393,6 +5480,13 @@ export class JaniaMatchBot {
           }
 
           await this.logToDb(resolvedSenderId, 'user', bodyText || (bufferedMsg.pdfBuffer ? '[documento-pdf]' : '[imagen]'));
+
+          if (chatId === this.targetGroupId || resolveOfficialVecyGroupKey(chatId) === 'grupo1') {
+            this.rememberGroup1OriginalMsg(
+              [resolvedSenderId, senderId, bufferedMsg.originalMsg?.key?.participant, (bufferedMsg.originalMsg?.key as any)?.participantPn],
+              bufferedMsg.originalMsg,
+            );
+          }
 
           const result = await processWhatsAppMessage(
             bodyText,
@@ -5514,6 +5608,13 @@ export class JaniaMatchBot {
         if (isBlacklistedGroup(groupName, chatId)) {
           console.log(`[JANIA-MATCH] 🚫 Grupo '${groupName}' (${chatId}) en lista negra. Descartando buffer por completo.`);
           return;
+        }
+        if (chatId === this.targetGroupId || resolveOfficialVecyGroupKey(chatId) === 'grupo1') {
+          const lastBufferedMsg = buffer.messages[buffer.messages.length - 1]?.originalMsg;
+          this.rememberGroup1OriginalMsg(
+            [resolvedSenderId, senderId, lastBufferedMsg?.key?.participant, (lastBufferedMsg?.key as any)?.participantPn],
+            lastBufferedMsg,
+          );
         }
         result = await processWhatsAppMessage(
           fullText,
@@ -7328,4 +7429,18 @@ export function recordPassiveGroupContext(chatId: string, senderName: string, te
 
 export function getPassiveGroupContextSummary(chatId: string): string {
   return janiaMatchBot.getPassiveGroupContextSummary(chatId);
+}
+
+/**
+ * Resuelve si la alerta de MATCH del Grupo 1 debe citar el mensaje original del publicador.
+ * Las alertas bidireccionales de contraparte (`isCounterpartAlert: true`) NO deben citar un mensaje ajeno.
+ */
+export function resolveQuotedForGroup1MatchAlert(
+  payload: { isCounterpartAlert?: boolean; publisherJid?: string } | null | undefined,
+  lookupOriginalMsg: (publisherJid?: string) => any | undefined,
+): any | undefined {
+  if (!payload || payload.isCounterpartAlert || !payload.publisherJid) {
+    return undefined;
+  }
+  return lookupOriginalMsg(payload.publisherJid);
 }

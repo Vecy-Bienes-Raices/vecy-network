@@ -140,8 +140,8 @@ import { dispatchGroup1MatchAlertIfEligible } from "../group1CommunityService";
 import { classifyGroup1NonListingMessage } from "../groupModerationService";
 
 export interface PostSaveMatchDispatchDeps {
-  findMatchesForProperty?: (propertyId: number) => Promise<any[]>;
-  findMatchesForRequirement?: (requirementId: number) => Promise<any[]>;
+  findMatchesForProperty?: (propertyId: number, options?: { skipCounterpartGroup1Alert?: boolean }) => Promise<any[]>;
+  findMatchesForRequirement?: (requirementId: number, options?: { skipCounterpartGroup1Alert?: boolean }) => Promise<any[]>;
   executeMatchEngine?: (propertyId: number | null, requirementId: number | null) => Promise<any>;
   dispatchGroup1MatchAlert?: typeof dispatchGroup1MatchAlertIfEligible;
 }
@@ -211,8 +211,8 @@ export async function dispatchPostSaveMatchAndAlert(params: {
     const dispatchAlert = deps?.dispatchGroup1MatchAlert || dispatchGroup1MatchAlertIfEligible;
 
     const rawMatches = isProperty
-      ? await findProp(savedRecord.id)
-      : await findReq(savedRecord.id);
+      ? await findProp(savedRecord.id, { skipCounterpartGroup1Alert: true })
+      : await findReq(savedRecord.id, { skipCounterpartGroup1Alert: true });
     const eligibleMatches = Array.isArray(rawMatches)
       ? rawMatches.filter((m: any) => m?.score === undefined || Number(m.score) >= 85)
       : [];

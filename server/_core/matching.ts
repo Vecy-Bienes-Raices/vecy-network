@@ -5,7 +5,7 @@ import { normalizarTextoGeografico, isLasSantasZone, isBarrioInLasSantas, BARRIO
 import { buscarLugarColombia } from "./colombia-geography";
 import { findVeredaInText } from "./veredas-lookup";
 import { lookupBarriosByPerimeter } from "./geo-lookup";
-import { VECY_VERSION_LABEL } from "../../shared/const";
+import { VECY_OFFICIAL_GROUPS, VECY_VERSION_LABEL } from "../../shared/const";
 import { extractFallbackDataFromText } from "./janIA";
 import { getPropertyCategoryGroup } from "../../shared/colombiaCatalog";
 import {
@@ -3850,10 +3850,14 @@ const activeMatchingProps = new Set<number>();
 const lastMatchingTimeReqs = new Map<number, number>();
 const lastMatchingTimeProps = new Map<number, number>();
 
+export interface FindMatchesOptions {
+  skipCounterpartGroup1Alert?: boolean;
+}
+
 /**
  * Busca requerimientos que hagan match con un inmueble recién publicado.
  */
-export async function findMatchesForProperty(propertyId: number) {
+export async function findMatchesForProperty(propertyId: number, options?: FindMatchesOptions) {
   if (activeMatchingProps.has(propertyId)) {
     console.log(`[MATCHING-DEBOUNCE] Propiedad #${propertyId} ya está en ejecución activa. Omitiendo duplicado.`);
     return [];
@@ -3902,7 +3906,7 @@ export async function findMatchesForProperty(propertyId: number) {
       .where(eq(requirements.status, "active"));
 
     const rejectedSet = await getRejectedPairsSet();
-    const validMatches = [];
+    const validMatches: any[] = [];
 
     // Carga de matches existentes para esta propiedad en 1 sola consulta
     const existingMatches = await db
@@ -3964,6 +3968,7 @@ export async function findMatchesForProperty(propertyId: number) {
             ipc: ipcObj,
             createdAt: new Date()
           }).where(eq(propertyMatches.id, matchId));
+          vrifEvents.emit("match:updated", matchId);
         } else {
           const [newMatch] = await db.insert(propertyMatches).values({
             propertyId: propertyId,
@@ -3989,12 +3994,31 @@ export async function findMatchesForProperty(propertyId: number) {
         });
       } else if (existingMatchesMap.has(req.id)) {
         // Si el score bajó de 80 o es inviable, purgar SOLO si existía previamente
-        await db.delete(propertyMatches).where(eq(propertyMatches.id, existingMatchesMap.get(req.id)!));
+        const deletedId = existingMatchesMap.get(req.id)!;
+        await db.delete(propertyMatches).where(eq(propertyMatches.id, deletedId));
         existingMatchesMap.delete(req.id);
+        vrifEvents.emit("match:updated", deletedId);
       }
     }
 
     console.log(`[Matching] Inmueble #${propertyId}: ${validMatches.length} matches detectados.`);
+    if (
+      !options?.skipCounterpartGroup1Alert &&
+      validMatches.length > 0 &&
+      property.origenId !== VECY_OFFICIAL_GROUPS.grupo1.id
+    ) {
+      void import("./jania/group1CommunityService")
+        .then(({ dispatchGroup1CounterpartMatchAlertsIfEligible }) =>
+          dispatchGroup1CounterpartMatchAlertsIfEligible({
+            isIncomingProperty: true,
+            incomingRecord: property,
+            matches: validMatches,
+          }),
+        )
+        .catch((err: any) =>
+          console.warn("[Matching] Aviso alerta bidireccional Grupo 1 (propiedad):", err?.message || err),
+        );
+    }
     return validMatches;
   } catch (e: any) {
     console.error("[Matching] Error en findMatchesForProperty:", e.message);
@@ -4007,7 +4031,7 @@ export async function findMatchesForProperty(propertyId: number) {
 /**
  * Busca inmuebles que hagan match con un requerimiento recién publicado.
  */
-export async function findMatchesForRequirement(requirementId: number) {
+export async function findMatchesForRequirement(requirementId: number, options?: FindMatchesOptions) {
   if (activeMatchingReqs.has(requirementId)) {
     console.log(`[MATCHING-DEBOUNCE] Requerimiento #${requirementId} ya está en ejecución activa. Omitiendo duplicado.`);
     return [];
@@ -4069,7 +4093,7 @@ export async function findMatchesForRequirement(requirementId: number) {
       .where(eq(properties.available, true));
 
     const rejectedSet = await getRejectedPairsSet();
-    const validMatches = [];
+    const validMatches: any[] = [];
 
     // Carga de matches existentes para este requerimiento en 1 sola consulta
     const existingMatches = await db
@@ -4122,6 +4146,7 @@ export async function findMatchesForRequirement(requirementId: number) {
             ipc: ipcObj,
             createdAt: new Date()
           }).where(eq(propertyMatches.id, matchId));
+          vrifEvents.emit("match:updated", matchId);
         } else {
           const [newMatch] = await db.insert(propertyMatches).values({
             propertyId: prop.id,
@@ -4147,12 +4172,31 @@ export async function findMatchesForRequirement(requirementId: number) {
         });
       } else if (existingMatchesMap.has(prop.id)) {
         // Si el score bajó de 80 o es inviable, purgar SOLO si existía previamente
-        await db.delete(propertyMatches).where(eq(propertyMatches.id, existingMatchesMap.get(prop.id)!));
+        const deletedId = existingMatchesMap.get(prop.id)!;
+        await db.delete(propertyMatches).where(eq(propertyMatches.id, deletedId));
         existingMatchesMap.delete(prop.id);
+        vrifEvents.emit("match:updated", deletedId);
       }
     }
 
     console.log(`[Matching] Requerimiento #${requirementId}: ${validMatches.length} matches detectados.`);
+    if (
+      !options?.skipCounterpartGroup1Alert &&
+      validMatches.length > 0 &&
+      req.origenId !== VECY_OFFICIAL_GROUPS.grupo1.id
+    ) {
+      void import("./jania/group1CommunityService")
+        .then(({ dispatchGroup1CounterpartMatchAlertsIfEligible }) =>
+          dispatchGroup1CounterpartMatchAlertsIfEligible({
+            isIncomingProperty: false,
+            incomingRecord: req,
+            matches: validMatches,
+          }),
+        )
+        .catch((err: any) =>
+          console.warn("[Matching] Aviso alerta bidireccional Grupo 1 (requerimiento):", err?.message || err),
+        );
+    }
     return validMatches;
   } catch (e: any) {
     console.error("[Matching] Error en findMatchesForRequirement:", e.message);
@@ -4176,7 +4220,7 @@ export async function executeMatchEngine(propertyId: number | null, requirementI
       const activeProps = await db.select({ id: properties.id }).from(properties).where(eq(properties.available, true));
       let totalMatches = 0;
       for (const p of activeProps) {
-        const matches = await findMatchesForProperty(p.id);
+        const matches = await findMatchesForProperty(p.id, { skipCounterpartGroup1Alert: true });
         totalMatches += matches.length;
       }
       console.log(`[MATCHING-FULL] ✅ Recálculo completo finalizado. ${activeProps.length} propiedades evaluadas, ${totalMatches} matches registrados/actualizados.`);

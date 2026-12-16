@@ -478,7 +478,7 @@ export async function executeAdminMatchSearch(
 
       // Si no habían matches cacheados, ejecutar motor en caliente
       if (matchItems.length === 0) {
-        const freshMatches = await findMatchesForProperty(propIdNum);
+        const freshMatches = await findMatchesForProperty(propIdNum, { skipCounterpartGroup1Alert: true });
         for (const fm of freshMatches) {
           const scoreNum = Number(fm.score || 0);
           if (scoreNum < 85) continue;
@@ -588,7 +588,7 @@ export async function executeAdminMatchSearch(
       }
 
       if (matchItems.length === 0) {
-        const freshMatches = await findMatchesForRequirement(reqIdNum);
+        const freshMatches = await findMatchesForRequirement(reqIdNum, { skipCounterpartGroup1Alert: true });
         for (const fm of freshMatches) {
           const scoreNum = Number(fm.score || 0);
           if (scoreNum < 85) continue;

@@ -45,6 +45,7 @@ import { parseArea } from '../../shared/colombianRealEstateParser';
 import { buscarLugarColombia } from '../_core/colombia-geography';
 import { liquidarImpuestosVenta } from '../_core/taxEngine';
 import { explicarMatch, findMatchesForProperty, findMatchesForRequirement, getRejectedPairsSet, invalidateRejectedPairsCache } from '../_core/matching';
+import { vrifEvents } from '../_core/events';
 import fs from 'fs';
 import path from 'path';
 import { transcribeAudioBuffer } from '../_core/voiceTranscription';
@@ -68,6 +69,13 @@ export function invalidateAdminMatchesCache() {
   cachedRequirementsTime = 0;
   cachedRequirementsData = null;
 }
+
+vrifEvents.on("match:created", () => {
+  invalidateAdminMatchesCache();
+});
+vrifEvents.on("match:updated", () => {
+  invalidateAdminMatchesCache();
+});
 
 export function invalidateRequirementsCache() {
   cachedRequirementsTime = 0;
@@ -1690,7 +1698,7 @@ export const janIARouter = router({
 
       if (input.propertyId) {
         try {
-          const resProp = await findMatchesForProperty(input.propertyId);
+          const resProp = await findMatchesForProperty(input.propertyId, { skipCounterpartGroup1Alert: true });
           propMatchesCount = Array.isArray(resProp) ? resProp.length : 0;
         } catch (e: any) {
           console.error(`[RecalculateMatch] Error reculculando propiedad #${input.propertyId}:`, e?.message);
@@ -1699,7 +1707,7 @@ export const janIARouter = router({
 
       if (input.requirementId) {
         try {
-          const resReq = await findMatchesForRequirement(input.requirementId);
+          const resReq = await findMatchesForRequirement(input.requirementId, { skipCounterpartGroup1Alert: true });
           reqMatchesCount = Array.isArray(resReq) ? resReq.length : 0;
         } catch (e: any) {
           console.error(`[RecalculateMatch] Error recalculando requerimiento #${input.requirementId}:`, e?.message);
@@ -1908,7 +1916,7 @@ export const janIARouter = router({
 
       // Si había un requerimiento en el match, recalcular alternativas activas en segundo plano
       if (input.requirementId) {
-        findMatchesForRequirement(input.requirementId).catch((err: any) => {
+        findMatchesForRequirement(input.requirementId, { skipCounterpartGroup1Alert: true }).catch((err: any) => {
           console.error(`[updatePropertyCommercialStatus] Error recalculando alternativas para Req #${input.requirementId}:`, err);
         });
       }

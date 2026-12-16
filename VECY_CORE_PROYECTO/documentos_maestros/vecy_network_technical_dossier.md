@@ -330,6 +330,12 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
+### v34.82 — Menciones Azules Garantizadas (`@lid` + PN), Alertas Bidireccionales MATCH en Grupo 1 con Citado e Invalidación Inmediata de Mesa
+
+- `server/_core/jania/group1CommunityService.ts`: agrega `resolveGroupMemberMentionJid()` para mapear PN ↔ `@lid` contra `groupMetadata.participants`, actualiza `buildGroup1MatchAlertPayload()` con saludo horario oficial de Colombia (`getGreetingByTime()`) e introduce `buildGroup1CounterpartMatchAlertPayload()` + `dispatchGroup1CounterpartMatchAlertsIfEligible()` (alertas al Grupo 1 ante ingresos externos/DM/web `≥ 85 %` sin exponer contraparte ni arrobar ambas puntas, máx. 3, dedup 5 min).
+- `server/_core/whatsapp-match.ts`: indexa mensajes recientes del Grupo 1 (`recentGroup1OriginalMsgBySender`) y conecta `resolveQuotedForGroup1MatchAlert()` en `registerGroup1MatchAlertSender()` para responder citando (`quoted`) el mensaje del publicador.
+- `server/_core/matching.ts` + `propertiesHandler.ts` + `adminMatchAssistantService.ts` + `server/routers/janIA.ts`: añaden `FindMatchesOptions` (`skipCounterpartGroup1Alert: true` en Grupo 1, recálculos batch admin y asistente), emiten `match:updated` e invalidan `cachedAllMatchesData` inmediatamente vía `vrifEvents.on("match:created" | "match:updated")` (`group1BlueMentionsBidirectionalMatchV34_82.test.ts`, `VECY_VERSION = "v34.82"`).
+
 ### v34.81 — Blindaje Total de Detección, Razonamiento y Concordancia de Género M/F/N en DM, Web y Vocativos
 
 - `server/_core/nameAndGenderResolver.ts` + `server/_core/jania/parsers.ts`: amplían diccionarios colombianos de nombres F/M (`Marisol`, `Liseth`, `Jazmín`, `Jhonny`, `Ferney`, `Harvey`, `Eddu`, `Chalo`) e introducen `fixNamedVocativeGenderMismatches()` dentro de `enforceGenderConcordance()` (activo también en `gender: "N"`), protegiendo la voz femenina en primera persona de JanIA.
