@@ -1,3 +1,9 @@
+### Erradicación de Sesiones Signal Zombi de 31 Bytes en `.baileys_auth` (`v34.88.0`) — 2026-12-16
+
+- Diagnosticado con logs reales en Contabo el motivo por el cual las 2 ofertas de **Marcela Bermúdez (`225309773279462@lid` / `573057001765`)** en el Grupo 1 oficial (`13:50–13:51`) no recibieron reacción ni entraron: `libsignal` (`patchSignal.ts` -> `deleteAllSessions()`) dejaba archivos `session-*.json` vacíos de 31 bytes (`{"_sessions":{},"version":"v1"}` — `33` hallados en `.baileys_auth/`), y `state.keys.get` en `server/_core/whatsapp-match.ts` devolvía ese objeto truthy al comprobar `sessionKeys.length > 0`, bloqueando `assertSessions` e impidiendo obtener PreKeys nuevas.
+- Añadidos `sanitizeSessionRecordOnRead()`, `normalizeSessionWritePayload()` y `purgeZombieEmptySessionFiles()` en `server/_core/whatsapp-match.ts` para limpiar los 33 archivos zombi al arranque, convertir a `null` cualquier escritura de sesión vacía tras `deleteAllSessions()`, purgar registros vacíos en lectura y forzar `assertSessions([stubParticipant], true)` en stubs `CIPHERTEXT` (protegido por cooldown de 10 min).
+- Validado con `zombieSignalSessionPurgeV34_88.test.ts` (`4` pruebas `$0 COP`), `VECY_VERSION = "v34.88"`, `package.json` `34.88.0`.
+
 ### Blindaje Anti-Enlaces Falsos `/documentos/...` y Ahorro de Visión en Fotos de Asesoría DM (`v34.87.0`) — 2026-12-16
 
 - Eliminado `mute:79770628935715` en el VPS Contabo para reactivar a JanIA en el chat de **Servicios inmobiliarios Luz González (`+573142021444`)**.

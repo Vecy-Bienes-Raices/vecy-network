@@ -330,6 +330,10 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
+### v34.88 — Erradicación de Sesiones Signal Zombi de 31 Bytes en `.baileys_auth`
+
+- `server/_core/whatsapp-match.ts`: agrega `sanitizeSessionRecordOnRead()`, `normalizeSessionWritePayload()` y `purgeZombieEmptySessionFiles()` para impedir que archivos `session-*.json` de 31B (`{"_sessions":{},"version":"v1"}`) queden como truthy bloqueando `assertSessions` tras `deleteAllSessions()`, y fuerza `assertSessions([stubParticipant], true)` en `CIPHERTEXT` bajo cooldown de 10 min (`zombieSignalSessionPurgeV34_88.test.ts`, `VECY_VERSION = "v34.88"`).
+
 ### v34.87 — Blindaje Anti-Enlaces Falsos `/documentos/...` y Ahorro de Visión en Fotos de Asesoría DM
 
 - `server/_core/jania/handlers/dmHandler.ts`: exporta `sanitizeFakeDocumentLinksInDmReply()` para bloquear URLs alucinadas en `/documentos/...` y actualiza el prompt `h)` priorizando texto editable para cartas/reclamos y `generar_documento_legal_pdf` en adjunto nativo cuando soliciten PDF.

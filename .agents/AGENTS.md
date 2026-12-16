@@ -184,7 +184,10 @@ es, cotizaciones y contratación personalizada con Eduardo y Jani en VECY BIENES
 - **Prohibición Absoluta de Duplicar o Forzar Saludos**: JAMÁS volver a reenviar manualmente o forzar un segundo saludo si ya se emitió uno en una conversación. Lo que quedó, quedó.
 - **Preservación de la Identidad de IA Pura**: Forzar correcciones o dobles saludos hace que JanIA se perciba como un bot rígido o manipulado externamente. JanIA debe operar con autonomía orgánica total, esperando siempre la respuesta del usuario para continuar la conversación con fluidez y naturalidad.
 
-## 🔖 VERSIÓN EN PRODUCCIÓN: v34.87 — Diciembre 2026
+## 🔖 VERSIÓN EN PRODUCCIÓN: v34.88 — Diciembre 2026
+- **v34.88.0 (`v34.88`):** **Erradicación de Sesiones Signal Zombi de 31 Bytes en `.baileys_auth` (`whatsapp-match.ts`, `zombieSignalSessionPurgeV34_88.test.ts`)** — Resuelve el bloqueo `failed to decrypt message` en Grupo 1 (caso Marcela Bermúdez `225309773279462.0`) y otros grupos: al purgar sesiones rotas tras `Bad MAC` / `No matching sessions`, `useMultiFileAuthState` escribía archivos `session-*.json` de 31B (`{"_sessions":{},"version":"v1"}`, 33 acumulados en producción) que `state.keys.get` aceptaba como válidos. Incorpora `sanitizeSessionRecordOnRead()`, `normalizeSessionWritePayload()` y `purgeZombieEmptySessionFiles()`, más `assertSessions([stubParticipant], true)` bajo cooldown de 10 min (`zombieSignalSessionPurgeV34_88.test.ts`).
+
+### v34.87 — Diciembre 2026
 - **v34.87.0 (`v34.87`):** **Blindaje Anti-Enlaces Falsos `/documentos/...`, Política Texto Editable vs. PDF Adjunto y Ahorro de Visión en Fotos de Asesoría DM (`dmHandler.ts`, `whatsapp-match.ts`, `pendingSessions`)** — Impide URLs alucinadas `vecygroup.com/documentos/DOC-VECY-...` (`sanitizeFakeDocumentLinksInDmReply`), prioriza texto listo para copiar en cartas editables y PDF adjunto nativo cuando se solicite documento oficial, omite `extractFlyerVisionSafely` en fotos DM de asesoría/soporte (`shouldSkipCommercialFlyerVisionInDm`) para no consumir cuota gratuita antes del LLM multimodal, y reactiva la sesión de Luz González (`mute:79770628935715` eliminado en Contabo) (`dmDocumentLinkShieldAndAdvisoryVisionV34_87.test.ts`).
 
 ### v34.86 — Diciembre 2026

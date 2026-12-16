@@ -190,6 +190,101 @@ export function hasOpenLibsignalSession(serializedSession: any): boolean {
   return false;
 }
 
+const STALE_PENDING_PREKEY_MS = 10 * 60 * 1000;
+
+/**
+ * Sanea un `SessionRecord` serializado al leer desde `.baileys_auth` / caché:
+ * - Purga `pendingPreKey` estancados (> 10 min).
+ * - Retorna `null` cuando `_sessions` está vacío (archivo zombi de 31B) o sin sesiones abiertas,
+ *   forzando a Baileys a solicitar PreKey fresca en vez de asumir una sesión existente.
+ */
+export function sanitizeSessionRecordOnRead(sessRecord: any, now: number = Date.now()): any | null {
+  if (!sessRecord || typeof sessRecord !== 'object') return null;
+  const sessions = sessRecord._sessions;
+  if (!sessions || typeof sessions !== 'object') return null;
+
+  for (const k of Object.keys(sessions)) {
+    const s = sessions[k];
+    if (s?.indexInfo?.closed === -1 && s.pendingPreKey) {
+      const lastActivity = Math.max(s.indexInfo?.used || 0, s.indexInfo?.created || 0);
+      if (lastActivity > 0 && (now - lastActivity) > STALE_PENDING_PREKEY_MS) {
+        delete sessions[k];
+      }
+    }
+  }
+
+  if (Object.keys(sessions).length === 0 || !hasOpenLibsignalSession(sessRecord)) {
+    return null;
+  }
+  return sessRecord;
+}
+
+/**
+ * Normaliza escrituras de `state.keys.set` para convertir cualquier registro `session`
+ * sin sesiones abiertas (p. ej. tras `deleteAllSessions()`) en `null`, de modo que
+ * `useMultiFileAuthState` borre el archivo del disco en lugar de dejar un zombi de 31 bytes.
+ */
+export function normalizeSessionWritePayload(data: any): any {
+  if (!data || typeof data !== 'object' || !data.session || typeof data.session !== 'object') {
+    return data;
+  }
+  const normalizedSessionMap: Record<string, any> = {};
+  for (const id of Object.keys(data.session)) {
+    const val = data.session[id];
+    if (val && !hasOpenLibsignalSession(val)) {
+      normalizedSessionMap[id] = null;
+    } else {
+      normalizedSessionMap[id] = val;
+    }
+  }
+  return {
+    ...data,
+    session: normalizedSessionMap,
+  };
+}
+
+/**
+ * Elimina al arranque los archivos `session-*.json` vacíos o sin sesiones abiertas
+ * (archivos zombi de 31B) en `.baileys_auth`, preservando `creds.json`, `sender-key-*`, etc.
+ */
+export function purgeZombieEmptySessionFiles(sessionDir: string): number {
+  if (!sessionDir || !fs.existsSync(sessionDir)) return 0;
+  let removed = 0;
+  try {
+    const entries = fs.readdirSync(sessionDir);
+    for (const name of entries) {
+      if (!name.startsWith('session-') || !name.endsWith('.json')) continue;
+      const fullPath = path.join(sessionDir, name);
+      try {
+        const stat = fs.statSync(fullPath);
+        if (!stat.isFile()) continue;
+        if (stat.size <= 35) {
+          fs.unlinkSync(fullPath);
+          removed++;
+          continue;
+        }
+        const raw = fs.readFileSync(fullPath, 'utf-8');
+        let parsed: any = null;
+        try {
+          parsed = JSON.parse(raw);
+        } catch (_) {
+          // Archivo truncado o corrupto sin JSON válido
+          if (stat.size <= 256) {
+            fs.unlinkSync(fullPath);
+            removed++;
+          }
+          continue;
+        }
+        if (!hasOpenLibsignalSession(parsed)) {
+          fs.unlinkSync(fullPath);
+          removed++;
+        }
+      } catch (_) {}
+    }
+  } catch (_) {}
+  return removed;
+}
+
 /**
  * 🛡️ DOCTRINA v34.76 — Blindaje Real Pre-Cifrado en `patchMessageBeforeSending`:
  * Baileys 6.7.x captura `sendNode` internamente por closure y no pasa por `sock.sendNode`.
@@ -1823,6 +1918,10 @@ export class JaniaMatchBot {
       if (!fs.existsSync(sessionDir)) {
         fs.mkdirSync(sessionDir, { recursive: true });
       }
+      const purgedZombies = purgeZombieEmptySessionFiles(sessionDir);
+      if (purgedZombies > 0) {
+        console.log(`[SIGNAL-ZOMBIE-CLEANUP] 🧹 Eliminados ${purgedZombies} archivos de sesión Signal vacíos (zombi 31B) en ${this.sessionFolderName}.`);
+      }
       const { state, saveCreds } = await useMultiFileAuthState(sessionDir);
 
       // 🛡️ DOCTRINA v32.51 / v33.95 / v34.36: Caché LRU en RAM sobre .baileys_auth (26k+ archivos) +
@@ -1870,29 +1969,18 @@ export class JaniaMatchBot {
 
         if (type === 'session') {
           const now = Date.now();
-          const STALE_PENDING_PREKEY_MS = 10 * 60 * 1000; // 10 minutos
           for (const id of ids) {
             const sessRecord: any = data[id];
-            if (sessRecord && sessRecord._sessions) {
-              const sessionKeys = Object.keys(sessRecord._sessions);
-              if (sessionKeys.length > 0) {
-                for (const k of sessionKeys) {
-                  const s = sessRecord._sessions[k];
-                  if (s?.indexInfo?.closed === -1 && s.pendingPreKey) {
-                    const lastActivity = Math.max(s.indexInfo?.used || 0, s.indexInfo?.created || 0);
-                    if (lastActivity > 0 && (now - lastActivity) > STALE_PENDING_PREKEY_MS) {
-                      delete sessRecord._sessions[k];
-                    }
-                  }
-                }
-                const remainingKeys = Object.keys(sessRecord._sessions);
-                const hasOpen = remainingKeys.some(k => sessRecord._sessions[k]?.indexInfo?.closed === -1);
-                if (!hasOpen) {
-                  // Toda sesión en este archivo está cerrada o tenía un pendingPreKey obsoleto:
-                  // forzar re-negociación Signal limpia a Baileys
-                  data[id] = null;
-                  this.authKeyMemoryCache.delete(`${type}:${id}`);
-                }
+            if (sessRecord) {
+              const sanitized = sanitizeSessionRecordOnRead(sessRecord, now);
+              if (!sanitized) {
+                // Archivo zombi de 31B ({_sessions:{}}) o sin sesión abierta: borrar del caché y del disco
+                // para que assertSessions solicite una PreKey fresca de inmediato.
+                data[id] = null;
+                this.authKeyMemoryCache.delete(`${type}:${id}`);
+                Promise.resolve(originalKeysSet({ session: { [id]: null } })).catch(() => {});
+              } else {
+                data[id] = sanitized;
               }
             }
           }
@@ -1901,9 +1989,10 @@ export class JaniaMatchBot {
       }) as any;
 
       state.keys.set = (async (data: any) => {
-        if (data && typeof data === 'object') {
-          for (const category of Object.keys(data)) {
-            const catMap = data[category];
+        const normalizedData = normalizeSessionWritePayload(data);
+        if (normalizedData && typeof normalizedData === 'object') {
+          for (const category of Object.keys(normalizedData)) {
+            const catMap = normalizedData[category];
             if (!catMap || typeof catMap !== 'object') continue;
             for (const id of Object.keys(catMap)) {
               const val = catMap[id];
@@ -1916,7 +2005,7 @@ export class JaniaMatchBot {
             }
           }
         }
-        return originalKeysSet(data);
+        return originalKeysSet(normalizedData);
       }) as any;
 
       // Guardar las credenciales iniciales de inmediato en disco para evitar que se pierdan
@@ -2478,7 +2567,7 @@ export class JaniaMatchBot {
               shouldTriggerCiphertextSessionAssert(stubParticipant, stubParams, this.ciphertextAssertCooldownMap)
             ) {
               this.ciphertextAssertSessionsCount++;
-              (this.sock as any).assertSessions([stubParticipant], false).catch(() => {});
+              (this.sock as any).assertSessions([stubParticipant], true).catch(() => {});
             }
           } else {
             this.skippedProtocolOrReactionCount++;

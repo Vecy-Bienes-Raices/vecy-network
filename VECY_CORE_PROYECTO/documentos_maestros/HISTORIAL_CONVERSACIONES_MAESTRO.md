@@ -7,6 +7,12 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 📅 [2026-12-16] — JanIA v34.88: Erradicación de Sesiones Signal Zombi de 31 Bytes en `.baileys_auth` (`v34.88` - `34.88.0`)
+
+1. **Solicitud de Eduardo A. Rivera:** Reportó con captura de WhatsApp que Marcela Bermúdez publicó dos casas en venta (Yerbabuena y Chía, `13:50–13:51`) en el Grupo 1 oficial y JanIA no reaccionó ni extrajo las fichas.
+2. **Auditoría en vivo en Contabo (`jania-server-error-1.log` y `.baileys_auth`):** Se comprobó que ambos mensajes sí llegaron, pero fallaron en Signal con `failed to decrypt message` (`225309773279462@lid` / `573057001765@s.whatsapp.net`). Al inspeccionar `.baileys_auth/session-225309773279462.0.json`, contenía `{"_sessions":{},"version":"v1"}` (31 bytes; había **33 archivos zombi idénticos** en producción creados después de `deleteAllSessions()`), y `state.keys.get` devolvía ese objeto vacío como truthy bloqueando el handshake de nuevas llaves.
+3. **Corrección (`v34.88.0`):** Exportados y conectados `sanitizeSessionRecordOnRead()`, `normalizeSessionWritePayload()` y `purgeZombieEmptySessionFiles()` en `server/_core/whatsapp-match.ts`, además de `assertSessions([stubParticipant], true)` (bajo cooldown de 10 min) para stubs `CIPHERTEXT`. Validado con `zombieSignalSessionPurgeV34_88.test.ts` (`4` pruebas `$0 COP`), `npm run check`, `npm run build` y limpieza verificada (`0` zombis) en Contabo VPS.
+
 ### 📅 [2026-12-16] — JanIA v34.87: Blindaje Anti-Enlaces Falsos `/documentos/...` y Ahorro de Visión en Asesoría DM (`v34.87` - `34.87.0`)
 
 1. **Solicitud de Eduardo A. Rivera:** Compartió captura de `https://vecygroup.com/documentos/DOC-VECY-968725-2026` (`404`) enviado por JanIA a Luz González, prefirió texto editable en el chat cuando el documento requiere edición o adjunto PDF nativo real cuando corresponda, y preguntó si se habían perdido las skills o por qué pareció que JanIA no veía imágenes/documentos.
