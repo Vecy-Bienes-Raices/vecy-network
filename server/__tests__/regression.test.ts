@@ -17677,34 +17677,44 @@ A: BANCO DE BOGOTA
       } = await import("../_core/jania/ispOperatorRelayService");
       const { processPrivateDmConversationalMessage } = await import("../_core/jania/handlers/dmHandler");
 
-      resetIspRelayStateForTests();
-      const now = new Date("2026-12-10T10:00:00-05:00");
-      expect(
-        detectTigoMovistarOperatorMessage({
-          senderId: "573157770011@s.whatsapp.net",
-          rawPhone: "573157770011",
-          body: "Somos técnicos de instalación, vamos a verificar el servicio.",
-          now,
-        }).matched,
-      ).toBe(true);
+      const prevRelayFlag = process.env.ISP_RELAY_ENABLED;
+      process.env.ISP_RELAY_ENABLED = "true";
+      try {
+        resetIspRelayStateForTests();
+        const now = new Date("2026-12-10T10:00:00-05:00");
+        expect(
+          detectTigoMovistarOperatorMessage({
+            senderId: "573157770011@s.whatsapp.net",
+            rawPhone: "573157770011",
+            body: "Somos técnicos de instalación, vamos a verificar el servicio.",
+            now,
+          }).matched,
+        ).toBe(true);
 
-      expect(
-        detectTigoMovistarOperatorMessage({
-          senderId: "573105554433@s.whatsapp.net",
-          rawPhone: "573105554433",
-          body: "Arriendo apartamento 2 alcobas con fibra Tigo o Movistar disponible.",
-          now,
-        }).matched,
-      ).toBe(false);
+        expect(
+          detectTigoMovistarOperatorMessage({
+            senderId: "573105554433@s.whatsapp.net",
+            rawPhone: "573105554433",
+            body: "Arriendo apartamento 2 alcobas con fibra Tigo o Movistar disponible.",
+            now,
+          }).matched,
+        ).toBe(false);
 
-      const silentReply = await processPrivateDmConversationalMessage(
-        "Hola, mensaje de Tigo Colombia sobre orden de instalación.",
-        "573157770011@s.whatsapp.net",
-        "Tigo",
-      );
-      expect(silentReply).toBe("");
-      expect((global as any).__lastIspRelayToEduardo?.targetJid).toBe(ISP_RELAY_DEFAULT_TARGET_JID);
-      resetIspRelayStateForTests();
+        const silentReply = await processPrivateDmConversationalMessage(
+          "Hola, mensaje de Tigo Colombia sobre orden de instalación.",
+          "573157770011@s.whatsapp.net",
+          "Tigo",
+        );
+        expect(silentReply).toBe("");
+        expect((global as any).__lastIspRelayToEduardo?.targetJid).toBe(ISP_RELAY_DEFAULT_TARGET_JID);
+      } finally {
+        if (prevRelayFlag === undefined) {
+          delete process.env.ISP_RELAY_ENABLED;
+        } else {
+          process.env.ISP_RELAY_ENABLED = prevRelayFlag;
+        }
+        resetIspRelayStateForTests();
+      }
     });
 
     it("2. Verifica semilla v34.63 y versión oficial v34.63 (34.63.0)", async () => {

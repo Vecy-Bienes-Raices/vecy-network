@@ -1,3 +1,9 @@
+### Apagado por Defecto del Relay Temporal ISP y Liberación de Falsos Positivos (`v34.86.0`) — 2026-12-16
+
+- Apagado inmediato en el VPS Contabo (`ISP_RELAY_ENABLED=false`) y limpieza en `pendingSessions` (`isp_relay_tigo_movistar_threads_v1`) tras diagnosticar el falso positivo sobre **Servicios inmobiliarios Luz González (`+573142021444`)**, cuyo mensaje legal de propiedad horizontal quedó marcado como "hilo previo de técnico Tigo/Movistar" silenciando a JanIA ante ella.
+- Modificado `server/_core/jania/ispOperatorRelayService.ts` para dejar `ISP_RELAY_ENABLED` desactivado por defecto (`"false"`, solo opt-in explícito) y blindado `detectTigoMovistarOperatorMessage()` con `REAL_ESTATE_PROFILE_GUARD_RE` y `LEGAL_PH_OR_JANIA_GUARD_RE` frente a perfiles inmobiliarios y textos de propiedad horizontal/JanIA.
+- Actualizada `Suite 249` en `regression.test.ts` y validado con `ispRelayDisabledByDefaultV34_86.test.ts` (`3` pruebas `$0 COP`), `VECY_VERSION = "v34.86"`, `package.json` `34.86.0`.
+
 ### Bloqueo Anti-Auto-Match por Mismo Asesor o Misma Inmobiliaria (`v34.85.0`) — 2026-12-16
 
 - Creado `shared/antiSelfMatch.ts` (`detectSameBrokerOrAgencySelfMatch`) y conectado en `server/_core/matching.ts` (`explicarMatch`) y `client/src/components/admin/AdminMatches.tsx` (`scoreRows` y `processedMatches`) para impedir en `0 %` cualquier cruce entre una Oferta y una Demanda publicadas por el mismo asesor (aunque use dos líneas telefónicas distintas, como el caso real `#M16444` de `Santiago Heins`) o por la misma inmobiliaria (`@serenitaliving` ↔ `Serenità Living`).

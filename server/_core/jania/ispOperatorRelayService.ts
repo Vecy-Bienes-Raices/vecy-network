@@ -134,8 +134,8 @@ function isExcludedAdminIdentifier(
 }
 
 export function getIspRelayConfig(): IspRelayConfig {
-  const enabledFlag = String(process.env.ISP_RELAY_ENABLED ?? "true").trim().toLowerCase();
-  const enabled = enabledFlag !== "false" && enabledFlag !== "0";
+  const enabledFlag = String(process.env.ISP_RELAY_ENABLED ?? "false").trim().toLowerCase();
+  const enabled = enabledFlag === "true" || enabledFlag === "1";
   const untilIso = String(process.env.ISP_RELAY_UNTIL_ISO || ISP_RELAY_DEFAULT_UNTIL_ISO).trim();
   const parsedUntil = Date.parse(untilIso);
   const untilMs = Number.isFinite(parsedUntil)
@@ -446,6 +446,12 @@ const TECHNICIAN_ROLE_RE =
 const INSTALL_OR_VERIFY_SERVICE_RE =
   /\b(?:instalaci[oó]n|instalar|verificar\s+(?:el\s+)?servicio|verificaci[oó]n\s+(?:del\s+)?servicio|revisar\s+(?:el\s+)?servicio|revisi[oó]n\s+(?:del\s+)?servicio|activar\s+(?:el\s+)?servicio|activaci[oó]n\s+(?:del\s+)?servicio|restablecer\s+(?:el\s+)?servicio|servicio\s+de\s+instalaci[oó]n|confirmar\s+(?:la\s+)?(?:visita|instalaci[oó]n)|voy\s+en\s+camino|vamos\s+en\s+camino|en\s+porter[ií]a)\b/i;
 
+const REAL_ESTATE_PROFILE_GUARD_RE =
+  /\b(?:inmobiliari[oa]s?|bienes\s+ra[ií]ces|finca\s+ra[ií]z|corredor(?:a)?\s+inmobiliari[oa]|br[oó]ker|asesor(?:a)?\s+inmobiliari[oa])\b/i;
+
+const LEGAL_PH_OR_JANIA_GUARD_RE =
+  /\b(?:propiedad\s+horizontal|consejo\s+de\s+administraci[oó]n|copropietari[oa]s?|propietari[oa]s?|asamblea\s+de\s+copropietarios|ley\s+675|derecho\s+de\s+petici[oó]n|jania)\b/i;
+
 function inferOperatorLabel(textToInspect: string): string {
   const lower = textToInspect.toLowerCase();
   const hasTigo = /\btigo\b|millicom|une/i.test(lower);
@@ -510,9 +516,11 @@ export function detectTigoMovistarOperatorMessage(input: IspDetectionInput): Isp
 
   const hasRealEstateMarkers = STRONG_REAL_ESTATE_MARKERS_RE.test(contentText);
   const hasExplicitTelecomMarkers = EXPLICIT_TELECOM_SERVICE_MARKERS_RE.test(contentText);
+  const hasRealEstateOrPhGuard =
+    REAL_ESTATE_PROFILE_GUARD_RE.test(profileText) || LEGAL_PH_OR_JANIA_GUARD_RE.test(contentText);
 
   if (BRAND_IN_CONTENT_RE.test(contentText)) {
-    if (hasRealEstateMarkers && !hasExplicitTelecomMarkers) {
+    if ((hasRealEstateMarkers || hasRealEstateOrPhGuard) && !hasExplicitTelecomMarkers) {
       return { matched: false };
     }
     return {
@@ -522,7 +530,12 @@ export function detectTigoMovistarOperatorMessage(input: IspDetectionInput): Isp
     };
   }
 
-  if (!hasRealEstateMarkers && FIELD_TECH_VISIT_OR_SUPPORT_RE.test(contentText) && TELECOM_EQUIPMENT_OR_SERVICE_RE.test(contentText)) {
+  if (
+    !hasRealEstateMarkers &&
+    !hasRealEstateOrPhGuard &&
+    FIELD_TECH_VISIT_OR_SUPPORT_RE.test(contentText) &&
+    TELECOM_EQUIPMENT_OR_SERVICE_RE.test(contentText)
+  ) {
     return {
       matched: true,
       reason: "isp_field_technician_or_support",
@@ -532,6 +545,7 @@ export function detectTigoMovistarOperatorMessage(input: IspDetectionInput): Isp
 
   if (
     !hasRealEstateMarkers &&
+    !hasRealEstateOrPhGuard &&
     !REAL_ESTATE_VISIT_GUARD_RE.test(contentText) &&
     TECHNICIAN_ROLE_RE.test(contentText) &&
     INSTALL_OR_VERIFY_SERVICE_RE.test(contentText)

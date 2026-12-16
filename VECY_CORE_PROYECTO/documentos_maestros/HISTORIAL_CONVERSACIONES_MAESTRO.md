@@ -7,6 +7,16 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 📅 [2026-12-16] — JanIA v34.86: Apagado por Defecto del Relay Temporal ISP y Corrección de Falso Positivo (`v34.86` - `34.86.0`)
+
+1. **Solicitud de Eduardo A. Rivera:** Compartió captura de WhatsApp donde JanIA le retransmitía 4 mensajes de **Servicios inmobiliarios Luz González (`+573142021444`)** bajo el encabezado `"Retransmisión Operador de Internet (Tigo / antes Movistar)"` dejando a Luz en silencio total frente a `"Jania hola 👋"` y `"Hola 👋"`, preguntando por qué JanIA retransmitía sus chats ahora que ya vigila WhatsApp Web/móvil y si el silencio se debía a falta de créditos de API.
+2. **Diagnóstico técnico y acción inmediata en Contabo:**
+   - Se comprobó que no fue falta de créditos sino el filtro temporal `v34.63` (`ispOperatorRelayService.ts`), que seguía activo por defecto hasta `2027-01-20`, confundió palabras de una carta de propiedad horizontal de Luz González con un técnico de internet y la guardó en `pendingSessions` (`isp_relay_tigo_movistar_threads_v1`).
+   - Aplicado apagado inmediato en Contabo (`ISP_RELAY_ENABLED=false` en `.env`, `DELETE` del hilo en PostgreSQL y `pm2 restart jania-server --update-env`).
+3. **Corrección en código (`v34.86.0`):**
+   - `server/_core/jania/ispOperatorRelayService.ts`: cambiado el default de `ISP_RELAY_ENABLED` a `"false"` (solo opt-in explícito) e incorporadas las guardas `REAL_ESTATE_PROFILE_GUARD_RE` y `LEGAL_PH_OR_JANIA_GUARD_RE` para impedir falsos positivos con perfiles inmobiliarios o documentos de propiedad horizontal.
+4. **Pruebas y verificación:** Actualizada `Suite 249` en `regression.test.ts` y creada `server/__tests__/ispRelayDisabledByDefaultV34_86.test.ts` (`3` pruebas `$0 COP`); validado con `npm run check`, pruebas dirigidas + `ispOperatorRelayV34_63.test.ts` + `Suite 249`, `npm run build` y verificado en Contabo VPS.
+
 ### 📅 [2026-12-16] — JanIA v34.85: Bloqueo Anti-Auto-Match por Mismo Asesor / Misma Inmobiliaria (`v34.85` - `34.85.0`)
 
 1. **Solicitud de Eduardo A. Rivera:** Reportó con capturas que en la Mesa de Coincidencias apareció el match `#M16444` entre una oferta de `Santiago Heins` y una demanda también de `Santiago Heins` (`Serenità Living` / `@serenitaliving`), y preguntó por el ritmo de captación de ofertas vs. demandas hoy.

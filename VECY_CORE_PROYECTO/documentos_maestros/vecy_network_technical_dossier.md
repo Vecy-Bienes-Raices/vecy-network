@@ -330,6 +330,10 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
+### v34.86 — Apagado por Defecto del Relay Temporal ISP Tigo/Movistar y Blindaje Anti-Falsos Positivos
+
+- `server/_core/jania/ispOperatorRelayService.ts`: cambia el valor por defecto de `ISP_RELAY_ENABLED` de `"true"` a `"false"` (solo opt-in explícito) tras extinguirse el bloqueo móvil que originó `v34.63` y presentarse el falso positivo sobre `+573142021444` (carta PH); incorpora `REAL_ESTATE_PROFILE_GUARD_RE` y `LEGAL_PH_OR_JANIA_GUARD_RE` en `detectTigoMovistarOperatorMessage()` y limpia `isp_relay_tigo_movistar_threads_v1` en producción (`ispRelayDisabledByDefaultV34_86.test.ts`, `Suite 249`, `VECY_VERSION = "v34.86"`).
+
 ### v34.85 — Bloqueo Anti-Auto-Match por Mismo Asesor / Misma Inmobiliaria
 
 - `shared/antiSelfMatch.ts` + `server/_core/matching.ts` + `client/src/components/admin/AdminMatches.tsx`: añaden `detectSameBrokerOrAgencySelfMatch()` para bloquear en `0 %` cualquier cruce entre Oferta y Demanda del mismo asesor (en una o varias líneas telefónicas) o de la misma inmobiliaria (`@handle`), conectado en `explicarMatch`, `scoreRows` y `processedMatches` (`antiSameBrokerSelfMatchV34_85.test.ts`, `VECY_VERSION = "v34.85"`).

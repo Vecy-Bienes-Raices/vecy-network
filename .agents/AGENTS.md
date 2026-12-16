@@ -184,7 +184,10 @@ es, cotizaciones y contratación personalizada con Eduardo y Jani en VECY BIENES
 - **Prohibición Absoluta de Duplicar o Forzar Saludos**: JAMÁS volver a reenviar manualmente o forzar un segundo saludo si ya se emitió uno en una conversación. Lo que quedó, quedó.
 - **Preservación de la Identidad de IA Pura**: Forzar correcciones o dobles saludos hace que JanIA se perciba como un bot rígido o manipulado externamente. JanIA debe operar con autonomía orgánica total, esperando siempre la respuesta del usuario para continuar la conversación con fluidez y naturalidad.
 
-## 🔖 VERSIÓN EN PRODUCCIÓN: v34.85 — Diciembre 2026
+## 🔖 VERSIÓN EN PRODUCCIÓN: v34.86 — Diciembre 2026
+- **v34.86.0 (`v34.86`):** **Apagado por Defecto del Relay Temporal ISP Tigo/Movistar, Blindaje Anti-Falsos Positivos y Liberación de `+573142021444` (`ispOperatorRelayService.ts`, `pendingSessions`, `regression.test.ts`)** — Desactiva `ISP_RELAY_ENABLED` por defecto (`false`, opt-in explícito) tras corregir el falso positivo en producción que clasificó a **Servicios inmobiliarios Luz González (`+573142021444`)** como "técnico Tigo/Movistar" (por una carta de propiedad horizontal) silenciándola frente a JanIA y retransmitiendo sus mensajes a Eduardo; añade guardas `REAL_ESTATE_PROFILE_GUARD_RE` y `LEGAL_PH_OR_JANIA_GUARD_RE` y limpia `isp_relay_tigo_movistar_threads_v1` en PostgreSQL (`ispRelayDisabledByDefaultV34_86.test.ts`).
+
+### v34.85 — Diciembre 2026
 - **v34.85.0 (`v34.85`):** **Bloqueo Anti-Auto-Match por Mismo Asesor o Misma Inmobiliaria (`shared/antiSelfMatch.ts`, `matching.ts`, `AdminMatches.tsx`)** — Impide en backend (`explicarMatch`) y frontend (`scoreRows` y `processedMatches`) que coincidan una Oferta y una Demanda del mismo asesor (aunque publique desde líneas distintas, ej. `#M16444` `Santiago Heins`) o con `@handle`/marca compartida de la misma inmobiliaria (`Serenità Living` ↔ `@serenitaliving`), protegiendo nombres genéricos (`antiSameBrokerSelfMatchV34_85.test.ts`).
 
 ### v34.84 — Diciembre 2026
