@@ -1,3 +1,9 @@
+### Bypass Nativo `placeholderResendCache` en Baileys 6.7.19 para Desbloquear Retries Signal (`v34.79.0`) — 2026-12-15
+
+- Diagnosticado en logs reales del VPS Contabo (`/root/.pm2/logs/jania-server-error-1.log`): `53` rechazos `Error: bad-request (400)` en `sendRetryRequest` -> `requestPlaceholderResend` -> `sendPeerDataOperationMessage` -> `assertSessions([meJid])` sin `try/catch`, que abortaban el envío de `<receipt type="retry">` dejando atorados los mensajes grupales en `CIPHERTEXT` (`No session found to decrypt message` / `No session record`) y bombardeando al Infinix con peticiones `PDO`.
+- Exportado `createNoopPlaceholderResendCache()` en `server/_core/whatsapp-match.ts` y conectado a `makeWASocket({ placeholderResendCache })`, permitiendo que `<receipt type="retry">` salga de inmediato hacia el remitente sin `PDO` ni bloqueos de 5 s en `retryMutex`.
+- Ampliado `shouldTriggerCiphertextSessionAssert()` para reconocer `'no session record'`, agregado `placeholderResendBypassEnabled: true` en `e2eeShield` (`telemetryAndAlertsService.ts` / `whatsapp-match.ts`), y validado con `baileysRetryPlaceholderShieldV34_79.test.ts` (`4` pruebas `$0 COP`, `VECY_VERSION = "v34.79"`, `package.json` `34.79.0`).
+
 ### Reacciones y Stickers 3D Exclusivos en Grupos Oficiales y DM (`v34.78.0`) — 2026-12-15
 
 - Agregado `shouldAllowGroupReactionOrSticker()` / `isOfficialGroupJid()` en `server/_core/whatsapp-match.ts`, suprimiendo reacciones (`FAST-REACT`, `MULTI-REACT`, `BUFFER-REACT`, `safeReact`) y `GROUP-STICKER` en grupos externos mientras mantiene intacta la captura silenciosa (texto, fotos/visión, enlaces, PostgreSQL y MATCH) y preserva reacciones + stickers 3D en los 3 Grupos Oficiales y DMs (`officialOnlyReactionsAndStickersV34_78.test.ts`, `VECY_VERSION = "v34.78"`, `package.json` `34.78.0`).

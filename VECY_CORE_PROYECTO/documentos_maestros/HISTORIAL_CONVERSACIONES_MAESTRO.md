@@ -7,6 +7,16 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 📅 [2026-12-15] — JanIA v34.79: Bypass Nativo `placeholderResendCache` en Baileys 6.7.19 para Desbloquear Retries Signal (`v34.79` - `34.79.0`)
+
+1. **Alineación ThinkPad + Auditoría Real por SSH en VPS Contabo (`root@13.140.149.144`):**
+   - Autorizada la llave SSH `thinkpad-vecy-contabo`, sincronizado `.env` desde `/var/www/vecy-network/.env`, configurada identidad Git global y contrastada la captura de `/admin?tab=telemetry` (`v34.78`, `4 CIPHERTEXT · No session found / No session record`) directamente contra `/root/.pm2/logs/jania-server-error-1.log`.
+   - Confirmada causa raíz exacta con `53` errores idénticos en producción: en `@whiskeysockets/baileys@6.7.19`, `sendRetryRequest` llama `await requestPlaceholderResend(msgKey)` sin `try/catch` en `retryCount === 1`, esperando 5 s dentro de `retryMutex` y fallando con `Error: bad-request (400)` en `sendPeerDataOperationMessage` → `assertSessions([573192919978@s.whatsapp.net])` (no existe sesión propia con el teléfono), abortando `<receipt type="retry">` antes de enviarse.
+2. **Solución nativa 100 % aditiva sin parches a `node_modules` (`server/_core/whatsapp-match.ts`, `telemetryAndAlertsService.ts`):**
+   - Exportado `createNoopPlaceholderResendCache()` y pasado como `placeholderResendCache` en `makeWASocket`, haciendo que `requestPlaceholderResend` retorne en `0 ms` sin enviar PDOs al Infinix y permitiendo el despacho limpio de `<receipt type="retry">` para recuperar SenderKeys y sesiones grupales.
+   - Añadido reconocimiento de `'no session record'` en `shouldTriggerCiphertextSessionAssert()` y bandera `placeholderResendBypassEnabled: true` en `e2eeShield`, preservando intactos todos los blindajes Infinix (`v34.75`–`v34.78`).
+3. **Pruebas y verificación:** Creada `server/__tests__/baileysRetryPlaceholderShieldV34_79.test.ts` (`4` pruebas `$0 COP`); validado con `npm run check`, `NODE_ENV=test npm test`, `npm run build` y auditoría en vivo en VPS Contabo.
+
 ### 📅 [2026-12-15] — JanIA v34.78: Reacciones y Stickers 3D Exclusivos para Grupos Oficiales y DM (Captura 100 % Silenciosa en Grupos Externos · `v34.78` - `34.78.0`)
 
 1. **Solicitud de Eduardo A. Rivera:** Aprobó restringir todas las reacciones con emojis y el despacho de stickers 3D de JanIA únicamente a los **3 Grupos Oficiales de VECY** y al **DM privado (`+573192919978`)**, operando en los grupos externos en **captura 100 % silenciosa** para evitar incomodidad a terceros y reducir tráfico E2EE sobre el teléfono principal Infinix.

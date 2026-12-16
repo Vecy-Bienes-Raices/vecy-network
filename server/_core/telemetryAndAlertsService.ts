@@ -61,6 +61,7 @@ export interface WhatsAppAndIngestionDiagnostics {
     retryRequestDelayMs: number;
     maxMsgRetryCount: number;
     safeReactTimeoutMs: number;
+    placeholderResendBypassEnabled?: boolean;
   };
   signalErrors: Record<string, any>;
   pipeline: {

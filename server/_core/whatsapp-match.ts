@@ -261,6 +261,7 @@ export function shouldTriggerCiphertextSessionAssert(
   const paramsLower = (stubParams || '').toLowerCase();
   const isSessionFailure =
     paramsLower.includes('no session found') ||
+    paramsLower.includes('no session record') ||
     paramsLower.includes('no matching sessions') ||
     paramsLower.includes('bad mac') ||
     paramsLower.includes('no sender key');
@@ -279,6 +280,31 @@ export function shouldTriggerCiphertextSessionAssert(
   }
   cooldownMap.set(cleanParticipant, nowMs);
   return true;
+}
+
+/**
+ * 🛡️ DOCTRINA v34.79 — Bypass Nativo de `requestPlaceholderResend` (Baileys 6.7.19):
+ * En Baileys 6.7.19, `sendRetryRequest` invoca `await requestPlaceholderResend(msgKey)` sin try/catch
+ * en `retryCount === 1`, lo que bloquea 5 s el `retryMutex` global, bombardea al teléfono principal (Infinix)
+ * con PDOs y explota con `Error: bad-request (400)` en `assertSessions([meJid])`, abortando el envío del
+ * `<receipt type="retry">` hacia el remitente. Devolver `true` en `.get()` hace que `requestPlaceholderResend`
+ * retorne en 0 ms y permite que `<receipt type="retry">` salga limpio para recuperar SenderKeys.
+ */
+export function createNoopPlaceholderResendCache() {
+  return {
+    get<T>(_key: string): T | undefined {
+      return true as unknown as T;
+    },
+    set<T>(_key: string, _value: T): void {
+      // no-op intencional
+    },
+    del(_key: string): void {
+      // no-op intencional
+    },
+    flushAll(): void {
+      // no-op intencional
+    },
+  };
 }
 
 /**
@@ -589,6 +615,7 @@ export class JaniaMatchBot {
         retryRequestDelayMs: 900,
         maxMsgRetryCount: 2,
         safeReactTimeoutMs: 25000,
+        placeholderResendBypassEnabled: true,
       },
       signalErrors: getSignalPatchDiagnostics(),
       pipeline: {
@@ -1943,6 +1970,7 @@ export class JaniaMatchBot {
         maxMsgRetryCount: 2, // 🛡️ Acota reintentos Signal para erradicar tormentas rate-overlimit en grupos (protege Infinix)
         retryRequestDelayMs: 900, // 🛡️ Agiliza cola global retryMutex sin saturar e2ee_stanza_queue del móvil (v34.76)
         msgRetryCounterCache: this.getMsgRetryCounterCache() as any,
+        placeholderResendCache: createNoopPlaceholderResendCache() as any,
         cachedGroupMetadata: async (jid: string) => this.getCachedGroupMetadata(jid),
         emitOwnEvents: true,
         patchMessageBeforeSending: async (message: any, recipientJids?: string[]) => {

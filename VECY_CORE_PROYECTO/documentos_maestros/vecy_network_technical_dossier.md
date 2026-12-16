@@ -330,6 +330,10 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
+### v34.79 — Bypass Nativo `placeholderResendCache` en Baileys 6.7.19 para Desbloquear Retries Signal
+
+- `server/_core/whatsapp-match.ts`: exporta `createNoopPlaceholderResendCache()` y lo inyecta en `makeWASocket({ placeholderResendCache })` para evitar el `await requestPlaceholderResend(msgKey)` sin `try/catch` de Baileys 6.7.19 que fallaba con `Error: bad-request (400)` en `sendPeerDataOperationMessage` / `assertSessions([meJid])`, bloqueaba 5 s `retryMutex` y abortaba `<receipt type="retry">` ante mensajes `CIPHERTEXT`; amplía `shouldTriggerCiphertextSessionAssert()` con `'no session record'` y reporta `placeholderResendBypassEnabled: true` en `e2eeShield` (`telemetryAndAlertsService.ts`, `baileysRetryPlaceholderShieldV34_79.test.ts`, `VECY_VERSION = "v34.79"`).
+
 ### v34.78 — Reacciones y Stickers 3D Exclusivos en Grupos Oficiales y DM
 
 - `server/_core/whatsapp-match.ts`: introduce `shouldAllowGroupReactionOrSticker()` y `isOfficialGroupJid()` en `safeReact()`, `FAST-REACT`, `MULTI-REACT`, `BUFFER-REACT` y `GROUP-STICKER`, dejando los grupos externos en captura 100 % silenciosa (sin emitir reacciones ni stickers) y preservando reacciones, moderación y stickers 3D en los 3 Grupos Oficiales y DMs (`officialOnlyReactionsAndStickersV34_78.test.ts`, `VECY_VERSION = "v34.78"`).
