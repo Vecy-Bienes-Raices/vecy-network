@@ -1,3 +1,9 @@
+### Recuperación Signal Completa (`maxMsgRetryCount: 5`) y `assertSessions` en DMs `CIPHERTEXT` (`v34.89.0`) — 2026-12-16
+
+- Diagnosticado con `/api/admin/whatsapp-diagnostics` en vivo en Contabo (`v34.88.0` conectada, `isReady: true`, `totalDisconnects: 0`): `maxMsgRetryCount: 2` cortaba el ciclo de reintentos Signal antes de enviar el segundo `<receipt type="retry">` con `<keys>` tras `No matching sessions` + purga, y `assertSessions` ante `CIPHERTEXT` solo corría si `stubChat.endsWith('@g.us')`, excluyendo DMs privados como los de **Marcela Bermúdez (`225309773279462@lid`, `14:20–14:23`)**.
+- Actualizados en `server/_core/whatsapp-match.ts`: `maxMsgRetryCount: 5`, `retryRequestDelayMs: 400` (seguro gracias a `placeholderResendBypassEnabled: true` de `v34.79` que evita PDO al Infinix), `resolveCiphertextAssertTarget()` habilitado para grupos y DMs (`@lid`/`@s.whatsapp.net`) bajo cooldown de 10 min, y `formatBaileysLogArgs` mostrando `err.message` real en `SessionError`.
+- Actualizadas aserciones en `regression.test.ts` (Suite 222), `whatsappSignalLayerAndDiagnosticsV34_76.test.ts` y `baileysRetryPlaceholderShieldV34_79.test.ts`; creada `signalRetryAndDmCiphertextRecoveryV34_89.test.ts` (`3` pruebas `$0 COP`), `VECY_VERSION = "v34.89"`, `package.json` `34.89.0`.
+
 ### Erradicación de Sesiones Signal Zombi de 31 Bytes en `.baileys_auth` (`v34.88.0`) — 2026-12-16
 
 - Diagnosticado con logs reales en Contabo el motivo por el cual las 2 ofertas de **Marcela Bermúdez (`225309773279462@lid` / `573057001765`)** en el Grupo 1 oficial (`13:50–13:51`) no recibieron reacción ni entraron: `libsignal` (`patchSignal.ts` -> `deleteAllSessions()`) dejaba archivos `session-*.json` vacíos de 31 bytes (`{"_sessions":{},"version":"v1"}` — `33` hallados en `.baileys_auth/`), y `state.keys.get` en `server/_core/whatsapp-match.ts` devolvía ese objeto truthy al comprobar `sessionKeys.length > 0`, bloqueando `assertSessions` e impidiendo obtener PreKeys nuevas.

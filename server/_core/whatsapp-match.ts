@@ -340,8 +340,29 @@ const CIPHERTEXT_ASSERT_COOLDOWN_MS = 10 * 60 * 1000;
 const CIPHERTEXT_ASSERT_MAX_ENTRIES = 1000;
 
 /**
- * Determina si un stub CIPHERTEXT en grupo justifica un refresco puntual de sesión Signal
- * (con cooldown de 10 minutos por participante para no generar tormentas en el teléfono principal).
+ * Resuelve el JID objetivo para refrescar sesión (`assertSessions`) ante un stub CIPHERTEXT:
+ * - En grupos (`@g.us`): utiliza `stubParticipant`.
+ * - En DMs privados (`@lid` o `@s.whatsapp.net`): utiliza `stubChat` directamente.
+ * - Ignora `status@broadcast` y canales `@newsletter`.
+ */
+export function resolveCiphertextAssertTarget(stubChat: string, stubParticipant?: string): string {
+  const cleanChat = cleanJid(stubChat || '');
+  if (!cleanChat || cleanChat.includes('status@broadcast') || cleanChat.endsWith('@newsletter')) {
+    return '';
+  }
+  if (cleanChat.endsWith('@g.us')) {
+    const cleanPart = cleanJid(stubParticipant || '');
+    return cleanPart && !cleanPart.endsWith('@g.us') ? cleanPart : '';
+  }
+  if (cleanChat.endsWith('@lid') || cleanChat.endsWith('@s.whatsapp.net')) {
+    return cleanChat;
+  }
+  return '';
+}
+
+/**
+ * Determina si un stub CIPHERTEXT (en grupo o DM) justifica un refresco puntual de sesión Signal
+ * (con cooldown de 10 minutos por remitente para no generar tormentas en el teléfono principal).
  */
 export function shouldTriggerCiphertextSessionAssert(
   participantJid: string,
@@ -729,8 +750,8 @@ export class JaniaMatchBot {
         emptyEncStanzasDroppedCount: this.emptyEncStanzasDroppedCount,
         encryptEmptyFallbackCount: this.encryptEmptyFallbackCount,
         lastEmptyEncFilteredAt: this.lastEmptyEncFilteredAt,
-        retryRequestDelayMs: 900,
-        maxMsgRetryCount: 2,
+        retryRequestDelayMs: 400,
+        maxMsgRetryCount: 5,
         safeReactTimeoutMs: 25000,
         placeholderResendBypassEnabled: true,
       },
@@ -2039,7 +2060,17 @@ export class JaniaMatchBot {
       const formatBaileysLogArgs = (args: any[]) => {
         try {
           return args
-            .map((a) => (typeof a === 'string' ? a : a?.message || (typeof a === 'object' ? JSON.stringify(a).slice(0, 180) : String(a))))
+            .map((a) => {
+              if (typeof a === 'string') return a;
+              if (a && typeof a === 'object') {
+                if (a.err?.message) {
+                  return JSON.stringify({ ...a, errMessage: String(a.err.message) }).slice(0, 220);
+                }
+                if (a.message) return String(a.message);
+                return JSON.stringify(a).slice(0, 180);
+              }
+              return String(a);
+            })
             .join(' ')
             .slice(0, 260);
         } catch {
@@ -2078,8 +2109,8 @@ export class JaniaMatchBot {
         connectTimeoutMs: 90000, // Aumentado a 90s para conexiones lentas
         defaultQueryTimeoutMs: 90000,
         keepAliveIntervalMs: 20000, // Ping Keep-Alive de WebSocket cada 20 segundos
-        maxMsgRetryCount: 2, // 🛡️ Acota reintentos Signal para erradicar tormentas rate-overlimit en grupos (protege Infinix)
-        retryRequestDelayMs: 900, // 🛡️ Agiliza cola global retryMutex sin saturar e2ee_stanza_queue del móvil (v34.76)
+        maxMsgRetryCount: 5, // 🛡️ Permite ciclo completo de retry + <keys> sin PDO al móvil (placeholderResendBypass v34.79)
+        retryRequestDelayMs: 400, // 🛡️ Agiliza cola global retryMutex manteniendo protegido el móvil (v34.89)
         msgRetryCounterCache: this.getMsgRetryCounterCache() as any,
         placeholderResendCache: createNoopPlaceholderResendCache() as any,
         cachedGroupMetadata: async (jid: string) => this.getCachedGroupMetadata(jid),
@@ -2561,13 +2592,14 @@ export class JaniaMatchBot {
             }
             this.recordUpsertTrace(stubChat, 'CIPHERTEXT', stubParams || 'sin detalle');
             const stubParticipant = cleanJid(msg.key?.participant || (msg as any)?.participant || '');
+            const stubTarget = resolveCiphertextAssertTarget(stubChat, stubParticipant);
             if (
-              stubChat.endsWith('@g.us') &&
+              stubTarget &&
               typeof (this.sock as any)?.assertSessions === 'function' &&
-              shouldTriggerCiphertextSessionAssert(stubParticipant, stubParams, this.ciphertextAssertCooldownMap)
+              shouldTriggerCiphertextSessionAssert(stubTarget, stubParams, this.ciphertextAssertCooldownMap)
             ) {
               this.ciphertextAssertSessionsCount++;
-              (this.sock as any).assertSessions([stubParticipant], true).catch(() => {});
+              (this.sock as any).assertSessions([stubTarget], true).catch(() => {});
             }
           } else {
             this.skippedProtocolOrReactionCount++;

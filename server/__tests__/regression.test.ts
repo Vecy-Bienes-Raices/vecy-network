@@ -16023,7 +16023,7 @@ A: BANCO DE BOGOTA
 
       bot.sock = null;
       const src = fs.readFileSync("server/_core/whatsapp-match.ts", "utf-8");
-      expect(src).toContain("maxMsgRetryCount: 2");
+      expect(src).toContain("maxMsgRetryCount: 5");
       expect(src).toContain("BACKOFF_SCHEDULE_MS");
       expect(src).toContain("authKeyMemoryCache");
       expect(src).toContain("reactionMessage");

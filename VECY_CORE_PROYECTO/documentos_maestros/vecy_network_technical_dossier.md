@@ -330,6 +330,10 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
+### v34.89 — Recuperación Signal Completa (`maxMsgRetryCount: 5`) y `assertSessions` en DMs `CIPHERTEXT`
+
+- `server/_core/whatsapp-match.ts`: restablece `maxMsgRetryCount: 5` y `retryRequestDelayMs: 400` (protegido contra PDOs al móvil por `placeholderResendCache` de `v34.79`), añade `resolveCiphertextAssertTarget()` para habilitar `assertSessions([target], true)` en DMs privados además de grupos bajo cooldown de 10 min, y expone `errMessage` real en `formatBaileysLogArgs` (`signalRetryAndDmCiphertextRecoveryV34_89.test.ts`, `VECY_VERSION = "v34.89"`).
+
 ### v34.88 — Erradicación de Sesiones Signal Zombi de 31 Bytes en `.baileys_auth`
 
 - `server/_core/whatsapp-match.ts`: agrega `sanitizeSessionRecordOnRead()`, `normalizeSessionWritePayload()` y `purgeZombieEmptySessionFiles()` para impedir que archivos `session-*.json` de 31B (`{"_sessions":{},"version":"v1"}`) queden como truthy bloqueando `assertSessions` tras `deleteAllSessions()`, y fuerza `assertSessions([stubParticipant], true)` en `CIPHERTEXT` bajo cooldown de 10 min (`zombieSignalSessionPurgeV34_88.test.ts`, `VECY_VERSION = "v34.88"`).

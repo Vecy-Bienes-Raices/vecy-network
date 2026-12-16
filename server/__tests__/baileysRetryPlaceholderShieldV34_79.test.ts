@@ -108,8 +108,8 @@ describe("v34.79: Bypass nativo placeholderResendCache para desbloquear retries 
     const socketBlock = src.slice(socketStart, socketStart + 2500);
 
     expect(socketBlock).toContain("placeholderResendCache: createNoopPlaceholderResendCache() as any");
-    expect(socketBlock).toContain("maxMsgRetryCount: 2");
-    expect(socketBlock).toContain("retryRequestDelayMs: 900");
+    expect(socketBlock).toContain("maxMsgRetryCount: 5");
+    expect(socketBlock).toContain("retryRequestDelayMs: 400");
     expect(socketBlock).toContain("filterParticipantsWithOpenSignalSessions");
     expect(src).toContain("shouldAllowGroupReactionOrSticker");
 

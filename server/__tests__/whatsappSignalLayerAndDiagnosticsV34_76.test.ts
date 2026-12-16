@@ -108,8 +108,8 @@ describe("v34.76: Capa real Baileys Signal pre-cifrado, safeReact y diagnóstico
 
   it("4. janiaMatchBot y getWhatsAppAndIngestionDiagnostics exponen parámetros seguros y conteos de hoy", async () => {
     const botDiag = janiaMatchBot.getSignalAndPipelineDiagnostics();
-    expect(botDiag.e2eeShield.retryRequestDelayMs).toBe(900);
-    expect(botDiag.e2eeShield.maxMsgRetryCount).toBe(2);
+    expect(botDiag.e2eeShield.retryRequestDelayMs).toBe(400);
+    expect(botDiag.e2eeShield.maxMsgRetryCount).toBe(5);
     expect(botDiag.e2eeShield.safeReactTimeoutMs).toBe(25000);
     expect(typeof botDiag.pipeline.ciphertextStubCount).toBe("number");
     expect(typeof botDiag.pipeline.reactionsDeliveredCount).toBe("number");

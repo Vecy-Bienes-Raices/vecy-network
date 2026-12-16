@@ -184,7 +184,10 @@ es, cotizaciones y contratación personalizada con Eduardo y Jani en VECY BIENES
 - **Prohibición Absoluta de Duplicar o Forzar Saludos**: JAMÁS volver a reenviar manualmente o forzar un segundo saludo si ya se emitió uno en una conversación. Lo que quedó, quedó.
 - **Preservación de la Identidad de IA Pura**: Forzar correcciones o dobles saludos hace que JanIA se perciba como un bot rígido o manipulado externamente. JanIA debe operar con autonomía orgánica total, esperando siempre la respuesta del usuario para continuar la conversación con fluidez y naturalidad.
 
-## 🔖 VERSIÓN EN PRODUCCIÓN: v34.88 — Diciembre 2026
+## 🔖 VERSIÓN EN PRODUCCIÓN: v34.89 — Diciembre 2026
+- **v34.89.0 (`v34.89`):** **Recuperación Signal Completa (`maxMsgRetryCount: 5`, `retryRequestDelayMs: 400`) y `assertSessions` en DMs `CIPHERTEXT` (`whatsapp-match.ts`, `signalRetryAndDmCiphertextRecoveryV34_89.test.ts`)** — Corrige el corte prematuro en el reintento #2 de Baileys 6.7.19 (donde `No session found` → `No matching sessions` + purga → `No session record` necesitaba completar reenvío con `<keys>` sin PDO al Infinix gracias a `v34.79`), habilita `resolveCiphertextAssertTarget()` también en DMs privados (`225309773279462@lid` a las `14:20–14:23`) bajo cooldown de 10 min, y expone `err.message` en `[BAILEYS-INTERNAL-ERROR]` (`signalRetryAndDmCiphertextRecoveryV34_89.test.ts`).
+
+### v34.88 — Diciembre 2026
 - **v34.88.0 (`v34.88`):** **Erradicación de Sesiones Signal Zombi de 31 Bytes en `.baileys_auth` (`whatsapp-match.ts`, `zombieSignalSessionPurgeV34_88.test.ts`)** — Resuelve el bloqueo `failed to decrypt message` en Grupo 1 (caso Marcela Bermúdez `225309773279462.0`) y otros grupos: al purgar sesiones rotas tras `Bad MAC` / `No matching sessions`, `useMultiFileAuthState` escribía archivos `session-*.json` de 31B (`{"_sessions":{},"version":"v1"}`, 33 acumulados en producción) que `state.keys.get` aceptaba como válidos. Incorpora `sanitizeSessionRecordOnRead()`, `normalizeSessionWritePayload()` y `purgeZombieEmptySessionFiles()`, más `assertSessions([stubParticipant], true)` bajo cooldown de 10 min (`zombieSignalSessionPurgeV34_88.test.ts`).
 
 ### v34.87 — Diciembre 2026

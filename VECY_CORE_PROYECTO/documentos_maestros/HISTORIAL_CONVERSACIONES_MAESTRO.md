@@ -7,6 +7,12 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 📅 [2026-12-16] — JanIA v34.89: Recuperación Signal Completa (`maxMsgRetryCount: 5`) y `assertSessions` en DMs `CIPHERTEXT` (`v34.89` - `34.89.0`)
+
+1. **Solicitud de Eduardo A. Rivera:** Compartió captura del DM de **Marcela Bermúdez (`14:20–14:23`)** pidiendo `9534117 verificar cc` sin respuesta de JanIA, sospechando que Baileys estuviera caído o desconectado.
+2. **Auditoría en vivo (`/api/admin/whatsapp-diagnostics` en Contabo):** El socket seguía conectado (`isReady: true`, `totalDisconnects: 0`, `ZOMBIE_FILES=0`), pero **50 de 68 eventos** caían en `CIPHERTEXT` porque `maxMsgRetryCount: 2` abortaba la negociación de llaves antes del reintento con `<keys>`, y `assertSessions` tras `CIPHERTEXT` filtraba `stubChat.endsWith('@g.us')` dejando fuera todos los DMs privados.
+3. **Corrección (`v34.89.0`):** Restablecidos `maxMsgRetryCount: 5` y `retryRequestDelayMs: 400` en `server/_core/whatsapp-match.ts` (seguro frente al Infinix gracias al bypass de `placeholderResendCache` de `v34.79`), creado `resolveCiphertextAssertTarget()` para cubrir también DMs bajo cooldown de 10 min, y enriquecido `formatBaileysLogArgs` con `err.message`. Validado con `signalRetryAndDmCiphertextRecoveryV34_89.test.ts` (`3` pruebas `$0 COP`), suites `v34.76`/`v34.77`/`v34.79`/`v34.88`/`Suite 222`, `npm run check`, `npm run build` y Contabo.
+
 ### 📅 [2026-12-16] — JanIA v34.88: Erradicación de Sesiones Signal Zombi de 31 Bytes en `.baileys_auth` (`v34.88` - `34.88.0`)
 
 1. **Solicitud de Eduardo A. Rivera:** Reportó con captura de WhatsApp que Marcela Bermúdez publicó dos casas en venta (Yerbabuena y Chía, `13:50–13:51`) en el Grupo 1 oficial y JanIA no reaccionó ni extrajo las fichas.
