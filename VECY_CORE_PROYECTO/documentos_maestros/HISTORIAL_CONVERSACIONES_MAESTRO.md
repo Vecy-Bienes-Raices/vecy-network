@@ -7,6 +7,15 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 📅 [2026-12-16] — JanIA v34.84: Paridad Total Mesa de Coincidencias ↔ WhatsApp (`#M16453`–`#M16455` Reales y Buscador `#M...`) (`v34.84` - `34.84.0`)
+
+1. **Solicitud de Eduardo A. Rivera:** Reportó con capturas de WhatsApp y `/admin` que JanIA había alertado el lunes al Grupo 1 los códigos `#M16454`, `#M16455` y `#M16453` para Diego Gómez, pero al buscarlos en **`Coincidencias`** (`/admin`) aparecía `"No se encontraron coincidencias"` y solo mostraba `6` matches totales, exigiendo garantías de que JanIA reporte matches reales y existentes.
+2. **Auditoría empírica en PostgreSQL y `AdminMatches.tsx`:**
+   - Se comprobó que `#M16453` (`88.75%`), `#M16454` (`92.49%`) y `#M16455` (`91.24%`) **SÍ son matches reales** en la tabla `propertyMatches` sobre la oferta `#6084` (La Cabrera, 270 m², `$13.45M + $2.55M admin`), pero **4 bugs del filtro de pantalla** en `AdminMatches.tsx` estaban ocultando esos y otros matches vigentes en `0%` (`6` visibles de `24` en BD).
+3. **Corrección aplicada (`v34.84.0`):**
+   - `client/src/components/admin/AdminMatches.tsx`: protegido `normalizeNegocio` contra comisiones `*50/50 - MACLAG*` sin señal de permuta y arriendos con `admón incluida`; sumado `canon + admin` al evaluar presupuesto y coherencia financiera/área; habilitada coincidencia de barrio padre (`Chicó`) frente a sub-sector válido (`Chicó Norte`) preservando `Chicó Navarra` y sub-calificadores opuestos; indexado `#m${match.id}` con `matchesAdminMatchCodeSearch()` haciendo visible cualquier `#M...` buscado sin bloqueo por pestaña.
+4. **Pruebas y verificación:** Creada `server/__tests__/adminMatchesParityAndRentScoringV34_84.test.ts` (`5` pruebas `$0 COP`); validado junto a `perfect_100_match.test.ts`, `npm run check`, suite completa `NODE_ENV=test`, `npm run build` y verificado en Contabo VPS.
+
 ### 📅 [2026-12-16] — JanIA v34.83: Botón «Ver contenido» con Imagen/Video Grande y Vista Previa Completa de Capítulos en «Portero IA y Bolsa» (`v34.83` - `34.83.0`)
 
 1. **Solicitud de Eduardo A. Rivera:** Pidió agregar el botón **«Ver contenido»** con imagen o video en grande dentro de **`Portero IA y Bolsa`** (`/admin`) para poder inspeccionar por adelantado el contenido completo (Canal Oficial, Grupos 1–3 y encuestas) de cada uno de los 10 capítulos de la Serie Evolutiva, y solicitó aclaración sencilla sobre PostgreSQL, el caché de 45 s y el ritmo de captación real tras resolver `v34.79`–`v34.82`.

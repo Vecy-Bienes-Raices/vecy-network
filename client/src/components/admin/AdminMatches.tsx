@@ -113,6 +113,25 @@ function getTransactionLabel(type: string | null | undefined): string {
   return m[clean] || type;
 }
 
+/**
+ * Detecta búsquedas explícitas por código #M... / M... en la Mesa de Coincidencias
+ * para localizar un match exacto sin depender de la pestaña o filtro activo.
+ */
+export function matchesAdminMatchCodeSearch(
+  searchRaw: string,
+  matchId: number | string,
+): { isExactCodeQuery: boolean; matches: boolean } {
+  const trimmed = String(searchRaw || "").trim().toLowerCase();
+  const codeMatch = trimmed.match(/^#?m\s*(\d+)$/i);
+  if (!codeMatch) {
+    return { isExactCodeQuery: false, matches: false };
+  }
+  return {
+    isExactCodeQuery: true,
+    matches: Number(codeMatch[1]) === Number(matchId),
+  };
+}
+
 function isPropertyDualOffer(prop: any): boolean {
   if (!prop) return false;
   const pType = (prop.transactionType || "").toLowerCase();
@@ -803,23 +822,38 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
     const cleanVal = (val || "").toLowerCase().trim();
     
     if (cleanRaw.includes("arriendo con opci") || cleanRaw.includes("rent to own") || cleanVal.includes("arriendo_con_opcion_de_compra")) return "arriendo_con_opcion_de_compra";
-    
-    // Detección de proporciones porcentuales de permuta
-    if (cleanRaw.includes("50%") || cleanRaw.includes("50/50") || cleanRaw.includes("50 / 50") || cleanRaw.includes("mitad")) return "venta_permuta_50_50";
-    if (cleanRaw.includes("60%") || cleanRaw.includes("60/40") || cleanRaw.includes("60 / 40")) return "venta_permuta_60_40";
-    if (cleanRaw.includes("70%") || cleanRaw.includes("70/30") || cleanRaw.includes("70 / 30")) return "venta_permuta_70_30";
-    if (cleanRaw.includes("80%") || cleanRaw.includes("80/20") || cleanRaw.includes("80 / 20")) return "venta_permuta_80_20";
-    if (cleanRaw.includes("90%") || cleanRaw.includes("90/10") || cleanRaw.includes("90 / 10")) return "venta_permuta_90_10";
-    if (cleanRaw.includes("10%") || cleanRaw.includes("10/90") || cleanRaw.includes("10 / 90")) return "venta_permuta_10_90";
-    if (cleanRaw.includes("20%") || cleanRaw.includes("20/80") || cleanRaw.includes("20 / 80")) return "venta_permuta_20_80";
-    if (cleanRaw.includes("30%") || cleanRaw.includes("30/70") || cleanRaw.includes("30 / 70")) return "venta_permuta_30_70";
-    if (cleanRaw.includes("40%") || cleanRaw.includes("40/60") || cleanRaw.includes("40 / 60")) return "venta_permuta_40_60";
 
-    if (cleanRaw.includes("venpermuto") || cleanRaw.includes("venta permuta") || cleanRaw.includes("venta-permuta") || cleanRaw.includes("recibe permuta") || cleanRaw.includes("recibo menor valor") || cleanRaw.includes("permuto") || cleanRaw.includes("permuta")) return "venta_permuta";
+    // Solo interpretar proporciones (50/50, 60/40, etc.) como permuta cuando exista señal real de permuta;
+    // jamás confundir acuerdos de comisión compartida entre colegas (ej. "*50/50 - MACLAG*") con permuta.
+    const hasExplicitPermutaSignal =
+      /\b(?:permuta|permuto|permutas|permutamos|venpermuto|venta\s*permuta|venta-permuta|recibe\s+permuta|recibo\s+permuta|recibe\s+menor|recibo\s+menor|recibe\s+inmueble|recibo\s+inmueble|recibe\s+veh[ií]culo|recibo\s+veh[ií]culo|parte\s+de\s+pago|encime|pelo\s+a\s+pelo)\b/i.test(cleanRaw) ||
+      cleanVal.includes("permuta");
+
+    if (hasExplicitPermutaSignal) {
+      if (cleanRaw.includes("50%") || cleanRaw.includes("50/50") || cleanRaw.includes("50 / 50") || cleanRaw.includes("mitad")) return "venta_permuta_50_50";
+      if (cleanRaw.includes("60%") || cleanRaw.includes("60/40") || cleanRaw.includes("60 / 40")) return "venta_permuta_60_40";
+      if (cleanRaw.includes("70%") || cleanRaw.includes("70/30") || cleanRaw.includes("70 / 30")) return "venta_permuta_70_30";
+      if (cleanRaw.includes("80%") || cleanRaw.includes("80/20") || cleanRaw.includes("80 / 20")) return "venta_permuta_80_20";
+      if (cleanRaw.includes("90%") || cleanRaw.includes("90/10") || cleanRaw.includes("90 / 10")) return "venta_permuta_90_10";
+      if (cleanRaw.includes("10%") || cleanRaw.includes("10/90") || cleanRaw.includes("10 / 90")) return "venta_permuta_10_90";
+      if (cleanRaw.includes("20%") || cleanRaw.includes("20/80") || cleanRaw.includes("20 / 80")) return "venta_permuta_20_80";
+      if (cleanRaw.includes("30%") || cleanRaw.includes("30/70") || cleanRaw.includes("30 / 70")) return "venta_permuta_30_70";
+      if (cleanRaw.includes("40%") || cleanRaw.includes("40/60") || cleanRaw.includes("40 / 60")) return "venta_permuta_40_60";
+      return "venta_permuta";
+    }
+
     if (cleanRaw.includes("venta o arriendo") || cleanRaw.includes("vendo o arriendo") || cleanRaw.includes("venta/arriendo")) return "venta_o_arriendo";
     
     // Señales explícitas de arriendo en el texto original (Ground Truth del texto)
-    const isExplicitRentText = /\b(?:arriendo|arriendos|alquilo|alquilar|alquiler|en renta|para renta|renta|canon|para tomar ya|tomar ya|toma ya|para tomar de inmediato|toma inmediata|toma de inmediato|para tomar|para alquilar|para arrendar|en arriendo)\b/i.test(cleanRaw) && !cleanRaw.includes("para inversionista") && !cleanRaw.includes("para compra") && !cleanRaw.includes("compro");
+    const hasAdminIncludedRentCue =
+      /(?:incluida\s+(?:la\s+)?adm[oó]n|adm[oó]n\s+incluida|administraci[oó]n\s+incluida|con\s+(?:la\s+)?adm[oó]n|con\s+admin\b)/i.test(cleanRaw) &&
+      !/\b(?:vendo|vende|se\s+vende|compra|compro|compramos|para\s+compra|en\s+venta|venta)\b/i.test(cleanRaw);
+    const isExplicitRentText =
+      ((/\b(?:arriendo|arriendos|alquilo|alquilar|alquiler|en renta|para renta|renta|canon|para tomar ya|tomar ya|toma ya|para tomar de inmediato|toma inmediata|toma de inmediato|para tomar|para alquilar|para arrendar|en arriendo)\b/i.test(cleanRaw) ||
+        hasAdminIncludedRentCue) &&
+        !cleanRaw.includes("para inversionista") &&
+        !cleanRaw.includes("para compra") &&
+        !cleanRaw.includes("compro"));
     if (isExplicitRentText) return "arriendo";
 
     if (cleanVal.includes("arriendo") || cleanVal.includes("renta") || cleanVal.includes("alquiler")) return "arriendo";
@@ -1058,6 +1092,7 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
     const reqHasQual = SUB_CALIFICADORES.some(q => rn.includes(q));
     const propHasQual = SUB_CALIFICADORES.some(q => pn.includes(q));
     if (reqHasQual && propHasQual && rn !== pn) return false;
+    if (!reqHasQual && propHasQual && pn.includes(rn)) return true;
     return (rn.includes(pn) || pn.includes(rn)) && !SUB_CALIFICADORES.some(q => rn.includes(q) !== pn.includes(q));
   };
 
@@ -1446,7 +1481,29 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
 
   const showSalePrice = propSalePrice > 0 || reqSaleBudget > 0 || !isReqRentMatch || isDualBiz;
   const showRentPrice = propRentPrice > 0 || reqRentBudget > 0 || isReqRentMatch || isPropPureRent || isDualBiz;
-  let propAdminFee = parseSafePrice(prop.adminFee, prop.rawText);
+  const propAdminInfo = parseAdminFee(prop.rawText || "");
+  const isPropAdminIncluded = propAdminInfo.isIncluded || propTextLower.includes("incluida la administraci") || propTextLower.includes("incluida administraci") || propTextLower.includes("admon incluida") || propTextLower.includes("administracion incluida") || propTextLower.includes("con admon") || propTextLower.includes("con administración");
+  let propAdminFee = parseSafePrice(prop.adminFee, prop.rawText) || propAdminInfo.fee || 0;
+
+  const reqAdminInfoEarly = parseAdminFee(req.rawText || "");
+  const isReqAdminIncludedEarly =
+    reqAdminInfoEarly.isIncluded ||
+    reqTextLower.includes("incluida la administraci") ||
+    reqTextLower.includes("incluida administraci") ||
+    reqTextLower.includes("incluida admon") ||
+    reqTextLower.includes("incluida admón") ||
+    reqTextLower.includes("admon incluida") ||
+    reqTextLower.includes("admón incluida") ||
+    reqTextLower.includes("con admon") ||
+    reqTextLower.includes("con admón") ||
+    reqTextLower.includes("con admin") ||
+    reqTextLower.includes("administracion incluida") ||
+    reqTextLower.includes("administración incluida");
+
+  const effectivePropRentForEval =
+    isReqAdminIncludedEarly && !isPropAdminIncluded && propAdminFee > 0 && propRentPrice > 0
+      ? propRentPrice + propAdminFee
+      : propRentPrice;
 
   // Extracción temprana de metraje de oferta y requerimiento para evaluar coherencia de segmento financiero (Doctrina v31.90)
   let areaR = parseFloat(req.areaMin || req.areaMinimaM2 || "0");
@@ -1497,7 +1554,7 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
 
   const segmentRentCheck = checkFinancialSegmentCoherence({
     budgetMax: reqRentBudget,
-    offeredPrice: propRentPrice,
+    offeredPrice: effectivePropRentForEval,
     offeredArea: areaP,
     isSale: false,
     budgetMin: reqSaleMinBudget
@@ -1532,24 +1589,27 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
   }
 
   // Evaluación Fila 2: Canon de Arriendo
-  const propAdminInfo = parseAdminFee(prop.rawText || "");
-  const isPropAdminIncluded = propAdminInfo.isIncluded || propTextLower.includes("incluida la administraci") || propTextLower.includes("incluida administraci") || propTextLower.includes("admon incluida") || propTextLower.includes("administracion incluida") || propTextLower.includes("con admon") || propTextLower.includes("con administración");
   const propRentSuffix = propAdminInfo.requiresInquiry ? " + Admin" : (isPropAdminIncluded ? " (Inc. Adm)" : "");
   let reqRentLabel = (!isReqRentMatch && !isDualBiz) ? "N/A (Búsqueda de Venta)" : (isReqOpenBudget ? "Presupuesto Abierto" : (reqRentBudget > 0 ? formatCOP(reqRentBudget) : "Flexible / Presupuesto Abierto"));
-  let propRentLabel = propRentPrice > 0 ? `${formatCOP(propRentPrice)}${propRentSuffix}` : ((isPropPureVenta && !isDualBiz) ? "N/A (Inmueble en Venta)" : "N/E (Consultar)");
+  const usesCombinedRentTotal = effectivePropRentForEval > propRentPrice && isReqAdminIncludedEarly;
+  let propRentLabel = propRentPrice > 0
+    ? (usesCombinedRentTotal
+        ? `${formatCOP(propRentPrice)} + Admin (${formatCOP(effectivePropRentForEval)} total)`
+        : `${formatCOP(propRentPrice)}${propRentSuffix}`)
+    : ((isPropPureVenta && !isDualBiz) ? "N/A (Inmueble en Venta)" : "N/E (Consultar)");
 
   let rentS: MatchStatus = "neutral";
   if (!isReqRentMatch && !isDualBiz) {
     rentS = "exact";
   } else if (isReqOpenBudget) {
     rentS = propRentPrice > 0 ? "warn" : "neutral";
-  } else if (reqRentBudget > 0 && propRentPrice > 0) {
+  } else if (reqRentBudget > 0 && effectivePropRentForEval > 0) {
     if (!segmentRentCheck.isCompatible) {
       rentS = "missing"; // Guillotina Inflexible por desproporción de segmento en arriendo (Doctrina v31.105)
-      propRentLabel = `${formatCOP(propRentPrice)}${propRentSuffix} (Inferior al piso financiero: ${Math.round((propRentPrice / reqRentBudget) * 100)}% del canon)`;
-    } else if (propRentPrice <= reqRentBudget) {
-      rentS = "exact"; // Coincide dentro del canon presupuestado
-    } else if (propRentPrice <= reqRentBudget * 1.10) {
+      propRentLabel = `${formatCOP(effectivePropRentForEval)}${propRentSuffix} (Inferior al piso financiero: ${Math.round((effectivePropRentForEval / reqRentBudget) * 100)}% del canon)`;
+    } else if (effectivePropRentForEval <= reqRentBudget) {
+      rentS = "exact"; // Coincide dentro del canon presupuestado (incluyendo admin si el cliente pidió total con admin)
+    } else if (effectivePropRentForEval <= reqRentBudget * 1.10) {
       rentS = "warn";  // Diferencia negociable (+10% margen)
     } else {
       rentS = isDualBiz && propSalePrice > 0 && reqRentBudget > 0 && propSalePrice <= reqRentBudget ? "warn" : "missing";
@@ -1563,10 +1623,10 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
   }
 
   // 5. Cuota de Administración (Valor admin)
-  propAdminFee = parseSafePrice(prop.adminFee, prop.rawText);
+  propAdminFee = parseSafePrice(prop.adminFee, prop.rawText) || propAdminInfo.fee || 0;
 
-  const reqAdminInfo = parseAdminFee(req.rawText || "");
-  const isReqAdminIncluded = reqAdminInfo.isIncluded || reqTextLower.includes("incluida la administraci") || reqTextLower.includes("incluida administraci") || reqTextLower.includes("admon incluida") || reqTextLower.includes("con admon incluida") || reqTextLower.includes("administracion incluida");
+  const reqAdminInfo = reqAdminInfoEarly;
+  const isReqAdminIncluded = isReqAdminIncludedEarly;
   let reqAdminMax = parseSafePrice((req as any).adminFeeMax || (req as any).adminFee, req.rawText);
   if (reqAdminMax <= 0 && reqAdminInfo.fee) {
     reqAdminMax = reqAdminInfo.fee;
@@ -1600,7 +1660,20 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
     if (isPropAdminIncluded) {
       adminS = "exact";
     } else if (propAdminFee > 0) {
-      adminS = "missing"; // 🔴 Exige que vaya incluida en el canon y la oferta cobra administración aparte
+      if (reqRentBudget > 0 && propRentPrice > 0) {
+        const combinedRentTotal = propRentPrice + propAdminFee;
+        if (combinedRentTotal <= reqRentBudget) {
+          adminS = "exact";
+          propAdminLabel = `${formatCOP(propAdminFee)} / mes (Total ${formatCOP(combinedRentTotal)} dentro de ppto)`;
+        } else if (combinedRentTotal <= reqRentBudget * 1.10) {
+          adminS = "warn";
+          propAdminLabel = `${formatCOP(propAdminFee)} / mes (Total ${formatCOP(combinedRentTotal)} negociable)`;
+        } else {
+          adminS = "missing"; // Excede el presupuesto total canon + admin
+        }
+      } else {
+        adminS = "missing"; // 🔴 Exige que vaya incluida en el canon y no hay forma de validar el total
+      }
     } else {
       adminS = "neutral";
     }
@@ -4534,7 +4607,7 @@ export default function AdminMatches() {
 
       seenMatchIds.add(match.id);
 
-      const matchIdStr = `m${match.id} #${match.id} ${match.id}`;
+      const matchIdStr = `#m${match.id} m${match.id} #${match.id} ${match.id}`;
       const propSearchStr = `${matchIdStr} ${property.id || ""} ${property.name || ""} ${property.rawText || ""} ${property.description || ""} ${property.city || ""} ${property.zone || ""} ${property.addressNeighborhood || ""} ${property.brokerName || ""} ${property.brokerPhone || ""} ${property.nombreUsuarioWhatsapp || ""} ${property.idUsuarioWhatsapp || ""} ${property.origenNombre || ""}`.toLowerCase();
       const reqSearchStr = `${requirement.id || ""} ${requirement.name || ""} ${requirement.rawText || ""} ${requirement.ciudadDeseada || ""} ${requirement.zonaDeseada || ""} ${requirement.addressNeighborhood || ""} ${requirement.brokerName || ""} ${requirement.brokerPhone || ""} ${requirement.nombreUsuarioWhatsapp || ""} ${requirement.idUsuarioWhatsapp || ""} ${requirement.origenNombre || ""}`.toLowerCase();
 
@@ -4555,6 +4628,11 @@ export default function AdminMatches() {
   const filteredMatches = useMemo(() => {
     const searchLower = (deferredSearchTerm || "").toLowerCase().trim();
     return processedMatches.filter((match) => {
+      const codeQuery = matchesAdminMatchCodeSearch(searchLower, match.id);
+      if (codeQuery.isExactCodeQuery) {
+        return codeQuery.matches;
+      }
+
       const displayScore = match._precomputedScore;
 
       // Filtro de Score

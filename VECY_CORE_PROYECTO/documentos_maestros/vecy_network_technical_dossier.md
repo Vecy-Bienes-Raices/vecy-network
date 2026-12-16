@@ -330,6 +330,10 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
+### v34.84 — Paridad Total Mesa de Coincidencias ↔ WhatsApp (Arriendos `canon + admin`, `50/50`, `Chicó` y Buscador `#M...`)
+
+- `client/src/components/admin/AdminMatches.tsx`: corrige `scoreRows()` exigiendo `hasExplicitPermutaSignal` antes de mapear `50/50` a `venta_permuta_50_50`, sumando `canon + admin` ante demandas `"con admin"` sin disparar falsos `"Inferior al piso financiero"` ni `"Área reducida"`, admitiendo barrio padre (`Chicó`) contra sub-sector válido (`Chicó Norte`) manteniendo intactos los bloqueos doctrinales (`Chicó Navarra`), e indexando `#m${match.id}` con `matchesAdminMatchCodeSearch()` (`adminMatchesParityAndRentScoringV34_84.test.ts`, `VECY_VERSION = "v34.84"`).
+
 ### v34.83 — Vista Previa Completa con Imagen/Video Grande en «Portero IA y Bolsa»
 
 - `server/_core/jania/evolutionSeriesCampaignService.ts`: amplía `getEvolutionSeriesStatus()` con `channelFullText`, `groupPreambleText`, `perGroupOverride` y `groupPoll`.

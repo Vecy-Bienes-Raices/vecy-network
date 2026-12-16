@@ -1,3 +1,12 @@
+### Paridad Total Mesa de Coincidencias ↔ WhatsApp (`v34.84.0`) — 2026-12-16
+
+- Diagnosticados los 4 bugs de `AdminMatches.tsx` que ocultaban `#M16453`, `#M16454`, `#M16455` (y otros arriendos/barrios reales ya guardados en PostgreSQL) dejando únicamente `6` de `24` matches visibles en **`Coincidencias`**:
+  1. `normalizeNegocio` interpretaba acuerdos de comisión `*50/50 - MACLAG*` como `Venta 50% / Permuta 50%` cuando faltaban señales de permuta, y no reconocía arriendos con `≤ $40M + admón incluida` si BD traía `"venta"`.
+  2. `scoreRows` evaluaba canon sin sumar administración cuando el cliente pedía `"canon con admin"`, generando falsos `"Inferior al piso financiero"` y `"Área reducida"`.
+  3. `matchBarrioExacto` rechazaba barrio padre (`"Chicó"`) frente a sub-sector válido (`"Chicó Norte"`), preservando ahora los bloqueos de `Chicó Navarra` y sub-calificadores opuestos.
+  4. El buscador indexaba `m16454` sin `#m16454`, y la pestaña activa ocultaba el código al buscarlo; añadido `matchesAdminMatchCodeSearch` y `#m${match.id}` con bypass de pestaña al buscar código exacto `#M...`.
+- Validado con `adminMatchesParityAndRentScoringV34_84.test.ts` (`5` pruebas `$0 COP`, `VECY_VERSION = "v34.84"`, `package.json` `34.84.0`).
+
 ### Botón «Ver contenido» con Imagen/Video Grande y Vista Previa Completa de la Serie Evolutiva (`v34.83.0`) — 2026-12-16
 
 - Ampliado `getEvolutionSeriesStatus()` en `evolutionSeriesCampaignService.ts` para exponer `channelFullText`, `groupPreambleText`, `perGroupOverride` y `groupPoll` de cada uno de los 10 capítulos de la Serie Evolutiva VECY.

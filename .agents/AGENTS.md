@@ -184,7 +184,10 @@ es, cotizaciones y contratación personalizada con Eduardo y Jani en VECY BIENES
 - **Prohibición Absoluta de Duplicar o Forzar Saludos**: JAMÁS volver a reenviar manualmente o forzar un segundo saludo si ya se emitió uno en una conversación. Lo que quedó, quedó.
 - **Preservación de la Identidad de IA Pura**: Forzar correcciones o dobles saludos hace que JanIA se perciba como un bot rígido o manipulado externamente. JanIA debe operar con autonomía orgánica total, esperando siempre la respuesta del usuario para continuar la conversación con fluidez y naturalidad.
 
-## 🔖 VERSIÓN EN PRODUCCIÓN: v34.83 — Diciembre 2026
+## 🔖 VERSIÓN EN PRODUCCIÓN: v34.84 — Diciembre 2026
+- **v34.84.0 (`v34.84`):** **Paridad Total Mesa de Coincidencias ↔ WhatsApp (`AdminMatches.tsx`)** — Corrige los 4 bugs en `scoreRows()` y en el buscador que ocultaban matches reales (`#M16453`, `#M16454`, `#M16455` de Diego Gómez y otros vigentes en PostgreSQL): exige señal explícita de permuta antes de interpretar `50/50` como `venta_permuta_50_50`, suma `canon + admin` frente a presupuestos con administración incluida sin disparar falsos `"Área reducida"`, admite barrio padre sin sub-calificador (`Chicó`) contra sub-sector válido (`Chicó Norte`) manteniendo bloqueos doctrinales (`Chicó Navarra`), e implementa `matchesAdminMatchCodeSearch()` (`#M...`) con bypass directo de pestaña (`adminMatchesParityAndRentScoringV34_84.test.ts`).
+
+### v34.83 — Diciembre 2026
 - **v34.83.0 (`v34.83`):** **Vista Previa Completa de los 10 Capítulos con Imagen/Video en Grande en «Portero IA y Bolsa» (`evolutionSeriesCampaignService.ts`, `AdminBolsaPilot.tsx`)** — Expone `channelFullText`, `groupPreambleText`, `perGroupOverride` y `groupPoll` desde `getEvolutionSeriesStatus()`, e incorpora el botón **«Ver contenido»** y un `<dialog>` nativo accesible (`vecy-native-modal`, `closedby="any"` + fallback Safari) con visualización grande de imagen `1:1` o reproductor MP4 (`Cap. 10`), textos completos de Canal y Grupos 1–3 y encuesta (`evolutionSeriesPreviewV34_83.test.ts`).
 
 ### v34.82 — Diciembre 2026
