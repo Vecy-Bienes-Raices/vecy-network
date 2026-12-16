@@ -167,6 +167,68 @@ export function hasLatestDmPdf(userId: string): boolean {
   return latestDmPdfMap.has(userId);
 }
 
+const FAKE_VECY_DOCUMENT_URL_SOURCE =
+  "(?:https?:\\/\\/)?(?:www\\.)?(?:vecygroup\\.com|vecy-bienes-raices\\.vercel\\.app|vecy\\.co)\\/documentos\\/[^\\s)\\]>\"']+";
+
+/**
+ * Elimina URLs alucinadas en `/documentos/...` de dominios propios de VECY que provocan 404.
+ */
+export function sanitizeFakeDocumentLinksInDmReply(
+  replyText: string,
+  options?: { hasAttachedPdf?: boolean }
+): string {
+  const raw = String(replyText || "");
+  if (!raw) return "";
+
+  const detectRe = new RegExp(FAKE_VECY_DOCUMENT_URL_SOURCE, "i");
+  if (!detectRe.test(raw)) return raw;
+
+  const mdLinkRe = new RegExp(`\\[([^\\]]+)\\]\\(\\s*${FAKE_VECY_DOCUMENT_URL_SOURCE}\\s*\\)`, "gi");
+  const bareUrlRe = new RegExp(FAKE_VECY_DOCUMENT_URL_SOURCE, "gi");
+  const downloadLineHintRe = /(?:descarga(?:r)?\s+(?:tu|el|este)?\s*documento|minuta_legal_|doc-vecy-|aquí\s+tienes\s+el\s+enlace|enlace\s+de\s+descarga|^\s*(?:📄|👉|🔗))/i;
+
+  const filteredLines: string[] = [];
+  for (const line of raw.split(/\r?\n/)) {
+    if (!detectRe.test(line)) {
+      filteredLines.push(line);
+      continue;
+    }
+
+    const strippedLine = line
+      .replace(mdLinkRe, "")
+      .replace(bareUrlRe, "")
+      .replace(/[*_`:\-–—]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+
+    // Si la línea era solo una línea de enlace/descarga del documento inventado, omitirla completa
+    if (!strippedLine || downloadLineHintRe.test(line) || strippedLine.length < 48) {
+      continue;
+    }
+    filteredLines.push(
+      line
+        .replace(mdLinkRe, "$1")
+        .replace(bareUrlRe, "")
+        .replace(/\(\s*\)/g, "")
+        .replace(/\s{2,}/g, " ")
+        .trim()
+    );
+  }
+
+  const cleaned = filteredLines
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+
+  if (cleaned) {
+    return cleaned;
+  }
+
+  return options?.hasAttachedPdf
+    ? "Aquí tienes tu documento oficial en PDF adjunto, listo para revisar y descargar directamente desde este chat. 🤝📄"
+    : "En VECY entregamos los documentos directamente en texto listo para copiar aquí en el chat o como archivo PDF adjunto (sin enlaces externos rotos). ¿Deseas que te envíe el texto aquí o el archivo PDF adjunto? 🤝📄";
+}
+
 export {
   setLatestDmSticker,
   popLatestDmSticker,
@@ -4596,7 +4658,7 @@ Aplica de inmediato tu superpoder proactivo para enamorarlo y fidelizarlo:
       `e) Si el usuario pide la ubicación GPS, mapa del sector o tarjeta de contacto oficial de VECY: Invoca 'enviar_ubicacion_mapa_gps' o 'enviar_tarjeta_contacto_vecy'.\n` +
       `f) Si el usuario envía SOLO un número suelto sin contexto ("79458979", "1018456789"): Pregúntale con calidez y naturalidad humana en UN solo renglón si desea consultar antecedentes de esa cédula/NIT o a qué trámite se refiere.\n` +
       `g) Apenas el usuario confirme en el siguiente turno ("sí", "dale", "por fa", "cédula", "1", "adelante", "procede"): Ejecuta la herramienta de inmediato usando el número que ya está en el historial de la conversación.\n` +
-      `h) Si el usuario consulta sobre redactar o hacer una CARTA, PREAVISO, NOTIFICACIÓN O MINUTA (terminación de arriendo Ley 820, solicitud de restitución/entrega de inmueble, carta de presentación de cliente, u otrosí): ¡Aprovecha de inmediato tu superpoder proactivo! Ofrécele redactarle y entregarle de una vez el documento en archivo PDF oficial membretado con código QR y guía de firma electrónica de VECY BIENES RAÍCES (100% GRATIS, $0 COP). Pídele con calidez los datos indispensables que hagan falta (nombres, cédulas, dirección del inmueble, fecha y motivo/cláusula) o, si ya los suministró, invoca en este mismo turno 'generar_documento_legal_pdf' para entregarle el PDF adjunto.\n` +
+      `h) Si el usuario consulta sobre redactar o hacer una CARTA, PREAVISO, NOTIFICACIÓN, RECLAMO, DESCARGOS O MINUTA (terminación de arriendo Ley 820, propiedad horizontal Ley 675, solicitud de restitución/entrega, carta de presentación u otrosí): Si es una carta o borrador editable donde el usuario deba rellenar un dato (como cédula) o copiar en correo/Word, entrégale primero el *texto completo listo para copiar aquí mismo en el chat* y ofrécele adjuntarle el PDF membretado si lo requiere en archivo. Cuando solicite el PDF (o pida corregir datos de un PDF previo), invoca obligatoriamente en este mismo turno la herramienta 'generar_documento_legal_pdf' para adjuntarle el archivo PDF oficial nativo en WhatsApp (100% GRATIS, $0 COP). PROHIBIDO TERMINANTEMENTE inventar enlaces web de descarga como https://vecygroup.com/documentos/... o códigos DOC-VECY-... sin haber ejecutado 'generar_documento_legal_pdf'.\n` +
       `i) PERSUASIÓN HUMANA Y CERO PLANTILLAS RÍGIDAS DE CALIFICACIÓN (DOCTRINA EDUARDO A. RIVERA — v33.89): PROHIBIDO TERMINANTEMENTE usar plantillas monótonas de 5 párrafos o afirmar falsamente que el usuario 'lleva semanas' usando el servicio. Adapta la invitación a calificar en Google (👉 https://g.page/r/CctNbwU6UpX5EBM/review) con empatía, calidez y brevedad (< 15 segundos) según el tema conversacional, ofreciendo guiarlo al instante si no sabe cómo hacerlo. Y jamás programes invitaciones masivas automáticas a grupos en timers ciegos después de pedir calificación.\n\n` +
       `===================================================\n` +
       `BUSCADOR Y MEDIACIÓN DE MATCHES (CÓDIGO #M...):\n` +
@@ -5209,6 +5271,10 @@ DIRECTIVAS OBLIGATORIAS:
         }
       }
     }
+
+    reply = sanitizeFakeDocumentLinksInDmReply(reply, {
+      hasAttachedPdf: hasLatestDmPdf(userId)
+    });
 
     const stickerProcessed = processAndQueueDmSticker(userId, clean, reply);
     reply = humanizeWhatsAppDmText(stickerProcessed.cleanReply || reply);

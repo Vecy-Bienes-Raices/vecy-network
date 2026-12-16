@@ -330,6 +330,11 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
+### v34.87 — Blindaje Anti-Enlaces Falsos `/documentos/...` y Ahorro de Visión en Fotos de Asesoría DM
+
+- `server/_core/jania/handlers/dmHandler.ts`: exporta `sanitizeFakeDocumentLinksInDmReply()` para bloquear URLs alucinadas en `/documentos/...` y actualiza el prompt `h)` priorizando texto editable para cartas/reclamos y `generar_documento_legal_pdf` en adjunto nativo cuando soliciten PDF.
+- `server/_core/whatsapp-match.ts`: exporta `shouldSkipCommercialFlyerVisionInDm()` para omitir `extractFlyerVisionSafely()` cuando una foto sin caption llega dentro de una asesoría/soporte DM (`dmDocumentLinkShieldAndAdvisoryVisionV34_87.test.ts`, `VECY_VERSION = "v34.87"`).
+
 ### v34.86 — Apagado por Defecto del Relay Temporal ISP Tigo/Movistar y Blindaje Anti-Falsos Positivos
 
 - `server/_core/jania/ispOperatorRelayService.ts`: cambia el valor por defecto de `ISP_RELAY_ENABLED` de `"true"` a `"false"` (solo opt-in explícito) tras extinguirse el bloqueo móvil que originó `v34.63` y presentarse el falso positivo sobre `+573142021444` (carta PH); incorpora `REAL_ESTATE_PROFILE_GUARD_RE` y `LEGAL_PH_OR_JANIA_GUARD_RE` en `detectTigoMovistarOperatorMessage()` y limpia `isp_relay_tigo_movistar_threads_v1` en producción (`ispRelayDisabledByDefaultV34_86.test.ts`, `Suite 249`, `VECY_VERSION = "v34.86"`).

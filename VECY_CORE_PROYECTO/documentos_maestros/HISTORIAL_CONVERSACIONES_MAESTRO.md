@@ -7,6 +7,12 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 📅 [2026-12-16] — JanIA v34.87: Blindaje Anti-Enlaces Falsos `/documentos/...` y Ahorro de Visión en Asesoría DM (`v34.87` - `34.87.0`)
+
+1. **Solicitud de Eduardo A. Rivera:** Compartió captura de `https://vecygroup.com/documentos/DOC-VECY-968725-2026` (`404`) enviado por JanIA a Luz González, prefirió texto editable en el chat cuando el documento requiere edición o adjunto PDF nativo real cuando corresponda, y preguntó si se habían perdido las skills o por qué pareció que JanIA no veía imágenes/documentos.
+2. **Diagnóstico con logs reales:** Ninguna skill se perdió (el PDF `carta AFECTACION TALANQUERA SALIDA.pdf` sí fue leído y el PDF `DOC-VECY-C68E10-2026` sí fue adjuntado); el `404` provino de una URL inventada por el LLM sin invocar `generar_documento_legal_pdf`, las 3 fotos de talanquera sin caption consumieron ~10 intentos del detector de flyers antes de llegar a `dmHandler`, y el chat de Luz quedó en `isMuted = true` tras intervención humana.
+3. **Corrección (`v34.87.0`):** Eliminado `mute:79770628935715` en PostgreSQL del VPS; añadido `sanitizeFakeDocumentLinksInDmReply()` y regla en prompt `dmHandler.ts`; añadido `shouldSkipCommercialFlyerVisionInDm()` en `whatsapp-match.ts`; validado con `dmDocumentLinkShieldAndAdvisoryVisionV34_87.test.ts` (`4` pruebas `$0 COP`), `npm run check`, `npm run build` y despliegue en Contabo.
+
 ### 📅 [2026-12-16] — JanIA v34.86: Apagado por Defecto del Relay Temporal ISP y Corrección de Falso Positivo (`v34.86` - `34.86.0`)
 
 1. **Solicitud de Eduardo A. Rivera:** Compartió captura de WhatsApp donde JanIA le retransmitía 4 mensajes de **Servicios inmobiliarios Luz González (`+573142021444`)** bajo el encabezado `"Retransmisión Operador de Internet (Tigo / antes Movistar)"` dejando a Luz en silencio total frente a `"Jania hola 👋"` y `"Hola 👋"`, preguntando por qué JanIA retransmitía sus chats ahora que ya vigila WhatsApp Web/móvil y si el silencio se debía a falta de créditos de API.

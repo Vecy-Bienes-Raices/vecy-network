@@ -39,7 +39,7 @@ import { isNonRealEstateText } from './matching';
 import { VECY_OFFICIAL_GROUPS, VECY_BRAND, resolveOfficialVecyGroupKey } from '../../shared/const';
 import { sanitizeResponseMarkdown } from './jania/parsers';
 import { cleanRawUserName } from './nameAndGenderResolver';
-import { isEduardoOrJani } from './jania/sessionManager';
+import { getDmHistory, isEduardoOrJani } from './jania/sessionManager';
 import {
   buildBlueMentionTag,
   buildGroup1QueryRedirectMessage,
@@ -486,6 +486,26 @@ export interface JaniaBotOptions {
 
 export function shouldQuoteDirectMessageReply(messagesCount: number): boolean {
   return messagesCount > 1;
+}
+
+export function shouldSkipCommercialFlyerVisionInDm(params: {
+  body?: string;
+  recentHistoryText?: string;
+}): boolean {
+  const bodyLower = String(params.body || '').trim().toLowerCase();
+  const combinedLower = `${bodyLower} \n ${String(params.recentHistoryText || '').trim().toLowerCase()}`.trim();
+  if (!combinedLower) return false;
+
+  const explicitCommercialListingInBody =
+    /\b(?:vendo|se\s+vende|en\s+venta|arriendo|se\s+arrienda|en\s+arriendo|alquilo|permuto|busco\s+(?:apto|apartamento|casa|lote|bodega|oficina|finca)|requerimiento|flyer|afiche|publicar\s+(?:inmueble|propiedad)|ficha\s+comercial)\b/i;
+  if (bodyLower && explicitCommercialListingInBody.test(bodyLower)) {
+    return false;
+  }
+
+  const advisoryEvidenceContextRe =
+    /\b(?:adjunto\s+foto|te\s+env[ií]o\s+foto|mira\s+(?:la|esta)\s+foto|para\s+que\s+anali[cz]es|analiza\s+esta\s+foto|propiedad\s+horizontal|ley\s+675|consejo\s+de\s+administraci[oó]n|talanquera|da[ñn]o|reclamo|descargos|derecho\s+de\s+petici[oó]n|carta\s+de\s+respuesta|c[eé]dula|antecedentes|predial|chip\s+aaa|escritura|certificado\s+de\s+tradici[oó]n|comprobante|factura|recibo|rese[ñn]a\s+en\s+google)\b/i;
+
+  return advisoryEvidenceContextRe.test(combinedLower);
 }
 
 export class JaniaMatchBot {
@@ -3657,14 +3677,22 @@ export class JaniaMatchBot {
     const shouldEngageConversational = true;
 
     if (shouldEngageConversational && (body.trim() || imageBuffer || pdfBuffer)) {
-      // 📸 Análisis de visión si el mensaje contiene imagen
+      // 📸 Análisis de visión si el mensaje contiene imagen (saltando detector de flyers en fotos de asesoría/soporte DM para ahorrar cuota)
       let flyerVisionData: any = null;
       if (imageBuffer) {
-        try {
-          const { extractFlyerVisionSafely } = await import('./jania/vision');
-          flyerVisionData = await extractFlyerVisionSafely(imageBuffer);
-        } catch (visErr: any) {
-          console.warn('[JANIA-MATCH] [DM] Error en análisis visual:', visErr?.message || visErr);
+        const recentHistoryText = getDmHistory(senderId)
+          .slice(-4)
+          .map((t: any) => String(t?.content || ''))
+          .join('\n');
+        if (shouldSkipCommercialFlyerVisionInDm({ body, recentHistoryText })) {
+          console.log('[JANIA-MATCH] [DM] Omitiendo detector de flyers comerciales para foto de asesoría/soporte (pasa directo a visión multimodal DM).');
+        } else {
+          try {
+            const { extractFlyerVisionSafely } = await import('./jania/vision');
+            flyerVisionData = await extractFlyerVisionSafely(imageBuffer);
+          } catch (visErr: any) {
+            console.warn('[JANIA-MATCH] [DM] Error en análisis visual:', visErr?.message || visErr);
+          }
         }
       }
 

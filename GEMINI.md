@@ -1,3 +1,10 @@
+### Blindaje Anti-Enlaces Falsos `/documentos/...` y Ahorro de Visión en Fotos de Asesoría DM (`v34.87.0`) — 2026-12-16
+
+- Eliminado `mute:79770628935715` en el VPS Contabo para reactivar a JanIA en el chat de **Servicios inmobiliarios Luz González (`+573142021444`)**.
+- Añadido `sanitizeFakeDocumentLinksInDmReply()` en `server/_core/jania/handlers/dmHandler.ts` (y reforzado el inciso `h)` del prompt) para bloquear enlaces inventados tipo `vecygroup.com/documentos/DOC-VECY-...` (`404`), priorizar texto listo para copiar en cartas editables y usar `generar_documento_legal_pdf` como adjunto nativo cuando se solicite PDF.
+- Añadido `shouldSkipCommercialFlyerVisionInDm()` en `server/_core/whatsapp-match.ts` para omitir el detector de flyers comerciales cuando llega una foto sin caption dentro de un hilo de asesoría/soporte DM, evitando agotar la cuota gratuita antes de la visión multimodal en `dmHandler.ts`.
+- Validado con `dmDocumentLinkShieldAndAdvisoryVisionV34_87.test.ts` (`4` pruebas `$0 COP`), `VECY_VERSION = "v34.87"`, `package.json` `34.87.0`.
+
 ### Apagado por Defecto del Relay Temporal ISP y Liberación de Falsos Positivos (`v34.86.0`) — 2026-12-16
 
 - Apagado inmediato en el VPS Contabo (`ISP_RELAY_ENABLED=false`) y limpieza en `pendingSessions` (`isp_relay_tigo_movistar_threads_v1`) tras diagnosticar el falso positivo sobre **Servicios inmobiliarios Luz González (`+573142021444`)**, cuyo mensaje legal de propiedad horizontal quedó marcado como "hilo previo de técnico Tigo/Movistar" silenciando a JanIA ante ella.
