@@ -1,3 +1,9 @@
+### Botón «Ver contenido» con Imagen/Video Grande y Vista Previa Completa de la Serie Evolutiva (`v34.83.0`) — 2026-12-16
+
+- Ampliado `getEvolutionSeriesStatus()` en `evolutionSeriesCampaignService.ts` para exponer `channelFullText`, `groupPreambleText`, `perGroupOverride` y `groupPoll` de cada uno de los 10 capítulos de la Serie Evolutiva VECY.
+- Añadido en `AdminBolsaPilot.tsx` (**`Portero IA y Bolsa`**) el botón **«Ver contenido»** (y clic en la miniatura) que abre un `<dialog>` nativo (`vecy-native-modal`, `showModal()`, `closedby="any"` + fallback `light-dismiss` Safari) mostrando la imagen `1:1` o video MP4 reproducible en grande, el texto completo del Canal Oficial, el texto de los Grupos Oficiales 1, 2 y 3, la encuesta exacta y el botón de envío manual.
+- Validado con `evolutionSeriesPreviewV34_83.test.ts` (`2` pruebas `$0 COP`, `VECY_VERSION = "v34.83"`, `package.json` `34.83.0`).
+
 ### Menciones Azules `@lid`/PN, Alertas Bidireccionales MATCH en Grupo 1 con Citado y Visibilidad Inmediata en Mesa (`v34.82.0`) — 2026-12-16
 
 - Resuelto el fallo donde las alertas de MATCH en el Grupo 1 oficial no siempre pintaban `@` en azul (cuando el participante en WhatsApp 2026 figuraba como `@lid` frente a PN o viceversa), no citaban la publicación original ni notificaban al miembro del Grupo 1 cuando el cruce `≥ 85 %` entraba desde grupos externos, DM o Portal Web.

@@ -597,6 +597,10 @@ export async function getEvolutionSeriesStatus() {
       title: ch.title,
       mediaType: ch.mediaType,
       publicUrl: ch.publicUrl,
+      channelFullText: ch.channelFullText,
+      groupPreambleText: ch.groupPreambleText,
+      perGroupOverride: ch.perGroupOverride ?? null,
+      groupPoll: ch.groupPoll,
       sentInfo: state.sentChapters[String(ch.chapter)] || null,
     })),
   };

@@ -184,7 +184,10 @@ es, cotizaciones y contratación personalizada con Eduardo y Jani en VECY BIENES
 - **Prohibición Absoluta de Duplicar o Forzar Saludos**: JAMÁS volver a reenviar manualmente o forzar un segundo saludo si ya se emitió uno en una conversación. Lo que quedó, quedó.
 - **Preservación de la Identidad de IA Pura**: Forzar correcciones o dobles saludos hace que JanIA se perciba como un bot rígido o manipulado externamente. JanIA debe operar con autonomía orgánica total, esperando siempre la respuesta del usuario para continuar la conversación con fluidez y naturalidad.
 
-## 🔖 VERSIÓN EN PRODUCCIÓN: v34.82 — Diciembre 2026
+## 🔖 VERSIÓN EN PRODUCCIÓN: v34.83 — Diciembre 2026
+- **v34.83.0 (`v34.83`):** **Vista Previa Completa de los 10 Capítulos con Imagen/Video en Grande en «Portero IA y Bolsa» (`evolutionSeriesCampaignService.ts`, `AdminBolsaPilot.tsx`)** — Expone `channelFullText`, `groupPreambleText`, `perGroupOverride` y `groupPoll` desde `getEvolutionSeriesStatus()`, e incorpora el botón **«Ver contenido»** y un `<dialog>` nativo accesible (`vecy-native-modal`, `closedby="any"` + fallback Safari) con visualización grande de imagen `1:1` o reproductor MP4 (`Cap. 10`), textos completos de Canal y Grupos 1–3 y encuesta (`evolutionSeriesPreviewV34_83.test.ts`).
+
+### v34.82 — Diciembre 2026
 - **v34.82.0 (`v34.82`):** **Menciones Azules Garantizadas (`@lid` + PN), Alertas Bidireccionales MATCH en Grupo 1 con Citado (`quoted`) y Visibilidad Inmediata en Mesa (`group1CommunityService.ts`, `whatsapp-match.ts`, `matching.ts`, `propertiesHandler.ts`, `routers/janIA.ts`)** — Resuelve el JID real del participante contra `groupMetadata.participants` (`resolveGroupMemberMentionJid`), cambia a saludo horario oficial de Colombia, cita la publicación original inmediata en Grupo 1, notifica en Grupo 1 cuando un ingreso externo/DM/web cruza `≥ 85 %` contra un miembro del Grupo 1 (solo `#M...` + `%` + zona + precio y `@` azul único, tope 3, dedup 5 min y candado anti-bypass `skipCounterpartGroup1Alert: true`), e invalida instantáneamente `cachedAllMatchesData` ante `match:created` / `match:updated` (`group1BlueMentionsBidirectionalMatchV34_82.test.ts`).
 
 ### v34.81 — Diciembre 2026

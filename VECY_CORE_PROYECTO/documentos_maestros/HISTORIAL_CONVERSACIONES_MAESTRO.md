@@ -7,6 +7,14 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 📅 [2026-12-16] — JanIA v34.83: Botón «Ver contenido» con Imagen/Video Grande y Vista Previa Completa de Capítulos en «Portero IA y Bolsa» (`v34.83` - `34.83.0`)
+
+1. **Solicitud de Eduardo A. Rivera:** Pidió agregar el botón **«Ver contenido»** con imagen o video en grande dentro de **`Portero IA y Bolsa`** (`/admin`) para poder inspeccionar por adelantado el contenido completo (Canal Oficial, Grupos 1–3 y encuestas) de cada uno de los 10 capítulos de la Serie Evolutiva, y solicitó aclaración sencilla sobre PostgreSQL, el caché de 45 s y el ritmo de captación real tras resolver `v34.79`–`v34.82`.
+2. **Mejoras integradas (`v34.83.0`):**
+   - `server/_core/jania/evolutionSeriesCampaignService.ts`: `getEvolutionSeriesStatus()` ahora incluye `channelFullText`, `groupPreambleText`, `perGroupOverride` y `groupPoll` por capítulo.
+   - `client/src/components/admin/AdminBolsaPilot.tsx`: añadido botón **«Ver contenido»** en cada tarjeta de la Serie Evolutiva (y clic en la miniatura) abriendo un `<dialog>` modal nativo (`vecy-native-modal`, `showModal()`, `closedby="any"` con respaldo Safari) para ver en grande la pieza gráfica (`<img>`) o el video MP4 (`<video controls>`), los textos exactos del Canal y de cada grupo, y las opciones de la encuesta antes de su despacho.
+3. **Pruebas y verificación:** Creada `server/__tests__/evolutionSeriesPreviewV34_83.test.ts` (`2` pruebas `$0 COP`); validado con `npm run check`, `NODE_ENV=test npm test`, `npm run build` y verificado en Contabo VPS.
+
 ### 📅 [2026-12-16] — JanIA v34.82: Menciones Azules Garantizadas (`@lid` + PN), Alertas Bidireccionales MATCH en Grupo 1 con Citado e Invalidación Inmediata de Mesa (`v34.82` - `34.82.0`)
 
 1. **Solicitud de Eduardo A. Rivera:** Pidió revisar y perfeccionar las notificaciones de MATCH en el Grupo 1 oficial (`@` en azul por participante), conservando el formato `#M...` + `% afinidad` + zona + precio sin contactos y asegurando que los matches armados suban de inmediato a la Mesa de Coincidencias.

@@ -330,6 +330,11 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
+### v34.83 — Vista Previa Completa con Imagen/Video Grande en «Portero IA y Bolsa»
+
+- `server/_core/jania/evolutionSeriesCampaignService.ts`: amplía `getEvolutionSeriesStatus()` con `channelFullText`, `groupPreambleText`, `perGroupOverride` y `groupPoll`.
+- `client/src/components/admin/AdminBolsaPilot.tsx`: añade botón **«Ver contenido»** y modal `<dialog>` nativo (`vecy-native-modal`, `closedby="any"` + fallback `light-dismiss`) con imagen `1:1` o `<video controls>` en grande, textos de Canal Oficial y Grupos 1–3 y encuesta completa (`evolutionSeriesPreviewV34_83.test.ts`, `VECY_VERSION = "v34.83"`).
+
 ### v34.82 — Menciones Azules Garantizadas (`@lid` + PN), Alertas Bidireccionales MATCH en Grupo 1 con Citado e Invalidación Inmediata de Mesa
 
 - `server/_core/jania/group1CommunityService.ts`: agrega `resolveGroupMemberMentionJid()` para mapear PN ↔ `@lid` contra `groupMetadata.participants`, actualiza `buildGroup1MatchAlertPayload()` con saludo horario oficial de Colombia (`getGreetingByTime()`) e introduce `buildGroup1CounterpartMatchAlertPayload()` + `dispatchGroup1CounterpartMatchAlertsIfEligible()` (alertas al Grupo 1 ante ingresos externos/DM/web `≥ 85 %` sin exponer contraparte ni arrobar ambas puntas, máx. 3, dedup 5 min).
