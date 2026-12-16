@@ -154,15 +154,23 @@ export async function resolveRealName(userId: string, userName?: string): Promis
 }
 
 // ─── Control Diario de Saludos (Singleton) ──────────────────────────────────
-export const GREETED_TODAY = new Map<string, string>(); // Mapea userId -> fecha "YYYY-MM-DD"
+export const GREETED_TODAY = new Map<string, string>(); // Mapea userId -> fecha "YYYY-MM-DD" (America/Bogota)
+
+export function getBogotaDateKey(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Bogota",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
 
 export async function hasGreetedUserToday(userId: string): Promise<boolean> {
   try {
     const db = await getDb();
     if (!db) return false;
 
-    const startOfToday = new Date();
-    startOfToday.setHours(0, 0, 0, 0);
+    const startOfToday = new Date(getStartOfTodayBogota());
 
     const recentMsgs = await db
       .select({ id: dbMessages.id })
@@ -185,7 +193,7 @@ export async function hasGreetedUserToday(userId: string): Promise<boolean> {
 }
 
 export async function checkAlreadyGreeted(userId: string): Promise<boolean> {
-  const todayStr = new Date().toISOString().split("T")[0];
+  const todayStr = getBogotaDateKey();
   const cleanJid = cleanSessionJid(userId);
   if (GREETED_TODAY.get(userId) === todayStr || (cleanJid && GREETED_TODAY.get(cleanJid) === todayStr)) {
     return true;
@@ -200,7 +208,7 @@ export async function checkAlreadyGreeted(userId: string): Promise<boolean> {
 }
 
 export function markUserGreetedToday(userId: string): void {
-  const todayStr = new Date().toISOString().split("T")[0];
+  const todayStr = getBogotaDateKey();
   const cleanJid = cleanSessionJid(userId);
   setBoundedMapEntry(GREETED_TODAY, userId, todayStr, MAX_GREETED_CACHE_ENTRIES);
   if (cleanJid) setBoundedMapEntry(GREETED_TODAY, cleanJid, todayStr, MAX_GREETED_CACHE_ENTRIES);

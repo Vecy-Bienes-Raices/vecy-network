@@ -330,6 +330,11 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
+### v34.80 — Fix `thought_signature` en Bucle Multi-Herramienta Gemini DM/Web, Fin Saludos Repetidos en Fallback y Calendario Bogotá
+
+- `server/_core/llm.ts`, `server/_core/jania/handlers/dmHandler.ts`, `server/_core/jania/webToolsService.ts`: conservan `thoughtSignature` y `modelParts` en respuestas `functionCall`, agregan `flattenToolsToText` para rescates sin `tools`, rescatan datos de `lastToolExecution` vía `synthesizeToolResponseWithGemini` si falla el paso 2, y respetan `isOngoingChat` dentro del `catch (err)` de `dmHandler.ts` evitando re-saludos enlatados.
+- `server/_core/jania/sessionManager.ts` + `server/_core/whatsapp-match.ts`: unifican `GREETED_TODAY` / `hasGreetedUserToday` con `getBogotaDateKey()` y `getStartOfTodayBogota()`, y suman `'no sessions available'` a `shouldTriggerCiphertextSessionAssert()` (`geminiThoughtSignatureAndOngoingChatV34_80.test.ts`, `VECY_VERSION = "v34.80"`).
+
 ### v34.79 — Bypass Nativo `placeholderResendCache` en Baileys 6.7.19 para Desbloquear Retries Signal
 
 - `server/_core/whatsapp-match.ts`: exporta `createNoopPlaceholderResendCache()` y lo inyecta en `makeWASocket({ placeholderResendCache })` para evitar el `await requestPlaceholderResend(msgKey)` sin `try/catch` de Baileys 6.7.19 que fallaba con `Error: bad-request (400)` en `sendPeerDataOperationMessage` / `assertSessions([meJid])`, bloqueaba 5 s `retryMutex` y abortaba `<receipt type="retry">` ante mensajes `CIPHERTEXT`; amplía `shouldTriggerCiphertextSessionAssert()` con `'no session record'` y reporta `placeholderResendBypassEnabled: true` en `e2eeShield` (`telemetryAndAlertsService.ts`, `baileysRetryPlaceholderShieldV34_79.test.ts`, `VECY_VERSION = "v34.79"`).

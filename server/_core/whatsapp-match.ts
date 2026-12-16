@@ -262,6 +262,7 @@ export function shouldTriggerCiphertextSessionAssert(
   const isSessionFailure =
     paramsLower.includes('no session found') ||
     paramsLower.includes('no session record') ||
+    paramsLower.includes('no sessions available') ||
     paramsLower.includes('no matching sessions') ||
     paramsLower.includes('bad mac') ||
     paramsLower.includes('no sender key');

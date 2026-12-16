@@ -184,7 +184,10 @@ es, cotizaciones y contratación personalizada con Eduardo y Jani en VECY BIENES
 - **Prohibición Absoluta de Duplicar o Forzar Saludos**: JAMÁS volver a reenviar manualmente o forzar un segundo saludo si ya se emitió uno en una conversación. Lo que quedó, quedó.
 - **Preservación de la Identidad de IA Pura**: Forzar correcciones o dobles saludos hace que JanIA se perciba como un bot rígido o manipulado externamente. JanIA debe operar con autonomía orgánica total, esperando siempre la respuesta del usuario para continuar la conversación con fluidez y naturalidad.
 
-## 🔖 VERSIÓN EN PRODUCCIÓN: v34.79 — Diciembre 2026
+## 🔖 VERSIÓN EN PRODUCCIÓN: v34.80 — Diciembre 2026
+- **v34.80.0 (`v34.80`):** **Fix `thought_signature` en Bucle Multi-Herramienta Gemini DM/Web, Fin de Saludos Repetidos en Fallback y Calendario Bogotá (`llm.ts`, `dmHandler.ts`, `webToolsService.ts`, `sessionManager.ts`, `whatsapp-match.ts`)** — Conserva `thoughtSignature` y `modelParts` en llamadas `functionCall`, aplana turnos de herramientas (`flattenToolsToText: true`) en rescates sin `tools` para evitar HTTP `400` y cascadas `429`, respeta `isOngoingChat` dentro del `catch` de `dmHandler.ts` (erradicando respuestas enlatadas con saludo repetido ante fallos de red/cuota), corrige `GREETED_TODAY` / `hasGreetedUserToday` a horario oficial `America/Bogota`, e incluye `'no sessions available'` en `shouldTriggerCiphertextSessionAssert()` (`geminiThoughtSignatureAndOngoingChatV34_80.test.ts`).
+
+### v34.79 — Diciembre 2026
 - **v34.79.0 (`v34.79`):** **Bypass Nativo `placeholderResendCache` en Baileys 6.7.19 para Desbloquear Retries Signal (`whatsapp-match.ts`, `telemetryAndAlertsService.ts`)** — Resuelve la causa raíz verificada en `jania-server-error-1.log` (`53` errores `400 bad-request` en `sendPeerDataOperationMessage` al reintentar stubs `CIPHERTEXT`), conectando `createNoopPlaceholderResendCache()` en `makeWASocket({ placeholderResendCache })` para que `<receipt type="retry">` salga limpio sin disparar PDOs hacia el Infinix ni bloquear 5 s `retryMutex`, e incluye `'no session record'` en `shouldTriggerCiphertextSessionAssert()` (`baileysRetryPlaceholderShieldV34_79.test.ts`).
 
 ### v34.78 — Diciembre 2026

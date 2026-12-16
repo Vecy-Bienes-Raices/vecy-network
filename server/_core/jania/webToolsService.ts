@@ -281,7 +281,14 @@ export async function runWebAgentToolLoop(params: WebAgentLoopParams): Promise<W
       {
         role: "assistant",
         content: "",
-        functionCall: { name: fnCall.name, args: fnArgs },
+        functionCall: {
+          name: fnCall.name,
+          args: fnArgs,
+          ...(fnCall.thoughtSignature ? { thoughtSignature: fnCall.thoughtSignature } : {}),
+        },
+        ...(currentRes?.choices?.[0]?.message?.modelParts
+          ? { modelParts: currentRes.choices[0].message.modelParts }
+          : {}),
       },
       {
         role: "tool",

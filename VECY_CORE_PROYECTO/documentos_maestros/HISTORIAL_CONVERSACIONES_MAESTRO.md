@@ -7,6 +7,19 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 📅 [2026-12-15] — JanIA v34.80: Fix `thought_signature` en Tool-Calling Gemini DM/Web, Fin de Saludos Repetidos en Fallback y Calendario Bogotá (`v34.80` - `34.80.0`)
+
+1. **Solicitud de Eduardo A. Rivera:** Reportó con 4 audios reales por DM que JanIA le respondía con mensajes repetidos de saludo (`"¡Buenas noches, Eduardo! Estoy 100% activa..."`) como si fuera la primera conversación del día y fallaba al consultar por matches o empresas (`Multiproyectos S.A.S.`).
+2. **Causa raíz verificada en logs del VPS Contabo (`/root/.pm2/logs/jania-server-error-1.log` y `out-1.log`):**
+   - Al ejecutar el paso multi-herramienta (`consultar_catalogo_inmuebles_vecy` / `consultar_empresa_o_nit`), `llm.ts` y `dmHandler.ts` reenviaban `functionCall` al siguiente turno sin su `thoughtSignature` / `modelParts`, disparando HTTP `400 Function call is missing a thought_signature` en toda la cascada de modelos, y luego el rescate sin herramientas fallaba también con `400` por enviar `functionCall` sin `tools`. Al caer en el `catch (err)` de `dmHandler.ts`, el fallback de `isEduardo` devolvía siempre el saludo inicial enlatado ignorando `isOngoingChat`.
+   - Adicionalmente, `GREETED_TODAY` y `hasGreetedUserToday` en `sessionManager.ts` usaban fecha UTC / hora local CET del servidor (reiniciando el conteo diario de saludos entre 6:00 p. m. y 7:00 p. m. hora Colombia).
+3. **Corrección integral (`v34.80.0`):**
+   - `server/_core/llm.ts`: preserva `thoughtSignature` y `modelParts` en `parseGeminiSuccessResponse` y `buildGeminiContentsFromMessages` (inyectando `"skip_thought_signature_validator"` cuando `ensureThoughtSignature: true` si falta firma previa), y aplana turnos de herramientas (`flattenToolsToText: true`) cuando se invoca sin `tools` o en el rescate final.
+   - `server/_core/jania/handlers/dmHandler.ts` y `webToolsService.ts`: propagan `thoughtSignature`/`modelParts`; en `catch (chainErr)` aprovechan `synthesizeToolResponseWithGemini` si `lastToolExecution` ya obtuvo datos; y en `catch (err)` respetan `isOngoingChat` para nunca repetir saludos ni frases enlatadas en conversaciones en curso.
+   - `server/_core/jania/sessionManager.ts`: `getBogotaDateKey()` y `getStartOfTodayBogota()` fijan la ventana diaria de saludos a `America/Bogota`.
+   - `server/_core/whatsapp-match.ts`: amplía `shouldTriggerCiphertextSessionAssert()` con `'no sessions available'`.
+4. **Pruebas y verificación:** Creada `server/__tests__/geminiThoughtSignatureAndOngoingChatV34_80.test.ts` (`5` pruebas `$0 COP`); validado con `npm run check`, `NODE_ENV=test npm test`, `npm run build` y verificación en vivo en Contabo VPS.
+
 ### 📅 [2026-12-15] — JanIA v34.79: Bypass Nativo `placeholderResendCache` en Baileys 6.7.19 para Desbloquear Retries Signal (`v34.79` - `34.79.0`)
 
 1. **Alineación ThinkPad + Auditoría Real por SSH en VPS Contabo (`root@13.140.149.144`):**

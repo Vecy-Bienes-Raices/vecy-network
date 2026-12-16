@@ -4899,6 +4899,20 @@ DIRECTIVAS OBLIGATORIAS:
           });
         } catch (chainErr: any) {
           console.warn(`[dmHandler] ⚠️ Error en paso multi-herramienta #${toolStep + 1} (${chainErr?.message}). Reintentando respuesta final sin tools...`);
+          if (lastToolExecution) {
+            reply = await synthesizeToolResponseWithGemini(
+              userId,
+              userName || displayName || realName,
+              lastToolExecution.toolType,
+              lastToolExecution.resultJson,
+              clean,
+              isEduardo,
+              isJani,
+              displayName,
+              history.slice(-6)
+            );
+            break;
+          }
           currentRes = await invokeLLM({
             messages: workingMessages,
             highReasoning: dmLlmComplexity.highReasoning,
@@ -4972,7 +4986,14 @@ DIRECTIVAS OBLIGATORIAS:
           {
             role: "assistant",
             content: "",
-            functionCall: { name: fnCall.name, args: rawFnArgs }
+            functionCall: {
+              name: fnCall.name,
+              args: rawFnArgs,
+              ...(fnCall.thoughtSignature ? { thoughtSignature: fnCall.thoughtSignature } : {})
+            },
+            ...(currentRes?.choices?.[0]?.message?.modelParts
+              ? { modelParts: currentRes.choices[0].message.modelParts }
+              : {})
           },
           {
             role: "tool",
@@ -5187,9 +5208,12 @@ DIRECTIVAS OBLIGATORIAS:
       const timeGreeting = getGreetingByTime();
 
       if (isEduardo) {
-        const welcomeMsg = `¡${timeGreeting}, Eduardo! 👋 Estoy 100% activa y a tu entera disposición para hablar o apoyarte en cualquier gestión. ¿En qué te colaboro hoy?`;
+        const welcomeMsg = isOngoingChat
+          ? `Tuve un tropiezo momentáneo de conexión con el motor de IA al procesar tu consulta, pero ya me restablecí. ¿Me repites ese punto para revisarlo de inmediato?`
+          : `¡${timeGreeting}, Eduardo! 👋 Estoy 100% activa y a tu entera disposición para hablar o apoyarte en cualquier gestión. ¿En qué te colaboro hoy?`;
         appendDmHistory(userId, "user", clean);
         appendDmHistory(userId, "assistant", welcomeMsg);
+        if (!isOngoingChat) markUserGreetedToday(userId);
         return welcomeMsg;
       }
       if (isVecyBrokerLine && !isEduardoIdentified && !isJaniIdentified) {
@@ -5392,15 +5416,24 @@ DIRECTIVAS OBLIGATORIAS:
       }
     }
 
-    const fallback = isEduardo
-      ? `¡${timeSalutation}, Eduardo! 👋 Estoy 100% atenta. Tuve una breve demora de conexión de red con el modelo de lenguaje, pero ya me restablecí. ¿En qué te colaboro hoy? 🤝`
-      : isJani
-        ? `¡${timeSalutation}, Jani! Qué gusto saludarte. Tuve una breve demora de red en la consulta, pero ya estoy a tu entera disposición. ¿En qué te colaboro hoy? 🤝`
-        : isFamilyOrTrusted
-          ? `¡${timeSalutation}, ${displayName}! Qué pena contigo, ocurrió una pequeña demora de red en mi sistema (un pequeño fallo en la matrix 👩🏻‍💼😅). ¿Me confirmas nuevamente qué necesitas para ayudarte de inmediato? 🤝`
-          : `¡${timeSalutation}${displayName ? ` ${displayName}` : ""}! Qué pena contigo. Tuve una pequeña demora de conexión de red con mi servicio de lenguaje. ¿Podrías por favor repetirme qué necesitas para orientarte de inmediato? 🤝`;
+    const fallback = isOngoingChat
+      ? isEduardo
+        ? `Tuve una breve demora de red con el modelo de lenguaje al responderte, pero ya estoy en línea. ¿Me confirmas ese último punto para revisarlo de una vez?`
+        : isJani
+          ? `Tuve una breve demora de red en la consulta, pero ya me restablecí. ¿Me confirmas el dato para continuar? 🤝`
+          : isFamilyOrTrusted
+            ? `Qué pena contigo, ocurrió una pequeña demora de red en mi sistema (un pequeño fallo en la matrix 👩🏻‍💼😅). ¿Me confirmas nuevamente qué necesitas para seguir con lo tuyo? 🤝`
+            : `Qué pena contigo, tuve una pequeña demora de conexión con mi servicio de lenguaje. ¿Podrías repetirme ese detalle para continuar de inmediato? 🤝`
+      : isEduardo
+        ? `¡${timeSalutation}, Eduardo! 👋 Estoy 100% atenta. Tuve una breve demora de conexión de red con el modelo de lenguaje, pero ya me restablecí. ¿En qué te colaboro hoy? 🤝`
+        : isJani
+          ? `¡${timeSalutation}, Jani! Qué gusto saludarte. Tuve una breve demora de red en la consulta, pero ya estoy a tu entera disposición. ¿En qué te colaboro hoy? 🤝`
+          : isFamilyOrTrusted
+            ? `¡${timeSalutation}, ${displayName}! Qué pena contigo, ocurrió una pequeña demora de red en mi sistema (un pequeño fallo en la matrix 👩🏻‍💼😅). ¿Me confirmas nuevamente qué necesitas para ayudarte de inmediato? 🤝`
+            : `¡${timeSalutation}${displayName ? ` ${displayName}` : ""}! Qué pena contigo. Tuve una pequeña demora de conexión de red con mi servicio de lenguaje. ¿Podrías por favor repetirme qué necesitas para orientarte de inmediato? 🤝`;
     appendDmHistory(userId, "user", clean);
     appendDmHistory(userId, "assistant", fallback);
+    if (!isOngoingChat) markUserGreetedToday(userId);
     return fallback;
   }
 }

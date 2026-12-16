@@ -192,7 +192,7 @@ export async function invokeLLM({
   enableSearch?: boolean,
   tools?: any[],
   temperature?: number
-}): Promise<{ choices: { message: { content: string; functionCall?: any } }[] }> {
+}): Promise<{ choices: { message: { content: string; functionCall?: any; modelParts?: any[] } }[] }> {
   if (provider === "anthropic") {
     return await invokeClaude(messages, responseFormat) as any;
   }
@@ -207,7 +207,13 @@ export const MAX_AGENT_TOOL_STEPS = 3;
  */
 export function buildGeminiContentsFromMessages(
   userMessages: any[],
-  options?: { imageBuffer?: string; pdfBuffer?: string; pdfMimeType?: string }
+  options?: {
+    imageBuffer?: string;
+    pdfBuffer?: string;
+    pdfMimeType?: string;
+    flattenToolsToText?: boolean;
+    ensureThoughtSignature?: boolean;
+  }
 ): any[] {
   let lastTextUserIdx = -1;
   for (let i = userMessages.length - 1; i >= 0; i--) {
@@ -219,6 +225,30 @@ export function buildGeminiContentsFromMessages(
   }
 
   return userMessages.map((m, idx) => {
+    if (options?.flattenToolsToText) {
+      if (m && (m.role === "tool" || m.functionResponse)) {
+        const rawText =
+          typeof m.content === "string" && m.content.trim()
+            ? m.content
+            : JSON.stringify(m.functionResponse ?? {});
+        return {
+          role: "user",
+          parts: [
+            {
+              text: `[Resultado de herramienta ${String(m.name || "tool")}]: ${rawText}`,
+            },
+          ],
+        };
+      }
+      if (m && m.role === "assistant" && (m.functionCall || (Array.isArray(m.modelParts) && m.modelParts.length > 0))) {
+        const fnName = m.functionCall?.name || m.modelParts?.find((p: any) => p?.functionCall)?.functionCall?.name || "tool";
+        return {
+          role: "model",
+          parts: [{ text: `[Consulta interna de herramienta: ${String(fnName)}]` }],
+        };
+      }
+    }
+
     if (m && (m.role === "tool" || m.functionResponse)) {
       const responsePayload =
         m.functionResponse && typeof m.functionResponse === "object"
@@ -237,16 +267,35 @@ export function buildGeminiContentsFromMessages(
       };
     }
 
+    if (m && m.role === "assistant" && Array.isArray(m.modelParts) && m.modelParts.length > 0) {
+      const safeParts = m.modelParts.map((p: any) => {
+        if (p && p.functionCall && !p.thoughtSignature && !p.thought_signature && options?.ensureThoughtSignature) {
+          return { ...p, thoughtSignature: "skip_thought_signature_validator" };
+        }
+        return p;
+      });
+      return {
+        role: "model",
+        parts: safeParts
+      };
+    }
+
     if (m && m.role === "assistant" && m.functionCall) {
       const fnParts: any[] = [];
       if (typeof m.content === "string" && m.content.trim() !== "") {
         fnParts.push({ text: m.content });
       }
+      const sig =
+        m.functionCall.thoughtSignature ||
+        m.functionCall.thought_signature ||
+        m.thoughtSignature ||
+        (options?.ensureThoughtSignature ? "skip_thought_signature_validator" : undefined);
       fnParts.push({
         functionCall: {
           name: String(m.functionCall.name),
           args: m.functionCall.args ?? m.functionCall.arguments ?? {}
-        }
+        },
+        ...(sig ? { thoughtSignature: sig } : {})
       });
       return {
         role: "model",
@@ -309,13 +358,19 @@ async function invokeGemini(
   const systemMessage = messages.find(m => m.role === "system");
   const userMessages = messages.filter(m => m.role !== "system");
 
+  const canUseSearch = !!enableSearch && !imageBuffer && !pdfBuffer;
+  const willSendTools = Boolean((tools && tools.length > 0) || canUseSearch);
+  const hasToolHistory = userMessages.some(
+    (m) => m && (m.role === "tool" || m.functionCall || m.functionResponse || m.modelParts)
+  );
+
   const contents = buildGeminiContentsFromMessages(userMessages, {
     imageBuffer,
     pdfBuffer,
-    pdfMimeType
+    pdfMimeType,
+    ensureThoughtSignature: true,
+    flattenToolsToText: hasToolHistory && !willSendTools
   });
-
-  const canUseSearch = !!enableSearch && !imageBuffer && !pdfBuffer;
 
   const payload: any = {
     contents,
@@ -350,6 +405,7 @@ async function invokeGemini(
       const fnCallPart = parts.find((p: any) => p && p.functionCall);
       if (fnCallPart && fnCallPart.functionCall) {
         const rawFn = fnCallPart.functionCall;
+        const thoughtSignature = fnCallPart.thoughtSignature ?? fnCallPart.thought_signature;
         let normalizedArgs = rawFn.args ?? rawFn.arguments ?? {};
         if (typeof normalizedArgs === "string") {
           try {
@@ -361,13 +417,15 @@ async function invokeGemini(
         const normalizedFnCall = {
           ...rawFn,
           args: normalizedArgs,
-          arguments: normalizedArgs
+          arguments: normalizedArgs,
+          ...(thoughtSignature ? { thoughtSignature } : {})
         };
         return {
           choices: [{
             message: {
               content: JSON.stringify({ functionCall: normalizedFnCall }),
-              functionCall: normalizedFnCall
+              functionCall: normalizedFnCall,
+              modelParts: parts
             }
           }]
         };
@@ -563,6 +621,12 @@ async function invokeGemini(
   if (hasConfiguredTools && !inTest) {
     console.warn("[JanIA-LLM] 🛡️ Intento final de rescate: ejecutando sin herramientas sobre modelos sanos...");
     const rescuePayload: any = { ...payload };
+    rescuePayload.contents = buildGeminiContentsFromMessages(userMessages, {
+      imageBuffer,
+      pdfBuffer,
+      pdfMimeType,
+      flattenToolsToText: true
+    });
     delete rescuePayload.tools;
     const rescueModels = buildModelExecutionOrder([
       "gemini-flash-latest",
