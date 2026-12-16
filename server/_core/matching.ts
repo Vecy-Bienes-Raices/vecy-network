@@ -18,6 +18,7 @@ import {
   extractPureBarrio,
   extractBuildingOrComplex
 } from "../../shared/colombianRealEstateParser";
+import { detectSameBrokerOrAgencySelfMatch } from "../../shared/antiSelfMatch";
 
 /**
  * Caché en memoria de pares rechazados por feedback doctrinal humano (v31.4)
@@ -2292,7 +2293,13 @@ export function explicarMatch(
     return buildExplanationResult(0, blockers, positives, negatives);
   }
 
-  // ── REVISIÓN DE CONTACTO: Teléfono de Contacto (Informativo / Prioridad) ──
+  // ── REVISIÓN DE CONTACTO: Bloqueo Anti-Auto-Match (mismo asesor o inmobiliaria) + Teléfono ──
+  const selfBrokerCheck = detectSameBrokerOrAgencySelfMatch(requirement, property);
+  if (selfBrokerCheck.isSelfMatch) {
+    blockers.push(`${selfBrokerCheck.reason || "Mismo asesor o inmobiliaria en ambas puntas"}. Match Inviable (0%).`);
+    return buildExplanationResult(0, blockers, positives, negatives);
+  }
+
   const propRealPhone = extractRealPhone(property);
   const reqRealPhone = extractRealPhone(requirement);
 

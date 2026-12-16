@@ -184,7 +184,10 @@ es, cotizaciones y contratación personalizada con Eduardo y Jani en VECY BIENES
 - **Prohibición Absoluta de Duplicar o Forzar Saludos**: JAMÁS volver a reenviar manualmente o forzar un segundo saludo si ya se emitió uno en una conversación. Lo que quedó, quedó.
 - **Preservación de la Identidad de IA Pura**: Forzar correcciones o dobles saludos hace que JanIA se perciba como un bot rígido o manipulado externamente. JanIA debe operar con autonomía orgánica total, esperando siempre la respuesta del usuario para continuar la conversación con fluidez y naturalidad.
 
-## 🔖 VERSIÓN EN PRODUCCIÓN: v34.84 — Diciembre 2026
+## 🔖 VERSIÓN EN PRODUCCIÓN: v34.85 — Diciembre 2026
+- **v34.85.0 (`v34.85`):** **Bloqueo Anti-Auto-Match por Mismo Asesor o Misma Inmobiliaria (`shared/antiSelfMatch.ts`, `matching.ts`, `AdminMatches.tsx`)** — Impide en backend (`explicarMatch`) y frontend (`scoreRows` y `processedMatches`) que coincidan una Oferta y una Demanda del mismo asesor (aunque publique desde líneas distintas, ej. `#M16444` `Santiago Heins`) o con `@handle`/marca compartida de la misma inmobiliaria (`Serenità Living` ↔ `@serenitaliving`), protegiendo nombres genéricos (`antiSameBrokerSelfMatchV34_85.test.ts`).
+
+### v34.84 — Diciembre 2026
 - **v34.84.0 (`v34.84`):** **Paridad Total Mesa de Coincidencias ↔ WhatsApp (`AdminMatches.tsx`)** — Corrige los 4 bugs en `scoreRows()` y en el buscador que ocultaban matches reales (`#M16453`, `#M16454`, `#M16455` de Diego Gómez y otros vigentes en PostgreSQL): exige señal explícita de permuta antes de interpretar `50/50` como `venta_permuta_50_50`, suma `canon + admin` frente a presupuestos con administración incluida sin disparar falsos `"Área reducida"`, admite barrio padre sin sub-calificador (`Chicó`) contra sub-sector válido (`Chicó Norte`) manteniendo bloqueos doctrinales (`Chicó Navarra`), e implementa `matchesAdminMatchCodeSearch()` (`#M...`) con bypass directo de pestaña (`adminMatchesParityAndRentScoringV34_84.test.ts`).
 
 ### v34.83 — Diciembre 2026

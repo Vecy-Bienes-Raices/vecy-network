@@ -7,6 +7,14 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 📅 [2026-12-16] — JanIA v34.85: Bloqueo Anti-Auto-Match por Mismo Asesor / Misma Inmobiliaria (`v34.85` - `34.85.0`)
+
+1. **Solicitud de Eduardo A. Rivera:** Reportó con capturas que en la Mesa de Coincidencias apareció el match `#M16444` entre una oferta de `Santiago Heins` y una demanda también de `Santiago Heins` (`Serenità Living` / `@serenitaliving`), y preguntó por el ritmo de captación de ofertas vs. demandas hoy.
+2. **Corrección aplicada (`v34.85.0`):**
+   - Creado `shared/antiSelfMatch.ts` (`detectSameBrokerOrAgencySelfMatch`) para detectar mismo nombre real completo de asesor (excluyendo etiquetas genéricas) o `@handle` compartido de inmobiliaria aunque el asesor publique desde dos líneas telefónicas distintas.
+   - Conectado en `server/_core/matching.ts` (`explicarMatch`) y `client/src/components/admin/AdminMatches.tsx` (`scoreRows` y `processedMatches`), descartando al instante el auto-match en `0 %`.
+3. **Pruebas y verificación:** Creada `server/__tests__/antiSameBrokerSelfMatchV34_85.test.ts` (`3` pruebas `$0 COP`); validado con `npm run check`, suite completa `NODE_ENV=test`, `npm run build` y verificado en Contabo VPS.
+
 ### 📅 [2026-12-16] — JanIA v34.84: Paridad Total Mesa de Coincidencias ↔ WhatsApp (`#M16453`–`#M16455` Reales y Buscador `#M...`) (`v34.84` - `34.84.0`)
 
 1. **Solicitud de Eduardo A. Rivera:** Reportó con capturas de WhatsApp y `/admin` que JanIA había alertado el lunes al Grupo 1 los códigos `#M16454`, `#M16455` y `#M16453` para Diego Gómez, pero al buscarlos en **`Coincidencias`** (`/admin`) aparecía `"No se encontraron coincidencias"` y solo mostraba `6` matches totales, exigiendo garantías de que JanIA reporte matches reales y existentes.

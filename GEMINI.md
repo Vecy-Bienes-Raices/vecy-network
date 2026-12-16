@@ -1,3 +1,8 @@
+### Bloqueo Anti-Auto-Match por Mismo Asesor o Misma Inmobiliaria (`v34.85.0`) — 2026-12-16
+
+- Creado `shared/antiSelfMatch.ts` (`detectSameBrokerOrAgencySelfMatch`) y conectado en `server/_core/matching.ts` (`explicarMatch`) y `client/src/components/admin/AdminMatches.tsx` (`scoreRows` y `processedMatches`) para impedir en `0 %` cualquier cruce entre una Oferta y una Demanda publicadas por el mismo asesor (aunque use dos líneas telefónicas distintas, como el caso real `#M16444` de `Santiago Heins`) o por la misma inmobiliaria (`@serenitaliving` ↔ `Serenità Living`).
+- Validado con `antiSameBrokerSelfMatchV34_85.test.ts` (`3` pruebas `$0 COP`, `VECY_VERSION = "v34.85"`, `package.json` `34.85.0`).
+
 ### Paridad Total Mesa de Coincidencias ↔ WhatsApp (`v34.84.0`) — 2026-12-16
 
 - Diagnosticados los 4 bugs de `AdminMatches.tsx` que ocultaban `#M16453`, `#M16454`, `#M16455` (y otros arriendos/barrios reales ya guardados en PostgreSQL) dejando únicamente `6` de `24` matches visibles en **`Coincidencias`**:

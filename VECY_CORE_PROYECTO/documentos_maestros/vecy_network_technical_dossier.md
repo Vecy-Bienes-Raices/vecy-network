@@ -330,6 +330,10 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
+### v34.85 — Bloqueo Anti-Auto-Match por Mismo Asesor / Misma Inmobiliaria
+
+- `shared/antiSelfMatch.ts` + `server/_core/matching.ts` + `client/src/components/admin/AdminMatches.tsx`: añaden `detectSameBrokerOrAgencySelfMatch()` para bloquear en `0 %` cualquier cruce entre Oferta y Demanda del mismo asesor (en una o varias líneas telefónicas) o de la misma inmobiliaria (`@handle`), conectado en `explicarMatch`, `scoreRows` y `processedMatches` (`antiSameBrokerSelfMatchV34_85.test.ts`, `VECY_VERSION = "v34.85"`).
+
 ### v34.84 — Paridad Total Mesa de Coincidencias ↔ WhatsApp (Arriendos `canon + admin`, `50/50`, `Chicó` y Buscador `#M...`)
 
 - `client/src/components/admin/AdminMatches.tsx`: corrige `scoreRows()` exigiendo `hasExplicitPermutaSignal` antes de mapear `50/50` a `venta_permuta_50_50`, sumando `canon + admin` ante demandas `"con admin"` sin disparar falsos `"Inferior al piso financiero"` ni `"Área reducida"`, admitiendo barrio padre (`Chicó`) contra sub-sector válido (`Chicó Norte`) manteniendo intactos los bloqueos doctrinales (`Chicó Navarra`), e indexando `#m${match.id}` con `matchesAdminMatchCodeSearch()` (`adminMatchesParityAndRentScoringV34_84.test.ts`, `VECY_VERSION = "v34.84"`).

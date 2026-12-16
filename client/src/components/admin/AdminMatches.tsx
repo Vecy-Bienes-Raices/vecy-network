@@ -19,6 +19,7 @@ import { formatColombiaDate } from '@/lib/dateUtils';
 import { supabase } from '@/lib/supabase';
 import { VECY_VERSION_LABEL } from '@/const';
 import { safeEncodeURIComponent } from '../../../../shared/propertyFichaTemplates';
+import { detectSameBrokerOrAgencySelfMatch } from '../../../../shared/antiSelfMatch';
 import {
   parseColombianCurrency,
   parseArea,
@@ -656,6 +657,12 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
 
   if (isExactClone || isSharedPhotoLink) {
     add("Validación Cruzada", "Demanda Independiente", "Oferta Duplicada (Auto-Match)", "missing", 100, null);
+    return { rows, autoScore: 0, pts: 0, max };
+  }
+
+  const selfBrokerCheck = detectSameBrokerOrAgencySelfMatch(req, prop);
+  if (selfBrokerCheck.isSelfMatch) {
+    add("Validación Cruzada", "Asesor Independiente", selfBrokerCheck.reason || "Mismo asesor o inmobiliaria (Auto-Match)", "missing", 100, null);
     return { rows, autoScore: 0, pts: 0, max };
   }
 
@@ -4566,7 +4573,7 @@ export default function AdminMatches() {
       const isSharedPhotoLink = rPhotoLink.length > 15 && pPhotoLink.length > 15 && rPhotoLink === pPhotoLink;
       const isExactClone = rCleanChars.length > 30 && pCleanChars.length > 30 && (rCleanChars === pCleanChars || rCleanChars.includes(pCleanChars) || pCleanChars.includes(rCleanChars));
 
-      if (isExactClone || isSharedPhotoLink) {
+      if (isExactClone || isSharedPhotoLink || detectSameBrokerOrAgencySelfMatch(requirement, property).isSelfMatch) {
         continue;
       }
 
