@@ -238,6 +238,8 @@ export function isDirectDmPropertyOfferOrCompleteDemand(
  * Construye la respuesta oficial para el usuario cuando se guardó un inmueble/demanda desde DM
  * o cuando consulta sus coincidencias (MATCH), entregando códigos #M... y remitiendo a Jani o Eduardo al 3166569719.
  */
+export const GROUP1_MATCH_NOTICE = "Durante las pruebas, los avisos automáticos de coincidencias se publican en el *Grupo 1 Oficial de VECY*.";
+
 export function formatUserMatchCodesMessage(params: {
   matches: PublicMatchCodeCard[];
   displayName?: string;
@@ -245,6 +247,7 @@ export function formatUserMatchCodesMessage(params: {
   savedKind?: "offer" | "demand";
   includeRegistrationCue?: boolean;
   gatekeeperNotice?: string | null;
+  groupOnly?: boolean;
 }): string {
   const nameSuffix = params.displayName ? `, ${params.displayName}` : "";
   const lines: string[] = [];
@@ -260,7 +263,9 @@ export function formatUserMatchCodesMessage(params: {
     lines.push(`🛡️ ${params.gatekeeperNotice}`);
   }
 
-  if (params.matches.length > 0) {
+  if (params.groupOnly) {
+    lines.push(GROUP1_MATCH_NOTICE);
+  } else if (params.matches.length > 0) {
     lines.push(
       `🎯 *¡Tenemos coincidencias activas en la red!* Encontré ${params.matches.length} código(s) de *MATCH*:`,
     );
@@ -525,11 +530,12 @@ export async function saveDmListingAndCheckMatches(params: {
   const savedKind: "offer" | "demand" =
     res.savedType === "requirement" || res.classification === "REQUERIMIENTO" ? "demand" : "offer";
   const savedCode = `${savedKind === "demand" ? "REQ-" : "PROP-"}${res.savedId}`;
+  const isDmOrigin = !/^(?:web-|guest-)/i.test(String(params.userId || ""));
 
-  const rawMatches =
-    savedKind === "demand"
-      ? await findMatchesForRequirement(res.savedId).catch(() => [])
-      : await findMatchesForProperty(res.savedId).catch(() => []);
+  // El guardado dispara el cruce en segundo plano. El chat web también muestra resultados aquí.
+  const rawMatches = isDmOrigin ? [] : await (savedKind === "demand"
+    ? findMatchesForRequirement(res.savedId)
+    : findMatchesForProperty(res.savedId)).catch(() => []);
 
   const cards: PublicMatchCodeCard[] = [];
   const seen = new Set<string>();
@@ -567,7 +573,6 @@ export async function saveDmListingAndCheckMatches(params: {
     } = await import("./autoGatekeeperService");
     const webMatch = String(params.userId || "").match(WEB_AUTHENTICATED_USER_ID_RE);
     const ownerUserId = webMatch ? Number(webMatch[1]) : null;
-    const isDmOrigin = !/^(?:web-|guest-)/i.test(String(params.userId || ""));
 
     if (savedKind === "offer") {
       const gate = evaluateAndCleanOfferTextForAutoGate({
@@ -629,6 +634,7 @@ export async function saveDmListingAndCheckMatches(params: {
       savedKind,
       includeRegistrationCue,
       gatekeeperNotice,
+      groupOnly: isDmOrigin,
     }),
   };
 }

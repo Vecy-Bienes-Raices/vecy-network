@@ -1063,35 +1063,19 @@ Este es el espacio exclusivo de debate y comunidad para:
 
 ¡Únanse y construyamos juntos la red colaborativa de Colombia! 🇨🇴✨`;
 
-export const MSG_COMUNICADO_MATCH_NETWORK = `🚀 ¡NUEVO SISTEMA DE MATCH PRIVADO Y SEGURO CON JanIA! 🎯🤝
+export const MSG_COMUNICADO_MATCH_NETWORK = `📌 *Comunicado VECY*
 
-Estimados aliados, para asegurar que los MATCH comerciales se conviertan en cierres reales de negocios y proteger la privacidad de sus contactos, hemos implementado el flujo de *CONFIRMACIÓN BILATERAL PRIVADA*:
+Colegas, los diez capítulos explican cómo funcionará VECY. Seguimos probando el recorrido completo.
 
-¿Cómo funciona a partir de hoy?
+Publiquen sus ofertas y requerimientos una sola vez en este Grupo 1, con el tipo de negocio, la zona y el precio o presupuesto. Si ya publicaron aquí, dejen la publicación en el grupo. Para mantener el seguimiento en un solo lugar, eviten reenviarla por privado a Jani o Eduardo.
 
-1️⃣ Publica tus ofertas o requerimientos en el grupo como siempre.
-2️⃣ Si hay coincidencia (Match), JanIA lo anunciará en el grupo para que la red vea el cruce, pero ocultará los contactos directos.
-3️⃣ JanIA te escribirá de inmediato por CHAT PRIVADO (DM) enviándote la ficha del colega y solicitando tu confirmación.
-4️⃣ Responde en ese chat privado con un simple:
-   👉 SÍ #M[Código]  (si te interesa conectar)
-   👉 NO #M[Código]  (si ya no está disponible)
-5️⃣ Si ambos confirman con SÍ, JanIA les entregará a cada uno en privado el contacto directo del otro para que coordinen la cita. 📲🤝
+Publicar no garantiza una coincidencia ni una gestión inmediata. Los avisos de coincidencias se concentran en este grupo. Si ven un código #M para su publicación, compártanlo con el equipo VECY para revisar el caso.
 
-⚠️ IMPORTANTE: Recuerden que operamos en Etapa de Prueba Gratuita y SIN COMISIONES. Si consolidan un negocio real gracias a la conexión privada de JanIA, es un compromiso de honor compartir su testimonio en este grupo y registrar su reseña oficial y calificación aquí: https://g.page/r/CctNbwU6UpX5EBM/review 
+Gracias por acompañarnos en esta etapa.
+*Jani y Eduardo · VECY Bienes Raíces*`;
 
-¡El negocio ahora se activa directo en tu chat privado! Hagamos que el cierre ocurra. 🚀📈`;
+export const MSG_COMUNICADO_MATCH_CIRCULO = `📌 *Comunicado VECY*
 
-export const MSG_COMUNICADO_MATCH_CIRCULO = `⚖️ COMPROMISO DE HONOR VECY: EVOLUCIONAMOS AL MATCH PROACTIVO ⚖️
+Durante las pruebas, el *Grupo 1 — VECY INMO Ofertas y Demandas Colombia* es el lugar para publicar y revisar avisos de coincidencias. Si ya publicaste allí, basta con tu publicación original. Dejamos este espacio para las conversaciones de su comunidad.
 
-Queridos colegas de Círculo Cero, la tecnología inmobiliaria más avanzada de Colombia se vuelve aún más efectiva para sus negocios. 
-
-JanIA ha dejado de ser un bot pasivo que solo publica alertas en el grupo. A partir de hoy, opera bajo el sistema de *Double Opt-In (Doble Confirmación)*:
-
-🔑 Beneficios del nuevo flujo:
-• Mayor Responsabilidad: Ya no basta con ver el match en el grupo. JanIA les pedirá confirmar el interés de forma directa en su WhatsApp privado.
-• Privacidad Protegida: Tus números de contacto y enlaces solo se compartirán con el otro asesor si ambos aprueban de forma explícita la conexión en privado.
-• Medición Real: Sabremos exactamente qué porcentaje de matches pasan a conversaciones reales y cierres de comisiones.
-
-⚠️ IMPORTANTE: Recuerden que operamos en Etapa de Prueba Gratuita y SIN COMISIONES. Si consolidan un negocio real gracias a la conexión privada de JanIA, es un compromiso de honor compartir su testimonio en este grupo y registrar su reseña oficial y calificación aquí: https://g.page/r/CctNbwU6UpX5EBM/review
-
-¡Sigamos demostrando el poder de la colaboración inteligente en Colombia! 🇨🇴🎯`;
+*Equipo VECY*`;

@@ -51,6 +51,7 @@ import {
   detectWhatsAppAutoReplyMessage,
   evaluateGroupMediaModerationDecision,
   evaluateGroupModerationPolicy,
+  isOfficialVecyNotice,
   isBotGroupAdmin,
   isSenderGroupAdmin,
   shouldRespondToGroupAdminMessage,
@@ -3175,6 +3176,8 @@ export class JaniaMatchBot {
               (resolvedGroupSenderPhone ? isEduardoOrJani(resolvedGroupSenderPhone) : false) ||
               isSenderGroupAdmin(meta?.participants, senderId, participantJidForMention, resolvedGroupSenderPhone);
 
+            if (isOfficialGroup && isOfficialVecyNotice(body, isFounderSender)) continue;
+
             const isVideoMessage = !!rawMsg?.videoMessage;
 
             if (
@@ -3323,7 +3326,7 @@ export class JaniaMatchBot {
                   msg,
                 );
               }
-              await this.handleIncomingGroupMessage(msg, chatId, body, imageBufferImmediate, pdfBufferImmediate, pdfMimeTypeImmediate);
+              await this.handleIncomingGroupMessage(msg, chatId, body, isFounderSender, imageBufferImmediate, pdfBufferImmediate, pdfMimeTypeImmediate);
               continue;
             }
 
@@ -3791,7 +3794,7 @@ export class JaniaMatchBot {
     if (matchConfirm) {
       const decision = matchConfirm[1].toLowerCase();
       const matchId = parseInt(matchConfirm[2], 10);
-      await this.processMatchConfirmation(senderId, userName, matchId, decision);
+      await this.processMatchConfirmation(senderId, matchId, decision);
       return;
     }
 
@@ -5131,6 +5134,7 @@ export class JaniaMatchBot {
     msg: proto.IWebMessageInfo,
     chatId: string,
     bodyText: string,
+    isFounderSender: boolean,
     imageBufferImmediate?: string,
     pdfBufferImmediate?: string,
     pdfMimeTypeImmediate?: string
@@ -5147,7 +5151,7 @@ export class JaniaMatchBot {
     const isOfficialGroup = chatId === this.targetGroupId || chatId === this.buzonGroupId || chatId === this.circuloGroupId;
 
     // --- PROTECCIÓN Y FILTRADO DE PUBLICIDAD NO INMOBILIARIA (CURSOS, ENTRENAMIENTOS, CAROLINA RODRÍGUEZ, ETC.) ---
-    if (this.isPromotionalAd(bodyText, senderId)) {
+    if (!isFounderSender && this.isPromotionalAd(bodyText, senderId)) {
       if (!msg.key.fromMe) {
         if (isOfficialGroup) {
           // 🚫 EN GRUPOS OFICIALES VECY: Reaccionar con 🚫, eliminar de inmediato y advertir formalmente
@@ -6074,7 +6078,7 @@ export class JaniaMatchBot {
   }
 
 
-  private async processMatchConfirmation(senderId: string, realName: string, matchId: number, decision: string) {
+  private async processMatchConfirmation(senderId: string, matchId: number, decision: string) {
     try {
       const db = await getDb();
       if (!db) {
@@ -6116,9 +6120,6 @@ export class JaniaMatchBot {
         await this.queuedSend(senderId, `Entendido. He marcado la coincidencia *#M${matchId}* como cancelada. No se compartirán tus datos de contacto.`);
         await this.logToDb(senderId, 'janIA', `[Match-Rejected] Match #M${matchId} rechazado por el usuario.`);
 
-        // Notificar a la otra parte
-        const otherJid = isOwner ? (seekerPhone.includes('@') ? seekerPhone : `${seekerPhone}@s.whatsapp.net`) : (ownerPhone.includes('@') ? ownerPhone : `${ownerPhone}@s.whatsapp.net`);
-        await this.queuedSend(otherJid, `Aviso: La coincidencia *#M${matchId}* ha sido cancelada por la otra parte.`);
         return;
       }
 
@@ -6140,52 +6141,9 @@ export class JaniaMatchBot {
         // Ambas partes confirmaron
         await db.update(propertyMatches).set({ status: 'interested' }).where(eq(propertyMatches.id, matchId));
 
-        let ownerName = "Oferente";
-        let seekerName = "Interesado";
-
-        try {
-          const [ownerUser] = await db.select().from(users).where(eq(users.phone, ownerPhone)).limit(1);
-          if (ownerUser && ownerUser.name) ownerName = ownerUser.name;
-        } catch { }
-
-        try {
-          const [seekerUser] = await db.select().from(users).where(eq(users.phone, seekerPhone)).limit(1);
-          if (seekerUser && seekerUser.name) seekerName = seekerUser.name;
-        } catch { }
-
-        const ownerJid = ownerPhone.includes('@') ? ownerPhone : `${ownerPhone}@s.whatsapp.net`;
-        const seekerJid = seekerPhone.includes('@') ? seekerPhone : `${seekerPhone}@s.whatsapp.net`;
-
-        const matchScoreFormatted = Number(updatedMatch.matchScore || 0).toFixed(0);
-
-        const msgToOwner = `🎉🎈 *¡CONEXIÓN DE NEGOCIO EXITOSA!* 🎈🎉
-Felicidades, ambas partes han confirmado interés en la coincidencia *#M${matchId}* (Coincidencia: ${matchScoreFormatted}%).
-
-Aquí tienes el contacto directo del aliado interesado en tu propiedad:
-👤 *Nombre:* ${seekerName}
-📞 *WhatsApp:* https://wa.me/${seekerPhone.split('@')[0]}
-💬 *Su requerimiento:* ${req.rawText || 'Sin descripción'}
-
-¡Les deseamos mucho éxito en el cierre comercial! 🤝🚀`;
-
-        const msgToSeeker = `🎉🎈 *¡CONEXIÓN DE NEGOCIO EXITOSA!* 🎈🎉
-Felicidades, ambas partes han confirmado interés en la coincidencia *#M${matchId}* (Coincidencia: ${matchScoreFormatted}%).
-
-Aquí tienes el contacto directo del aliado que ofrece la propiedad:
-👤 *Nombre:* ${ownerName}
-📞 *WhatsApp:* https://wa.me/${ownerPhone.split('@')[0]}
-💬 *Su oferta:* ${prop.rawText || 'Sin descripción'}
-
-¡Les deseamos mucho éxito en el cierre comercial! 🤝🚀`;
-
-        // No enviar notificaciones de match en WhatsApp a ningún humano (se gestiona 100% en la plataforma web)
-        await this.logToDb(ownerJid, 'janIA', `[Match-Connected] Match #M${matchId} connected in DB. Seeker is ${seekerPhone}`);
-        await this.logToDb(seekerJid, 'janIA', `[Match-Connected] Match #M${matchId} connected in DB. Owner is ${ownerPhone}`);
-      } else {
-        // Solo esta parte ha confirmado
-        await this.queuedSend(senderId, `¡Gracias! He registrado tu confirmación de interés para la coincidencia *#M${matchId}*.\n\nEn cuanto la otra parte también confirme, les compartiré mutuamente sus datos de contacto para que puedan cerrar el negocio. 🚀`);
-        await this.logToDb(senderId, 'janIA', `[Match-Confirmed-Waiting] User confirmed match #M${matchId}, waiting for peer.`);
       }
+      await this.queuedSend(senderId, "Registré tu interés. Comparte el código con Jani o Eduardo en la línea oficial de VECY (+57 316 656 9719) para que revisen el caso.");
+      await this.logToDb(senderId, 'janIA', `[Match-Confirmed] Interés registrado para #M${matchId}.`);
     } catch (err: any) {
       console.error(`[JANIA-MATCH] Error procesando confirmación para coincidencia #${matchId}:`, err);
       await this.queuedSend(senderId, "⚠️ Ocurrió un error interno al procesar tu confirmación.");

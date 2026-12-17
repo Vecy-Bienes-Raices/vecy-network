@@ -13,7 +13,7 @@ import { buscarLugarColombia } from "../colombia-geography";
 import { extractAllBarriosFromText } from "../matching";
 import { getUserPerpetualSession, saveUserPerpetualSession } from "./sessionManager";
 import { createMatchSignatureRequest } from "../matchSignatureService";
-import { buildPortalRegistrationCueMessage } from "./dmListingAndMatchService";
+import { formatUserMatchCodesMessage } from "./dmListingAndMatchService";
 
 export type DraftAskedField =
   | "transactionType"
@@ -445,13 +445,14 @@ export async function handleIncrementalRequirementDraftTurn(params: {
     );
 
     if (res.inserted && res.savedId) {
+      if (!/^(?:web-|guest-)/i.test(params.userId)) {
+        return formatUserMatchCodesMessage({
+          matches: [], displayName: params.displayName, savedRecordCode: `REQ-${res.savedId}`,
+          savedKind: "demand", groupOnly: true, includeRegistrationCue: !params.isFounder,
+        });
+      }
       const { findMatchesForRequirement } = await import("../matching");
       const rawMatches = await findMatchesForRequirement(res.savedId);
-
-      const isWebAuthenticated = /^web-(?:admin-web-user-|user-|admin-)(\d+)$/i.test(
-        String(params.userId || "").trim(),
-      );
-      const regCue = !params.isFounder && !isWebAuthenticated ? `\n\n${buildPortalRegistrationCueMessage()}` : "";
 
       if (Array.isArray(rawMatches) && rawMatches.length > 0) {
         if (params.isFounder) {
@@ -492,13 +493,13 @@ export async function handleIncrementalRequirementDraftTurn(params: {
           `¡Excelente noticia${params.displayName ? `, ${params.displayName}` : ""}! 🎯 Guardé tu búsqueda (*REQ-${res.savedId}*) y encontré *${rawMatches.length} opción(es)* hasta con *${bestScore}%* de afinidad en *${bestZone}*.\n` +
           `Para desbloquear los códigos y recibir tu constancia en PDF por aquí, firma tus Términos y Política de Privacidad en 20 segundos:\n` +
           `👉 ${sigReq.url}\n` +
-          `_(Si prefieres hacerlo desde este chat, responde *"Sí acepto"*)._${regCue}`
+          `_(Si prefieres hacerlo desde este chat, responde *"Sí acepto"*)._`
         );
       }
 
       return (
         `¡Listo${params.displayName ? `, ${params.displayName}` : ""}! Tu requerimiento quedó activo en nuestra red nacional con radicado *REQ-${res.savedId}*.\n` +
-        `Ahora mismo no hay opciones arriba del 85% en *${updated.neighborhood || updated.city}*, pero nuestro radar queda atento y Eduardo o Jani te contactarán en cuanto aparezca.${regCue}`
+        `Ahora mismo no hay opciones arriba del 85% en *${updated.neighborhood || updated.city}*, pero nuestro radar queda atento y Eduardo o Jani te contactarán en cuanto aparezca.`
       );
     }
   } catch (err: any) {

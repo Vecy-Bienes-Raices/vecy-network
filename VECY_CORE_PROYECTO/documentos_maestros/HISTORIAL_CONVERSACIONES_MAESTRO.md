@@ -7,6 +7,14 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 17 de diciembre de 2026 — Canal de alertas y comunicado de la comunidad VECY
+
+- Eduardo pidió concentrar los avisos automáticos de coincidencias de WhatsApp en el Grupo 1 Oficial durante las pruebas. Una publicación de otro origen puede alimentar el cruce y activar un aviso dentro del Grupo 1 para un miembro elegible. El aviso sale únicamente hacia el identificador oficial autorizado. La Mesa conserva el caso para Administración.
+- La rama local deshabilita el reenvío privado masivo y retira el aviso privado a la otra parte cuando alguien rechaza un código. El registro por WhatsApp confirma el radicado y remite al Grupo 1, tanto en formularios completos como en borradores por turnos. Las consultas privadas iniciadas por la persona y la búsqueda web siguen siendo recorridos distintos del aviso automático.
+- «Comunicado VECY» al inicio de un mensaje en un grupo oficial identifica el aviso institucional cuando escribe un administrador reconocido. La excepción se aplica antes de la clasificación y la moderación. El filtro de publicidad también respeta a los administradores. Las plantillas explican la etapa de pruebas y remiten las publicaciones al Grupo 1.
+- Se recomienda publicar y fijar el comunicado desde la cuenta de un administrador. Los Grupos 2 y 3 pueden remitir una vez al Grupo 1. En privado, usar una respuesta rápida al contestar solicitudes recibidas. La prueba de entrega por WhatsApp en un grupo de ensayo sigue pendiente.
+- TypeScript y la compilación del servidor aprobaron. La regresión aislada obtuvo 1.157 pruebas aprobadas en 64 archivos y omitió dos que requieren credenciales reales. Se probaron el mensaje institucional en los tres grupos, el rechazo del marcador para usuarios no autorizados y el acuse sin códigos en WhatsApp.
+
 ### 17 de diciembre de 2026 — Alertas del Grupo 1 para ofertantes y demandantes
 
 - Eduardo aprobó recuperar los avisos para ambas puntas del cruce y mostrar el resultado en Administración. La revisión de producción confirmó un cruce del 100 % posterior a una republicación externa sin constancia de aviso al Grupo 1. El motor de afinidad conserva su umbral del 85 % y las reglas de vigencia.

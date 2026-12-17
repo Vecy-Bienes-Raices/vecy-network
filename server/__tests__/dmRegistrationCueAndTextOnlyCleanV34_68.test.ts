@@ -333,6 +333,9 @@ describe("Cuña de registro DM, ofertas solo texto y auto-limpieza pública (v34
 
     expect(dmRes.saved).toBe(true);
     expect(dmRes.savedCode).toMatch(/^PROP-/);
+    expect(dmRes.matches).toEqual([]);
+    expect(dmRes.reply).toContain("Grupo 1 Oficial de VECY");
+    expect(dmRes.reply).not.toContain("recibirás el código");
     expect(dmRes.reply).toContain("login?mode=register");
     expect(dmRes.reply).toContain("/planes");
     expect(dmRes.reply).toContain("página web personalizable");

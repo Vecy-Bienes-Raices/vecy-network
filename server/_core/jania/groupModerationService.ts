@@ -696,6 +696,12 @@ export function detectWhatsAppAutoReplyMessage(text: string): {
  * marketing y autopromoción de servicios en todos los grupos oficiales, y orienta
  * los videos publicitarios de inmuebles en Grupo 1 sin borrarlos ni confundirlos con consultas legales.
  */
+export function isOfficialVecyNotice(text: string, isAuthorizedSender: boolean): boolean {
+  if (!isAuthorizedSender) return false;
+  const heading = text.trimStart().split(/\r?\n/, 1)[0];
+  return /^(?:📌\s*)?\*?comunicado vecy\*?$/i.test(heading.trim());
+}
+
 export function evaluateGroupModerationPolicy(params: {
   groupKey: OfficialGroupKey;
   text: string;

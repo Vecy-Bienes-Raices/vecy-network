@@ -66,6 +66,7 @@ import {
   getColombiaDateTimeContext
 } from "../parsers";
 import {
+  GROUP1_MATCH_NOTICE,
   formatUserMatchCodesMessage,
   isDirectDmPropertyOfferOrCompleteDemand,
   isUserMatchCheckRequest,
@@ -892,7 +893,8 @@ export async function executeJaniaDmTool(
         };
       }
 
-      // 🔍 BÚSQUEDA SÍNCRONA DE COINCIDENCIAS (MATCH) INMEDIATO (DOCTRINA EDUARDO A. RIVERA):
+      // El guardado activa el motor. Solo el chat web adjunta resultados al acuse de registro.
+      const showRegistrationMatches = caller?.channel === "web";
       let matchesSummary: Array<{
         matchCode: string;
         score: number;
@@ -905,7 +907,7 @@ export async function executeJaniaDmTool(
         garajes?: number;
       }> = [];
 
-      if (res.inserted && res.savedId) {
+      if (showRegistrationMatches && res.inserted && res.savedId) {
         try {
           const { findMatchesForRequirement, findMatchesForProperty } = await import("../../matching");
           let rawMatches: any[] = [];
@@ -974,7 +976,7 @@ export async function executeJaniaDmTool(
           comisionEsquema: args.comisionEsquema || (args.acepta402040 === true ? "40/20/40" : args.acepta402040 === false ? "plan_pago" : "pendiente"),
           correoPropietario: args.correoPropietario || undefined,
           aceptaTerminosCorretaje: Boolean(args.aceptaTerminosCorretaje),
-          totalMatchesFound: validMatchesForCodes.length,
+          ...(showRegistrationMatches ? { totalMatchesFound: validMatchesForCodes.length } : { canalAvisosDeMatch: "Grupo 1 Oficial de VECY" }),
           signatureRequiredBeforeCodes,
           signatureUrl,
           matchesEncontrados: matchesForLlm,
@@ -986,7 +988,9 @@ export async function executeJaniaDmTool(
                 : (args.acepta402040 === false
                   ? "AGENTE QUE RECHAZA EL MODELO 40/20/40: Confírmale que queda registrado en el sistema con su radicado oficial, pero adviértele que la gratuidad de MATCHES aplica únicamente bajo el esquema 40/20/40 y que será contactado por la dirección comercial para adquirir un plan de pago mensual o anual. "
                   : "")) +
-              (validMatchesForCodes.length > 0
+              (!showRegistrationMatches
+                ? "Durante las pruebas, los avisos automáticos de coincidencias se publican únicamente en el Grupo 1 Oficial de VECY. Confirma el radicado y evita prometer un aviso privado o una coincidencia inmediata."
+                : validMatchesForCodes.length > 0
                 ? `Se encontraron ${validMatchesForCodes.length} cruces verificados. ENTREGA ÚNICAMENTE los códigos de MATCH (#M...) y el número oficial +57 316 656 9719 (JAMÁS reveles resumen, zona, precio, puntaje, teléfonos, correos ni nombres de contrapartes externas) para que Jani Alves o Eduardo Rivera los ubiquen en la Bandeja de Coincidencias y gestionen la presentación.`
                 : "No se encontraron coincidencias inmediatas disponibles, pero el registro quedó 100% activo en el radar 24/7 de VECY Network.")
             : "No se pudo insertar el registro (datos incompletos o faltantes)."
@@ -2252,6 +2256,7 @@ export async function synthesizeToolResponseWithGemini(
       `  * Si es colega/agente y NO aceptó 40/20/40: Confirma su registro oficial pero recuérdale que la gratuidad de MATCHES aplica únicamente bajo 40/20/40 y que será contactado para adquirir un plan de pago mensual o anual.\n` +
       `  * Si es PROPIETARIO DIRECTO: Exige la aceptación de Términos de corretaje virtual, solicita su correo para enviar el corretaje virtual, e insiste enfáticamente en que debe comunicarse con Jani o Eduardo al +57 316 656 9719 para coordinar condiciones de publicación en el portal y comisión.\n` +
       `- ENTREGA DE RESULTADOS DEL MATCH (DOCTRINA EDUARDO A. RIVERA — FIRMA OBLIGATORIA ANTES DE LIBERAR CÓDIGOS):\n` +
+      `  * Si el resultado del registro incluye 'canalAvisosDeMatch', confirma el radicado e indica ese canal. Los avisos automáticos se publican solo en el Grupo 1. Evita prometer un aviso privado, un match o un contacto inmediato.\n` +
       `  * Si 'totalMatchesFound' > 0 (SÍ HAY COINCIDENCIAS / MATCHES):\n` +
       `    1. Si 'signatureRequiredBeforeCodes' es true: anuncia con alegría que el radar detectó opción(es) compatible(s) (85%-100%), describe solo el perfil general (zona/tipo/precio SIN revelar códigos #M... ni PROP-... ni teléfonos), y envía el enlace oficial 'signatureUrl' en máximo 3–4 renglones para que firme T&C y Política de Privacidad en 20 segundos y reciba automáticamente el PDF firmado con sus códigos de coincidencia oficiales (o responda "Sí acepto").\n` +
       `    2. Si ya están desbloqueados (o es usuario fundador): entrégale los códigos de coincidencia oficiales (ej. #M15649, #M15650), el porcentaje de afinidad (ej. 90%) y las características generales del inmueble (tipología, zona/barrio, canon o precio y especificaciones físicas).\n` +
@@ -2411,6 +2416,9 @@ export async function synthesizeToolResponseWithGemini(
   } else if (toolType === "registro_inmueble" && toolJson) {
     if (toolJson.esIncompleto && toolJson.guiaFichaTecnica) {
       fallbackText = toolJson.guiaFichaTecnica;
+    } else if (toolJson.insertado && toolJson.canalAvisosDeMatch) {
+      const reference = toolJson.registroId ? ` con radicado *${toolJson.registroId}*` : "";
+      fallbackText = `Tu publicación quedó registrada${reference}. ${GROUP1_MATCH_NOTICE}`;
     } else if (toolJson.signatureRequiredBeforeCodes && toolJson.signatureUrl) {
       const regStr = toolJson.registroId ? ` (*${toolJson.registroId}*)` : "";
       const firstM = Array.isArray(toolJson.matchesEncontrados) ? toolJson.matchesEncontrados[0] : null;
