@@ -183,6 +183,7 @@ const mockDb = vi.hoisted(() => ({
             id: nextId,
             createdAt: new Date(),
             updatedAt: new Date(),
+            ...(tableName === "properties" ? { available: true } : {}),
             ...item,
           };
           if (tableName === "requirements") {
@@ -301,6 +302,7 @@ import {
   resetGroup1CommunityStateForTests,
 } from "../_core/jania/group1CommunityService";
 import * as llmModule from "../_core/llm";
+import * as heuristicsModule from "../_core/jania/heuristics";
 import * as matchingModule from "../_core/matching";
 import * as visionModule from "../_core/jania/vision";
 import {
@@ -1213,6 +1215,42 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
       expect(sent.text).toContain("+57 316 656 9719");
       expect(sent.mentions).toEqual(["573005556677@s.whatsapp.net"]);
     }
+  });
+
+  it("separa ofertas del mismo asesor y sector cuando las referencias del portal son distintas", async () => {
+    memDbState.properties = [];
+    memDbState.requirements = [];
+    vi.spyOn(heuristicsModule, "scrapeUrlWithBypass").mockResolvedValue("");
+
+    const publish = (listingId: string, price: string, area: number) => processWhatsAppMessage(
+      `Vendo casa en Yerbabuena, Sopó.\nPrecio de venta: $${price}\n${area} M2\n4 Alcobas\n6 Baños\n3 Garajes\nhttps://info.wasi.co/casa-venta-yerbabuena-sopo/${listingId}?shared=whatsapp`,
+      "573000000013@s.whatsapp.net",
+      "Captador ficticio",
+      false,
+      [],
+      undefined,
+      undefined,
+      true,
+      undefined,
+      undefined,
+      VECY_OFFICIAL_GROUPS.grupo1.id,
+      VECY_OFFICIAL_GROUPS.grupo1.name,
+    );
+
+    const first = await publish("90002011", "3.800.000.000", 2000);
+    const second = await publish("90002012", "2.500.000.000", 2055);
+    const repeated = await publish("90002011", "3.750.000.000", 2000);
+    await new Promise<void>(resolve => setImmediate(resolve));
+
+    expect(first.savedId).toBeDefined();
+    expect(second.savedId).toBeDefined();
+    expect(first.savedId).not.toBe(second.savedId);
+    expect(repeated.savedId).toBe(first.savedId);
+    expect(memDbState.properties).toHaveLength(2);
+    expect(memDbState.properties).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: first.savedId, canonicalExternalId: "WASI:90002011", price: "3750000000", republicacionesCount: 1 }),
+      expect.objectContaining({ id: second.savedId, canonicalExternalId: "WASI:90002012", price: "2500000000", republicacionesCount: 0 }),
+    ]));
   });
 
   it("8. Adjuntos privados de JanIA con dos cuentas ficticias: protege acceso al archivo, analyzeFile y chat.photoUrls", async () => {

@@ -7,6 +7,14 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 17 de diciembre de 2026 — Captura del Grupo 1 y validaciones del piloto de JanIA
+
+- Eduardo pidió comprobar tres ofertas del Grupo 1 Oficial. La consulta acotada de producción por referencias y características no encontró registros de recepción, ofertas correspondientes ni cruces asociados. Las capturas muestran las publicaciones. Queda por establecer si los mensajes llegaron a JanIA.
+- La reproducción del formato con datos ficticios detectó que el mismo captador podía perder una ficha al publicar otro inmueble del mismo tipo y sector con un enlace distinto. En la rama local las referencias de portal distinguen las ofertas. La prueba con PostgreSQL aislado guardó tres registros, verificó los campos del texto y volvió a usar el mismo registro al repetir una oferta.
+- En PostgreSQL 18.7 aislado se comprobó que dos cruces concurrentes del mismo par crean una sola coincidencia y que el registro de despacho de la alerta se conserva tras reiniciar. El emisor fue simulado. Con Nginx local se comprobó que solo el titular autenticado puede abrir el PDF histórico y que se mantiene el acceso a imágenes públicas.
+- TypeScript y la compilación del servidor aprobaron. La suite aislada aprobó 1.150 pruebas en 64 archivos. Se omitieron dos comprobaciones que dependen de credenciales reales.
+- La prueba controlada de recepción y entrega por WhatsApp queda pendiente. La recomendación para las tres ofertas es evitar una republicación masiva y verificar primero una sola publicación, siguiendo el registro desde la recepción hasta el cruce. La revisión de producción fue de lectura.
+
 ### 16 de diciembre de 2026 — Preparación local del piloto de JanIA, Agenda y Coincidencias
 
 - Eduardo autorizó aplicar en una rama local los hallazgos de la auditoría v34.89.0. La rama `codex/jania-cierre-lanzamiento` conserva como base `bdf7f65c` y el ajuste local previo del despacho manual de WhatsApp.

@@ -1160,6 +1160,23 @@ async function saveProperty(
       .limit(1);
   }
 
+  // Las fichas antiguas pueden tener la referencia del portal sin ID canónico.
+  if (existing.length === 0 && portal && externalListingId) {
+    existing = await db
+      .select()
+      .from(properties)
+      .where(
+        and(
+          isNull(properties.canonicalExternalId),
+          eq(properties.portal, portal),
+          eq(properties.externalListingId, externalListingId),
+          ownerScope,
+          eq(properties.available, true)
+        )
+      )
+      .limit(1);
+  }
+
   // 2. Por Matrícula Inmobiliaria (si está presente)
   if (existing.length === 0 && finalInsertData.matriculaInmobiliaria) {
     existing = await db
@@ -1190,8 +1207,9 @@ async function saveProperty(
       .limit(1);
   }
 
-  // 3. Fallback comercial (Mismo broker, tipo, negocio, ciudad y barrio)
-  if (existing.length === 0) {
+  // La coincidencia comercial débil solo sirve para fichas sin referencia externa.
+  // Un mismo captador puede tener varias ofertas del mismo tipo en el mismo sector.
+  if (existing.length === 0 && !finalInsertData.externalUrl) {
     existing = await db
       .select()
       .from(properties)
@@ -1203,6 +1221,9 @@ async function saveProperty(
           eq(properties.transactionType, finalInsertData.transactionType),
           eq(properties.city, finalInsertData.city),
           eq(properties.zone, finalInsertData.zone),
+          isNull(properties.canonicalExternalId),
+          isNull(properties.externalListingId),
+          isNull(properties.externalUrl),
           eq(properties.available, true)
         )
       )
@@ -1256,6 +1277,10 @@ async function saveProperty(
         origenNombre: insertDataWithCalif.origenNombre || existing[0].origenNombre,
         idUsuarioWhatsapp: preservedContact.effectivePhone || existing[0].idUsuarioWhatsapp,
         nombreUsuarioWhatsapp: preservedContact.effectiveName || existing[0].nombreUsuarioWhatsapp,
+        externalUrl: existing[0].externalUrl || insertDataWithCalif.externalUrl,
+        portal: existing[0].portal || insertDataWithCalif.portal,
+        externalListingId: existing[0].externalListingId || insertDataWithCalif.externalListingId,
+        canonicalExternalId: existing[0].canonicalExternalId || insertDataWithCalif.canonicalExternalId,
         fechaUltimaPublicacion: new Date(),
         updatedAt: new Date(),
         republicacionesCount: updatedCount,

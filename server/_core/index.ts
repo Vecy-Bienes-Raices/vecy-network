@@ -826,29 +826,10 @@ async function startServer() {
     fs.mkdirSync(uploadsDir, { recursive: true });
   }
 
-  app.use("/uploads", (req, res, next) => {
-    try {
-      const relativePath = path.posix.normalize(`/${decodeURIComponent(req.path).replace(/\\/g, "/")}`);
-      if (/^\/jania-docs(?:\/|$)/i.test(relativePath)) {
-        return res.status(404).set("Cache-Control", "private, no-store").end();
-      }
-    } catch {
-      return res.sendStatus(400);
-    }
-    next();
-  }, express.static(uploadsDir));
-
-  app.get("/api/janIA/tramites/:jobId/pdf", async (req, res) => {
-    res.set("Cache-Control", "private, no-store");
+  const { registerJaniaDocumentRoutes } = await import("./jania/documentRoutes");
+  registerJaniaDocumentRoutes(app, uploadsDir, async req => {
     const { sdk } = await import("./sdk");
-    const user = await sdk.authenticateRequest(req).catch(() => null);
-    if (!user) return res.sendStatus(401);
-    const { getAsyncTaskStatus, resolveOwnedAsyncTaskPdf } = await import("./jania/asyncTaskQueueService");
-    const job = await getAsyncTaskStatus(req.params.jobId, `web-user-${user.id}`);
-    const filePath = job && resolveOwnedAsyncTaskPdf(job);
-    if (!filePath) return res.sendStatus(404);
-    res.set("X-Content-Type-Options", "nosniff");
-    return res.sendFile(filePath);
+    return sdk.authenticateRequest(req);
   });
 
   // Configure multer storage in private vault (bóveda fuera de /uploads/ estático)
