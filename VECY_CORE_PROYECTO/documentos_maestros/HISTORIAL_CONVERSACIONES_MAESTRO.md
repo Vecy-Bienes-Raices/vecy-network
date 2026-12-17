@@ -7,6 +7,19 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 16 de diciembre de 2026 — Preparación local del piloto de JanIA, Agenda y Coincidencias
+
+- Eduardo autorizó aplicar en una rama local los hallazgos de la auditoría v34.89.0. La rama `codex/jania-cierre-lanzamiento` conserva como base `bdf7f65c` y el ajuste local previo del despacho manual de WhatsApp.
+- Los radicados se limitan al titular autenticado o al mismo chat de WhatsApp. Los PDF nuevos se guardan en la bóveda privada y la descarga requiere autorización. Los radicados web anteriores conservan su descarga por la ruta privada. Un documento antiguo cuyo enlace público se copió fuera del chat puede requerir una nueva solicitud.
+- La búsqueda administrativa de coincidencias toma el rol autenticado en web y coteja el identificador de WhatsApp de forma exacta. Agenda vincula las consultas al solicitante autenticado y deja el formato válido sin cotejo en estado pendiente. La Mesa registra el cotejo antes de confirmar una visita de Bolsa.
+- JanIA avisa cuando recibe una nota de voz que no logra leer y conserva los PDF al responder por voz. El Grupo 1 registra las alertas tras confirmar el despacho de Baileys. El motor serializa la creación de pares en PostgreSQL y conserva los decimales de las alternativas cercanas al umbral. Las alertas con despacho fallido quedan disponibles para un nuevo intento controlado.
+- La regresión final pasó con 1.149 pruebas en 64 archivos. Se excluyeron dos comprobaciones de credenciales reales. TypeScript y la compilación de cliente y servidor aprobaron. En Chromium a 360 px se revisaron JanIA, Ofertas, Demandas y Agenda, y se comprobó la descarga privada con una sesión ficticia.
+- Para autorizar el piloto quedan el cruce concurrente y el reinicio con PostgreSQL aislado, la revisión del acceso a PDF antiguos a través del proxy y una prueba controlada de recepción y entrega con cuentas de WhatsApp autorizadas. El incidente histórico de audio y la entrega en producción requieren evidencia propia. El despliegue sigue sujeto a revisión expresa.
+
+### 16 de diciembre de 2026 — Confirmación de despacho de WhatsApp en revisión local
+
+La ruta de notificaciones devuelve `503` si el socket de JanIA no está disponible y `502` si el envío termina sin un ID de Baileys. La respuesta exitosa incluye el ID para consultar posteriormente la entrega. TypeScript y nueve casos con envíos simulados aprobaron. El ajuste está pendiente de despliegue.
+
 ### 📅 [2026-12-16] — JanIA v34.89: Recuperación Signal Completa (`maxMsgRetryCount: 5`) y `assertSessions` en DMs `CIPHERTEXT` (`v34.89` - `34.89.0`)
 
 1. **Solicitud de Eduardo A. Rivera:** Compartió captura del DM de **Marcela Bermúdez (`14:20–14:23`)** pidiendo `9534117 verificar cc` sin respuesta de JanIA, sospechando que Baileys estuviera caído o desconectado.

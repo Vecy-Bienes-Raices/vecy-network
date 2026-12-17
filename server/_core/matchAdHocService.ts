@@ -391,7 +391,7 @@ export async function executeAdHocMatch(
       formattedText += `🔍 *Opciones Alternativas (< 85%) para Revisión Manual en Admin:*\n`;
       fallbackCandidates.forEach((m) => {
         const itemTypeLabel = m.type === 'inmueble' ? 'Inmueble' : 'Demanda';
-        formattedText += `• [Alternativa] ${itemTypeLabel} #${m.id} (Afinidad: ${m.score.toFixed(0)}%) — ${m.neighborhood || m.city} — ${m.priceOrBudgetFormatted} — ${m.bedroomsFormatted} / ${m.areaFormatted}\n`;
+        formattedText += `• [Alternativa] ${itemTypeLabel} #${m.id} (Afinidad: ${m.score.toFixed(2)}%) — ${m.neighborhood || m.city} — ${m.priceOrBudgetFormatted} — ${m.bedroomsFormatted} / ${m.areaFormatted}\n`;
         formattedText += `  🆔 *Radicado #${m.id}*\n`;
         formattedText += `  👤 *Colega / Contacto:* ${m.contactName}\n`;
         formattedText += `  📱 *Teléfono:* ${m.contactPhone ? '+' + m.contactPhone : 'Sin registrar'}\n`;
@@ -422,7 +422,7 @@ export async function executeAdHocMatch(
       formattedText += `🔍 *Opciones Alternativas (< 85%) para Revisión:*\n`;
       fallbackCandidates.forEach((m) => {
         const itemTypeLabel = m.type === 'inmueble' ? 'Inmueble' : 'Demanda';
-        formattedText += `• [Alternativa] ${itemTypeLabel} #${m.id} (Afinidad: ${m.score.toFixed(0)}%) — ${m.neighborhood || m.city} — ${m.priceOrBudgetFormatted} — ${m.bedroomsFormatted} / ${m.areaFormatted} (Radicado: Ref-${m.type === 'inmueble' ? 'P' : 'R'}${m.id})\n`;
+        formattedText += `• [Alternativa] ${itemTypeLabel} #${m.id} (Afinidad: ${m.score.toFixed(2)}%) — ${m.neighborhood || m.city} — ${m.priceOrBudgetFormatted} — ${m.bedroomsFormatted} / ${m.areaFormatted} (Radicado: Ref-${m.type === 'inmueble' ? 'P' : 'R'}${m.id})\n`;
       });
       formattedText += `\n`;
     }

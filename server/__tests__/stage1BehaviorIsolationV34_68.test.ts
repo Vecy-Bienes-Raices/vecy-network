@@ -1028,7 +1028,9 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
         const built = buildPayload(participants);
         if (built) {
           sentPayloads.push({ groupId, ...built });
+          return `match-demo-${sentPayloads.length}`;
         }
+        return null;
       });
     };
     bindSender();

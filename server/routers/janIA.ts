@@ -353,7 +353,7 @@ export const janIARouter = router({
 
         const mockUserId = ctx.user ? `web-user-${ctx.user.id}` : `web-session-${input.sessionId}`;
         const mockUserName = ctx.user ? (ctx.user.name ?? undefined) : undefined;
-        const isAdmin = !!ctx.user && (ctx.user.role === 'admin' || (ctx.user as any).isAdmin === true);
+        const isAdmin = ctx.user?.role === 'admin';
 
         const {
           evaluateWebDeterministicSkills,
@@ -3039,14 +3039,20 @@ Devuelve ÚNICAMENTE el objeto JSON sin bloques de código ni comentarios.`;
   /**
    * Consulta el estado de un trámite oficial pesado en ejecución asíncrona por código TRM-... (v34.54)
    */
-  getAsyncTaskStatus: publicProcedure
+  getAsyncTaskStatus: protectedProcedure
     .input(z.object({ jobId: z.string().min(4).max(32) }))
-    .query(async ({ input }) => {
-      const { getAsyncTaskStatus, formatAsyncTaskStatusReply } = await import("../_core/jania/asyncTaskQueueService");
-      const job = await getAsyncTaskStatus(input.jobId);
+    .query(async ({ input, ctx }) => {
+      const { getAsyncTaskStatus, formatAsyncTaskStatusReply, getOwnedAsyncTaskPdfUrl } =
+        await import("../_core/jania/asyncTaskQueueService");
+      const job = await getAsyncTaskStatus(input.jobId, `web-user-${ctx.user.id}`);
       return {
         found: Boolean(job),
-        job,
+        job: job ? {
+          status: job.status,
+          taskType: job.taskType,
+          pdfUrl: getOwnedAsyncTaskPdfUrl(job),
+          pdfFileName: job.pdfFileName,
+        } : null,
         formattedReply: formatAsyncTaskStatusReply(job, input.jobId.toUpperCase()),
       };
     }),

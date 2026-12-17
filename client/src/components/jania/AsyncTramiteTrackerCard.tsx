@@ -1,3 +1,5 @@
+import { downloadJaniaPdf } from "@/lib/authenticatedFetch";
+import { toast } from "sonner";
 import React, { useEffect, useRef, useState } from 'react';
 import { Loader2, CheckCircle2, AlertTriangle, Download, RefreshCw, FileText } from 'lucide-react';
 import { trpc } from '@/lib/trpc';
@@ -138,16 +140,14 @@ export const AsyncTramiteTrackerCard: React.FC<AsyncTramiteTrackerCardProps> = (
                   {job.pdfFileName || `${jobId}.pdf`}
                 </span>
               </div>
-              <a
-                href={job.pdfUrl}
-                download={job.pdfFileName || `${jobId}.pdf`}
-                target="_blank"
-                rel="noopener noreferrer"
+              <button
+                type="button"
+                onClick={() => void downloadJaniaPdf(job.pdfUrl!, job.pdfFileName || `${jobId}.pdf`).catch(error => toast.error(error.message))}
                 className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#bf953f] to-[#aa771c] text-black text-xs font-bold hover:brightness-110 transition-all flex items-center gap-1.5 shrink-0 shadow-sm"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>Descargar PDF Oficial</span>
-              </a>
+              </button>
             </div>
           )}
         </div>

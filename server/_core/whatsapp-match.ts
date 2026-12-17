@@ -2472,7 +2472,7 @@ export class JaniaMatchBot {
             participants = meta?.participants;
           } catch (_) {}
           const payload = buildPayload(participants);
-          if (!payload) return;
+          if (!payload) return null;
           const quotedMsg = resolveQuotedForGroup1MatchAlert(payload, () => {
             const lookupCandidates: string[] = [];
             if (payload.publisherJid) lookupCandidates.push(payload.publisherJid);
@@ -2501,16 +2501,18 @@ export class JaniaMatchBot {
             }
             return this.findRecentGroup1OriginalMsg(lookupCandidates);
           });
-          await this.queuedSend(targetG1, payload.text, {
+          const sent = await this.queuedSend(targetG1, payload.text, {
             mentions: payload.mentions,
             allowGroupMessage: true,
             ...(quotedMsg ? { quoted: quotedMsg } : {}),
           });
-          await this.logToDb(
+          if (!sent?.key?.id) return null;
+          void this.logToDb(
             targetG1,
             'janIA',
             `[GRUPO1-MATCH-ALERT${payload.isCounterpartAlert ? '-COUNTERPART' : ''}] ${payload.matchCodes.join(', ')}`,
-          );
+          ).catch(err => console.warn('[Grupo 1] No se pudo registrar la alerta en el historial:', err));
+          return sent.key.id;
         });
       }
     });
@@ -3612,6 +3614,7 @@ export class JaniaMatchBot {
     let audioMimeType: string | undefined;
     let verifiedBizName: string | undefined;
     let isAudioPTT = false;
+    let unreadableAudio: (typeof messages)[number] | undefined;
 
     for (const msg of messages) {
       if (!verifiedBizName && (msg as any)?.verifiedBizName) {
@@ -3652,6 +3655,7 @@ export class JaniaMatchBot {
       if (!body) {
         body = extractWhatsAppBusinessMessageText(rawMsg);
       }
+      if (rawMsg?.audioMessage && !body.trim()) unreadableAudio = msg;
 
       if (body.trim()) {
         combinedBody += (combinedBody ? "\n" : "") + body.trim();
@@ -3695,7 +3699,7 @@ export class JaniaMatchBot {
       }
     }
 
-    if (!combinedBody.trim() && !imageBuffer && !pdfBuffer && !audioBufferRaw) {
+    if (!combinedBody.trim() && !imageBuffer && !pdfBuffer && !unreadableAudio) {
       return;
     }
 
@@ -3755,6 +3759,13 @@ export class JaniaMatchBot {
         sendDirect: this.sendDirectMessage.bind(this),
       });
       return;
+    }
+
+    if (unreadableAudio) {
+      const fallback = "No pude leer esa nota de voz. ¿Me la reenvías o me cuentas por escrito qué necesitas?";
+      const sent = await this.queuedSend(senderId, fallback, { quoted: unreadableAudio, allowDirectMessage: true });
+      if (sent?.key?.id) await this.logToDb(senderId, 'janIA', fallback);
+      if (!body.trim() && !imageBuffer && !pdfBuffer) return;
     }
 
     // 🌟 REACCIÓN EMPÁTICA CONTEXTUAL INMEDIATA EN DMs:
@@ -3878,6 +3889,8 @@ export class JaniaMatchBot {
           const { detectaVoz, textToSpeechMedia, buildConciseVoiceSummaryText } = await import('./whatsapp-utils');
           const wantsVoice = detectaVoz(body);
           const shouldSendVoice = wantsVoice || isAudioPTT;
+          let voiceSent = false;
+          let needsReplyText = true;
 
           if (shouldSendVoice) {
             try {
@@ -3891,68 +3904,16 @@ export class JaniaMatchBot {
                 // Mantener activa la presencia 'Grabando audio... 🎙️' durante al menos 2.2s para visibilidad total en el móvil/web del usuario
                 await new Promise(r => setTimeout(r, 2200));
                 const audioBuffer = Buffer.from(media.data, 'base64');
-                await this.queuedSend(senderId, {
+                const sentVoice = await this.queuedSend(senderId, {
                   audio: audioBuffer,
                   mimetype: media.mimetype || 'audio/ogg; codecs=opus',
                   ptt: true
                 }, { quoted: mainMsg, allowDirectMessage: true, skipDelay: true });
+                if (!sentVoice?.key?.id) throw new Error('La nota de voz no obtuvo confirmación de despacho');
+                voiceSent = true;
+                needsReplyText = voiceSummary.wasSummarized || reply.includes('http') || /\bTRM-[A-Z0-9]{6}\b/i.test(reply);
                 await this.logToDb(senderId, 'janIA', `[Nota de Voz PTT${voiceSummary.wasSummarized ? ' Resumen Ejecutivo' : ''}]: ${voiceSummary.spokenText}`);
 
-                // Si la respuesta fue resumida (por longitud, tablas o listados) o contenía URLs,
-                // despachar también el texto completo para preservar cifras, tablas y enlaces clickables
-                if (voiceSummary.wasSummarized || reply.includes('http')) {
-                  await this.queuedSend(senderId, reply, { allowDirectMessage: true, skipDelay: true });
-                }
-
-
-
-                // Despacho desacoplado de reseña de Google en mensaje aparte siempre si hay gratitud o cierre genuino (v33.24)
-                const isSenderAdminVoice = /eduardo/i.test(userName || "") ||
-                  /jani/i.test(userName || "") ||
-                  senderId.includes("3192919978") ||
-                  senderId.includes("225954035179724") ||
-                  senderId.includes("3118536968") ||
-                  senderId.includes("3166569719");
-
-                const isLongQueryVoice = cleanLower.includes("?") ||
-                  cleanLower.split(/\s+/).filter(Boolean).length > 15 ||
-                  /\b(?:pregunta|caso|arriendo|contrato|inmueble|canon|ipc|otro\s*si|poliza|seguro|cuanto|como|donde|cuando|por\s*que)\b/i.test(cleanLower);
-
-                const isGratitudeOrClosing = !isSenderAdminVoice && !isLongQueryVoice && (
-                  /^(?:(?:ok|vale|listo|bueno|mil|muchas)\s+)?gracias[\s.!,]*$/i.test(cleanLower.trim()) ||
-                  /^(?:muchas\s*gracias|mil\s*gracias|muy\s*amable|hasta\s*luego|chao|genial\s*gracias|perfecto\s*gracias|quedamos\s*as[ií])[\s.!,]*$/i.test(cleanLower.trim()) ||
-                  (cleanLower.length <= 45 && !cleanLower.includes("?") && /^(?:gracias|agradecid[ao]|bendiciones|hasta\s*pronto|feliz\s*(?:d[ií]a|tarde|noche))[\s.!,]*$/i.test(cleanLower.trim()))
-                );
-                const lastReviewSent = this.recentReviewPromptUsers.get(senderId) || 0;
-                const oneDayAgo = Date.now() - 24 * 60 * 60 * 1000;
-
-                if (!isSenderAdminVoice && lastReviewSent < oneDayAgo) {
-                  try {
-                    const { getUserPerpetualSession } = await import('./jania/sessionManager');
-                    const session = await getUserPerpetualSession(senderId, userName);
-                    const hasVerified = Boolean(session?.hasVerifiedGoogleReview);
-
-                    if (!hasVerified) {
-                      if (isGratitudeOrClosing) {
-                        this.recentReviewPromptUsers.set(senderId, Date.now());
-                        const isRecurrent = (session.freeServicesUsedCount || 0) >= 2;
-                        const { formatImmediatePoliteReviewMessage, formatPersuasiveRecurrentUserReviewMessage } = await import('./politenessService');
-                        const politeMsg = isRecurrent
-                          ? formatPersuasiveRecurrentUserReviewMessage(userName)
-                          : formatImmediatePoliteReviewMessage(userName);
-                        await new Promise(r => setTimeout(r, 2200));
-                        await this.queuedSend(senderId, politeMsg, { allowDirectMessage: true, skipDelay: true });
-                        await this.logToDb(senderId, 'janIA', politeMsg);
-                        const { appendDmHistory } = await import('./janIA');
-                        appendDmHistory(senderId, 'assistant', politeMsg);
-                      }
-                    }
-                  } catch (vRevErr: any) {
-                    console.warn('[JANIA-MATCH] Error en despacho desacoplado de reseña de voz:', vRevErr?.message);
-                  }
-                }
-
-                return;
               }
             } catch (ttsErr: any) {
               console.warn('[JANIA-MATCH] [DM-AI] Error generando nota de voz, enviando texto como fallback:', ttsErr?.message);
@@ -3998,30 +3959,38 @@ export class JaniaMatchBot {
               : "¡Listo! Ya procesé tu solicitud en nuestro sistema de VECY BIENES RAÍCES 🤝✨. ¿Deseas consultar o tramitar algo más?";
           }
 
+          let sentReply;
           if (pdfBuffer && Buffer.isBuffer(pdfBuffer)) {
             console.log(`[JANIA-MATCH] [DM] Despachando documento PDF oficial (${pdfFileName || 'documento.pdf'}, ${pdfBuffer.length} bytes) a ${senderId}`);
-            await this.queuedSend(senderId, {
+            sentReply = await this.queuedSend(senderId, {
               document: pdfBuffer,
               mimetype: 'application/pdf',
               fileName: pdfFileName || 'documento_oficial_vecy.pdf',
               caption: replyText
             }, { quoted: mainMsg, allowDirectMessage: true });
-            await this.sock.sendMessage(senderId, { react: { text: '📄', key: mainMsg.key } }).catch(() => { });
+            if (sentReply?.key?.id) await this.sock.sendMessage(senderId, { react: { text: '📄', key: mainMsg.key } }).catch(() => { });
           } else if (latestCreativeImage && Buffer.isBuffer(latestCreativeImage.buffer)) {
             console.log(`[JANIA-MATCH] [DM-CREATIVE] Despachando pieza gráfica HD (${latestCreativeImage.fileName}, ${latestCreativeImage.buffer.length} bytes) a ${senderId}`);
-            await this.queuedSend(senderId, {
+            sentReply = await this.queuedSend(senderId, {
               image: latestCreativeImage.buffer,
               mimetype: 'image/jpeg',
               caption: replyText || latestCreativeImage.caption
             }, { quoted: mainMsg, allowDirectMessage: true });
-            await this.sock.sendMessage(senderId, { react: { text: '🎨', key: mainMsg.key } }).catch(() => { });
-          } else {
-            await this.queuedSend(senderId, replyText, {
+            if (sentReply?.key?.id) await this.sock.sendMessage(senderId, { react: { text: '🎨', key: mainMsg.key } }).catch(() => { });
+          } else if (needsReplyText) {
+            sentReply = await this.queuedSend(senderId, replyText, {
               ...(shouldQuoteDirectMessageReply(messages.length) ? { quoted: mainMsg } : {}),
               allowDirectMessage: true
             });
           }
-          await this.logToDb(senderId, 'janIA', replyText);
+          if (sentReply?.key?.id) {
+            await this.logToDb(senderId, 'janIA', replyText);
+          } else if (pdfBuffer && Buffer.isBuffer(pdfBuffer)) {
+            const fallback = "No pude adjuntar el PDF. ¿Quieres que vuelva a intentarlo?";
+            const sent = await this.queuedSend(senderId, fallback, { quoted: mainMsg, allowDirectMessage: true });
+            if (sent?.key?.id) await this.logToDb(senderId, 'janIA', fallback);
+            return;
+          }
 
           if (latestLocationPin) {
             await this.sendLocationPin(
@@ -4047,6 +4016,56 @@ export class JaniaMatchBot {
               sticker: latestSticker.buffer
             }, { allowDirectMessage: true, skipDelay: true });
           }
+
+          if (voiceSent) {
+            // Despacho desacoplado de reseña de Google en mensaje aparte siempre si hay gratitud o cierre genuino (v33.24)
+            const isSenderAdminVoice = /eduardo/i.test(userName || "") ||
+              /jani/i.test(userName || "") ||
+              senderId.includes("3192919978") ||
+              senderId.includes("225954035179724") ||
+              senderId.includes("3118536968") ||
+              senderId.includes("3166569719");
+
+            const isLongQueryVoice = cleanLower.includes("?") ||
+              cleanLower.split(/\s+/).filter(Boolean).length > 15 ||
+              /\b(?:pregunta|caso|arriendo|contrato|inmueble|canon|ipc|otro\s*si|poliza|seguro|cuanto|como|donde|cuando|por\s*que)\b/i.test(cleanLower);
+
+            const isGratitudeOrClosing = !isSenderAdminVoice && !isLongQueryVoice && (
+              /^(?:(?:ok|vale|listo|bueno|mil|muchas)\s+)?gracias[\s.!,]*$/i.test(cleanLower.trim()) ||
+              /^(?:muchas\s*gracias|mil\s*gracias|muy\s*amable|hasta\s*luego|chao|genial\s*gracias|perfecto\s*gracias|quedamos\s*as[ií])[\s.!,]*$/i.test(cleanLower.trim()) ||
+              (cleanLower.length <= 45 && !cleanLower.includes("?") && /^(?:gracias|agradecid[ao]|bendiciones|hasta\s*pronto|feliz\s*(?:d[ií]a|tarde|noche))[\s.!,]*$/i.test(cleanLower.trim()))
+            );
+            const lastReviewSent = this.recentReviewPromptUsers.get(senderId) || 0;
+            const oneDayAgo = Date.now() - 24 * 60 * 60 * 1000;
+
+            if (!isSenderAdminVoice && lastReviewSent < oneDayAgo) {
+              try {
+                const { getUserPerpetualSession } = await import('./jania/sessionManager');
+                const session = await getUserPerpetualSession(senderId, userName);
+                const hasVerified = Boolean(session?.hasVerifiedGoogleReview);
+
+                if (!hasVerified) {
+                  if (isGratitudeOrClosing) {
+                    this.recentReviewPromptUsers.set(senderId, Date.now());
+                    const isRecurrent = (session.freeServicesUsedCount || 0) >= 2;
+                    const { formatImmediatePoliteReviewMessage, formatPersuasiveRecurrentUserReviewMessage } = await import('./politenessService');
+                    const politeMsg = isRecurrent
+                      ? formatPersuasiveRecurrentUserReviewMessage(userName)
+                      : formatImmediatePoliteReviewMessage(userName);
+                    await new Promise(r => setTimeout(r, 2200));
+                    await this.queuedSend(senderId, politeMsg, { allowDirectMessage: true, skipDelay: true });
+                    await this.logToDb(senderId, 'janIA', politeMsg);
+                    const { appendDmHistory } = await import('./janIA');
+                    appendDmHistory(senderId, 'assistant', politeMsg);
+                  }
+                }
+              } catch (vRevErr: any) {
+                console.warn('[JANIA-MATCH] Error en despacho desacoplado de reseña de voz:', vRevErr?.message);
+              }
+            }
+            return;
+          }
+          if (!sentReply?.key?.id) return;
 
           const isLongQueryOrQuestion = cleanLower.includes("?") ||
             cleanLower.split(/\s+/).filter(Boolean).length > 15 ||

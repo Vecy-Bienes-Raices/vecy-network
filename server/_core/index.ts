@@ -17,7 +17,7 @@ import { invokeLLM } from "./llm";
 import { textToSpeechMedia } from "./whatsapp-utils";
 import { janiaMatchBot as whatsappBot, janiaMatchBot } from "./whatsapp-match";
 import "./notification";
-import { executeIdentityVerification, identityJobs, AUTHORITATIVE_FAMILY_IDENTITIES, processAndSaveSolicitud } from "../routers/agenda";
+import { agendaRouter, processAndSaveSolicitud } from "../routers/agenda";
 import { verifyWhatsAppCloudWebhookGet, routeWhatsAppCloudWebhookPost } from "./whatsappCloudTenantService";
 import { reloadBolsaPilotStateFromPersistence } from "./bolsaPilotService";
 
@@ -149,95 +149,34 @@ async function startServer() {
   app.get("/api/whatsapp/webhook", webhookGetHandler);
   app.post("/api/whatsapp/webhook", webhookPostHandler);
 
-  // 🛡️ Endpoint REST Directo de Verificación de Identidad (Vecy Agenda Pro + Integraciones)
+  // La interfaz REST heredada conserva el mismo contrato de acceso que VECY Agenda.
   app.post("/api/verify-identity", async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+    const { sdk } = await import("./sdk");
+    const user = await sdk.authenticateRequest(req).catch(() => null);
+    if (!user) return res.sendStatus(401);
+    const caller = agendaRouter.createCaller({ req, res, user });
     try {
-      const { tipoDocumento, numeroDocumento, nombreIngresado } = req.body || {};
-      const cleanDoc = (numeroDocumento || "").replace(/[^0-9a-zA-Z]/g, "");
-      if (!cleanDoc || cleanDoc.length < 5) {
-        return res.status(200).json({
-          valid: false,
-          match: false,
-          error: "El número de documento debe tener al menos 5 dígitos.",
-        });
-      }
-
-      const tDocLower = (tipoDocumento || "").toLowerCase();
-      const isNit = tDocLower.includes("nit") || tDocLower.includes("rut");
-      const isExtranjeria = tDocLower.includes("extranjer") || tDocLower === "ce" || tDocLower === "cx";
-      const isPasaporte = tDocLower.includes("pasaporte") || tDocLower === "pa";
-      const isPep = tDocLower.includes("pep");
-      const isPpt = tDocLower.includes("ppt") || tDocLower.includes("temporal");
-      const isCedula = !isNit && !isExtranjeria && !isPasaporte && !isPep && !isPpt && (tDocLower.includes("cédula") || tDocLower.includes("cedula") || tDocLower === "" || tDocLower.includes("ciudadan") || tDocLower === "cc");
-      const normName = (nombreIngresado || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-      const isKnownFamilyName = normName.length >= 4 && (
-        (normName.includes("daniel") && (normName.includes("rivera") || normName.includes("noguera") || normName.trim() === "daniel")) ||
-        (normName.includes("natalia") && (normName.includes("rivera") || normName.includes("noguera") || normName.trim() === "natalia")) ||
-        (normName.includes("eduardo") && (normName.includes("rivera") || normName.includes("arturo"))) ||
-        normName.includes("vecy") ||
-        (normName.includes("jani") && normName.includes("alves"))
-      );
-
-      // Fast-path (0ms): familia VECY, errores estructurales colombianos (ej. 9 dígitos o CE de 8+ dígitos), reverse checks o NIT
-      if (
-        isNit ||
-        (isCedula && (cleanDoc.length === 9 || cleanDoc.length < 6 || cleanDoc.length > 10 || (cleanDoc.length === 10 && !cleanDoc.startsWith("1")))) ||
-        (isExtranjeria && (cleanDoc.length < 4 || cleanDoc.length > 7)) ||
-        (isPep && cleanDoc.length !== 15) ||
-        (isPpt && (cleanDoc.length < 5 || cleanDoc.length > 10)) ||
-        AUTHORITATIVE_FAMILY_IDENTITIES[cleanDoc] ||
-        isKnownFamilyName
-      ) {
-        const quick = await executeIdentityVerification(tipoDocumento || "Cédula de ciudadanía", cleanDoc, nombreIngresado);
-        return res.status(200).json(quick);
-      }
-
-      const jobId = `job_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-      identityJobs.set(jobId, {
-        id: jobId,
-        status: "processing",
-        tipoDocumento: tipoDocumento || "Cédula de ciudadanía",
-        numeroDocumento: cleanDoc,
-        nombreIngresado,
-        createdAt: Date.now(),
+      const result = await caller.startVerifyIdentity({
+        tipoDocumento: req.body?.tipoDocumento ?? "Cédula de ciudadanía",
+        numeroDocumento: req.body?.numeroDocumento ?? "",
+        nombreIngresado: req.body?.nombreIngresado,
       });
-
-      executeIdentityVerification(tipoDocumento || "Cédula de ciudadanía", cleanDoc, nombreIngresado)
-        .then((result) => {
-          const j = identityJobs.get(jobId);
-          if (j) {
-            j.status = "completed";
-            j.result = result;
-          }
-        })
-        .catch((err) => {
-          const j = identityJobs.get(jobId);
-          if (j) {
-            j.status = "error";
-            j.result = {
-              valid: false,
-              match: false,
-              error: err?.message || "Error validando documento",
-            };
-          }
-        });
-
-      return res.status(200).json({
-        status: "processing",
-        jobId,
-        message: "Verificando autenticidad del documento en tiempo real...",
-      });
-    } catch (e: any) {
-      return res.status(500).json({ valid: false, match: false, error: e.message });
+      return res.json(result.status === "completed" ? result.result : result);
+    } catch (error: any) {
+      if (error?.code === "BAD_REQUEST") return res.sendStatus(400);
+      return res.sendStatus(500);
     }
   });
 
-  app.get("/api/verify-identity", (req, res) => {
-    const jobId = (req.query.jobId as string) || "";
-    if (!jobId) return res.status(400).json({ error: "jobId requerido" });
-    const job = identityJobs.get(jobId);
-    if (!job) return res.status(200).json({ status: "error", error: "Job no encontrado o expirado" });
-    return res.status(200).json(job);
+  app.get("/api/verify-identity", async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+    const { sdk } = await import("./sdk");
+    const user = await sdk.authenticateRequest(req).catch(() => null);
+    if (!user) return res.sendStatus(401);
+    if (typeof req.query.jobId !== "string" || !req.query.jobId) return res.sendStatus(400);
+    const caller = agendaRouter.createCaller({ req, res, user });
+    return res.json(await caller.checkVerifyIdentity({ jobId: req.query.jobId }));
   });
 
   // 📋 Endpoint REST Directo para Registrar Solicitudes de Agenda (Vecy Agenda Pro + Integraciones)
@@ -451,57 +390,63 @@ async function startServer() {
       }
 
       const matchBot = (global as any).janiaMatchBotInstance;
-      if (matchBot && matchBot.isReady) {
-        if (document) {
-          console.log(`[NOTIFICACIÓN-API] Enviando documento adjunto a ${targetPhone} vía JanIA Match Bot (Baileys)...`);
-          let docBuffer: Buffer;
-          if (Buffer.isBuffer(document)) {
-            docBuffer = document;
-          } else if (typeof document === "string" && fs.existsSync(document)) {
-            docBuffer = fs.readFileSync(document);
-          } else if (typeof document === "string") {
-            const cleanBase64 = document.includes(",") ? document.split(",")[1] : document;
-            docBuffer = Buffer.from(cleanBase64, "base64");
-          } else {
-            throw new Error("Formato de documento no soportado (debe ser buffer, ruta de archivo o base64).");
-          }
-
-          if (matchBot.sock) {
-            const sentDoc = await matchBot.sock.sendMessage(targetPhone, {
-              document: docBuffer,
-              mimetype: mimetype || "application/pdf",
-              fileName: fileName || "documento.pdf",
-              caption: caption || text || ""
-            });
-            if (sentDoc?.key?.id && sentDoc.message && typeof matchBot.saveMessageToStore === 'function') {
-              matchBot.saveMessageToStore(sentDoc.key.id, sentDoc.message);
-            }
-          }
-        } else if (req.body.isAudio || req.body.sendAudio || req.body.isVoiceNote) {
-          console.log(`[NOTIFICACIÓN-API] Sintetizando y enviando nota de voz de estudio a ${targetPhone} vía JanIA Match Bot (Baileys)...`);
-          const { textToSpeechMedia } = await import("./whatsapp-utils");
-          const media = await textToSpeechMedia(text);
-          if (media && media.data) {
-            const audioBuffer = Buffer.from(media.data, 'base64');
-            await matchBot.queuedSend(targetPhone, {
-              audio: audioBuffer,
-              mimetype: media.mimetype || 'audio/ogg; codecs=opus',
-              ptt: true
-            }, { allowDirectMessage: true, skipDelay: true });
-          } else {
-            throw new Error("No se pudo sintetizar el audio de la nota de voz.");
-          }
-        } else {
-          console.log(`[NOTIFICACIÓN-API] Retransmitiendo mensaje a ${targetPhone} vía JanIA Match Bot (Baileys)...`);
-          const options: any = {};
-          if (mentions && Array.isArray(mentions)) {
-            options.mentions = mentions;
-          }
-          await matchBot.queuedSend(targetPhone, text, { ...options, allowDirectMessage: true });
-        }
+      if (!matchBot?.isReady || !matchBot.sock) {
+        return res.status(503).json({ ok: false, error: "WhatsApp de JanIA no está conectado." });
       }
 
-      res.json({ ok: true, message: "Notification sent successfully." });
+      let messageId: string | undefined;
+      if (document) {
+        console.log(`[NOTIFICACIÓN-API] Enviando documento adjunto a ${targetPhone} vía JanIA Match Bot (Baileys)...`);
+        let docBuffer: Buffer;
+        if (Buffer.isBuffer(document)) {
+          docBuffer = document;
+        } else if (typeof document === "string" && fs.existsSync(document)) {
+          docBuffer = fs.readFileSync(document);
+        } else if (typeof document === "string") {
+          const cleanBase64 = document.includes(",") ? document.split(",")[1] : document;
+          docBuffer = Buffer.from(cleanBase64, "base64");
+        } else {
+          throw new Error("Formato de documento no soportado (debe ser buffer, ruta de archivo o base64).");
+        }
+
+        const sentDoc = await matchBot.sock.sendMessage(targetPhone, {
+          document: docBuffer,
+          mimetype: mimetype || "application/pdf",
+          fileName: fileName || "documento.pdf",
+          caption: caption || text || ""
+        });
+        messageId = sentDoc?.key?.id;
+        if (messageId && sentDoc.message && typeof matchBot.saveMessageToStore === 'function') {
+          matchBot.saveMessageToStore(messageId, sentDoc.message);
+        }
+      } else if (req.body.isAudio || req.body.sendAudio || req.body.isVoiceNote) {
+        console.log(`[NOTIFICACIÓN-API] Sintetizando y enviando nota de voz de estudio a ${targetPhone} vía JanIA Match Bot (Baileys)...`);
+        const { textToSpeechMedia } = await import("./whatsapp-utils");
+        const media = await textToSpeechMedia(text);
+        if (!media?.data) {
+          throw new Error("No se pudo sintetizar el audio de la nota de voz.");
+        }
+        const sentAudio = await matchBot.queuedSend(targetPhone, {
+          audio: Buffer.from(media.data, 'base64'),
+          mimetype: media.mimetype || 'audio/ogg; codecs=opus',
+          ptt: true
+        }, { allowDirectMessage: true, skipDelay: true });
+        messageId = sentAudio?.key?.id;
+      } else {
+        console.log(`[NOTIFICACIÓN-API] Retransmitiendo mensaje a ${targetPhone} vía JanIA Match Bot (Baileys)...`);
+        const options: any = {};
+        if (mentions && Array.isArray(mentions)) {
+          options.mentions = mentions;
+        }
+        const sentText = await matchBot.queuedSend(targetPhone, text, { ...options, allowDirectMessage: true });
+        messageId = sentText?.key?.id;
+      }
+
+      if (!messageId) {
+        return res.status(502).json({ ok: false, error: "Baileys no devolvió un ID para confirmar el despacho." });
+      }
+
+      return res.json({ ok: true, message: "Notification dispatched to WhatsApp.", messageId });
     } catch (err: any) {
       console.error("[NOTIFICACIÓN-API] Error enviando mensaje:", err);
       res.status(500).json({ error: err.message || err });
@@ -881,8 +826,30 @@ async function startServer() {
     fs.mkdirSync(uploadsDir, { recursive: true });
   }
 
-  // Serve the uploads statically
-  app.use("/uploads", express.static(uploadsDir));
+  app.use("/uploads", (req, res, next) => {
+    try {
+      const relativePath = path.posix.normalize(`/${decodeURIComponent(req.path).replace(/\\/g, "/")}`);
+      if (/^\/jania-docs(?:\/|$)/i.test(relativePath)) {
+        return res.status(404).set("Cache-Control", "private, no-store").end();
+      }
+    } catch {
+      return res.sendStatus(400);
+    }
+    next();
+  }, express.static(uploadsDir));
+
+  app.get("/api/janIA/tramites/:jobId/pdf", async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+    const { sdk } = await import("./sdk");
+    const user = await sdk.authenticateRequest(req).catch(() => null);
+    if (!user) return res.sendStatus(401);
+    const { getAsyncTaskStatus, resolveOwnedAsyncTaskPdf } = await import("./jania/asyncTaskQueueService");
+    const job = await getAsyncTaskStatus(req.params.jobId, `web-user-${user.id}`);
+    const filePath = job && resolveOwnedAsyncTaskPdf(job);
+    if (!filePath) return res.sendStatus(404);
+    res.set("X-Content-Type-Options", "nosniff");
+    return res.sendFile(filePath);
+  });
 
   // Configure multer storage in private vault (bóveda fuera de /uploads/ estático)
   const {

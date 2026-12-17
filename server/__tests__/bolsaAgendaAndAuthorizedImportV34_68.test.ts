@@ -471,8 +471,8 @@ describe("VECY Agenda protegida, conexión Bolsa ↔ Agenda e importador ampliad
 
     expect(created.status).toBe("recibida_por_vecy");
     expect((created as any).assignedRole).toBe("Difusor de la Bolsa");
-    expect((created as any).requesterDocVerificationStatus).toBe("verified");
-    expect((created as any).clientDocVerificationStatus).toBe("verified");
+    expect((created as any).requesterDocVerificationStatus).toBe("pending");
+    expect((created as any).clientDocVerificationStatus).toBe("pending");
 
     // Se guarda UNA sola cita tanto en Agenda como en Bolsa
     expect(memState.solicitudes).toHaveLength(1);
@@ -498,6 +498,9 @@ describe("VECY Agenda protegida, conexión Bolsa ↔ Agenda e importador ampliad
     );
 
     // Administración confirma con datos internos reservados
+    await admin.bolsaPilot.completeVisitDocumentVerification({
+      visitRequestId: (created as any).visitRequestId, confirmReview: true,
+    });
     const confirmed = await admin.bolsaPilot.adminConfirmVisit({
       visitRequestId: (created as any).visitRequestId,
       confirmedSchedule: "Viernes 3:00 PM confirmado",
@@ -650,7 +653,7 @@ describe("VECY Agenda protegida, conexión Bolsa ↔ Agenda e importador ampliad
       bolsa_property_id: 7101,
     });
 
-    expect((created as any).requesterDocVerificationStatus).toBe("verified");
+    expect((created as any).requesterDocVerificationStatus).toBe("pending");
     expect((created as any).clientDocVerificationStatus).toBe("pending");
 
     // El servidor exige verificación de ambos antes de confirmar
@@ -668,8 +671,14 @@ describe("VECY Agenda protegida, conexión Bolsa ↔ Agenda e importador ampliad
       clientDocType: "Cédula de ciudadanía",
       clientDocNumber: "1070809010",
     });
-    expect(updated.clientDocVerificationStatus).toBe("verified");
+    expect(updated.clientDocVerificationStatus).toBe("pending");
+    await expectTrpcCode(diffuser.bolsaPilot.completeVisitDocumentVerification({
+      visitRequestId: (created as any).visitRequestId, confirmReview: true,
+    }), "FORBIDDEN");
 
+    await admin.bolsaPilot.completeVisitDocumentVerification({
+      visitRequestId: (created as any).visitRequestId, confirmReview: true,
+    });
     const confirmed = await admin.bolsaPilot.adminConfirmVisit({
       visitRequestId: (created as any).visitRequestId,
       confirmedSchedule: "Lunes 2:00 PM confirmado",

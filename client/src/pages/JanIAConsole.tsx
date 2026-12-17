@@ -1,6 +1,9 @@
 // @ts-nocheck
 'use client';
 
+import { downloadJaniaPdf } from "@/lib/authenticatedFetch";
+import { toast } from "sonner";
+
 import React, { useState, useRef, useEffect } from 'react';
 import { 
   Send, 
@@ -1241,7 +1244,7 @@ export default function JanIAConsole() {
                           </div>
 
                           {/* ⏳ TARJETA DE SEGUIMIENTO AUTOMÁTICO DE TRÁMITES ASÍNCRONOS TRM-... */}
-                          {message.role === 'janIA' && message.asyncJobId && (
+                          {isAuthenticated && message.role === 'janIA' && message.asyncJobId && (
                             <AsyncTramiteTrackerCard
                               jobId={message.asyncJobId}
                               taskType={message.asyncTaskType}
@@ -1249,7 +1252,7 @@ export default function JanIAConsole() {
                           )}
 
                           {/* 📄 TARJETA DE DOCUMENTO OFICIAL DESCARGABLE (Factura Predial / Certificados / PDF) */}
-                          {message.role === 'janIA' && (message.pdfUrl || /(?:factura\s*predial|certificado\s*de\s*pago|descargar\s*pdf|\.pdf\b|chip\s*aaa)/i.test(message.content)) && (
+                          {message.role === 'janIA' && message.pdfUrl && (
                             <div className="mt-4 p-3.5 rounded-2xl bg-zinc-950/80 border border-primary/30 flex items-center justify-between gap-3 shadow-lg hover:border-primary/60 transition-all">
                               <div className="flex items-center gap-3 min-w-0">
                                 <div className="w-10 h-10 rounded-xl bg-red-500/10 border border-red-500/30 flex items-center justify-center shrink-0">
@@ -1265,18 +1268,7 @@ export default function JanIAConsole() {
                                 </div>
                               </div>
                               <button
-                                onClick={() => {
-                                  if (message.pdfUrl) {
-                                    window.open(message.pdfUrl, '_blank');
-                                    return;
-                                  }
-                                  const urlMatch = message.content.match(/https?:\/\/[^\s)]+/);
-                                  if (urlMatch) {
-                                    window.open(urlMatch[0], '_blank');
-                                  } else {
-                                    window.open(`https://wa.me/573166569719?text=${encodeURIComponent('Hola Eduardo y Jani, solicito copia oficial en PDF del trámite consultado con JanIA en la web.')}`, '_blank');
-                                  }
-                                }}
+                                onClick={() => void downloadJaniaPdf(message.pdfUrl!, message.pdfFileName).catch(error => toast.error(error.message))}
                                 className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#bf953f] to-[#aa771c] text-black text-xs font-bold hover:brightness-110 transition-all flex items-center gap-1.5 shrink-0 shadow-sm"
                               >
                                 <Download className="w-3.5 h-3.5" />

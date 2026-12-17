@@ -1,3 +1,5 @@
+import { downloadJaniaPdf } from "@/lib/authenticatedFetch";
+import { toast } from "sonner";
 // @ts-nocheck
 'use client';
 
@@ -382,14 +384,13 @@ export default function JanIAWidget({ propertyId, leadId }: JanIAWidgetProps) {
                   >
                     <p className="text-sm leading-relaxed whitespace-pre-wrap">{renderMessageContent(message.content)}</p>
                     {message.role === 'janIA' && message.pdfUrl && (
-                      <a
-                        href={message.pdfUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                      <button
+                        type="button"
+                        onClick={() => void downloadJaniaPdf(message.pdfUrl!, message.pdfFileName).catch(error => toast.error(error.message))}
                         className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary text-black text-xs font-bold hover:brightness-110 transition-all"
                       >
                         📄 Descargar {message.pdfFileName || 'Documento PDF'}
-                      </a>
+                      </button>
                     )}
                     {message.role === 'janIA' && message.stickerUrl && (
                       <div className="mt-2">

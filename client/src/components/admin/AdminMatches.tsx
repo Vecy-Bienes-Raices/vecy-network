@@ -3284,7 +3284,7 @@ export default function AdminMatches() {
           toast.info(`Sin matches ≥ 85%. Mostrando ${res.matches.length} alternativa(s) cercana(s) (< 85%) para revisión.`);
         }
       } else if (res.closestCandidate) {
-        toast.info(`Sin matches ≥ 85%. Opción más cercana: #${res.closestCandidate.id} (${res.closestCandidate.score.toFixed(0)}%)`);
+        toast.info(`Sin matches ≥ 85%. Opción más cercana: #${res.closestCandidate.id} (${res.closestCandidate.score.toFixed(2)}%)`);
       } else {
         toast.info("No se encontraron coincidencias en el catálogo de los últimos 15 días.");
       }

@@ -625,6 +625,7 @@ export function evaluateAgendaDocumentVerification(params: {
   docNumber?: string | null;
   fullName?: string | null;
   deferVerification?: boolean;
+  hasVerifiedIdentity?: boolean;
 }): {
   verified: boolean;
   status: DocVerificationStatus;
@@ -647,6 +648,9 @@ export function evaluateAgendaDocumentVerification(params: {
     };
   }
 
+  const validDocument = params.hasVerifiedIdentity
+    ? { verified: true, status: "verified" as const }
+    : { verified: false, status: "pending" as const, reason: "Formato válido. Pendiente de cotejo de identidad." };
   const docTypeLower = String(params.docType || "Cédula de ciudadanía").toLowerCase();
   const cleanDigits = rawDoc.replace(/\D/g, "");
   const cleanAlnum = rawDoc.replace(/[^0-9a-zA-Z]/g, "");
@@ -659,7 +663,7 @@ export function evaluateAgendaDocumentVerification(params: {
         reason: "Número de pasaporte inválido para verificación documental.",
       };
     }
-    return { verified: true, status: "verified" };
+    return validDocument;
   }
 
   if (docTypeLower.includes("extranjer") || docTypeLower === "ce" || docTypeLower === "cx") {
@@ -670,7 +674,7 @@ export function evaluateAgendaDocumentVerification(params: {
         reason: "Número de cédula de extranjería inválido para Colombia (4 a 7 dígitos).",
       };
     }
-    return { verified: true, status: "verified" };
+    return validDocument;
   }
 
   if (docTypeLower.includes("nit") || docTypeLower.includes("rut")) {
@@ -682,7 +686,7 @@ export function evaluateAgendaDocumentVerification(params: {
         reason: "NIT / RUT inválido para verificación documental.",
       };
     }
-    return { verified: true, status: "verified" };
+    return validDocument;
   }
 
   // Cédula de ciudadanía por defecto
@@ -700,7 +704,7 @@ export function evaluateAgendaDocumentVerification(params: {
     };
   }
 
-  return { verified: true, status: "verified" };
+  return validDocument;
 }
 
 export function getBolsaEnrollmentForAgent(params: {
@@ -922,6 +926,7 @@ export async function completeVisitDocumentVerification(params: {
   visitRequestId: string;
   actorUserId: number;
   actorRole: string;
+  confirmReview?: boolean;
   requesterDocType?: string;
   requesterDocNumber?: string;
   clientDocType?: string;
@@ -932,11 +937,23 @@ export async function completeVisitDocumentVerification(params: {
     throw new Error(`Solicitud de visita no encontrada: ${params.visitRequestId}`);
   }
   const isAdmin = String(params.actorRole || "").toLowerCase() === "admin";
-  if (!isAdmin && Number(current.diffuserAgentId) !== Number(params.actorUserId)) {
+  if (!isAdmin && (params.confirmReview || Number(current.diffuserAgentId) !== Number(params.actorUserId))) {
     throw new Error("FORBIDDEN_DOC_UPDATE: No tienes permiso para actualizar los documentos de esta solicitud.");
   }
 
-  if (params.requesterDocNumber !== undefined) {
+  if (params.confirmReview) {
+    const requester = evaluateAgendaDocumentVerification({
+      docType: current.requesterDocType, docNumber: current.requesterDocNumber, hasVerifiedIdentity: true,
+    });
+    const client = evaluateAgendaDocumentVerification({
+      docType: current.clientDocType, docNumber: current.clientDocNumber, hasVerifiedIdentity: true,
+    });
+    if (!requester.verified || !client.verified) {
+      throw new Error("Se requieren los dos documentos con formato válido para registrar el cotejo.");
+    }
+    current.requesterDocVerificationStatus = requester.status;
+    current.clientDocVerificationStatus = client.status;
+  } else if (params.requesterDocNumber !== undefined) {
     current.requesterDocType = params.requesterDocType || current.requesterDocType || "Cédula de ciudadanía";
     current.requesterDocNumber = params.requesterDocNumber.trim();
     const res = evaluateAgendaDocumentVerification({
@@ -947,7 +964,7 @@ export async function completeVisitDocumentVerification(params: {
     current.requesterDocVerificationStatus = res.status;
   }
 
-  if (params.clientDocNumber !== undefined) {
+  if (!params.confirmReview && params.clientDocNumber !== undefined) {
     current.clientDocType = params.clientDocType || current.clientDocType || "Cédula de ciudadanía";
     current.clientDocNumber = params.clientDocNumber.trim();
     const res = evaluateAgendaDocumentVerification({

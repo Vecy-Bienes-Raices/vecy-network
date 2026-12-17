@@ -7,7 +7,7 @@
  *   3. Alertas consolidadas de MATCH (#M...) en tiempo real 24/7 con menciones azules y blindaje anti-bypass.
  *   4. Bienvenida automática por lotes cada 10 nuevos ingresos persistida en PostgreSQL.
  */
-import { and, desc, eq, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { getDb } from "../../db";
 import { pendingSessions, properties, requirements } from "../../../drizzle/schema";
 import { VECY_OFFICIAL_GROUPS } from "../../../shared/const";
@@ -59,12 +59,14 @@ export interface Group1MatchAlertPayload {
 export type Group1MatchAlertSender = (
   groupId: string,
   buildPayload: (groupParticipants?: GroupParticipantLike[]) => Group1MatchAlertPayload | null,
-) => Promise<void>;
+) => Promise<string | null>;
 
 let welcomeQueueState: string[] = [];
 let welcomeQueueHydrated = false;
 let matchAlertSender: Group1MatchAlertSender | null = null;
 const recentMatchAlertDispatchMap = new Map<string, number>();
+const group1AlertsInFlight = new Set<string>();
+const GROUP1_ALERT_STORAGE_PREFIX = "group1_match_alert:";
 
 function normalizeParticipantJid(raw: any): string {
   if (!raw) return "";
@@ -681,6 +683,44 @@ function recordDedupKey(key: string): void {
   recentMatchAlertDispatchMap.set(key, Date.now());
 }
 
+async function getPendingAlertKeys(keys: string[], windowMs: number): Promise<Set<string>> {
+  const cutoff = Date.now() - windowMs;
+  const freshKeys = new Set(keys.filter(key => (recentMatchAlertDispatchMap.get(key) || 0) <= cutoff));
+  if (freshKeys.size === 0 || process.env.NODE_ENV === "test") return freshKeys;
+  const db = await getDb();
+  if (!db) throw new Error("No se pudo comprobar el historial de alertas del Grupo 1");
+  const rows = await db.select({ jid: pendingSessions.jid, updatedAt: pendingSessions.updatedAt })
+    .from(pendingSessions)
+    .where(inArray(pendingSessions.jid, [...freshKeys].map(key => GROUP1_ALERT_STORAGE_PREFIX + key)));
+  for (const row of rows) {
+    if (row.updatedAt && row.updatedAt.getTime() > cutoff) {
+      freshKeys.delete(row.jid.slice(GROUP1_ALERT_STORAGE_PREFIX.length));
+    }
+  }
+  return freshKeys;
+}
+
+async function recordConfirmedAlert(keys: string[], messageId: string): Promise<void> {
+  for (const key of keys) recordDedupKey(key);
+  if (keys.length === 0 || process.env.NODE_ENV === "test") return;
+  try {
+    const db = await getDb();
+    if (!db) throw new Error("PostgreSQL no disponible");
+    const updatedAt = new Date();
+    for (const key of keys) {
+      const sessionData = { messageId };
+      await db.insert(pendingSessions).values({ jid: GROUP1_ALERT_STORAGE_PREFIX + key, sessionData, updatedAt })
+        .onConflictDoUpdate({ target: pendingSessions.jid, set: { sessionData, updatedAt } });
+    }
+  } catch (error) {
+    console.warn("[Grupo 1] Alerta confirmada, recibo pendiente de persistir:", error);
+  }
+}
+
+function getAlertMatchKeys(payload: Group1MatchAlertPayload) {
+  return payload.matchCodes.map(code => `counterpart:match:${code.slice(2)}`);
+}
+
 export function registerGroup1MatchAlertSender(sender: Group1MatchAlertSender | null): void {
   matchAlertSender = sender;
 }
@@ -694,34 +734,28 @@ export async function dispatchGroup1MatchAlertIfEligible(params: {
   publisherName?: string;
   groupParticipants?: GroupParticipantLike[];
 }): Promise<boolean> {
-  if (!matchAlertSender) return false;
-  if (!params.savedRecord?.id || !Array.isArray(params.matches) || params.matches.length === 0) {
-    return false;
-  }
-
+  const sender = matchAlertSender;
+  if (!sender || !params.savedRecord?.id || !Array.isArray(params.matches) || params.matches.length === 0) return false;
   const dedupKey = `${params.isProperty ? "prop" : "req"}:${params.savedRecord.id}`;
-  const lastSent = recentMatchAlertDispatchMap.get(dedupKey) || 0;
-  if (lastSent > 0 && Date.now() - lastSent < 60_000) {
-    return false;
+  if (!buildGroup1MatchAlertPayload(params) || group1AlertsInFlight.has(dedupKey)) return false;
+
+  group1AlertsInFlight.add(dedupKey);
+  try {
+    if (!(await getPendingAlertKeys([dedupKey], 60_000)).has(dedupKey)) return false;
+    let payload: Group1MatchAlertPayload | null = null;
+    const messageId = await sender(params.groupId, groupParticipants => {
+      payload = buildGroup1MatchAlertPayload({
+        ...params,
+        groupParticipants: groupParticipants ?? params.groupParticipants,
+      });
+      return payload;
+    });
+    if (!messageId || !payload) return false;
+    await recordConfirmedAlert([dedupKey, ...getAlertMatchKeys(payload)], messageId);
+    return true;
+  } finally {
+    group1AlertsInFlight.delete(dedupKey);
   }
-
-  const preflight = buildGroup1MatchAlertPayload(params);
-  if (!preflight) return false;
-
-  recordDedupKey(dedupKey);
-  for (const m of params.matches) {
-    if (Number(m?.score || 0) >= 85 && m?.matchId) {
-      recordDedupKey(`counterpart:match:${m.matchId}`);
-    }
-  }
-
-  await matchAlertSender(params.groupId, (groupParticipants) =>
-    buildGroup1MatchAlertPayload({
-      ...params,
-      groupParticipants: groupParticipants ?? params.groupParticipants,
-    }),
-  );
-  return true;
 }
 
 /**
@@ -834,20 +868,11 @@ export async function dispatchGroup1CounterpartMatchAlertsIfEligible(params: {
   matches: any[];
   groupId?: string;
 }): Promise<number> {
-  if (!matchAlertSender) return 0;
-  if (!params.incomingRecord?.id || !Array.isArray(params.matches) || params.matches.length === 0) {
-    return 0;
-  }
-  // Candado anti-bypass: las publicaciones del Grupo 1 usan exclusivamente la alerta única al publicador.
-  if (params.incomingRecord?.origenId === VECY_OFFICIAL_GROUPS.grupo1.id) {
-    return 0;
-  }
-
+  const sender = matchAlertSender;
+  if (!sender || !params.incomingRecord?.id || !Array.isArray(params.matches) || params.matches.length === 0) return 0;
+  if (params.incomingRecord?.origenId === VECY_OFFICIAL_GROUPS.grupo1.id) return 0;
   const incomingDedupKey = `counterpart:incoming:${params.isIncomingProperty ? "prop" : "req"}:${params.incomingRecord.id}`;
-  const lastIncomingSent = recentMatchAlertDispatchMap.get(incomingDedupKey) || 0;
-  if (lastIncomingSent > 0 && Date.now() - lastIncomingSent < GROUP1_COUNTERPART_DEDUP_MS) {
-    return 0;
-  }
+  if (group1AlertsInFlight.has(incomingDedupKey)) return 0;
 
   const groupedByMember = new Map<
     string,
@@ -882,47 +907,49 @@ export async function dispatchGroup1CounterpartMatchAlertsIfEligible(params: {
 
   const orderedGroups = Array.from(groupedByMember.values()).sort((a, b) => b.maxScore - a.maxScore);
   const targetGroupId = params.groupId || VECY_OFFICIAL_GROUPS.grupo1.id;
-  const now = Date.now();
-  let sentCount = 0;
+  group1AlertsInFlight.add(incomingDedupKey);
+  try {
+    if (!(await getPendingAlertKeys([incomingDedupKey], GROUP1_COUNTERPART_DEDUP_MS)).has(incomingDedupKey)) return 0;
+    const keyForMatch = (match: { matchId: number }) => `counterpart:match:${match.matchId}`;
+    const candidateKeys = [...new Set(orderedGroups.flatMap(group => group.matches.map(keyForMatch)))];
+    const pendingKeys = await getPendingAlertKeys(candidateKeys, GROUP1_COUNTERPART_DEDUP_MS);
+    let sentCount = 0;
+    let lastMessageId: string | undefined;
+    let hadSendFailure = false;
+    for (const group of orderedGroups) {
+      if (sentCount >= MAX_GROUP1_COUNTERPART_ALERTS_PER_INGEST) break;
+      const freshMatches = group.matches.filter(match => pendingKeys.has(keyForMatch(match)))
+        .sort((a, b) => Number(b?.score || 0) - Number(a?.score || 0));
+      if (freshMatches.length === 0) continue;
 
-  for (const group of orderedGroups) {
-    if (sentCount >= MAX_GROUP1_COUNTERPART_ALERTS_PER_INGEST) break;
-
-    const sortedMatches = [...group.matches].sort((a, b) => Number(b?.score || 0) - Number(a?.score || 0));
-    const freshMatches = sortedMatches.filter((m) => {
-      const last = recentMatchAlertDispatchMap.get(`counterpart:match:${m.matchId}`) || 0;
-      return last === 0 || now - last >= GROUP1_COUNTERPART_DEDUP_MS;
-    });
-    if (freshMatches.length === 0) continue;
-
-    let dispatchedForMember = false;
-    await matchAlertSender(targetGroupId, (groupParticipants) => {
-      const built = buildGroup1CounterpartMatchAlertPayload({
-        isIncomingProperty: params.isIncomingProperty,
-        incomingRecord: params.incomingRecord,
-        memberRecordMatches: freshMatches,
-        memberWhatsappId: group.memberWhatsappId,
-        memberFallbackName: group.memberFallbackName,
-        groupParticipants,
+      let payload: Group1MatchAlertPayload | null = null;
+      const messageId = await sender(targetGroupId, groupParticipants => {
+        payload = buildGroup1CounterpartMatchAlertPayload({
+          isIncomingProperty: params.isIncomingProperty,
+          incomingRecord: params.incomingRecord,
+          memberRecordMatches: freshMatches,
+          memberWhatsappId: group.memberWhatsappId,
+          memberFallbackName: group.memberFallbackName,
+          groupParticipants,
+        });
+        return payload;
       });
-      if (!built) return null;
-      dispatchedForMember = true;
-      for (const m of freshMatches) {
-        recordDedupKey(`counterpart:match:${m.matchId}`);
+      if (!payload) continue;
+      if (!messageId) {
+        hadSendFailure = true;
+        continue;
       }
-      return built;
-    });
-
-    if (dispatchedForMember) {
+      const sentKeys = getAlertMatchKeys(payload);
+      await recordConfirmedAlert(sentKeys, messageId);
+      for (const key of sentKeys) pendingKeys.delete(key);
+      lastMessageId = messageId;
       sentCount++;
     }
+    if (lastMessageId && !hadSendFailure) await recordConfirmedAlert([incomingDedupKey], lastMessageId);
+    return sentCount;
+  } finally {
+    group1AlertsInFlight.delete(incomingDedupKey);
   }
-
-  if (sentCount > 0) {
-    recordDedupKey(incomingDedupKey);
-  }
-
-  return sentCount;
 }
 
 async function persistWelcomeQueueToDb(queue: string[]): Promise<void> {
@@ -1102,4 +1129,5 @@ export function resetGroup1CommunityStateForTests(): void {
   welcomeQueueHydrated = false;
   matchAlertSender = null;
   recentMatchAlertDispatchMap.clear();
+  group1AlertsInFlight.clear();
 }

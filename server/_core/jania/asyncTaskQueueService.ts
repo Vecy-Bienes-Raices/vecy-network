@@ -8,10 +8,12 @@
  *    persiste el resultado en PostgreSQL (`pending_sessions`) y notifica/permite consulta por código.
  */
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../db";
 import { pendingSessions } from "../../../drizzle/schema";
-import { persistWebGeneratedPdf } from "./handlers/webChatService";
+import { authorizePrivateAttachmentAccess, getJaniaWebAccountId, persistJaniaPrivatePdf } from "./handlers/webChatService";
 
 export type AsyncTaskType = "predial" | "idu" | "cedula" | "empresa";
 export type AsyncTaskStatus = "running" | "completed" | "failed";
@@ -121,13 +123,14 @@ async function persistAsyncJobToDb(record: AsyncTaskRecord, dbOverride?: any): P
 
 export async function getAsyncTaskStatus(
   jobId: string,
+  ownerId: string,
   dbOverride?: any,
 ): Promise<AsyncTaskRecord | null> {
   const cleanCode = String(jobId || "").trim().toUpperCase();
-  if (!cleanCode) return null;
+  if (!ownerId || !/^TRM-[A-Z0-9]{6}$/.test(cleanCode)) return null;
 
   const inMem = asyncJobsMap.get(cleanCode);
-  if (inMem) return inMem;
+  if (inMem) return inMem.userId === ownerId ? inMem : null;
 
   if (process.env.NODE_ENV === "test" && !dbOverride) return null;
 
@@ -141,6 +144,7 @@ export async function getAsyncTaskStatus(
       .limit(1);
     if (row && row.sessionData && typeof row.sessionData === "object") {
       const rec = row.sessionData as AsyncTaskRecord;
+      if (rec.userId !== ownerId) return null;
       setBoundedJobEntry(cleanCode, rec);
       return rec;
     }
@@ -153,7 +157,29 @@ export async function getAsyncTaskStatus(
 export async function getLatestAsyncTaskForUser(userId: string): Promise<AsyncTaskRecord | null> {
   const latestId = userLatestJobIdMap.get(userId);
   if (!latestId) return null;
-  return getAsyncTaskStatus(latestId);
+  return getAsyncTaskStatus(latestId, userId);
+}
+
+export const LEGACY_JANIA_PDF_PREFIX = "/uploads/jania-docs/";
+
+export function getOwnedAsyncTaskPdfUrl(job: AsyncTaskRecord | null): string | undefined {
+  if (job?.channel !== "web" || !job.pdfUrl) return undefined;
+  return job.pdfUrl.startsWith(LEGACY_JANIA_PDF_PREFIX)
+    ? `/api/janIA/tramites/${job.jobId}/pdf`
+    : job.pdfUrl;
+}
+
+export function resolveOwnedAsyncTaskPdf(job: AsyncTaskRecord): string | undefined {
+  if (!job.pdfUrl) return undefined;
+  if (job.pdfUrl.startsWith(LEGACY_JANIA_PDF_PREFIX)) {
+    const filename = job.pdfUrl.slice(LEGACY_JANIA_PDF_PREFIX.length);
+    if (!/^[a-zA-Z0-9_-][a-zA-Z0-9._-]*\.pdf$/i.test(filename) || filename.includes("..")) return undefined;
+    return path.resolve("public/uploads/jania-docs", filename);
+  }
+  const ownerId = job.channel === "web" ? getJaniaWebAccountId(job.userId) : job.userId;
+  if (!ownerId) return undefined;
+  const file = authorizePrivateAttachmentAccess({ fileUrl: job.pdfUrl, user: { id: ownerId } });
+  return file.authorized ? file.filePath : undefined;
 }
 
 export function formatAsyncTaskStatusReply(job: AsyncTaskRecord | null, requestedCode?: string): string {
@@ -189,24 +215,32 @@ export function formatAsyncTaskStatusReply(job: AsyncTaskRecord | null, requeste
       ? job.resultText.trim()
       : `✅ Trámite *${job.jobId}* (${label}) completado con éxito.`;
 
-  return job.pdfUrl && !baseResult.includes(job.pdfUrl)
-    ? `${baseResult}\n\n📥 *Descargar documento PDF:* https://vecygroup.com${job.pdfUrl.startsWith("/") ? "" : "/"}${job.pdfUrl}`
+  const pdfUrl = getOwnedAsyncTaskPdfUrl(job);
+  return pdfUrl && !baseResult.includes(pdfUrl)
+    ? `${baseResult}\n\n📥 *Descargar documento PDF:* ${pdfUrl}`
     : baseResult;
 }
 
 export async function deliverCompletedAsyncJobToWhatsApp(
   userId: string,
   record: AsyncTaskRecord,
+  pdfBuffer?: Buffer,
 ): Promise<void> {
   if (process.env.NODE_ENV === "test") return;
-  if (!userId || userId.startsWith("web-")) return;
+  if (!userId || userId !== record.userId || record.channel !== "whatsapp" || userId.startsWith("web-")) return;
 
   try {
     const { janiaMatchBot } = await import("../whatsapp-match");
-    const msg =
-      `✅ *RESULTADO LISTO — RADICADO ${record.jobId}*\n\n` +
-      formatAsyncTaskStatusReply(record);
-    await janiaMatchBot.sendDirectMessage(userId, msg);
+    const msg = formatAsyncTaskStatusReply(record);
+    if (record.status === "completed" && pdfBuffer?.length) {
+      const sent = await janiaMatchBot.sendDirectMessage(userId, {
+        document: pdfBuffer, mimetype: "application/pdf", fileName: record.pdfFileName || "Documento_VECY.pdf", caption: msg,
+      });
+      if (sent?.key?.id) return;
+      await janiaMatchBot.sendDirectMessage(userId, `${msg}\n\nNo pude adjuntar el PDF. Puedes volver a solicitarlo con el radicado ${record.jobId}.`);
+    } else {
+      await janiaMatchBot.sendDirectMessage(userId, msg);
+    }
   } catch (err: any) {
     console.warn(`[AsyncTaskQueue] No se pudo entregar ${record.jobId} por WhatsApp:`, err?.message || err);
   }
@@ -275,7 +309,8 @@ export async function runHeavyTaskWithFastRace<
   void taskPromise
     .then(async (rawResult) => {
       const pdfUrl = rawResult?.pdfBuffer
-        ? persistWebGeneratedPdf(rawResult.pdfBuffer, rawResult.pdfFileName)
+        ? persistJaniaPrivatePdf(rawResult.pdfBuffer, rawResult.pdfFileName,
+          params.channel === "web" ? getJaniaWebAccountId(params.userId) : params.userId)
         : undefined;
       const completedRecord: AsyncTaskRecord = {
         ...initialRecord,

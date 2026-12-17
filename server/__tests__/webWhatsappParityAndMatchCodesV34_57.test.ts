@@ -120,7 +120,8 @@ describe("VECY v34.57 — Paridad WhatsApp ↔ Chat Web, Blindaje MATCH (#M...) 
     const matchCaseSnippet = dmHandlerSrc.slice(matchCaseStart, matchCaseEnd);
     expect(matchCaseSnippet).not.toContain("/eduardo/i.test(_userName");
     expect(matchCaseSnippet).not.toContain("/jani/i.test(_userName");
-    expect(matchCaseSnippet).toContain('uid.startsWith("web-admin-")');
+    expect(matchCaseSnippet).toContain('caller?.channel === "web" ? caller.isAdmin');
+    expect(matchCaseSnippet).not.toContain("uid.includes");
 
     const consoleSrc = fs.readFileSync(
       path.resolve(process.cwd(), "client/src/pages/JanIAConsole.tsx"),

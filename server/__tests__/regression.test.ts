@@ -2991,7 +2991,9 @@ Adriana Rebeca Orejuela`;
       // 4. Pasaporte alfanumérico en fallback resiliente
       const resPa = await executeIdentityVerification("Pasaporte", "PA987654", "Michael Smith");
       expect(resPa.valid).toBe(true);
-      expect(resPa.match).toBe(true);
+      expect(resPa.match).toBe(false);
+      expect(resPa.verificationPending).toBe(true);
+      expect(resPa.officialName).toBeUndefined();
       expect(resPa.message).toContain("Pasaporte en formato válido");
     });
 
@@ -14245,14 +14247,14 @@ A: BANCO DE BOGOTA
 
       const finRes = await evaluateWebDeterministicSkills({
         message: "Simula crédito hipotecario vs leasing habitacional para apto de $500 millones",
-        userId: "web:test_v34_21_fin",
+        userId: "web-user-3421",
         userName: "Carlos Eduardo",
         hasActiveHistory: false,
       });
       expect(finRes.handled).toBe(true);
       expect(finRes.replyText).toMatch(/Pros y Contras Clave/i);
       expect(finRes.replyText).toMatch(/Leasing Habitacional/i);
-      expect(finRes.pdfUrl).toMatch(/^\/uploads\/jania-docs\/.*\.pdf$/);
+      expect(finRes.pdfUrl).toMatch(/^\/api\/janIA\/attachments\/.*\.pdf$/);
 
       const sticker = resolveWebStickerFromReply(
         "¡Gracias JanIA!",

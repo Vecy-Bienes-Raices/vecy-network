@@ -116,7 +116,9 @@ describe("v34.82: Menciones azules @lid/PN, alertas bidireccionales Grupo 1 con 
     const sent: Array<{ text: string; mentions: string[]; matchCodes: string[]; isCounterpartAlert?: boolean }> = [];
     registerGroup1MatchAlertSender(async (_groupId, buildPayload) => {
       const built = buildPayload(groupParticipants);
-      if (built) sent.push(built);
+      if (!built) return null;
+      sent.push(built);
+      return `recibo-demo-${sent.length}`;
     });
 
     const incomingExternalProperty = {

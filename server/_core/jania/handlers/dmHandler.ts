@@ -39,6 +39,7 @@ import {
   formatAsyncTaskStatusReply,
   getAsyncTaskStatus,
   getLatestAsyncTaskForUser,
+  resolveOwnedAsyncTaskPdf,
   isAsyncJobStatusQuery,
   runHeavyTaskWithFastRace,
 } from "../asyncTaskQueueService";
@@ -807,22 +808,14 @@ export async function executeJaniaDmTool(
   userId: string,
   _userName?: string,
   rawUserText?: string,
-  hasMediaAttachment: boolean = false
+  hasMediaAttachment: boolean = false,
+  caller?: { channel: "web"; isAdmin: boolean },
 ): Promise<{ resultJson: Record<string, any>; toolType: JaniaDmToolType }> {
   switch (toolName) {
     case "consultar_matches_o_codigo": {
       const query = String(args.consulta || args.codigo || args.query || rawUserText || "").trim();
       const { executeAdminMatchSearch } = await import("../../adminMatchAssistantService");
-      const uid = String(userId || "");
-      const isAdminCaller =
-        uid.startsWith("web-admin-") ||
-        uid.includes("3192919978") ||
-        uid.includes("225954035179724") ||
-        uid.includes("167108705018103") ||
-        uid.includes("3188096811") ||
-        uid.includes("182781141344345") ||
-        uid.includes("218820279050385") ||
-        uid.includes("3166569719");
+      const isAdminCaller = caller?.channel === "web" ? caller.isAdmin : isEduardoOrJani(userId, true);
 
       if (!isAdminCaller) {
         const publicMatchRes = await lookupUserMatchesAndFormatReply({
@@ -1177,7 +1170,7 @@ export async function executeJaniaDmTool(
           queryLabel: chip,
           fastTimeoutMs: DEFAULT_PUPPETEER_FAST_RACE_MS,
           execute: () => executeIduValorizacionFromWhatsApp(chip, userId, true),
-          onBackgroundComplete: (rec) => deliverCompletedAsyncJobToWhatsApp(userId, rec),
+          onBackgroundComplete: (rec, result) => deliverCompletedAsyncJobToWhatsApp(userId, rec, result?.pdfBuffer),
         });
         if (iduRace.deferred) {
           return {
@@ -1223,7 +1216,7 @@ export async function executeJaniaDmTool(
           queryLabel: queryStr,
           fastTimeoutMs: DEFAULT_PUPPETEER_FAST_RACE_MS,
           execute: () => executePredialAssistanceFromWhatsApp(queryStr, userId, true),
-          onBackgroundComplete: (rec) => deliverCompletedAsyncJobToWhatsApp(userId, rec),
+          onBackgroundComplete: (rec, result) => deliverCompletedAsyncJobToWhatsApp(userId, rec, result?.pdfBuffer),
         });
         if (predialRace.deferred) {
           return {
@@ -2823,9 +2816,18 @@ export async function processPrivateDmConversationalMessage(
   const requestedJobCode = extractAsyncJobCodeFromText(clean);
   if (requestedJobCode || isAsyncJobStatusQuery(clean)) {
     const job = requestedJobCode
-      ? await getAsyncTaskStatus(requestedJobCode)
+      ? await getAsyncTaskStatus(requestedJobCode, userId)
       : await getLatestAsyncTaskForUser(userId);
     if (requestedJobCode || job) {
+      const pdfPath = job && resolveOwnedAsyncTaskPdf(job);
+      if (pdfPath) {
+        try {
+          const { readFile } = await import("node:fs/promises");
+          setLatestDmPdf(userId, { pdfBuffer: await readFile(pdfPath), pdfFileName: job.pdfFileName || "Documento_VECY.pdf" });
+        } catch {
+          // El resultado del trámite sigue disponible aunque falte el archivo.
+        }
+      }
       const statusMsg = formatAsyncTaskStatusReply(job, requestedJobCode || undefined);
       appendDmHistory(userId, "user", clean);
       appendDmHistory(userId, "assistant", statusMsg);

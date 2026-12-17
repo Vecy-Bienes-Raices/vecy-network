@@ -391,7 +391,7 @@ function AgendaForm({ propertyName, propertyCode, propertyAddress, isLocked, bol
         toast.error(errMsg);
       } else {
         setIdentityError(null);
-        setIdentityVerified(true);
+        setIdentityVerified(!data.verificationPending);
         setFormErrors(prev => {
           const updated = { ...prev };
           delete updated.solicitante_numero_documento;
@@ -504,7 +504,7 @@ function AgendaForm({ propertyName, propertyCode, propertyAddress, isLocked, bol
         toast.error(errMsg);
       } else {
         setClientIdentityError(null);
-        setClientIdentityVerified(true);
+        setClientIdentityVerified(!data.verificationPending);
         setFormErrors(prev => {
           const updated = { ...prev };
           delete updated.interesado_documento;
@@ -633,7 +633,7 @@ function AgendaForm({ propertyName, propertyCode, propertyAddress, isLocked, bol
           delete updated[index];
           return updated;
         });
-        setAcompVerified(prev => ({ ...prev, [index]: true }));
+        setAcompVerified(prev => ({ ...prev, [index]: !data.verificationPending }));
 
         // Advertencia de antecedentes para acompañante
         if (data.hasAntecedentes || data.alertaSeguridad) {
@@ -921,7 +921,7 @@ function AgendaForm({ propertyName, propertyCode, propertyAddress, isLocked, bol
           formData.solicitante_nombre = data.officialName;
           setFormData(prev => ({ ...prev, solicitante_nombre: data.officialName }));
         }
-        setIdentityVerified(true);
+        setIdentityVerified(!data.verificationPending);
       } catch (err) {
         console.warn('Verificación en envío omitida por error de red', err);
       }
@@ -960,7 +960,7 @@ function AgendaForm({ propertyName, propertyCode, propertyAddress, isLocked, bol
           formData.interesado_nombre = data.officialName;
           setFormData(prev => ({ ...prev, interesado_nombre: data.officialName }));
         }
-        setClientIdentityVerified(true);
+        setClientIdentityVerified(!data.verificationPending);
       } catch (err) {
         console.warn('Verificación de cliente en envío omitida por error de red', err);
       }

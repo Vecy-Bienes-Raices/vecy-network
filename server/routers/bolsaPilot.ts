@@ -153,6 +153,7 @@ export const bolsaPilotRouter = router({
     .input(
       z.object({
         visitRequestId: z.string().min(4).max(80),
+        confirmReview: z.boolean().optional(),
         requesterDocType: z.string().max(60).optional(),
         requesterDocNumber: z.string().max(40).optional(),
         clientDocType: z.string().max(60).optional(),
@@ -161,11 +162,16 @@ export const bolsaPilotRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       try {
-        return await completeVisitDocumentVerification({
+        const visit = await completeVisitDocumentVerification({
           ...input,
           actorUserId: ctx.user.id,
           actorRole: ctx.user.role,
         });
+        return {
+          visitRequestId: visit.visitRequestId,
+          requesterDocVerificationStatus: visit.requesterDocVerificationStatus,
+          clientDocVerificationStatus: visit.clientDocVerificationStatus,
+        };
       } catch (err: any) {
         const msg = String(err?.message || "");
         if (msg.startsWith("FORBIDDEN_DOC_UPDATE:")) {

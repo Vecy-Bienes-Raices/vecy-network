@@ -3864,6 +3864,46 @@ export interface FindMatchesOptions {
 /**
  * Busca requerimientos que hagan match con un inmueble recién publicado.
  */
+async function saveCalculatedMatch(
+  db: NonNullable<Awaited<ReturnType<typeof getDb>>>,
+  propertyId: number,
+  requirementId: number,
+  explanation: ReturnType<typeof explicarMatch>,
+  previouslyFoundId?: number,
+) {
+  const score = explanation.score.toFixed(2);
+  const persist = async (writer: Pick<typeof db, "insert" | "update">, existingId?: number) => {
+    if (existingId) {
+      await writer.update(propertyMatches).set({
+        matchScore: score, matchExplanation: explanation, ipc: explanation.ipc, createdAt: new Date(),
+      }).where(eq(propertyMatches.id, existingId));
+      return { id: existingId, created: false };
+    }
+    const [inserted] = await writer.insert(propertyMatches).values({
+      propertyId,
+      requirementId,
+      matchScore: score,
+      matchReason: `VECY CORE TS Scoring: ${score}/100`,
+      matchExplanation: explanation,
+      ipc: explanation.ipc,
+      status: "suggested",
+      ownerConfirmed: false,
+      seekerConfirmed: false,
+    }).returning({ id: propertyMatches.id });
+    return { id: inserted.id, created: true };
+  };
+
+  if (previouslyFoundId || typeof db.transaction !== "function") return persist(db, previouslyFoundId);
+  return db.transaction(async tx => {
+    // Ambos sentidos del motor comparten el candado para la misma oferta y demanda.
+    await tx.execute(sql`select pg_advisory_xact_lock(${propertyId}::int, ${requirementId}::int)`);
+    const [current] = await tx.select({ id: propertyMatches.id }).from(propertyMatches)
+      .where(and(eq(propertyMatches.propertyId, propertyId), eq(propertyMatches.requirementId, requirementId)))
+      .orderBy(propertyMatches.id).limit(1);
+    return persist(tx, current?.id);
+  });
+}
+
 export async function findMatchesForProperty(propertyId: number, options?: FindMatchesOptions) {
   if (activeMatchingProps.has(propertyId)) {
     console.log(`[MATCHING-DEBOUNCE] Propiedad #${propertyId} ya está en ejecución activa. Omitiendo duplicado.`);
@@ -3963,35 +4003,10 @@ export async function findMatchesForProperty(propertyId: number, options?: FindM
       const explanation = explicarMatch(req, property, undefined, fbProp, undefined, propBarrios);
       const score = explanation.score;
       if (score >= 85) {
-        let matchId: number;
-        const matchIdExisting = existingMatchesMap.get(req.id);
-        const ipcObj = calcularIPC(req, property, score);
-        explanation.ipc = ipcObj;
-        if (matchIdExisting) {
-          matchId = matchIdExisting;
-          await db.update(propertyMatches).set({
-            matchScore: score.toFixed(2),
-            matchExplanation: explanation,
-            ipc: ipcObj,
-            createdAt: new Date()
-          }).where(eq(propertyMatches.id, matchId));
-          vrifEvents.emit("match:updated", matchId);
-        } else {
-          const [newMatch] = await db.insert(propertyMatches).values({
-            propertyId: propertyId,
-            requirementId: req.id,
-            matchScore: score.toFixed(2),
-            matchReason: `VECY CORE TS Scoring: ${score.toFixed(2)}/100`,
-            matchExplanation: explanation,
-            ipc: ipcObj,
-            status: "suggested",
-            ownerConfirmed: false,
-            seekerConfirmed: false,
-          }).returning();
-          matchId = newMatch.id;
-          // Emitir evento de dominio desacoplado
-          vrifEvents.emit("match:created", matchId);
-        }
+        explanation.ipc = calcularIPC(req, property, score);
+        const match = await saveCalculatedMatch(db, propertyId, req.id, explanation, existingMatchesMap.get(req.id));
+        const matchId = match.id;
+        vrifEvents.emit(match.created ? "match:created" : "match:updated", matchId);
 
         validMatches.push({
           ...req,
@@ -4141,35 +4156,10 @@ export async function findMatchesForRequirement(requirementId: number, options?:
       const explanation = explicarMatch(req, prop, fbReq, undefined, reqBarrios, undefined);
       const score = explanation.score;
       if (score >= 85) {
-        let matchId: number;
-        const matchIdExisting = existingMatchesMap.get(prop.id);
-        const ipcObj = calcularIPC(req, prop, score);
-        explanation.ipc = ipcObj;
-        if (matchIdExisting) {
-          matchId = matchIdExisting;
-          await db.update(propertyMatches).set({
-            matchScore: score.toFixed(2),
-            matchExplanation: explanation,
-            ipc: ipcObj,
-            createdAt: new Date()
-          }).where(eq(propertyMatches.id, matchId));
-          vrifEvents.emit("match:updated", matchId);
-        } else {
-          const [newMatch] = await db.insert(propertyMatches).values({
-            propertyId: prop.id,
-            requirementId: requirementId,
-            matchScore: score.toFixed(2),
-            matchReason: `VECY CORE TS Scoring: ${score.toFixed(2)}/100`,
-            matchExplanation: explanation,
-            ipc: ipcObj,
-            status: "suggested",
-            ownerConfirmed: false,
-            seekerConfirmed: false,
-          }).returning();
-          matchId = newMatch.id;
-          // Emitir evento de dominio desacoplado
-          vrifEvents.emit("match:created", matchId);
-        }
+        explanation.ipc = calcularIPC(req, prop, score);
+        const match = await saveCalculatedMatch(db, prop.id, requirementId, explanation, existingMatchesMap.get(prop.id));
+        const matchId = match.id;
+        vrifEvents.emit(match.created ? "match:created" : "match:updated", matchId);
 
         validMatches.push({
           ...prop,
