@@ -6,6 +6,7 @@ import {
   buildGroup1CounterpartMatchAlertPayload,
   buildGroup1MatchAlertPayload,
   dispatchGroup1CounterpartMatchAlertsIfEligible,
+  dispatchGroup1MatchAlertIfEligible,
   registerGroup1MatchAlertSender,
   resetGroup1CommunityStateForTests,
   resolveGroupMemberMentionJid,
@@ -13,10 +14,12 @@ import {
 import { dispatchPostSaveMatchAndAlert } from "../_core/jania/handlers/propertiesHandler";
 import { resolveQuotedForGroup1MatchAlert } from "../_core/whatsapp-match";
 import { vrifEvents } from "../_core/events";
+import * as group1Audit from "../_core/jania/group1MatchAuditService";
 
 describe("v34.82: Menciones azules @lid/PN, alertas bidireccionales Grupo 1 con citado e invalidación inmediata de Mesa ($0 COP)", () => {
   afterEach(() => {
     resetGroup1CommunityStateForTests();
+    vi.restoreAllMocks();
   });
 
   it("1. Resuelve PN -> @lid y @lid -> PN contra groupMetadata.participants sin colisión con IDs largos", () => {
@@ -234,7 +237,7 @@ describe("v34.82: Menciones azules @lid/PN, alertas bidireccionales Grupo 1 con 
       },
     });
 
-    expect(findPropSpy).toHaveBeenCalledWith(991, { skipCounterpartGroup1Alert: true });
+    expect(findPropSpy).toHaveBeenCalledWith(991, expect.objectContaining({ skipCounterpartGroup1Alert: true }));
     expect(alertSpy).toHaveBeenCalledTimes(1);
 
     await dispatchPostSaveMatchAndAlert({
@@ -252,8 +255,40 @@ describe("v34.82: Menciones azules @lid/PN, alertas bidireccionales Grupo 1 con 
       },
     });
 
-    expect(findReqSpy).toHaveBeenCalledWith(992, { skipCounterpartGroup1Alert: true });
+    expect(findReqSpy).toHaveBeenCalledWith(992, expect.objectContaining({ skipCounterpartGroup1Alert: true }));
     expect(alertSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([true, false])("avisa al miembro que republica fuera (oferta=%s) y omite el mismo código desde el recorrido directo", async isProperty => {
+    const groupId = VECY_OFFICIAL_GROUPS.grupo1.id;
+    const member = "573000001011@s.whatsapp.net";
+    const counterpart = "573000001012@s.whatsapp.net";
+    const source = vi.spyOn(group1Audit, "hasRecentGroup1Publication").mockResolvedValue(true);
+    const audit = vi.spyOn(group1Audit, "recordGroup1MatchAudit").mockResolvedValue(undefined);
+    let notifications = 0;
+    registerGroup1MatchAlertSender(async (targetId, build) => {
+      expect(targetId).toBe(groupId);
+      const payload = build([{ id: member }]);
+      if (!payload) return null;
+      expect(payload.mentions).toEqual([member]);
+      expect(payload.matchCodes).toEqual(["#M99001"]);
+      expect(payload.text).toContain(isProperty ? "tu Oferta" : "tu Demanda");
+      expect(payload.text).not.toContain(counterpart.split("@")[0]);
+      expect(payload.text).not.toContain("contacto@ejemplo.test");
+      notifications++;
+      return "recibo-republicacion-ficticia";
+    });
+    const record = { id: 9902, idUsuarioWhatsapp: member, origenId: "otro-grupo@g.us", name: "Ficha ficticia" };
+    const matches = [
+      { matchId: 99001, score: 85.01, idUsuarioWhatsapp: counterpart, name: "Ficha de prueba contacto@ejemplo.test" },
+      { matchId: 99003, score: 84.99, idUsuarioWhatsapp: counterpart },
+    ];
+    expect(await dispatchGroup1CounterpartMatchAlertsIfEligible({ isIncomingProperty: isProperty, incomingRecord: record, matches })).toBe(1);
+    expect(source).toHaveBeenCalledWith(isProperty, record);
+    expect(await dispatchGroup1MatchAlertIfEligible({ groupId, isProperty, savedRecord: record, matches, publisherJid: member })).toBe(false);
+    expect(notifications).toBe(1);
+    expect(audit).toHaveBeenCalledWith({ listingId: 9902, kind: isProperty ? "offer" : "requirement", source: "external", matchIds: [99001], sentCount: 1, status: "sent" });
+    expect(audit).toHaveBeenLastCalledWith(expect.objectContaining({ status: "duplicate", sentCount: 0 }));
   });
 
   it("5. Garantiza citado selectivo (!isCounterpartAlert), invalidación inmediata en Mesa de Coincidencias y silencio en batch admin", () => {

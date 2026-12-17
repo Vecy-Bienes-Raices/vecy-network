@@ -2465,7 +2465,8 @@ export class JaniaMatchBot {
         // 🎯 Activar cola de bienvenida (lotes de 10) y alertas de MATCH 24/7 en Grupo 1
         hydrateGroup1WelcomeQueueFromDb().catch(() => {});
         registerGroup1MatchAlertSender(async (groupId, buildPayload) => {
-          const targetG1 = this.targetGroupId || groupId || VECY_OFFICIAL_GROUPS.grupo1.id;
+          const targetG1 = groupId;
+          if (resolveOfficialVecyGroupKey(targetG1) !== "grupo1") return null;
           let participants: any[] | undefined;
           try {
             const meta = await this.getCachedGroupMetadata(targetG1);

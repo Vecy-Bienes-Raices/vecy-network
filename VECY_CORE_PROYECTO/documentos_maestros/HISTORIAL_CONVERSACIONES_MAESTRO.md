@@ -7,6 +7,14 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 17 de diciembre de 2026 — Alertas del Grupo 1 para ofertantes y demandantes
+
+- Eduardo aprobó recuperar los avisos para ambas puntas del cruce y mostrar el resultado en Administración. La revisión de producción confirmó un cruce del 100 % posterior a una republicación externa sin constancia de aviso al Grupo 1. El motor de afinidad conserva su umbral del 85 % y las reglas de vigencia.
+- El ingreso directo menciona a quien publicó la oferta o la demanda. Las publicaciones del Grupo 1 conservan su procedencia en registros por fecha. Si una ficha se republica fuera y su autor sigue en el grupo, puede recibir la alerta. La contraparte sigue siendo elegible por su pertenencia al grupo. Cada aviso menciona a una sola persona y omite los contactos de la contraparte.
+- La Mesa de Coincidencias presenta los resultados de despacho con referencias de ficha y códigos `#M`. Se registra el éxito después del identificador devuelto por el emisor. La protección contra duplicados combina la reserva en el proceso de envío y los recibos de PostgreSQL. El registro de despacho no acredita lectura por los miembros.
+- En PostgreSQL aislado se repitieron la publicación oficial, la republicación externa, la alerta directa a una demanda, el fallo del emisor y el nuevo intento. Los avisos persistieron al reiniciar y el mismo código no volvió a salir. Se validaron el permiso de Administración, Chromium a 360 y 1440 px, TypeScript y ambas compilaciones. La suite obtuvo 1.153 pruebas aprobadas en 64 archivos y omitió dos que requieren credenciales reales.
+- Para repetir la comprobación en WhatsApp, usar cuentas autorizadas y un grupo de prueba. Publicar primero una oferta ficticia, conservarla al repetir su enlace fuera del grupo, hacerla coincidir con una demanda compatible y cotejar la Mesa con un único mensaje. Repetir el caso con una demanda publicada en el grupo. La validación de entrega con WhatsApp real permanece pendiente.
+
 ### 17 de diciembre de 2026 — Captura del Grupo 1 y validaciones del piloto de JanIA
 
 - Eduardo pidió comprobar tres ofertas del Grupo 1 Oficial. La consulta acotada de producción por referencias y características no encontró registros de recepción, ofertas correspondientes ni cruces asociados. Las capturas muestran las publicaciones. Queda por establecer si los mensajes llegaron a JanIA.

@@ -137,11 +137,13 @@ import {
 } from "../sessionManager";
 import { VECY_OFFICIAL_GROUPS, resolveOfficialVecyGroupKey } from "../../../../shared/const";
 import { dispatchGroup1MatchAlertIfEligible } from "../group1CommunityService";
+import { recordGroup1MatchAudit, rememberGroup1Publication, type Group1MatchStatus } from "../group1MatchAuditService";
 import { classifyGroup1NonListingMessage } from "../groupModerationService";
+import type { FindMatchesOptions } from "../../matching";
 
 export interface PostSaveMatchDispatchDeps {
-  findMatchesForProperty?: (propertyId: number, options?: { skipCounterpartGroup1Alert?: boolean }) => Promise<any[]>;
-  findMatchesForRequirement?: (requirementId: number, options?: { skipCounterpartGroup1Alert?: boolean }) => Promise<any[]>;
+  findMatchesForProperty?: (propertyId: number, options?: FindMatchesOptions) => Promise<any[]>;
+  findMatchesForRequirement?: (requirementId: number, options?: FindMatchesOptions) => Promise<any[]>;
   executeMatchEngine?: (propertyId: number | null, requirementId: number | null) => Promise<any>;
   dispatchGroup1MatchAlert?: typeof dispatchGroup1MatchAlertIfEligible;
 }
@@ -159,13 +161,13 @@ export async function dispatchPostSaveMatchAndAlert(params: {
   publisherJid: string;
   publisherName: string;
   deps?: PostSaveMatchDispatchDeps;
-}): Promise<{ mode: "group1" | "standard"; matchesCount: number; alertAttempted: boolean; alertError?: string }> {
+}): Promise<{ mode: "group1" | "standard"; matchesCount: number; alertAttempted: boolean; alertSent?: boolean; alertError?: string }> {
   const { isGroup, groupJid, groupName, isProperty, savedRecord, publisherJid, publisherName, deps } = params;
   if (!savedRecord?.id) {
     return { mode: "standard", matchesCount: 0, alertAttempted: false };
   }
 
-  const isGroup1Official = isGroup && resolveOfficialVecyGroupKey(groupJid || undefined, groupName || undefined) === "grupo1";
+  const isGroup1Official = isGroup && resolveOfficialVecyGroupKey(groupJid || undefined) === "grupo1";
 
   if (isGroup1Official) {
     if (isProperty && !deps && process.env.NODE_ENV !== "test") {
@@ -210,19 +212,26 @@ export async function dispatchPostSaveMatchAndAlert(params: {
     const findReq = deps?.findMatchesForRequirement || matchingMod!.findMatchesForRequirement;
     const dispatchAlert = deps?.dispatchGroup1MatchAlert || dispatchGroup1MatchAlertIfEligible;
 
-    const rawMatches = isProperty
-      ? await findProp(savedRecord.id, { skipCounterpartGroup1Alert: true })
-      : await findReq(savedRecord.id, { skipCounterpartGroup1Alert: true });
+    let evaluationStatus: Group1MatchStatus = "no_match";
+    const options: FindMatchesOptions = {
+      skipCounterpartGroup1Alert: true,
+      onEvaluationSkipped: reason => { evaluationStatus = reason; },
+    };
+    const rawMatches = isProperty ? await findProp(savedRecord.id, options) : await findReq(savedRecord.id, options);
     const eligibleMatches = Array.isArray(rawMatches)
-      ? rawMatches.filter((m: any) => m?.score === undefined || Number(m.score) >= 85)
+      ? rawMatches.filter((m: any) => Number(m?.score) >= 85 && Number(m?.matchId) > 0)
       : [];
 
     if (eligibleMatches.length === 0) {
+      await recordGroup1MatchAudit({
+        listingId: savedRecord.id, kind: isProperty ? "offer" : "requirement", source: "group1",
+        status: evaluationStatus, matchIds: [], sentCount: 0,
+      });
       return { mode: "group1", matchesCount: 0, alertAttempted: false };
     }
 
     try {
-      await dispatchAlert({
+      const alertSent = await dispatchAlert({
         groupId: groupJid || VECY_OFFICIAL_GROUPS.grupo1.id,
         isProperty,
         savedRecord,
@@ -230,7 +239,7 @@ export async function dispatchPostSaveMatchAndAlert(params: {
         publisherJid,
         publisherName,
       });
-      return { mode: "group1", matchesCount: eligibleMatches.length, alertAttempted: true };
+      return { mode: "group1", matchesCount: eligibleMatches.length, alertAttempted: true, alertSent };
     } catch (err: any) {
       const msg = err?.message || String(err);
       console.error("[dispatchPostSaveMatchAndAlert] Error en alerta Grupo 1:", msg);
@@ -1257,6 +1266,7 @@ async function saveProperty(
       ? newTx 
       : (insertDataWithCalif.transactionType || existingTx);
 
+    await rememberGroup1Publication(true, existing[0]);
     const [updated] = await db
       .update(properties)
       .set({
@@ -1291,6 +1301,7 @@ async function saveProperty(
       .where(eq(properties.id, existing[0].id))
       .returning();
 
+    await rememberGroup1Publication(true, updated);
     console.log(`[Deduplication] Propiedad existente detectada (${canonicalExternalId || 'Comercial'}). Actualizando datos (ID: ${updated.id}, Republicado: ${updatedCount}, Asesor: ${updated.nombreUsuarioWhatsapp || 'N/A'} - Tel: ${updated.idUsuarioWhatsapp || 'N/A'})`);
 
     // Insertar auditoría histórica de la republicación
@@ -1319,6 +1330,7 @@ async function saveProperty(
 
   // Creación de propiedad nueva
   const [result] = await db.insert(properties).values(insertDataWithCalif).returning();
+  await rememberGroup1Publication(true, result);
 
   // Disparar motor de matching instantáneo para propiedad nueva
   if (!options?.skipBackgroundMatchTrigger) {
@@ -1782,6 +1794,7 @@ async function saveRequirement(
     const { fechaExtraccion: _ignored, ...updateFields } = insertDataWithCalif;
     const repCount = ((existing[0] as any).republicacionesCount || 0) + 1;
 
+    await rememberGroup1Publication(false, existing[0]);
     const [updated] = await db
       .update(requirements)
       .set({
@@ -1795,6 +1808,7 @@ async function saveRequirement(
       })
       .where(eq(requirements.id, existing[0].id))
       .returning();
+    await rememberGroup1Publication(false, updated);
     console.log(`[Deduplication] Requerimiento existente detectado y reactivado (ID: ${updated.id}, Republicaciones: ${repCount}, Asesor: ${updated.nombreUsuarioWhatsapp || 'N/A'} - Tel: ${updated.idUsuarioWhatsapp || 'N/A'})`);
     if (!options?.skipBackgroundMatchTrigger) {
       findMatchesForRequirement(updated.id).catch((mErr: any) => console.error("[JanIA-MatchingTrigger] Error recalculando matches para requerimiento:", mErr));
@@ -1810,6 +1824,7 @@ async function saveRequirement(
     status: 'active' as const
   };
   const [result] = await db.insert(requirements).values(insertDataFinal).returning();
+  await rememberGroup1Publication(false, result);
   if (!options?.skipBackgroundMatchTrigger) {
     findMatchesForRequirement(result.id).catch((mErr: any) => console.error("[JanIA-MatchingTrigger] Error calculando matches para requerimiento:", mErr));
   }

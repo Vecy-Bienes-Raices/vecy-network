@@ -7,14 +7,16 @@
  *   3. Alertas consolidadas de MATCH (#M...) en tiempo real 24/7 con menciones azules y blindaje anti-bypass.
  *   4. Bienvenida automática por lotes cada 10 nuevos ingresos persistida en PostgreSQL.
  */
+import { createHash } from "node:crypto";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { getDb } from "../../db";
 import { pendingSessions, properties, requirements } from "../../../drizzle/schema";
-import { VECY_OFFICIAL_GROUPS } from "../../../shared/const";
+import { resolveOfficialVecyGroupKey, VECY_OFFICIAL_GROUPS } from "../../../shared/const";
 import { buildBlueMentionTag, GroupParticipantLike } from "./groupModerationService";
 import { sanitizeMatchPublicText } from "./dmListingAndMatchService";
 import { hasStrongRealEstateListingSignals } from "./heuristics";
 import { getGreetingByTime } from "../whatsapp-utils";
+import { hasRecentGroup1Publication, recordGroup1MatchAudit, type Group1MatchStatus } from "./group1MatchAuditService";
 
 export const GROUP1_WELCOME_BATCH_SIZE = 10;
 export const GROUP1_WELCOME_SESSION_KEY = "group1_welcome_batch_v1";
@@ -526,7 +528,6 @@ export async function handleGroup1DirectMention(params: {
   };
 }
 
-const GROUP1_COUNTERPART_DEDUP_MS = 5 * 60 * 1000;
 const MAX_GROUP1_COUNTERPART_ALERTS_PER_INGEST = 3;
 
 function isPhoneTailMatch(a: string, b: string): boolean {
@@ -620,11 +621,10 @@ export function buildGroup1MatchAlertPayload(params: {
   }
 
   const mentions: string[] = [];
-  const resolvedPublisherJid =
-    resolveGroupMemberMentionJid(params.publisherJid, params.groupParticipants) ||
-    normalizeParticipantJid(params.publisherJid) ||
-    params.publisherJid;
-  const pubTag = buildBlueMentionTag(resolvedPublisherJid, params.publisherName);
+  const resolvedPublisherJid = resolveGroupMemberMentionJid(params.publisherJid, params.groupParticipants) ||
+    normalizeParticipantJid(params.publisherJid);
+  if (!resolvedPublisherJid || isBotCoreJid(resolvedPublisherJid)) return null;
+  const pubTag = buildBlueMentionTag(resolvedPublisherJid, sanitizePublicSnippet(params.publisherName, 45));
   if (pubTag.mentionJid) mentions.push(pubTag.mentionJid);
 
   const matchCodes: string[] = [];
@@ -683,20 +683,15 @@ function recordDedupKey(key: string): void {
   recentMatchAlertDispatchMap.set(key, Date.now());
 }
 
-async function getPendingAlertKeys(keys: string[], windowMs: number): Promise<Set<string>> {
-  const cutoff = Date.now() - windowMs;
-  const freshKeys = new Set(keys.filter(key => (recentMatchAlertDispatchMap.get(key) || 0) <= cutoff));
+async function getPendingAlertKeys(keys: string[]): Promise<Set<string>> {
+  const freshKeys = new Set(keys.filter(key => !recentMatchAlertDispatchMap.has(key)));
   if (freshKeys.size === 0 || process.env.NODE_ENV === "test") return freshKeys;
   const db = await getDb();
   if (!db) throw new Error("No se pudo comprobar el historial de alertas del Grupo 1");
-  const rows = await db.select({ jid: pendingSessions.jid, updatedAt: pendingSessions.updatedAt })
+  const rows = await db.select({ jid: pendingSessions.jid })
     .from(pendingSessions)
     .where(inArray(pendingSessions.jid, [...freshKeys].map(key => GROUP1_ALERT_STORAGE_PREFIX + key)));
-  for (const row of rows) {
-    if (row.updatedAt && row.updatedAt.getTime() > cutoff) {
-      freshKeys.delete(row.jid.slice(GROUP1_ALERT_STORAGE_PREFIX.length));
-    }
-  }
+  for (const row of rows) freshKeys.delete(row.jid.slice(GROUP1_ALERT_STORAGE_PREFIX.length));
   return freshKeys;
 }
 
@@ -721,6 +716,56 @@ function getAlertMatchKeys(payload: Group1MatchAlertPayload) {
   return payload.matchCodes.map(code => `counterpart:match:${code.slice(2)}`);
 }
 
+function eligibleAlertMatches(matches: any[]) {
+  const byId = new Map<number, any>();
+  for (const match of matches) {
+    const id = Number(match?.matchId);
+    if (!Number.isSafeInteger(id) || id <= 0 || !(Number(match?.score) >= 85)) continue;
+    if (!byId.has(id) || Number(match.score) > Number(byId.get(id)?.score)) byId.set(id, match);
+  }
+  return [...byId.values()].sort((a, b) => Number(b.score) - Number(a.score));
+}
+
+type MatchBatchResult = { status: Group1MatchStatus; matchIds: number[]; messageId?: string };
+
+async function sendGroup1MatchBatch(
+  groupId: string,
+  matches: any[],
+  build: (selected: any[], participants?: GroupParticipantLike[]) => Group1MatchAlertPayload | null,
+): Promise<MatchBatchResult> {
+  const sender = matchAlertSender;
+  const allIds = matches.map(match => Number(match.matchId));
+  if (allIds.length === 0) return { status: "no_match", matchIds: [] };
+  if (!sender) return { status: "unavailable", matchIds: allIds };
+  const pairKey = (match: any) => `counterpart:match:${match.matchId}`;
+  let reservedKeys: string[] = [];
+  try {
+    const unsent = await getPendingAlertKeys(matches.map(pairKey));
+    if (unsent.size === 0) return { status: "duplicate", matchIds: allIds };
+    const unconfirmed = matches.filter(match => unsent.has(pairKey(match)) && !recentMatchAlertDispatchMap.has(pairKey(match)));
+    if (unconfirmed.length === 0) return { status: "duplicate", matchIds: allIds };
+    const selected = unconfirmed.filter(match => !group1AlertsInFlight.has(pairKey(match))).slice(0, 5);
+    if (selected.length === 0) return { status: "in_progress", matchIds: allIds };
+    reservedKeys = selected.map(pairKey);
+    for (const key of reservedKeys) group1AlertsInFlight.add(key);
+    const decision: { payload: Group1MatchAlertPayload | null; built: boolean } = { payload: null, built: false };
+    const messageId = await sender(groupId, participants => {
+      decision.built = true;
+      decision.payload = build(selected, participants);
+      return decision.payload;
+    });
+    if (!decision.payload || !messageId) {
+      return { status: decision.built && !decision.payload ? "no_recipient" : "failed", matchIds: selected.map(match => Number(match.matchId)) };
+    }
+    await recordConfirmedAlert(getAlertMatchKeys(decision.payload), messageId);
+    return { status: "sent", matchIds: decision.payload.matchCodes.map(code => Number(code.slice(2))), messageId };
+  } catch {
+    return { status: "failed", matchIds: allIds };
+  } finally {
+    for (const key of reservedKeys) group1AlertsInFlight.delete(key);
+  }
+}
+
 export function registerGroup1MatchAlertSender(sender: Group1MatchAlertSender | null): void {
   matchAlertSender = sender;
 }
@@ -734,28 +779,14 @@ export async function dispatchGroup1MatchAlertIfEligible(params: {
   publisherName?: string;
   groupParticipants?: GroupParticipantLike[];
 }): Promise<boolean> {
-  const sender = matchAlertSender;
-  if (!sender || !params.savedRecord?.id || !Array.isArray(params.matches) || params.matches.length === 0) return false;
-  const dedupKey = `${params.isProperty ? "prop" : "req"}:${params.savedRecord.id}`;
-  if (!buildGroup1MatchAlertPayload(params) || group1AlertsInFlight.has(dedupKey)) return false;
-
-  group1AlertsInFlight.add(dedupKey);
-  try {
-    if (!(await getPendingAlertKeys([dedupKey], 60_000)).has(dedupKey)) return false;
-    let payload: Group1MatchAlertPayload | null = null;
-    const messageId = await sender(params.groupId, groupParticipants => {
-      payload = buildGroup1MatchAlertPayload({
-        ...params,
-        groupParticipants: groupParticipants ?? params.groupParticipants,
-      });
-      return payload;
-    });
-    if (!messageId || !payload) return false;
-    await recordConfirmedAlert([dedupKey, ...getAlertMatchKeys(payload)], messageId);
-    return true;
-  } finally {
-    group1AlertsInFlight.delete(dedupKey);
-  }
+  if (!params.savedRecord?.id) return false;
+  const result = await sendGroup1MatchBatch(params.groupId, eligibleAlertMatches(params.matches), (matches, participants) =>
+    buildGroup1MatchAlertPayload({ ...params, matches, groupParticipants: participants ?? params.groupParticipants }));
+  await recordGroup1MatchAudit({
+    listingId: params.savedRecord.id, kind: params.isProperty ? "offer" : "requirement", source: "group1",
+    status: result.status, matchIds: result.matchIds, sentCount: result.status === "sent" ? 1 : 0,
+  });
+  return result.status === "sent";
 }
 
 /**
@@ -859,8 +890,8 @@ export function buildGroup1CounterpartMatchAlertPayload(params: {
 }
 
 /**
- * Despacha alertas bidireccionales al Grupo 1 (máx. 3 por ingreso) cuando una publicación externa/DM/Web
- * cruza ≥ 85 % con ofertas/demandas vigentes de miembros del Grupo 1.
+ * Da prioridad al autor de una ficha antes publicada en el Grupo 1. Conserva el aviso
+ * a la contraparte cuando ella pertenece al grupo. Cada código se anuncia una vez.
  */
 export async function dispatchGroup1CounterpartMatchAlertsIfEligible(params: {
   isIncomingProperty: boolean;
@@ -868,20 +899,75 @@ export async function dispatchGroup1CounterpartMatchAlertsIfEligible(params: {
   matches: any[];
   groupId?: string;
 }): Promise<number> {
-  const sender = matchAlertSender;
-  if (!sender || !params.incomingRecord?.id || !Array.isArray(params.matches) || params.matches.length === 0) return 0;
-  if (params.incomingRecord?.origenId === VECY_OFFICIAL_GROUPS.grupo1.id) return 0;
-  const incomingDedupKey = `counterpart:incoming:${params.isIncomingProperty ? "prop" : "req"}:${params.incomingRecord.id}`;
-  if (group1AlertsInFlight.has(incomingDedupKey)) return 0;
+  const { incomingRecord, isIncomingProperty } = params;
+  if (!incomingRecord?.id || resolveOfficialVecyGroupKey(incomingRecord.origenId) === "grupo1") return 0;
+  const matches = eligibleAlertMatches(params.matches);
+  if (matches.length === 0) {
+    if (Number(incomingRecord.republicacionesCount) > 0 && await hasRecentGroup1Publication(isIncomingProperty, incomingRecord)) {
+      await recordGroup1MatchAudit({
+        listingId: incomingRecord.id, kind: isIncomingProperty ? "offer" : "requirement", source: "external",
+        status: "no_match", matchIds: [], sentCount: 0,
+      });
+    }
+    return 0;
+  }
+  const matchIds = matches.map(match => Number(match.matchId));
+  const idHash = createHash("sha256").update([...matchIds].sort((a, b) => a - b).join(",")).digest("hex");
+  const eventKey = `event:${isIncomingProperty ? "offer" : "requirement"}:${incomingRecord.id}:${idHash}`;
+  if (group1AlertsInFlight.has(eventKey)) return 0;
+  group1AlertsInFlight.add(eventKey);
+  try {
+    if (!(await getPendingAlertKeys([eventKey])).has(eventKey)) {
+      await recordGroup1MatchAudit({
+        listingId: incomingRecord.id, kind: isIncomingProperty ? "offer" : "requirement", source: "external",
+        status: "duplicate", sentCount: 0, matchIds,
+      });
+      return 0;
+    }
+    return await dispatchExternalMatchBatches(params, matches, eventKey);
+  } finally {
+    group1AlertsInFlight.delete(eventKey);
+  }
+}
+
+async function dispatchExternalMatchBatches(
+  params: { isIncomingProperty: boolean; incomingRecord: any; groupId?: string },
+  matches: any[],
+  eventKey: string,
+): Promise<number> {
+  const { incomingRecord, isIncomingProperty } = params;
+  const targetGroupId = params.groupId || process.env.WHATSAPP_GROUP_ID || VECY_OFFICIAL_GROUPS.grupo1.id;
+  const outcomes: MatchBatchResult[] = [];
+  let sentCount = 0;
+
+  try {
+    if (incomingRecord.idUsuarioWhatsapp && await hasRecentGroup1Publication(isIncomingProperty, incomingRecord)) {
+      const ownerResult = await sendGroup1MatchBatch(targetGroupId, matches, (selected, participants) => {
+        const member = resolveGroupMemberMentionJid(incomingRecord.idUsuarioWhatsapp, participants);
+        if (!member) return null;
+        return buildGroup1MatchAlertPayload({
+          isProperty: isIncomingProperty,
+          savedRecord: incomingRecord,
+          matches: selected,
+          publisherJid: member,
+          groupParticipants: participants,
+        });
+      });
+      outcomes.push(ownerResult);
+      if (ownerResult.status === "sent") sentCount++;
+    }
+  } catch {
+    outcomes.push({ status: "failed", matchIds: matches.map(match => Number(match.matchId)) });
+  }
 
   const groupedByMember = new Map<
     string,
     { memberWhatsappId: string; memberFallbackName?: string; maxScore: number; matches: any[] }
   >();
 
-  for (const m of params.matches) {
-    const score = Number(m?.score || 0);
-    if (score < 85 || !m?.matchId || !m?.idUsuarioWhatsapp) continue;
+  for (const m of matches) {
+    const score = Number(m.score);
+    if (!m.idUsuarioWhatsapp) continue;
     const rawWa = String(m.idUsuarioWhatsapp).trim();
     if (!rawWa || isBotCoreJid(rawWa)) continue;
     if (sameMemberIdentity(rawWa, params.incomingRecord?.idUsuarioWhatsapp)) continue;
@@ -903,53 +989,30 @@ export async function dispatchGroup1CounterpartMatchAlertsIfEligible(params: {
     }
   }
 
-  if (groupedByMember.size === 0) return 0;
-
   const orderedGroups = Array.from(groupedByMember.values()).sort((a, b) => b.maxScore - a.maxScore);
-  const targetGroupId = params.groupId || VECY_OFFICIAL_GROUPS.grupo1.id;
-  group1AlertsInFlight.add(incomingDedupKey);
-  try {
-    if (!(await getPendingAlertKeys([incomingDedupKey], GROUP1_COUNTERPART_DEDUP_MS)).has(incomingDedupKey)) return 0;
-    const keyForMatch = (match: { matchId: number }) => `counterpart:match:${match.matchId}`;
-    const candidateKeys = [...new Set(orderedGroups.flatMap(group => group.matches.map(keyForMatch)))];
-    const pendingKeys = await getPendingAlertKeys(candidateKeys, GROUP1_COUNTERPART_DEDUP_MS);
-    let sentCount = 0;
-    let lastMessageId: string | undefined;
-    let hadSendFailure = false;
-    for (const group of orderedGroups) {
-      if (sentCount >= MAX_GROUP1_COUNTERPART_ALERTS_PER_INGEST) break;
-      const freshMatches = group.matches.filter(match => pendingKeys.has(keyForMatch(match)))
-        .sort((a, b) => Number(b?.score || 0) - Number(a?.score || 0));
-      if (freshMatches.length === 0) continue;
-
-      let payload: Group1MatchAlertPayload | null = null;
-      const messageId = await sender(targetGroupId, groupParticipants => {
-        payload = buildGroup1CounterpartMatchAlertPayload({
-          isIncomingProperty: params.isIncomingProperty,
-          incomingRecord: params.incomingRecord,
-          memberRecordMatches: freshMatches,
-          memberWhatsappId: group.memberWhatsappId,
-          memberFallbackName: group.memberFallbackName,
-          groupParticipants,
-        });
-        return payload;
-      });
-      if (!payload) continue;
-      if (!messageId) {
-        hadSendFailure = true;
-        continue;
-      }
-      const sentKeys = getAlertMatchKeys(payload);
-      await recordConfirmedAlert(sentKeys, messageId);
-      for (const key of sentKeys) pendingKeys.delete(key);
-      lastMessageId = messageId;
-      sentCount++;
-    }
-    if (lastMessageId && !hadSendFailure) await recordConfirmedAlert([incomingDedupKey], lastMessageId);
-    return sentCount;
-  } finally {
-    group1AlertsInFlight.delete(incomingDedupKey);
+  for (const group of orderedGroups) {
+    if (sentCount >= MAX_GROUP1_COUNTERPART_ALERTS_PER_INGEST) break;
+    const result = await sendGroup1MatchBatch(targetGroupId, group.matches, (selected, groupParticipants) =>
+      buildGroup1CounterpartMatchAlertPayload({
+        isIncomingProperty, incomingRecord, memberRecordMatches: selected,
+        memberWhatsappId: group.memberWhatsappId, memberFallbackName: group.memberFallbackName, groupParticipants,
+      }));
+    outcomes.push(result);
+    if (result.status === "sent") sentCount++;
   }
+  const failure = outcomes.find(result => result.status === "failed" || result.status === "unavailable");
+  const confirmed = outcomes.find(result => result.messageId);
+  if (confirmed?.messageId && sentCount >= MAX_GROUP1_COUNTERPART_ALERTS_PER_INGEST && !failure) {
+    await recordConfirmedAlert([eventKey], confirmed.messageId);
+  }
+  const status = sentCount > 0 ? (failure ? "partial" : "sent") : failure?.status ??
+    outcomes.find(result => result.status === "in_progress" || result.status === "duplicate")?.status ?? "no_recipient";
+  await recordGroup1MatchAudit({
+    listingId: incomingRecord.id, kind: isIncomingProperty ? "offer" : "requirement", source: "external",
+    status, sentCount, matchIds: outcomes.length ? outcomes.filter(result => result.status === status ||
+      result.status === "sent" || result === failure).flatMap(result => result.matchIds) : matches.map(match => Number(match.matchId)),
+  });
+  return sentCount;
 }
 
 async function persistWelcomeQueueToDb(queue: string[]): Promise<void> {

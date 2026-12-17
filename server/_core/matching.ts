@@ -5,7 +5,7 @@ import { normalizarTextoGeografico, isLasSantasZone, isBarrioInLasSantas, BARRIO
 import { buscarLugarColombia } from "./colombia-geography";
 import { findVeredaInText } from "./veredas-lookup";
 import { lookupBarriosByPerimeter } from "./geo-lookup";
-import { VECY_OFFICIAL_GROUPS, VECY_VERSION_LABEL } from "../../shared/const";
+import { resolveOfficialVecyGroupKey, VECY_VERSION_LABEL } from "../../shared/const";
 import { extractFallbackDataFromText } from "./janIA";
 import { getPropertyCategoryGroup } from "../../shared/colombiaCatalog";
 import {
@@ -3859,6 +3859,7 @@ const lastMatchingTimeProps = new Map<number, number>();
 
 export interface FindMatchesOptions {
   skipCounterpartGroup1Alert?: boolean;
+  onEvaluationSkipped?: (reason: "in_progress" | "matching_error") => void;
 }
 
 /**
@@ -3906,11 +3907,13 @@ async function saveCalculatedMatch(
 
 export async function findMatchesForProperty(propertyId: number, options?: FindMatchesOptions) {
   if (activeMatchingProps.has(propertyId)) {
+    options?.onEvaluationSkipped?.("in_progress");
     console.log(`[MATCHING-DEBOUNCE] Propiedad #${propertyId} ya está en ejecución activa. Omitiendo duplicado.`);
     return [];
   }
   const lastTimeP = lastMatchingTimeProps.get(propertyId) || 0;
   if (Date.now() - lastTimeP < 20_000) {
+    options?.onEvaluationSkipped?.("in_progress");
     console.log(`[MATCHING-DEBOUNCE] Propiedad #${propertyId} evaluada hace menos de 20s. Omitiendo recálculo concurrente.`);
     return [];
   }
@@ -3919,6 +3922,7 @@ export async function findMatchesForProperty(propertyId: number, options?: FindM
 
   const db = await getDb();
   if (!db) {
+    options?.onEvaluationSkipped?.("matching_error");
     activeMatchingProps.delete(propertyId);
     return [];
   }
@@ -4026,8 +4030,7 @@ export async function findMatchesForProperty(propertyId: number, options?: FindM
     console.log(`[Matching] Inmueble #${propertyId}: ${validMatches.length} matches detectados.`);
     if (
       !options?.skipCounterpartGroup1Alert &&
-      validMatches.length > 0 &&
-      property.origenId !== VECY_OFFICIAL_GROUPS.grupo1.id
+      resolveOfficialVecyGroupKey(property.origenId ?? undefined) !== "grupo1"
     ) {
       void import("./jania/group1CommunityService")
         .then(({ dispatchGroup1CounterpartMatchAlertsIfEligible }) =>
@@ -4043,6 +4046,7 @@ export async function findMatchesForProperty(propertyId: number, options?: FindM
     }
     return validMatches;
   } catch (e: any) {
+    options?.onEvaluationSkipped?.("matching_error");
     console.error("[Matching] Error en findMatchesForProperty:", e.message);
     return [];
   } finally {
@@ -4055,11 +4059,13 @@ export async function findMatchesForProperty(propertyId: number, options?: FindM
  */
 export async function findMatchesForRequirement(requirementId: number, options?: FindMatchesOptions) {
   if (activeMatchingReqs.has(requirementId)) {
+    options?.onEvaluationSkipped?.("in_progress");
     console.log(`[MATCHING-DEBOUNCE] Requerimiento #${requirementId} ya está en ejecución activa. Omitiendo duplicado.`);
     return [];
   }
   const lastTimeR = lastMatchingTimeReqs.get(requirementId) || 0;
   if (Date.now() - lastTimeR < 20_000) {
+    options?.onEvaluationSkipped?.("in_progress");
     console.log(`[MATCHING-DEBOUNCE] Requerimiento #${requirementId} evaluado hace menos de 20s. Omitiendo recálculo concurrente.`);
     return [];
   }
@@ -4068,6 +4074,7 @@ export async function findMatchesForRequirement(requirementId: number, options?:
 
   const db = await getDb();
   if (!db) {
+    options?.onEvaluationSkipped?.("matching_error");
     activeMatchingReqs.delete(requirementId);
     return [];
   }
@@ -4179,8 +4186,7 @@ export async function findMatchesForRequirement(requirementId: number, options?:
     console.log(`[Matching] Requerimiento #${requirementId}: ${validMatches.length} matches detectados.`);
     if (
       !options?.skipCounterpartGroup1Alert &&
-      validMatches.length > 0 &&
-      req.origenId !== VECY_OFFICIAL_GROUPS.grupo1.id
+      resolveOfficialVecyGroupKey(req.origenId ?? undefined) !== "grupo1"
     ) {
       void import("./jania/group1CommunityService")
         .then(({ dispatchGroup1CounterpartMatchAlertsIfEligible }) =>
@@ -4196,6 +4202,7 @@ export async function findMatchesForRequirement(requirementId: number, options?:
     }
     return validMatches;
   } catch (e: any) {
+    options?.onEvaluationSkipped?.("matching_error");
     console.error("[Matching] Error en findMatchesForRequirement:", e.message);
     return [];
   } finally {

@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { trpc } from '@/lib/trpc';
+import Group1MatchAudit from './Group1MatchAudit';
 import { motion, AnimatePresence } from 'framer-motion';
 import { formatColombiaDate } from '@/lib/dateUtils';
 import { supabase } from '@/lib/supabase';
@@ -5047,6 +5048,8 @@ export default function AdminMatches() {
           </Button>
         </div>
       </div>
+
+      <Group1MatchAudit />
 
       {/* ===== ⚡ MATCH RÁPIDO / PEGAR REQUERIMIENTO (v33.02) ===== */}
       <div className="mb-6 bg-gradient-to-r from-[#181308] via-black to-[#131108] border border-[#bf953f]/40 rounded-2xl p-4 sm:p-5 shadow-[0_10px_30px_rgba(0,0,0,0.8)] relative overflow-hidden">

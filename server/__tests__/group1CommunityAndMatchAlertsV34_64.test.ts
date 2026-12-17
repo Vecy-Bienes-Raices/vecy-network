@@ -39,6 +39,34 @@ describe("v34.64: Grupo 1 24/7 — Enlaces nuevos, Alertas MATCH, Buscador @JanI
     expect(send).toHaveBeenCalledTimes(2);
   });
 
+  it("reserva el mismo código mientras dos publicaciones activan el aviso al mismo tiempo", async () => {
+    let releaseSend!: () => void;
+    let reportStarted!: () => void;
+    const sending = new Promise<void>(resolve => { reportStarted = resolve; });
+    const blocked = new Promise<void>(resolve => { releaseSend = resolve; });
+    const sender = vi.fn(async (_group, makePayload) => {
+      expect(makePayload()?.matchCodes).toEqual(["#M99008"]);
+      reportStarted();
+      await blocked;
+      return "recibo-ficticio";
+    });
+    registerGroup1MatchAlertSender(sender);
+    const input = {
+      groupId: VECY_OFFICIAL_GROUPS.grupo1.id,
+      matches: [{ matchId: 99008, score: 85 }],
+      publisherJid: "997711@lid",
+    };
+    const fromDemand = dispatchGroup1MatchAlertIfEligible({ ...input, isProperty: false, savedRecord: { id: 901 } });
+    await sending;
+    try {
+      expect(await dispatchGroup1MatchAlertIfEligible({ ...input, isProperty: true, savedRecord: { id: 902 } })).toBe(false);
+    } finally {
+      releaseSend();
+    }
+    expect(await fromDemand).toBe(true);
+    expect(sender).toHaveBeenCalledTimes(1);
+  });
+
   it("1. Verifica los 3 enlaces oficiales nuevos y permite compartirlos en moderación mientras borra enlaces externos", () => {
     expect(VECY_OFFICIAL_GROUPS.grupo1.inviteLink).toBe("https://chat.whatsapp.com/FZpr8Ha78pWI7egrmrFhc6");
     expect(VECY_OFFICIAL_GROUPS.grupo2.inviteLink).toBe("https://chat.whatsapp.com/KpH8Ty80idk5C7PM87R1ae");

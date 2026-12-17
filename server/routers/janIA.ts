@@ -252,6 +252,10 @@ export function auditMissingRequirementFields(parsed: any): string[] {
 }
 
 export const janIARouter = router({
+  getGroup1MatchAudit: adminProcedure.query(async () => {
+    const { listRecentGroup1MatchAudits } = await import("../_core/jania/group1MatchAuditService");
+    return listRecentGroup1MatchAudits();
+  }),
   // New: Extract property data from link (SSRF-protected & zero third-party media)
   extractFromLink: publicProcedure
     .input(z.object({ url: z.string().url() }))

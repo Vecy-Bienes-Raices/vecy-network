@@ -552,6 +552,7 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
     // Calentar cachés en RAM de getAllMatches y getAllRequirements
     const warmMatches = await admin.janIA.getAllMatches();
     const warmReqs = await admin.janIA.getAllRequirements();
+    expect(await admin.janIA.getGroup1MatchAudit()).toEqual([]);
     expect(warmMatches.length).toBeGreaterThan(0);
     expect(warmReqs.length).toBeGreaterThan(0);
 
@@ -564,6 +565,7 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
     ];
 
     for (const caller of forbiddenCallers) {
+      await expectTrpcErrorCode(caller.janIA.getGroup1MatchAudit(), "FORBIDDEN");
       await expectTrpcErrorCode(caller.janIA.getAllMatches(), "FORBIDDEN");
       await expectTrpcErrorCode(caller.janIA.getAllRequirements(), "FORBIDDEN");
       await expectTrpcErrorCode(caller.janIA.getAllConversations(), "FORBIDDEN");
@@ -777,7 +779,7 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
         dispatchGroup1MatchAlert: alertSpy,
       },
     });
-    expect(propRes).toEqual({ mode: "group1", matchesCount: 1, alertAttempted: true });
+    expect(propRes).toEqual({ mode: "group1", matchesCount: 1, alertAttempted: true, alertSent: true });
     expect(findPropSpy).toHaveBeenCalledTimes(1);
     expect(alertSpy).toHaveBeenCalledTimes(1);
 
@@ -811,7 +813,7 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
         dispatchGroup1MatchAlert: alertSpy,
       },
     });
-    expect(reqRes).toEqual({ mode: "group1", matchesCount: 1, alertAttempted: true });
+    expect(reqRes).toEqual({ mode: "group1", matchesCount: 1, alertAttempted: true, alertSent: true });
     expect(findReqSpy).toHaveBeenCalledTimes(1);
     expect(alertSpy).toHaveBeenCalledTimes(1);
 
@@ -847,7 +849,7 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
         dispatchGroup1MatchAlert: exactThresholdAlertSpy,
       },
     });
-    expect(exactThresholdRes).toEqual({ mode: "group1", matchesCount: 1, alertAttempted: true });
+    expect(exactThresholdRes).toEqual({ mode: "group1", matchesCount: 1, alertAttempted: true, alertSent: true });
     expect(exactThresholdAlertSpy).toHaveBeenCalledTimes(1);
 
     const aboveThresholdAlertSpy = vi.fn(async () => true);
@@ -865,7 +867,7 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
         dispatchGroup1MatchAlert: aboveThresholdAlertSpy,
       },
     });
-    expect(aboveThresholdRes).toEqual({ mode: "group1", matchesCount: 1, alertAttempted: true });
+    expect(aboveThresholdRes).toEqual({ mode: "group1", matchesCount: 1, alertAttempted: true, alertSent: true });
     expect(aboveThresholdAlertSpy).toHaveBeenCalledTimes(1);
 
     // 3.4 Fallo del emisor capturado sin romper ingesta
