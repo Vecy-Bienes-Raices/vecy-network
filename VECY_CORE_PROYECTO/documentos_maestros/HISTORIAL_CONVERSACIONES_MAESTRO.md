@@ -11,7 +11,7 @@
 
 - Eduardo entregó la imagen final y el video vertical del gran cierre y pidió la misma encuesta en el Canal Oficial. Como en los capítulos anteriores, el texto que corresponde a cada destino acompaña la imagen en el mismo mensaje. Después va el video. El Canal y el Grupo 1 reciben al final la misma encuesta de voto único. Portero IA y Bolsa refleja ese orden en la vista previa.
 - Las pruebas verifican el orden y que cada encuesta se omite si alguno de los dos archivos falla en su destino. Baileys 6.7.19 generó la encuesta nativa en una prueba sin conexión. Chromium reprodujo el video y mostró las cuatro opciones a 360 y 1440 px en la vista previa local.
-- El archivo del video anterior devuelve HTTP 404 en el dominio. Los dos archivos nuevos se incluyen en el repositorio. El despliegue y la recepción de la encuesta en un Canal real siguen pendientes.
+- El archivo del video anterior devolvía HTTP 404 en el dominio. El commit `fd34ff0d`, aplicado sobre `main` con solo el capítulo 10, se desplegó en Contabo mediante GitHub Actions. Después del despliegue, el panel y ambos archivos respondieron HTTP 200, y JanIA reportó conexión activa. La serie seguía activa con nueve capítulos publicados y el décimo pendiente para las 7:15 p. m. de Bogotá. La entrega real de la encuesta sigue pendiente de ese envío.
 
 ### 17 de diciembre de 2026 — Canal de alertas y comunicado de la comunidad VECY
 
