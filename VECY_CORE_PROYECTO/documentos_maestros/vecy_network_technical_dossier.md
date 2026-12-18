@@ -362,7 +362,7 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 
 #### Actualización local del capítulo 10 (18 de diciembre de 2026)
 
-- La vista previa muestra `cap10-gran-cierre.jpg`, `cap10-gran-cierre.mp4` y los destinos de la encuesta. Ambos archivos se versionan con el capítulo. La configuración de Git incluye una excepción específica para el MP4 nuevo.
+- La vista previa muestra `cap10-gran-cierre.jpg` junto con las descripciones del Canal y los Grupos 1, 2 y 3. Cada texto sale en el mismo mensaje que la imagen. Después se muestra `cap10-gran-cierre.mp4`, que se despacha por separado. Ambos archivos se versionan con el capítulo. La configuración de Git incluye una excepción específica para el MP4 nuevo.
 - El Canal Oficial y el Grupo 1 comparten la misma definición de encuesta. El despachador la prepara después de la imagen y el video de cada destino y registra por separado el resultado del envío. El Canal reutiliza `sendChannelPoll`, y el Grupo 1 conserva su cola de envío. La codificación nativa de Baileys se comprobó sin red. La recepción en WhatsApp y el despliegue quedan pendientes.
 
 ### v34.82 — Menciones Azules Garantizadas (`@lid` + PN), Alertas Bidireccionales MATCH en Grupo 1 con Citado e Invalidación Inmediata de Mesa

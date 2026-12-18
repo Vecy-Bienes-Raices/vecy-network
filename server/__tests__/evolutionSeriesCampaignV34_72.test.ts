@@ -108,7 +108,17 @@ describe("v34.72: Serie Evolutiva VECY en 10 Capítulos (Lunes a Viernes · 10:1
       ["grupo2", "image"], ["grupo2", "video"],
       ["grupo3", "image"], ["grupo3", "video"],
     ]);
-    expect(sent10[0].caption).toContain("https://vecygroup.com/planes");
+    const chapter = EVOLUTION_SERIES_CHAPTERS[9];
+    expect(sent10.filter(({ kind }) => kind === "image").map(({ caption, mentionAll }) => [caption, mentionAll])).toEqual([
+      [chapter.channelFullText, false],
+      [chapter.perGroupOverride?.grupo1, true],
+      [chapter.perGroupOverride?.grupo2, true],
+      [chapter.perGroupOverride?.grupo3, true],
+    ]);
+    for (const video of sent10.filter(({ kind }) => kind === "video")) {
+      expect(video.caption).toBeUndefined();
+      expect(video.mentionAll).toBe(false);
+    }
 
     const g1Msg = sent10.find((s) => s.targetRole === "grupo1" && s.kind === "image");
     expect(g1Msg?.mentionAll).toBe(true);
@@ -155,6 +165,7 @@ describe("v34.72: Serie Evolutiva VECY en 10 Capítulos (Lunes a Viernes · 10:1
       },
     });
     expect(sent.filter(({ kind }) => kind === "poll").map(({ targetRole }) => targetRole)).toEqual([otherRole]);
+    expect(sent.find(({ kind, targetRole }) => kind === "video" && targetRole === failedRole)?.caption).toBeUndefined();
     expect(result.results).toContainEqual(expect.objectContaining({ target: `${failedRole}_encuesta`, ok: false }));
   });
 

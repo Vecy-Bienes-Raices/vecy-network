@@ -767,9 +767,9 @@ export async function dispatchEvolutionSeriesChapter(
       targetRole,
       kind: chapterDef.mediaType,
       jid,
-      caption: chapterDef.introImage && introOk ? undefined : caption,
+      caption: chapterDef.introImage ? undefined : caption,
       mediaPath: chapterDef.mediaPath,
-      mentionAll: mentionAll && (!chapterDef.introImage || !introOk),
+      mentionAll: mentionAll && !chapterDef.introImage,
     });
     results.push({ target, ...media });
     await pause();

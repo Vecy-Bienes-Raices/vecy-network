@@ -216,6 +216,56 @@ export default function AdminBolsaPilot() {
     autoApprovedDemandsCount: 0,
   };
   const campaignData = campaignQuery.data;
+  const previewMedia = previewChapter && (
+    <div className="min-w-0 space-y-2">
+      {previewChapter.mediaType === "video" ? (
+        <video
+          ref={previewVideoRef}
+          key={previewChapter.publicUrl}
+          src={previewChapter.publicUrl}
+          aria-label={`Video del capítulo ${previewChapter.chapter}`}
+          controls
+          playsInline
+          preload="metadata"
+          className="w-full max-h-[52vh] rounded-xl border border-[#d4af37]/30 bg-black object-contain"
+        />
+      ) : (
+        <img
+          src={previewChapter.publicUrl}
+          alt={previewChapter.title}
+          className="w-full max-h-[52vh] rounded-xl border border-[#d4af37]/30 bg-black object-contain"
+        />
+      )}
+      <div className="flex justify-end">
+        <a
+          href={previewChapter.publicUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="text-xs font-bold text-[#d4af37] hover:underline inline-flex items-center gap-1"
+        >
+          <ExternalLink className="w-3.5 h-3.5" />
+          {previewChapter.mediaType === "video" ? "Abrir video" : "Abrir imagen"}
+        </a>
+      </div>
+    </div>
+  );
+  const previewPoll = previewChapter && (
+    <div className="rounded-xl bg-zinc-900/70 border border-[#d4af37]/30 p-3 space-y-2 text-xs">
+      <div className="font-bold text-[#d4af37]">
+        {previewChapter.pollTargets?.includes("canal")
+          ? "Encuesta en el Canal Oficial y el Grupo 1"
+          : previewChapter.chapter === 10
+            ? "Encuesta Oficial Grupo 1 (4 opciones)"
+            : "Encuesta en Grupos 1, 2 y 3"}
+      </div>
+      <p className="font-bold text-white">{previewChapter.groupPoll.question}</p>
+      <ol className="space-y-1 text-zinc-300 list-decimal list-inside">
+        {previewChapter.groupPoll.options.map((opt) => (
+          <li key={opt}>{opt}</li>
+        ))}
+      </ol>
+    </div>
+  );
 
   return (
     <div className="space-y-6 p-4 sm:p-6">
@@ -428,8 +478,12 @@ export default function AdminBolsaPilot() {
                 </div>
 
                 <div className="overflow-y-auto p-4 space-y-4 [overflow-wrap:anywhere]">
-                  <div className={`grid gap-4 ${previewChapter.introImageUrl ? "sm:grid-cols-2" : ""}`}>
-                    {previewChapter.introImageUrl && (
+                  <div
+                    role={previewChapter.introImageUrl ? "group" : undefined}
+                    aria-label={previewChapter.introImageUrl ? "Imagen con descripción por destino" : undefined}
+                    className="space-y-4"
+                  >
+                    {previewChapter.introImageUrl ? (
                       <a
                         href={previewChapter.introImageUrl}
                         target="_blank"
@@ -443,94 +497,55 @@ export default function AdminBolsaPilot() {
                           className="w-full max-h-[52vh] rounded-xl border border-[#d4af37]/30 bg-black object-contain"
                         />
                       </a>
-                    )}
-                    <div className="min-w-0 space-y-2">
-                      {previewChapter.mediaType === "video" ? (
-                        <video
-                          ref={previewVideoRef}
-                          key={previewChapter.publicUrl}
-                          src={previewChapter.publicUrl}
-                          aria-label={`Video del capítulo ${previewChapter.chapter}`}
-                          controls
-                          playsInline
-                          preload="metadata"
-                          className="w-full max-h-[52vh] rounded-xl border border-[#d4af37]/30 bg-black object-contain"
-                        />
-                      ) : (
-                        <img
-                          src={previewChapter.publicUrl}
-                          alt={previewChapter.title}
-                          className="w-full max-h-[52vh] rounded-xl border border-[#d4af37]/30 bg-black object-contain"
-                        />
-                      )}
-                      <div className="flex justify-end">
-                        <a
-                          href={previewChapter.publicUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-xs font-bold text-[#d4af37] hover:underline inline-flex items-center gap-1"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5" />
-                          {previewChapter.mediaType === "video" ? "Abrir video" : "Abrir imagen"}
-                        </a>
-                      </div>
-                    </div>
-                  </div>
+                    ) : previewMedia}
 
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
-                    <div className="rounded-xl bg-zinc-900/70 border border-zinc-800 p-3 space-y-2">
-                      <div className="font-bold text-[#d4af37]">Canal Oficial VECY — Texto completo</div>
-                      <pre className="whitespace-pre-wrap font-sans text-zinc-200 leading-relaxed">
-                        {previewChapter.channelFullText}
-                      </pre>
-                    </div>
-
-                    <div className="space-y-3">
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
                       <div className="rounded-xl bg-zinc-900/70 border border-zinc-800 p-3 space-y-2">
-                        <div className="font-bold text-[#d4af37]">
-                          {previewChapter.perGroupOverride
-                            ? "Grupos Oficiales 1, 2 y 3 (Mensajes por grupo + @todos)"
-                            : "Grupos Oficiales 1, 2 y 3 — Preámbulo + @todos"}
-                        </div>
-                        {previewChapter.perGroupOverride ? (
-                          <div className="space-y-3">
-                            {(["grupo1", "grupo2", "grupo3"] as const).map((grpKey, idx) => {
-                              const overrideText = previewChapter.perGroupOverride?.[grpKey];
-                              if (!overrideText) return null;
-                              return (
-                                <div key={grpKey} className="rounded-lg bg-zinc-950/80 border border-zinc-800 p-2.5 space-y-1">
-                                  <div className="text-[11px] font-bold text-amber-300">Grupo {idx + 1}</div>
-                                  <pre className="whitespace-pre-wrap font-sans text-zinc-200 leading-relaxed">
-                                    {overrideText}
-                                  </pre>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        ) : (
-                          <pre className="whitespace-pre-wrap font-sans text-zinc-200 leading-relaxed">
-                            {previewChapter.groupPreambleText}
-                          </pre>
-                        )}
+                        <div className="font-bold text-[#d4af37]">Canal Oficial VECY — Texto completo</div>
+                        <pre className="whitespace-pre-wrap font-sans text-zinc-200 leading-relaxed">
+                          {previewChapter.channelFullText}
+                        </pre>
                       </div>
 
-                      <div className="rounded-xl bg-zinc-900/70 border border-[#d4af37]/30 p-3 space-y-2">
-                        <div className="font-bold text-[#d4af37]">
-                          {previewChapter.pollTargets?.includes("canal")
-                            ? "Encuesta en el Canal Oficial y el Grupo 1"
-                            : previewChapter.chapter === 10
-                              ? "Encuesta Oficial Grupo 1 (4 opciones)"
-                              : "Encuesta en Grupos 1, 2 y 3"}
+                      <div className="space-y-3">
+                        <div className="rounded-xl bg-zinc-900/70 border border-zinc-800 p-3 space-y-2">
+                          <div className="font-bold text-[#d4af37]">
+                            {previewChapter.perGroupOverride
+                              ? "Grupos Oficiales 1, 2 y 3 (Mensajes por grupo + @todos)"
+                              : "Grupos Oficiales 1, 2 y 3 — Preámbulo + @todos"}
+                          </div>
+                          {previewChapter.perGroupOverride ? (
+                            <div className="space-y-3">
+                              {(["grupo1", "grupo2", "grupo3"] as const).map((grpKey, idx) => {
+                                const overrideText = previewChapter.perGroupOverride?.[grpKey];
+                                if (!overrideText) return null;
+                                return (
+                                  <div key={grpKey} className="rounded-lg bg-zinc-950/80 border border-zinc-800 p-2.5 space-y-1">
+                                    <div className="text-[11px] font-bold text-amber-300">Grupo {idx + 1}</div>
+                                    <pre className="whitespace-pre-wrap font-sans text-zinc-200 leading-relaxed">
+                                      {overrideText}
+                                    </pre>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <pre className="whitespace-pre-wrap font-sans text-zinc-200 leading-relaxed">
+                              {previewChapter.groupPreambleText}
+                            </pre>
+                          )}
                         </div>
-                        <p className="font-bold text-white">{previewChapter.groupPoll.question}</p>
-                        <ol className="space-y-1 text-zinc-300 list-decimal list-inside">
-                          {previewChapter.groupPoll.options.map((opt) => (
-                            <li key={opt}>{opt}</li>
-                          ))}
-                        </ol>
+
+                        {!previewChapter.introImageUrl && previewPoll}
                       </div>
                     </div>
                   </div>
+                  {previewChapter.introImageUrl && (
+                    <>
+                      {previewMedia}
+                      {previewPoll}
+                    </>
+                  )}
                 </div>
 
                 <div className="border-t border-zinc-800 px-4 py-3 flex flex-wrap items-center justify-between gap-2 bg-zinc-900/70 shrink-0">

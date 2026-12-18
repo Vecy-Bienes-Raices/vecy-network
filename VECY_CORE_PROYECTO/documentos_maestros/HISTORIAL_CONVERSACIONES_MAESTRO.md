@@ -9,7 +9,7 @@
 
 ### 18 de diciembre de 2026 — Imagen, video y encuesta del capítulo 10
 
-- Eduardo entregó la imagen final y el video vertical del gran cierre y pidió la misma encuesta en el Canal Oficial. Portero IA y Bolsa muestra los dos archivos y la encuesta. El Canal y el Grupo 1 reciben imagen, video y la misma encuesta de voto único, en ese orden. Los Grupos 2 y 3 reciben la imagen y el video.
+- Eduardo entregó la imagen final y el video vertical del gran cierre y pidió la misma encuesta en el Canal Oficial. Como en los capítulos anteriores, el texto que corresponde a cada destino acompaña la imagen en el mismo mensaje. Después va el video. El Canal y el Grupo 1 reciben al final la misma encuesta de voto único. Portero IA y Bolsa refleja ese orden en la vista previa.
 - Las pruebas verifican el orden y que cada encuesta se omite si alguno de los dos archivos falla en su destino. Baileys 6.7.19 generó la encuesta nativa en una prueba sin conexión. Chromium reprodujo el video y mostró las cuatro opciones a 360 y 1440 px en la vista previa local.
 - El archivo del video anterior devuelve HTTP 404 en el dominio. Los dos archivos nuevos se incluyen en el repositorio. El despliegue y la recepción de la encuesta en un Canal real siguen pendientes.
 
