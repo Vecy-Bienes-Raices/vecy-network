@@ -325,14 +325,14 @@ export default function AdminBolsaPilot() {
                     title="Abrir imagen/video en grande y textos completos"
                     className="group relative rounded-lg shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#d4af37]"
                   >
-                    {ch.mediaType === "video" ? (
+                    {ch.mediaType === "video" && !ch.introImageUrl ? (
                       <div className="w-16 h-16 rounded-lg bg-[#d4af37]/15 border border-[#d4af37]/40 group-hover:border-[#d4af37] flex flex-col items-center justify-center text-[#d4af37] transition-colors">
                         <Film className="w-5 h-5" />
                         <span className="text-[9px] font-black mt-0.5">VIDEO MP4</span>
                       </div>
                     ) : (
                       <img
-                        src={ch.publicUrl}
+                        src={ch.introImageUrl ?? ch.publicUrl}
                         alt={ch.title}
                         className="w-16 h-16 rounded-lg object-cover border border-zinc-800 group-hover:border-[#d4af37] transition-colors"
                       />
@@ -427,37 +427,53 @@ export default function AdminBolsaPilot() {
                   </button>
                 </div>
 
-                <div className="overflow-y-auto p-4 space-y-4">
-                  <div className="space-y-2">
-                    {previewChapter.mediaType === "video" ? (
-                      <video
-                        ref={previewVideoRef}
-                        key={previewChapter.publicUrl}
-                        src={previewChapter.publicUrl}
-                        controls
-                        playsInline
-                        preload="metadata"
-                        className="w-full max-h-[52vh] rounded-xl border border-[#d4af37]/30 bg-black object-contain"
-                      />
-                    ) : (
-                      <img
-                        src={previewChapter.publicUrl}
-                        alt={previewChapter.title}
-                        className="w-full max-h-[52vh] rounded-xl border border-[#d4af37]/30 bg-black object-contain"
-                      />
-                    )}
-                    <div className="flex justify-end">
+                <div className="overflow-y-auto p-4 space-y-4 [overflow-wrap:anywhere]">
+                  <div className={`grid gap-4 ${previewChapter.introImageUrl ? "sm:grid-cols-2" : ""}`}>
+                    {previewChapter.introImageUrl && (
                       <a
-                        href={previewChapter.publicUrl}
+                        href={previewChapter.introImageUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-xs font-bold text-[#d4af37] hover:underline inline-flex items-center gap-1"
+                        aria-label="Abrir imagen del capítulo en tamaño completo"
+                        className="block rounded-xl focus-visible:outline-2 focus-visible:outline-[#d4af37]"
                       >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        {previewChapter.mediaType === "video"
-                          ? "Abrir video en tamaño completo"
-                          : "Abrir imagen en tamaño completo"}
+                        <img
+                          src={previewChapter.introImageUrl}
+                          alt={previewChapter.title}
+                          className="w-full max-h-[52vh] rounded-xl border border-[#d4af37]/30 bg-black object-contain"
+                        />
                       </a>
+                    )}
+                    <div className="min-w-0 space-y-2">
+                      {previewChapter.mediaType === "video" ? (
+                        <video
+                          ref={previewVideoRef}
+                          key={previewChapter.publicUrl}
+                          src={previewChapter.publicUrl}
+                          aria-label={`Video del capítulo ${previewChapter.chapter}`}
+                          controls
+                          playsInline
+                          preload="metadata"
+                          className="w-full max-h-[52vh] rounded-xl border border-[#d4af37]/30 bg-black object-contain"
+                        />
+                      ) : (
+                        <img
+                          src={previewChapter.publicUrl}
+                          alt={previewChapter.title}
+                          className="w-full max-h-[52vh] rounded-xl border border-[#d4af37]/30 bg-black object-contain"
+                        />
+                      )}
+                      <div className="flex justify-end">
+                        <a
+                          href={previewChapter.publicUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-xs font-bold text-[#d4af37] hover:underline inline-flex items-center gap-1"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          {previewChapter.mediaType === "video" ? "Abrir video" : "Abrir imagen"}
+                        </a>
+                      </div>
                     </div>
                   </div>
 
@@ -500,9 +516,11 @@ export default function AdminBolsaPilot() {
 
                       <div className="rounded-xl bg-zinc-900/70 border border-[#d4af37]/30 p-3 space-y-2">
                         <div className="font-bold text-[#d4af37]">
-                          {previewChapter.chapter === 10
-                            ? "Encuesta Oficial Grupo 1 (4 opciones)"
-                            : "Encuesta en Grupos 1, 2 y 3"}
+                          {previewChapter.pollTargets?.includes("canal")
+                            ? "Encuesta en el Canal Oficial y el Grupo 1"
+                            : previewChapter.chapter === 10
+                              ? "Encuesta Oficial Grupo 1 (4 opciones)"
+                              : "Encuesta en Grupos 1, 2 y 3"}
                         </div>
                         <p className="font-bold text-white">{previewChapter.groupPoll.question}</p>
                         <ol className="space-y-1 text-zinc-300 list-decimal list-inside">

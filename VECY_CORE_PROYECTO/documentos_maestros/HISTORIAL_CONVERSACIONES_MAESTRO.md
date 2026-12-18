@@ -7,6 +7,12 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 18 de diciembre de 2026 — Imagen, video y encuesta del capítulo 10
+
+- Eduardo entregó la imagen final y el video vertical del gran cierre y pidió la misma encuesta en el Canal Oficial. Portero IA y Bolsa muestra los dos archivos y la encuesta. El Canal y el Grupo 1 reciben imagen, video y la misma encuesta de voto único, en ese orden. Los Grupos 2 y 3 reciben la imagen y el video.
+- Las pruebas verifican el orden y que cada encuesta se omite si alguno de los dos archivos falla en su destino. Baileys 6.7.19 generó la encuesta nativa en una prueba sin conexión. Chromium reprodujo el video y mostró las cuatro opciones a 360 y 1440 px en la vista previa local.
+- El archivo del video anterior devuelve HTTP 404 en el dominio. Los dos archivos nuevos se incluyen en el repositorio. El despliegue y la recepción de la encuesta en un Canal real siguen pendientes.
+
 ### 17 de diciembre de 2026 — Canal de alertas y comunicado de la comunidad VECY
 
 - Eduardo pidió concentrar los avisos automáticos de coincidencias de WhatsApp en el Grupo 1 Oficial durante las pruebas. Una publicación de otro origen puede alimentar el cruce y activar un aviso dentro del Grupo 1 para un miembro elegible. El aviso sale únicamente hacia el identificador oficial autorizado. La Mesa conserva el caso para Administración.
