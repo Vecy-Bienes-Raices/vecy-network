@@ -29,12 +29,16 @@ describe("v34.83: Vista previa completa de los 10 capítulos en Portero IA y Bol
 
     const cap5 = status.chapters.find((c) => c.chapter === 5);
     expect(cap5?.mediaType).toBe("image");
+    expect(cap5?.introImageUrl).toBeNull();
+    expect(cap5?.pollTargets).toEqual(["grupo1", "grupo2", "grupo3"]);
     expect(cap5?.channelFullText).toContain("TIENDA DE DEMANDAS");
     expect(cap5?.groupPreambleText).toContain("CAPÍTULO 5");
 
     const cap10 = status.chapters.find((c) => c.chapter === 10);
     expect(cap10?.mediaType).toBe("video");
-    expect(cap10?.publicUrl).toContain("cap10-gran-cierre-match.mp4");
+    expect(cap10?.publicUrl).toContain("cap10-gran-cierre.mp4");
+    expect(cap10?.introImageUrl).toContain("cap10-gran-cierre.jpg");
+    expect(cap10?.pollTargets).toEqual(["canal", "grupo1"]);
     expect(cap10?.perGroupOverride?.grupo1).toContain("vecygroup.com/planes");
     expect(cap10?.perGroupOverride?.grupo2).toBeTruthy();
     expect(cap10?.perGroupOverride?.grupo3).toBeTruthy();

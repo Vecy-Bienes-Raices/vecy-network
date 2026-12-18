@@ -360,6 +360,11 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 - `server/_core/jania/evolutionSeriesCampaignService.ts`: amplía `getEvolutionSeriesStatus()` con `channelFullText`, `groupPreambleText`, `perGroupOverride` y `groupPoll`.
 - `client/src/components/admin/AdminBolsaPilot.tsx`: añade botón **«Ver contenido»** y modal `<dialog>` nativo (`vecy-native-modal`, `closedby="any"` + fallback `light-dismiss`) con imagen `1:1` o `<video controls>` en grande, textos de Canal Oficial y Grupos 1–3 y encuesta completa (`evolutionSeriesPreviewV34_83.test.ts`, `VECY_VERSION = "v34.83"`).
 
+#### Actualización local del capítulo 10 (18 de diciembre de 2026)
+
+- La vista previa muestra `cap10-gran-cierre.jpg` junto con las descripciones del Canal y los Grupos 1, 2 y 3. Cada texto sale en el mismo mensaje que la imagen. Después se muestra `cap10-gran-cierre.mp4`, que se despacha por separado. Ambos archivos se versionan con el capítulo. La configuración de Git incluye una excepción específica para el MP4 nuevo.
+- El Canal Oficial y el Grupo 1 comparten la misma definición de encuesta. El despachador la prepara después de la imagen y el video de cada destino y registra por separado el resultado del envío. El Canal reutiliza `sendChannelPoll`, y el Grupo 1 conserva su cola de envío. La codificación nativa de Baileys se comprobó sin red. La recepción en WhatsApp y el despliegue quedan pendientes.
+
 ### v34.82 — Menciones Azules Garantizadas (`@lid` + PN), Alertas Bidireccionales MATCH en Grupo 1 con Citado e Invalidación Inmediata de Mesa
 
 - `server/_core/jania/group1CommunityService.ts`: agrega `resolveGroupMemberMentionJid()` para mapear PN ↔ `@lid` contra `groupMetadata.participants`, actualiza `buildGroup1MatchAlertPayload()` con saludo horario oficial de Colombia (`getGreetingByTime()`) e introduce `buildGroup1CounterpartMatchAlertPayload()` + `dispatchGroup1CounterpartMatchAlertsIfEligible()` (alertas al Grupo 1 ante ingresos externos/DM/web `≥ 85 %` sin exponer contraparte ni arrobar ambas puntas, máx. 3, dedup 5 min).

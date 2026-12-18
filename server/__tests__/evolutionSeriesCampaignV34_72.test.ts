@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   dispatchEvolutionSeriesChapter,
   dispatchScheduledEvolutionSlot,
@@ -9,14 +9,26 @@ import {
   resetEvolutionSeriesForTests,
   resolveChapterForSchedule,
   setEvolutionSeriesEnabled,
+  type EvolutionDispatchSenderFn,
 } from "../_core/jania/evolutionSeriesCampaignService";
+
+const fakeBot = vi.hoisted(() => ({
+  isReady: true,
+  sock: {},
+  channelNewsletterId: "1234567890@newsletter",
+  queuedSend: vi.fn(),
+  sendChannelPoll: vi.fn(),
+}));
+
+vi.mock("../_core/whatsapp-match", () => ({ janiaMatchBot: fakeBot }));
+vi.mock("../db", () => ({ getDb: async () => null }));
 
 describe("v34.72: Serie Evolutiva VECY en 10 Capítulos (Lunes a Viernes · 10:15 a. m. y 7:15 p. m., $0 COP)", () => {
   beforeEach(() => {
     resetEvolutionSeriesForTests();
   });
 
-  it("1. Todos los 10 archivos multimedia (9 imágenes 1:1 + 1 video MP4) existen físicamente en client/public/assets/jania/serie-evolutiva/", () => {
+  it("1. Existen los archivos de los diez capítulos y la imagen de cierre", () => {
     expect(EVOLUTION_SERIES_CHAPTERS).toHaveLength(10);
     for (const ch of EVOLUTION_SERIES_CHAPTERS) {
       const abs = path.resolve(process.cwd(), ch.mediaPath);
@@ -25,7 +37,10 @@ describe("v34.72: Serie Evolutiva VECY en 10 Capítulos (Lunes a Viernes · 10:1
       expect(stat.size).toBeGreaterThan(50_000);
     }
     expect(EVOLUTION_SERIES_CHAPTERS[9].mediaType).toBe("video");
-    expect(EVOLUTION_SERIES_CHAPTERS[9].mediaPath).toContain("cap10-gran-cierre-match.mp4");
+    expect(EVOLUTION_SERIES_CHAPTERS[9].mediaPath).toContain("cap10-gran-cierre.mp4");
+    const finalImage = EVOLUTION_SERIES_CHAPTERS[9].introImage;
+    expect(finalImage?.mediaPath).toContain("cap10-gran-cierre.jpg");
+    expect(fs.statSync(path.resolve(process.cwd(), finalImage!.mediaPath)).size).toBeGreaterThan(50_000);
   });
 
   it("2. resolveChapterForSchedule mapea exactamente Lunes mañana (1) .. Viernes noche (10) y excluye fines de semana", () => {
@@ -78,8 +93,8 @@ describe("v34.72: Serie Evolutiva VECY en 10 Capítulos (Lunes a Viernes · 10:1
     expect(sent).toHaveLength(7);
   });
 
-  it("4. Cap. 10 usa video MP4, entrega encuesta exacta de 4 opciones en Grupo 1 y propaganda en Grupo 2, 3 y Canal; soporta pausa/reanudación", async () => {
-    const sent10: any[] = [];
+  it("4. Cap. 10 despacha primero los archivos y luego la misma encuesta al Canal y al Grupo 1", async () => {
+    const sent10: Parameters<EvolutionDispatchSenderFn>[0][] = [];
     await dispatchEvolutionSeriesChapter(10, {
       customSender: async (payload) => {
         sent10.push(payload);
@@ -87,17 +102,37 @@ describe("v34.72: Serie Evolutiva VECY en 10 Capítulos (Lunes a Viernes · 10:1
       },
     });
 
-    // 1 canal + G1 video + G1 poll + G2 video + G3 video = 5 entregas
-    expect(sent10).toHaveLength(5);
-    expect(sent10[0].kind).toBe("video");
-    expect(sent10[0].caption).toContain("https://vecygroup.com/planes");
+    expect(sent10.map(({ targetRole, kind }) => [targetRole, kind])).toEqual([
+      ["canal", "image"], ["canal", "video"], ["canal", "poll"],
+      ["grupo1", "image"], ["grupo1", "video"], ["grupo1", "poll"],
+      ["grupo2", "image"], ["grupo2", "video"],
+      ["grupo3", "image"], ["grupo3", "video"],
+    ]);
+    const chapter = EVOLUTION_SERIES_CHAPTERS[9];
+    expect(sent10.filter(({ kind }) => kind === "image").map(({ caption, mentionAll }) => [caption, mentionAll])).toEqual([
+      [chapter.channelFullText, false],
+      [chapter.perGroupOverride?.grupo1, true],
+      [chapter.perGroupOverride?.grupo2, true],
+      [chapter.perGroupOverride?.grupo3, true],
+    ]);
+    for (const video of sent10.filter(({ kind }) => kind === "video")) {
+      expect(video.caption).toBeUndefined();
+      expect(video.mentionAll).toBe(false);
+    }
 
-    const g1Msg = sent10.find((s) => s.targetRole === "grupo1" && s.kind === "video");
+    const g1Msg = sent10.find((s) => s.targetRole === "grupo1" && s.kind === "image");
     expect(g1Msg?.mentionAll).toBe(true);
     expect(g1Msg?.caption).toContain("https://vecygroup.com/planes");
     expect(g1Msg?.caption).toContain("https://chat.whatsapp.com/FZpr8Ha78pWI7egrmrFhc6");
+    expect(g1Msg?.mediaPath).toContain("cap10-gran-cierre.jpg");
+    const g1Video = sent10.find((s) => s.targetRole === "grupo1" && s.kind === "video");
+    expect(g1Video?.mediaPath).toContain("cap10-gran-cierre.mp4");
+    expect(g1Video?.mentionAll).toBe(false);
 
     const g1Poll = sent10.find((s) => s.targetRole === "grupo1" && s.kind === "poll");
+    const channelPoll = sent10.find((s) => s.targetRole === "canal" && s.kind === "poll");
+    expect(channelPoll?.poll).toEqual(g1Poll?.poll);
+    expect(channelPoll?.poll?.selectableCount).toBe(1);
     expect(g1Poll?.poll?.options).toEqual([
       "✅ Sí, acepto — ¡vamos por más cierres!",
       "🤝 Sí, y ya mismo invito a más colegas",
@@ -114,5 +149,48 @@ describe("v34.72: Serie Evolutiva VECY en 10 Capítulos (Lunes a Viernes · 10:1
     const status = await getEvolutionSeriesStatus();
     expect(status.enabled).toBe(false);
     expect(status.sentCount).toBe(1);
+  });
+
+  it.each([
+    ["canal", "image", "grupo1"],
+    ["canal", "video", "grupo1"],
+    ["grupo1", "image", "canal"],
+    ["grupo1", "video", "canal"],
+  ] as const)("retiene la encuesta en %s si falla %s y la conserva en %s", async (failedRole, failedKind, otherRole) => {
+    const sent: Parameters<EvolutionDispatchSenderFn>[0][] = [];
+    const result = await dispatchEvolutionSeriesChapter(10, {
+      customSender: async (payload) => {
+        sent.push(payload);
+        return { ok: payload.targetRole !== failedRole || payload.kind !== failedKind };
+      },
+    });
+    expect(sent.filter(({ kind }) => kind === "poll").map(({ targetRole }) => targetRole)).toEqual([otherRole]);
+    expect(sent.find(({ kind, targetRole }) => kind === "video" && targetRole === failedRole)?.caption).toBeUndefined();
+    expect(result.results).toContainEqual(expect.objectContaining({ target: `${failedRole}_encuesta`, ok: false }));
+  });
+
+  it("usa el emisor nativo del Canal tras los archivos y la cola habitual para la encuesta del Grupo 1", async () => {
+    vi.useFakeTimers();
+    vi.stubEnv("NODE_ENV", "development");
+    fakeBot.queuedSend.mockResolvedValue({ key: { id: "despacho-simulado" } });
+    fakeBot.sendChannelPoll.mockResolvedValue({ success: true, messageId: "encuesta-canal-simulada" });
+
+    try {
+      const pending = dispatchEvolutionSeriesChapter(10);
+      await vi.runAllTimersAsync();
+      const result = await pending;
+      const { question, options, selectableCount } = EVOLUTION_SERIES_CHAPTERS[9].groupPoll;
+      expect(fakeBot.sendChannelPoll).toHaveBeenCalledTimes(1);
+      expect(fakeBot.sendChannelPoll).toHaveBeenCalledWith(
+        question, [...options], selectableCount, fakeBot.channelNewsletterId,
+      );
+      expect(fakeBot.queuedSend.mock.calls.filter(([, content]) => content.poll)).toHaveLength(1);
+      expect(fakeBot.sendChannelPoll.mock.invocationCallOrder[0]).toBeGreaterThan(fakeBot.queuedSend.mock.invocationCallOrder[1]);
+      expect(result.results).toContainEqual({ target: "canal_encuesta", ok: true, detail: "encuesta-canal-simulada" });
+    } finally {
+      vi.unstubAllEnvs();
+      vi.useRealTimers();
+      vi.clearAllMocks();
+    }
   });
 });

@@ -143,6 +143,7 @@ supabase/temp/
 # Heavy data files (>100MB)
 *.zip
 *.mp4
+!client/public/assets/jania/serie-evolutiva/cap10-gran-cierre.mp4
 server/data/*.geojson
 
 # Uploaded files and media cache

@@ -17,6 +17,11 @@ import {
 const EVOLUTION_SERIES_SESSION_KEY = "vecy_evolution_series_10_v1";
 
 export type SeriesSlot = "morning" | "evening";
+type EvolutionTargetRole = "canal" | "grupo1" | "grupo2" | "grupo3";
+
+function getChapterPollTargets(chapter: number): readonly EvolutionTargetRole[] {
+  return chapter === 10 ? ["canal", "grupo1"] : ["grupo1", "grupo2", "grupo3"];
+}
 
 export interface EvolutionChapterDef {
   chapter: number;
@@ -28,6 +33,7 @@ export interface EvolutionChapterDef {
   mediaType: "image" | "video";
   mediaPath: string;
   publicUrl: string;
+  introImage?: { mediaPath: string; publicUrl: string };
   channelFullText: string;
   groupPreambleText: string;
   groupPoll: {
@@ -439,8 +445,12 @@ Muchos colegas solo están en un grupo y se pierden el resto de herramientas gra
     timeLabel: "7:15 p. m.",
     title: "GRAN CIERRE: Vitrina Automática Grupo 1 (15 días gratis) + Encuesta",
     mediaType: "video",
-    mediaPath: "client/public/assets/jania/serie-evolutiva/cap10-gran-cierre-match.mp4",
-    publicUrl: "/assets/jania/serie-evolutiva/cap10-gran-cierre-match.mp4",
+    mediaPath: "client/public/assets/jania/serie-evolutiva/cap10-gran-cierre.mp4",
+    publicUrl: "/assets/jania/serie-evolutiva/cap10-gran-cierre.mp4",
+    introImage: {
+      mediaPath: "client/public/assets/jania/serie-evolutiva/cap10-gran-cierre.jpg",
+      publicUrl: "/assets/jania/serie-evolutiva/cap10-gran-cierre.jpg",
+    },
     channelFullText: CHANNEL_PROMO_TEXT,
     groupPreambleText: `@todos\n\n${GROUP1_VITRINA_ANNOUNCEMENT_TEXT}`,
     perGroupOverride: {
@@ -597,17 +607,19 @@ export async function getEvolutionSeriesStatus() {
       title: ch.title,
       mediaType: ch.mediaType,
       publicUrl: ch.publicUrl,
+      introImageUrl: ch.introImage?.publicUrl ?? null,
       channelFullText: ch.channelFullText,
       groupPreambleText: ch.groupPreambleText,
       perGroupOverride: ch.perGroupOverride ?? null,
       groupPoll: ch.groupPoll,
+      pollTargets: getChapterPollTargets(ch.chapter),
       sentInfo: state.sentChapters[String(ch.chapter)] || null,
     })),
   };
 }
 
 export type EvolutionDispatchSenderFn = (payload: {
-  targetRole: "canal" | "grupo1" | "grupo2" | "grupo3";
+  targetRole: EvolutionTargetRole;
   kind: "image" | "video" | "poll";
   jid: string;
   caption?: string;
@@ -662,7 +674,18 @@ export async function dispatchEvolutionSeriesChapter(
     sender = async (payload) => {
       try {
         if (payload.kind === "poll" && payload.poll) {
-          await janiaMatchBot.queuedSend(
+          if (payload.targetRole === "canal") {
+            const result = await janiaMatchBot.sendChannelPoll(
+              payload.poll.question,
+              payload.poll.options,
+              payload.poll.selectableCount,
+              payload.jid,
+            );
+            return result.success && result.messageId
+              ? { ok: true, detail: result.messageId }
+              : { ok: false, detail: result.error || "WhatsApp no confirmó el despacho de la encuesta del Canal" };
+          }
+          const sent = await janiaMatchBot.queuedSend(
             payload.jid,
             {
               poll: {
@@ -673,7 +696,10 @@ export async function dispatchEvolutionSeriesChapter(
             },
             { allowGroupMessage: true },
           );
-          return { ok: true, detail: "poll_queued" };
+          const messageId = sent?.key?.id;
+          return messageId
+            ? { ok: true, detail: messageId }
+            : { ok: false, detail: "WhatsApp no confirmó el despacho de la encuesta" };
         }
 
         const absPath = path.resolve(process.cwd(), payload.mediaPath || chapterDef.mediaPath);
@@ -695,11 +721,14 @@ export async function dispatchEvolutionSeriesChapter(
                 caption: payload.caption || "",
               };
 
-        await janiaMatchBot.queuedSend(payload.jid, content, {
+        const sent = await janiaMatchBot.queuedSend(payload.jid, content, {
           allowGroupMessage: payload.targetRole !== "canal",
           mentionAll: Boolean(payload.mentionAll),
         });
-        return { ok: true, detail: "sent" };
+        const messageId = sent?.key?.id;
+        return messageId
+          ? { ok: true, detail: messageId }
+          : { ok: false, detail: "WhatsApp no confirmó el despacho del archivo" };
       } catch (err: any) {
         return { ok: false, detail: err?.message || "dispatch_error" };
       }
@@ -711,28 +740,68 @@ export async function dispatchEvolutionSeriesChapter(
     if (!options?.customSender) await sleep(2800);
   };
 
-  // 1. Canal Oficial (1 sola vez, versión completa con imagen 1:1 o video MP4, sin @todos)
-  if (canalJid && !canalJid.startsWith("canal_oficial@")) {
-    const canalRes = await sender({
-      targetRole: "canal",
+  const send = sender;
+  const pollTargets = getChapterPollTargets(chapterNumber);
+  const sendChapterMedia = async (
+    targetRole: EvolutionTargetRole,
+    jid: string,
+    caption: string,
+  ) => {
+    const mentionAll = targetRole !== "canal";
+    const target = mentionAll ? `${targetRole}_mensaje` : "canal_oficial";
+    let introOk = true;
+    if (chapterDef.introImage) {
+      const intro = await send({
+        targetRole,
+        kind: "image",
+        jid,
+        caption,
+        mediaPath: chapterDef.introImage.mediaPath,
+        mentionAll,
+      });
+      introOk = intro.ok;
+      results.push({ target: `${target}_imagen`, ...intro });
+      await pause();
+    }
+    const media = await send({
+      targetRole,
       kind: chapterDef.mediaType,
-      jid: canalJid,
-      caption: chapterDef.channelFullText,
+      jid,
+      caption: chapterDef.introImage ? undefined : caption,
       mediaPath: chapterDef.mediaPath,
-      mentionAll: false,
+      mentionAll: mentionAll && !chapterDef.introImage,
     });
-    results.push({ target: "canal_oficial", ...canalRes });
+    results.push({ target, ...media });
     await pause();
-  } else if (options?.customSender) {
-    const canalRes = await sender({
-      targetRole: "canal",
-      kind: chapterDef.mediaType,
-      jid: canalJid,
-      caption: chapterDef.channelFullText,
-      mediaPath: chapterDef.mediaPath,
-      mentionAll: false,
+    return introOk && media.ok;
+  };
+
+  const sendChapterPoll = async (targetRole: EvolutionTargetRole, jid: string, mediaOk: boolean) => {
+    if (!pollTargets.includes(targetRole)) return;
+
+    const target = `${targetRole}_encuesta`;
+    if (chapterDef.introImage && !mediaOk) {
+      results.push({ target, ok: false, detail: "Falta confirmar el despacho de la imagen o el video" });
+      return;
+    }
+
+    const pollRes = await send({
+      targetRole,
+      kind: "poll",
+      jid,
+      poll: {
+        question: chapterDef.groupPoll.question,
+        options: [...chapterDef.groupPoll.options],
+        selectableCount: chapterDef.groupPoll.selectableCount,
+      },
     });
-    results.push({ target: "canal_oficial", ...canalRes });
+    results.push({ target, ...pollRes });
+    await pause();
+  };
+
+  if ((canalJid && !canalJid.startsWith("canal_oficial@")) || options?.customSender) {
+    const mediaOk = await sendChapterMedia("canal", canalJid, chapterDef.channelFullText);
+    await sendChapterPoll("canal", canalJid, mediaOk);
   } else {
     results.push({
       target: "canal_oficial",
@@ -741,7 +810,6 @@ export async function dispatchEvolutionSeriesChapter(
     });
   }
 
-  // 2. Los 3 Grupos Oficiales: preámbulo con @todos + imagen/video + encuesta
   const groupTargets: Array<{ role: "grupo1" | "grupo2" | "grupo3"; jid: string }> = [
     { role: "grupo1", jid: VECY_OFFICIAL_GROUPS.grupo1.id },
     { role: "grupo2", jid: VECY_OFFICIAL_GROUPS.grupo2.id },
@@ -750,33 +818,8 @@ export async function dispatchEvolutionSeriesChapter(
 
   for (const grp of groupTargets) {
     const caption = chapterDef.perGroupOverride?.[grp.role] || chapterDef.groupPreambleText;
-    const msgRes = await sender({
-      targetRole: grp.role,
-      kind: chapterDef.mediaType,
-      jid: grp.jid,
-      caption,
-      mediaPath: chapterDef.mediaPath,
-      mentionAll: true,
-    });
-    results.push({ target: `${grp.role}_mensaje`, ...msgRes });
-    await pause();
-
-    // En Cap. 10, la encuesta oficial de 4 opciones va en Grupo 1; en Cap. 1..9 va en los 3 grupos
-    const sendPollHere = chapterNumber !== 10 || grp.role === "grupo1";
-    if (sendPollHere) {
-      const pollRes = await sender({
-        targetRole: grp.role,
-        kind: "poll",
-        jid: grp.jid,
-        poll: {
-          question: chapterDef.groupPoll.question,
-          options: [...chapterDef.groupPoll.options],
-          selectableCount: chapterDef.groupPoll.selectableCount,
-        },
-      });
-      results.push({ target: `${grp.role}_encuesta`, ...pollRes });
-      await pause();
-    }
+    const mediaOk = await sendChapterMedia(grp.role, grp.jid, caption);
+    await sendChapterPoll(grp.role, grp.jid, mediaOk);
   }
 
   const nowIso = new Date().toISOString();
