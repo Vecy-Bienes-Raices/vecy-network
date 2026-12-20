@@ -7,6 +7,12 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 20 de diciembre de 2026 — Guía editorial de JanIA para explicar el Grupo 1
+
+- Eduardo pidió que las publicaciones enseñen en lenguaje sencillo qué ocurre con un aviso y cómo participar. La guía distingue la reacción, el registro en VECY, la publicación en la tienda y la coincidencia. Confirma que la demanda con permuta se reconoce con 🔄 y documenta las seis reacciones con un ejemplo ficticio.
+- La publicación sobre los tres grupos y su texto de respaldo usan la misma guía. La memoria actualiza el contenido de dos enseñanzas previas sin reactivar directivas desactivadas ni alterar enseñanzas nuevas. El pulso editorial presenta los últimos registros de búsqueda revisados como una muestra.
+- Cambio local para próximas publicaciones. La publicación del día conserva su registro y el cron conserva su programación.
+
 ### 18 de diciembre de 2026 — Imagen, video y encuesta del capítulo 10
 
 - Eduardo entregó la imagen final y el video vertical del gran cierre y pidió la misma encuesta en el Canal Oficial. Como en los capítulos anteriores, el texto que corresponde a cada destino acompaña la imagen en el mismo mensaje. Después va el video. El Canal y el Grupo 1 reciben al final la misma encuesta de voto único. Portero IA y Bolsa refleja ese orden en la vista previa.

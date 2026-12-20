@@ -13,6 +13,7 @@
 import { desc, gte, sql } from "drizzle-orm";
 import { getDb } from "../../db";
 import { requirements } from "../../../drizzle/schema";
+import { OFFICIAL_GROUPS_GUIDE } from "./group1PublishingGuide";
 
 export interface EditorialTopicItem {
   key: string;
@@ -215,7 +216,7 @@ export const EDITORIAL_TOPICS_LIBRARY: EditorialTopicItem[] = [
     topicTitle: "Reglas Claras de Nuestros 3 Grupos Oficiales y Cero Spam",
     themeKey: "modelo_colaborativo",
     angle:
-      "Uso correcto de cada grupo: Grupo 1 (solo ofertas y demandas, silencio + 👍/📝), Grupo 2 (consultorio técnico/legal), Grupo 3 (Proyecto VECY). Sanciones y eliminación inmediata de spam, política, cadenas o productos ajenos a finca raíz.",
+      "Explica cómo participar en cada grupo. En el Grupo 1, cuenta cómo interpretar cada reacción y usa un ejemplo de anuncio con datos completos. Invita a preguntar en el Grupo 2 y a compartir propuestas en el Grupo 3.",
     searchQuery: "comunidades inmobiliarias profesionales buenas prácticas WhatsApp",
     teaserQuestion:
       "¿Tienes claro en cuál de los 3 grupos publicar un inmueble vs. consultar un tema jurídico?",
@@ -439,11 +440,11 @@ export async function gatherLiveCommunityInsightsForEditorial(
       .map(([k]) => k);
 
     const summaryBlock =
-      `[PULSO ANONIMIZADO REAL DE LA RED (ÚLTIMOS 7 DÍAS)]: ` +
-      `${rows.length} nuevas búsquedas registradas` +
-      (topTypes.length > 0 ? ` | Tipologías más pedidas: ${topTypes.join(", ")}` : "") +
-      (topZones.length > 0 ? ` | Zonas con mayor demanda: ${topZones.join(", ")}` : "") +
-      `. Úsalo como contexto práctico sin revelar nombres ni teléfonos.`;
+      `[MUESTRA ANONIMIZADA DE LA RED (ÚLTIMOS 7 DÍAS)]: ` +
+      `${rows.length} registros recientes de búsqueda revisados` +
+      (topTypes.length > 0 ? ` | Tipologías más mencionadas en la muestra: ${topTypes.join(", ")}` : "") +
+      (topZones.length > 0 ? ` | Zonas más mencionadas en la muestra: ${topZones.join(", ")}` : "") +
+      `. Si citas la cifra, descríbela como una muestra de registros revisados, nunca como el total de búsquedas activas. No reveles nombres ni teléfonos.`;
 
     return { summaryBlock, activeRequirements7d: rows.length, topZones, topTypes };
   } catch {
@@ -596,12 +597,7 @@ const WEEKLY_SPOTLIGHTS: WeeklySpotlightEdition[] = [
     key: "reglas_claras_grupos_sanciones",
     topicTitle: "Convivencia de Alto Nivel: Reglas y Sanciones de Grupos Oficiales",
     headline: "📜 *REGLAS CLARAS DE NUESTROS 3 GRUPOS OFICIALES VECY*",
-    channelBody:
-      `Protegemos el valor de tu tiempo con normas claras en cada espacio:\n\n` +
-      `• *Grupo 1 (Ofertas y Demandas):* Solo publicaciones inmobiliarias reales. Cero charla o spam; JanIA reacciona 👍/📝 en silencio.\n` +
-      `• *Grupo 2 (Consultorio y Tips):* Dudas jurídicas, tributarias, avalúos ACM y casos reales de finca raíz.\n` +
-      `• *Grupo 3 (Proyecto VECY):* Estrategia colaborativa, PropTech y debate gremial.\n` +
-      `⚠️ *Sanciones automáticas:* Se eliminan y sancionan cadenas, política, pauta externa, venta de productos no inmobiliarios y lenguaje ofensivo.`,
+    channelBody: OFFICIAL_GROUPS_GUIDE,
     groupTeaser:
       `📜 *REGLAS CLARAS Y CERO SPAM EN LA COMUNIDAD VECY*\nHoy recordamos en el Canal el uso exacto de cada grupo y las medidas contra publicaciones ajenas al sector 👉`,
   },

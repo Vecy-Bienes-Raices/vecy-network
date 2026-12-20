@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import { GROUP1_REACTION_LEGEND } from "./group1PublishingGuide";
 
 export interface FounderTeaching {
   id: string;
@@ -13,6 +14,11 @@ export interface FounderTeaching {
 }
 
 const TEACHINGS_FILE = path.resolve(process.cwd(), "data/jania_founder_teachings.json");
+// Refrescar solo el contenido de las dos enseñanzas que ya pueden estar guardadas en disco.
+const UPDATED_GROUP_GUIDE_SEEDS = new Set([
+  "seed-guia-participacion-jania-emojis-match-85-v34-41",
+  "seed-rutina-diaria-comunidad-grupos-oficiales-externos-v34-41",
+]);
 
 let memoryTeachings: FounderTeaching[] = [];
 let isLoaded = false;
@@ -1113,9 +1119,11 @@ export const SEED_TEACHINGS: FounderTeaching[] = [
     phoneOrJid: "573192919978@s.whatsapp.net",
     topic: "Guía de Participación con @JanIA, Reacciones por Oferta/Demanda y Precisión Match >= 85% (v34.41)",
     directive:
-      "Enseña siempre a los colegas cómo participar con máxima efectividad en los grupos y con JanIA: (1) En Grupo 2 (Soporte Legal, Tributario, Avalúos y Marketing) y Grupo 3 (Foro Proyecto VECY), pueden preguntar libremente citando o arrobando a @JanIA; (2) En Grupo 1 (VECY INMO OFERTAS Y DEMANDAS COLOMBIA) y en grupos aliados externos, JanIA guarda silencio en texto para no saturar, lee texto/voz/imagen/PDF/enlaces y reacciona con 👍 (u 👌/🔀) cuando ingesta una OFERTA y con 📝 (o ✏️/🔄) cuando ingesta una DEMANDA; (3) Todo inmueble o requerimiento válido queda indexado en la base central PostgreSQL, entra de inmediato a la Mesa de Coincidencias (Match >= 85%) y se visualiza en VECY TIENDA (/ofertas) y Tienda de Requerimientos (/demandas) de https://vecygroup.com; (4) Para lograr Matches de alta precisión (>= 85%), todo requerimiento debe especificar: tipo exacto de inmueble, negocio (compra/arriendo/permuta), ciudad y barrio/sector, presupuesto máximo en COP, área mínima en m², habitaciones exactas, baños, garajes y forma de pago.",
+      `Enseña con palabras sencillas y un ejemplo ficticio cómo usar el Grupo 1. Allí se comparten ofertas y búsquedas. JanIA lee el aviso, identifica el negocio y guarda en VECY los datos que puede validar para buscar coincidencias, sin llenar el chat de respuestas. El emoji indica qué tipo de anuncio identificó.\n\n` +
+      `${GROUP1_REACTION_LEGEND}\n\n` +
+      `El registro, la publicación en las tiendas y un MATCH son pasos distintos. Si la persona recibe un código #M por una coincidencia elegible (>= 85%), puede compartirlo con VECY para que el equipo revise el caso. Pide tipo de negocio, inmueble, ciudad y sector, precio o presupuesto, área y características relevantes. Grupo 2 es para consultas citando a @JanIA y Grupo 3 para conversar sobre el proyecto VECY.`,
     rawText:
-      "Guía v34.41: Participación citando/arrobando @JanIA, reacción 👍 oferta vs 📝 demanda, envío a Mesa de Coincidencias/Tiendas y redacción completa para Match >= 85%.",
+      "Guía de participación: seis reacciones del Grupo 1, datos para publicar y diferencia entre clasificación, registro, tienda y coincidencia.",
     createdAt: "2026-11-22T22:01:00.000Z",
     active: true
   },
@@ -1125,9 +1133,9 @@ export const SEED_TEACHINGS: FounderTeaching[] = [
     phoneOrJid: "573192919978@s.whatsapp.net",
     topic: "Rutina Diaria de Valor Inmobiliario y Complementariedad de Grupos Oficiales y Externos (v34.41)",
     directive:
-      "Cada rutina diaria e interacción comunitaria de JanIA debe rotar temas de alto valor para agentes inmobiliarios colombianos: noticias recientes del sector, enseñanzas prácticas de corretaje y derecho notarial, avances reales de IA PropTech aplicada a finca raíz, la propuesta colaborativa VECY (40/20/40 y planes $0 a $189.900/mes) y cómo los grupos oficiales y externos se complementan (los grupos externos y Grupo 1 alimentan ofertas y demandas en silencio hacia el motor de Match >= 85% con contacto bilateral por DM, mientras Grupo 2 y Grupo 3 brindan mentoría jurídica/ACM/tributaria y debate comunitario), invitando cordialmente a los colegas a compartir sus inmuebles, requerimientos y experiencias.",
+      "Rota las publicaciones diarias entre noticias del sector, enseñanzas prácticas, herramientas de VECY y participación en la comunidad. Explica qué hace JanIA, qué puede hacer el usuario y cómo dar el siguiente paso. Cuando expliques el Grupo 1, usa sus seis reacciones, un ejemplo concreto de publicación y una invitación amable a preguntar. Puedes extenderte si hace falta para que se entienda. Presenta las cifras de búsquedas recientes como una muestra cuando esa sea la fuente.",
     rawText:
-      "Rutina v34.41: Contenido diario rotativo (noticias, enseñanzas, IA, propuesta VECY y sinergia grupos oficiales vs externos).",
+      "Rutina editorial: explica con ejemplos, conserva los seis emojis y da un siguiente paso concreto sin confundir a la comunidad.",
     createdAt: "2026-11-22T22:02:00.000Z",
     active: true
   },
@@ -1456,14 +1464,20 @@ function ensureLoaded(): void {
       if (Array.isArray(list) && list.length > 0) {
         memoryTeachings = list;
         // Incorporar semillas maestras nuevas que no existan aún en el archivo
-        let addedNewSeed = false;
+        let seedsChanged = false;
         for (const seed of SEED_TEACHINGS) {
-          if (!memoryTeachings.some(t => t.id === seed.id)) {
+          const stored = memoryTeachings.find(t => t.id === seed.id);
+          if (!stored) {
             memoryTeachings.push(seed);
-            addedNewSeed = true;
+            seedsChanged = true;
+          } else if (UPDATED_GROUP_GUIDE_SEEDS.has(seed.id) &&
+            (stored.directive !== seed.directive || stored.rawText !== seed.rawText)) {
+            stored.directive = seed.directive;
+            stored.rawText = seed.rawText;
+            seedsChanged = true;
           }
         }
-        if (addedNewSeed) {
+        if (seedsChanged) {
           persistToDisk();
         }
         return;
