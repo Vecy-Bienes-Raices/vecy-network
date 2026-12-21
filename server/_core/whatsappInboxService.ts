@@ -1,7 +1,8 @@
 import fs from "fs";
 import path from "path";
 import QRCode from "qrcode";
-import { desc, eq, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
+import type { PublicationCaptureItem, PublicationCaptureMatch } from "./jania/types";
 import { getDb, getRawSql } from "../db";
 import {
   advisors,
@@ -24,6 +25,68 @@ export type WhatsAppInboxMessageType =
   | "video"
   | "system";
 export type WhatsAppInboxFilter = "all" | "official" | "external" | "dm" | "unread";
+
+type PublicationFormat = "text" | "link" | "image" | "pdf" | "document" | "audio" | "video";
+export type PublicationProcessing = {
+  status: "processing" | "reviewed" | "ignored" | "unavailable" | "error";
+  items?: PublicationCaptureItem[];
+  combined?: boolean;
+  missingAttachments?: number;
+};
+
+export function getPublicationFormat(
+  messageType: WhatsAppInboxMessageType,
+  body: string,
+  documentMime?: string | null,
+  documentName?: string | null,
+): PublicationFormat {
+  if (messageType === "document") {
+    if (documentMime?.startsWith("image/")) return "image";
+    if (documentMime?.split(";")[0] === "application/pdf" || /\.pdf$/i.test(documentName ?? "")) return "pdf";
+    return "document";
+  }
+  if (messageType === "text" || messageType === "system") return /https?:\/\/\S+/i.test(body) ? "link" : "text";
+  return messageType;
+}
+
+type PublicationUpdate =
+  | { processing: PublicationProcessing }
+  | { listing: { kind: "property" | "requirement"; id: number }; match: PublicationCaptureMatch };
+
+export async function recordWhatsAppPublicationProgress(
+  chatJid: string,
+  messageIds: string[],
+  update: PublicationUpdate,
+): Promise<void> {
+  if (!messageIds.length) return;
+  const jid = cleanInboxJid(chatJid);
+  const key = "processing" in update ? "publicationProcessing" : "publicationMatches";
+  const value = "processing" in update ? update.processing : {
+    [`${update.listing.kind}:${update.listing.id}`]: update.match,
+  };
+  const ids = new Set(messageIds);
+  for (const message of memoryMessagesByChat.get(jid) ?? []) {
+    if (message.direction !== "inbound" || !message.waMessageId || !ids.has(message.waMessageId)) continue;
+    message.metadata[key] = key === "publicationMatches" ? { ...message.metadata[key], ...value } : value;
+  }
+
+  if (process.env.NODE_ENV === "test" || process.env.VITEST === "true") return;
+  const db = await getDb();
+  if (!db) return;
+  const payload = JSON.stringify(value);
+  // Update only the tracked section, preserving metadata written concurrently.
+  const metadata = sql`coalesce(${whatsappInboxMessages.metadata}, '{}'::jsonb)`;
+  const replacement = key === "publicationMatches"
+    ? sql`coalesce(${metadata}->${key}::text, '{}'::jsonb) || ${payload}::jsonb`
+    : sql`${payload}::jsonb`;
+  await db.update(whatsappInboxMessages)
+    .set({ metadata: sql`jsonb_set(${metadata}, array[${key}::text], ${replacement})` })
+    .where(and(
+      eq(whatsappInboxMessages.chatJid, jid),
+      eq(whatsappInboxMessages.direction, "inbound"),
+      inArray(whatsappInboxMessages.waMessageId, [...ids]),
+    ));
+}
 
 export interface WhatsAppInboxChatClassification {
   chatType: WhatsAppInboxChatType;
@@ -1152,7 +1215,12 @@ export async function getWhatsAppInboxThread(input: { chatJid: string; limit?: n
       ...chat,
       inHumanTakeover: janiaMatchBot.isGroupInManualTakeover(jid),
     },
-    messages: msgList.slice(-limit),
+    messages: msgList.slice(-limit).map(message => ({
+      ...message,
+      publicationFormat: message.metadata.publicationFormat as PublicationFormat | undefined,
+      publicationProcessing: message.metadata.publicationProcessing as PublicationProcessing | undefined,
+      publicationMatches: message.metadata.publicationMatches as Record<string, PublicationCaptureMatch> | undefined,
+    })),
     passiveContext: janiaMatchBot.getPassiveGroupContextList(jid),
     capturedProperties,
     capturedRequirements,

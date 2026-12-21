@@ -850,17 +850,25 @@ export function buildGroup2Or3ListingRedirectMessage(
   fallbackName?: string,
 ): string {
   const { mentionText } = buildBlueMentionTag(participantJid, fallbackName);
-  const info = getGroupIdentityExplanation(groupKey);
-  const itemLabel = classification === "INMUEBLE" ? "oferta inmobiliaria" : "demanda o requerimiento inmobiliario";
+  const itemLabel = classification === "INMUEBLE" ? "tu oferta" : "tu requerimiento";
+  const subject = groupKey === "grupo2" ? "consultas inmobiliarias" : "conversaciones sobre el proyecto VECY";
+  return `Hola ${mentionText}, gracias por compartir ${itemLabel}. Reservamos este grupo para ${subject}. ${buildListingChannelRedirect()}`;
+}
 
-  return (
-    `🚫 *REDIRECCIÓN OBLIGATORIA AL CANAL DE OFERTAS Y DEMANDAS* 🚫\n\n` +
-    `Hola ${mentionText} 👋🏻, publicaste una *${itemLabel}* en *${info.groupTitle}*, el cual está ${info.purpose}\n\n` +
-    `🤖 *¿Cómo funciona JanIA aquí?* ${info.howJaniaWorks}\n\n` +
-    `Para que nuestro motor de Inteligencia Artificial indexe tu inmueble/búsqueda y genere cruces reales (*Match 85%–100%*), publícalo exclusivamente en:\n` +
-    `🏢 *${VECY_OFFICIAL_GROUPS.grupo1.name}*\n👉 ${VECY_OFFICIAL_GROUPS.grupo1.inviteLink}\n\n` +
-    `_Eliminaré tu mensaje de este canal de inmediato para mantener el orden. ¡Te esperamos allí!_ 🤝✨`
-  );
+export function buildListingChannelRedirect(): string {
+  return `Para publicar ofertas o requerimientos en un grupo, tenemos el *Grupo 1 de VECY*. ${VECY_OFFICIAL_GROUPS.grupo1.inviteLink}\n\n` +
+    `Si prefieres que revisemos y registremos tu ficha en privado, escríbeme por *WhatsApp* (https://wa.me/573192919978) o en el *chat web de JanIA* (https://vecygroup.com/jania). Allí revisamos los datos y las coincidencias de tu ficha.`;
+}
+
+export function isListingReviewQuestion(text: string): boolean {
+  return /\b(?:qu[eé]\s+(?:datos?\s+)?(?:le\s+)?faltan?|qu[eé]\s+datos\s+necesitas|(?:revisa|verifica|completa|ay[uú]dame\s+a\s+revisar)(?:me)?\s+(?:mi|esta|este|la|el))\b[^\n]{0,65}\b(?:ficha|oferta|demanda|requerimiento|inmueble|publicaci[oó]n)\b/i.test(text);
+}
+
+export function isListingWorkflowQuestion(text: string): boolean {
+  if (/\bdemanda\s+judicial\b/i.test(text)) return false;
+  return isListingReviewQuestion(text) ||
+    /\b(?:c[oó]mo|d[oó]nde|puedo)\b[^\n]{0,55}\b(?:public[ao]\w*|registr\w*|sub[oi]\w*|radic\w*)\b[^\n]{0,55}\b(?:oferta|demanda|requerimiento|inmueble|ficha)\b/i.test(text) ||
+    /\b(?:hay|tengo|sali[oó]|salieron|encontraste|consulta(?:r)?)(?=\s)[^\n]{0,65}\b(?:match(?:es)?|coincidencias?)\b|^\s*#m\d+\s*[?¿.!]*\s*$/i.test(text);
 }
 
 const CONSULTATIVE_TECHNICAL_TERMS_RE =

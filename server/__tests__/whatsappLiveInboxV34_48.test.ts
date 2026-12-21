@@ -5,8 +5,13 @@ import {
   assertExternalGroupSendAllowed,
   buildInboxMessagePreview,
   classifyWhatsAppChatJid,
+  getPublicationFormat,
+  getWhatsAppInboxThread,
   normalizeInboundChatTitle,
+  recordInboundWhatsAppInboxMessage,
+  recordWhatsAppPublicationProgress,
 } from "../_core/whatsappInboxService";
+import { describePublicationCapture } from "../_core/jania/types";
 import { whatsappInboxRouter } from "../routers/whatsappInbox";
 import { janiaMatchBot } from "../_core/whatsapp-match";
 import { VECY_OFFICIAL_GROUPS, VECY_VERSION } from "../../shared/const";
@@ -14,6 +19,59 @@ import { VECY_OFFICIAL_GROUPS, VECY_VERSION } from "../../shared/const";
 const root = path.resolve(import.meta.dirname, "../..");
 
 describe("v34.48 — Bandeja JanIA (WhatsApp Live) en /admin", () => {
+  it("vincula varias fichas y el resultado de cada cruce solo al mensaje de su grupo", async () => {
+    const chatJid = "120363990000001001@g.us";
+    const otherChatJid = "120363990000001002@g.us";
+    const waMessageId = "TEST-CAPTURA-01";
+    expect(getPublicationFormat("text", "Busco casa")).toBe("text");
+    expect(getPublicationFormat("text", "https://example.test/ficha")).toBe("link");
+    expect(getPublicationFormat("document", "", "application/pdf")).toBe("pdf");
+    expect(getPublicationFormat("document", "", "image/jpeg")).toBe("image");
+
+    for (const id of [chatJid, otherChatJid]) {
+      await recordInboundWhatsAppInboxMessage({
+        chatJid: id, waMessageId, body: "Oferta y demanda ficticias",
+        metadata: { publicationFormat: "text", existingMetadata: true },
+      });
+    }
+    const offer = describePublicationCapture({
+      classification: "INMUEBLE", response: "", savedType: "property", savedId: 41, inserted: true,
+    });
+    const requirement = describePublicationCapture({
+      classification: "REQUERIMIENTO", response: "", savedType: "requirement", savedId: 41, inserted: true,
+    });
+    expect(describePublicationCapture({
+      classification: "REQUERIMIENTO", response: "", inserted: true,
+    }).status).toBe("not_saved");
+
+    await recordWhatsAppPublicationProgress(chatJid, [waMessageId], {
+      listing: { kind: "property", id: 41 }, match: { status: "pending" },
+    });
+    await recordWhatsAppPublicationProgress(chatJid, [waMessageId], {
+      processing: { status: "reviewed", items: [offer, requirement] },
+    });
+    await recordWhatsAppPublicationProgress(chatJid, [waMessageId], {
+      listing: { kind: "requirement", id: 41 }, match: { status: "error" },
+    });
+    await recordWhatsAppPublicationProgress(chatJid, [waMessageId], {
+      listing: { kind: "property", id: 41 }, match: { status: "completed", matchIds: [701] },
+    });
+    const { messages } = await getWhatsAppInboxThread({ chatJid });
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toMatchObject({
+      publicationFormat: "text",
+      publicationProcessing: { status: "reviewed", items: [offer, requirement] },
+      publicationMatches: {
+        "property:41": { status: "completed", matchIds: [701] },
+        "requirement:41": { status: "error" },
+      },
+      metadata: { existingMetadata: true },
+    });
+    const other = await getWhatsAppInboxThread({ chatJid: otherChatJid });
+    expect(other.messages[0].publicationProcessing).toBeUndefined();
+    expect(other.messages[0].publicationMatches).toBeUndefined();
+  });
+
   it("1. classifyWhatsAppChatJid distingue grupos oficiales VECY, grupos externos y DMs", () => {
     const g1 = classifyWhatsAppChatJid(VECY_OFFICIAL_GROUPS.grupo1.id, VECY_OFFICIAL_GROUPS.grupo1.name);
     expect(g1.chatType).toBe("official_group");
@@ -61,6 +119,7 @@ describe("v34.48 — Bandeja JanIA (WhatsApp Live) en /admin", () => {
     });
     await expect(anonCaller.getStatus()).rejects.toThrow();
     await expect(anonCaller.listChats()).rejects.toThrow();
+    await expect(anonCaller.getThread({ chatJid: "120363990000001001@g.us" })).rejects.toThrow();
 
     const agentCaller = whatsappInboxRouter.createCaller({
       user: {
@@ -74,6 +133,7 @@ describe("v34.48 — Bandeja JanIA (WhatsApp Live) en /admin", () => {
       res: {} as any,
     });
     await expect(agentCaller.getStatus()).rejects.toThrow();
+    await expect(agentCaller.getThread({ chatJid: "120363990000001001@g.us" })).rejects.toThrow();
     await expect(
       agentCaller.sendMessage({ chatJid: "573166569719@s.whatsapp.net", text: "Hola" }),
     ).rejects.toThrow();

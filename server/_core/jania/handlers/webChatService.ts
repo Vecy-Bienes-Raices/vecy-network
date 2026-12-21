@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { continueListingClarification, isStandaloneListingLink, reviewListingForClarification } from "../listingClarification";
 import { executeIduAssistanceFromWhatsApp, isIduInquiry, hasPendingIduSession } from "../../iduValorizacionService";
 import {
   executeIdentityVerificationFromWhatsApp,
@@ -482,8 +483,9 @@ export function detectRawWebListingPost(message: string): { isRawListing: boolea
   const lower = raw.toLowerCase();
 
   // Nunca interceptar preguntas, consultas técnicas o explicaciones de VECY/MATCH
+  const listingText = raw.replace(/\s*¿?\s*qu[eé]\s+tienes(?:\s+disponible)?\s*\?+\s*$/i, "");
   const hasConsultationIntent =
-    /[?¿]/.test(raw) ||
+    /[?¿]/.test(listingText) ||
     /\b(?:c[oó]mo|cu[aá]nto|cu[aá]l|qu[eé]\s+(?:es|son|vale|cuesta|riesgos?|pros|contras|norma)|expl[ií]ca(?:me)?|ens[eé][nñ]a(?:me)?|cu[eé]nta(?:me)?|redacta|hazme|calcula|simula|liquida|audita|revisa|analiza|sondeo|aval[uú]o|acm|minuta|contrato|retroventa|leasing|hipoteca|cap\s*rate|roi|reglamento|propiedad\s+horizontal|chip|predial|idu|rues|pot|sinupot|noticias?|copy|marketing|dinosaurios|40\/20\/40|80\/20|registr(?:ar|o)|publicar|funciona\s+el\s+match)\b/i.test(
       raw
     );
@@ -1027,16 +1029,22 @@ export async function evaluateWebDeterministicSkills(params: {
   }
 
   // 13.9 Guardado directo de Oferta o Demanda completa en Chat Web hacia PostgreSQL + Match >= 85%
+  const draftReply = await continueListingClarification({
+    userId, userName, displayName: userName, messageText: clean,
+  });
+  if (draftReply) return { handled: true, replyText: draftReply };
+
   if (process.env.NODE_ENV !== "test" || params.allowDirectListingSaveInTest) {
     const dmSaveCheck = isDirectDmPropertyOfferOrCompleteDemand(clean, false);
-    if (dmSaveCheck.shouldSave) {
+    if (dmSaveCheck.shouldSave || isStandaloneListingLink(clean)) {
       const saveRes = await saveDmListingAndCheckMatches({
         text: clean,
         userId,
         userName,
         displayName: userName,
+        reviewBeforeSave: true,
       }).catch(() => ({ saved: false, matches: [] as any[], reply: undefined }));
-      if (saveRes.saved && saveRes.reply) {
+      if (saveRes.reply) {
         return {
           handled: true,
           replyText: saveRes.reply,
@@ -1051,13 +1059,17 @@ export async function evaluateWebDeterministicSkills(params: {
   const rawListingCheck = detectRawWebListingPost(clean);
   if (rawListingCheck.isRawListing) {
     const isReq = rawListingCheck.isRequirement;
+    const reply = await reviewListingForClarification({
+      kind: isReq ? "demand" : "offer", userId, userName, messageText: clean, source: "text",
+    });
+    if (reply) return { handled: true, replyText: reply };
     const guideReply = formatRawListingGuide
       ? formatRawListingGuide({ userName, isRequirement: isReq })
-      : `¡Hola${userName ? `, ${userName}` : ""}! 🏡 Con gusto recibo tu ${isReq ? "requerimiento de búsqueda" : "inmueble en oferta"} y te guío para que nuestro motor de MATCH (85%–100%) lo cruce al instante.\n\n` +
-        `Para que quede indexado automáticamente en tiempo real en toda la red VECY BIENES RAÍCES, puedes publicarlo directamente desde tu cuenta gratuita en nuestro portal (https://vecygroup.com/) o enviarlo en nuestro:\n\n` +
+      : `¡Hola${userName ? `, ${userName}` : ""}! 🏡 Con gusto recibo tu ${isReq ? "requerimiento de búsqueda" : "inmueble en oferta"} y puedo ayudarte a revisar qué datos necesita la ficha para buscar coincidencias.\n\n` +
+        `Puedes presentar la ficha desde tu cuenta gratuita en nuestro portal (https://vecygroup.com/) o enviarlo en nuestro:\n\n` +
         `👉 *Grupo 1 Oficial: 𝗩𝗘𝗖𝗬 𝗜𝗡𝗠𝗢🏠 𝗢𝗙𝗘𝗥𝗧𝗔𝗦🏷️ 𝗬 𝗗𝗘𝗠𝗔𝗡𝗗𝗔𝗦📝 𝗖𝗢𝗟𝗢𝗠𝗕𝗜𝗔🇨🇴*\n` +
         `🔗 https://chat.whatsapp.com/FZpr8Ha78pWI7egrmrFhc6\n\n` +
-        `📌 *Usa esta plantilla estandarizada para que tu publicación sea captada al 100% por JanIA (1=1 en alcobas, área ≥ mínima, baños/garajes ≥):*\n` +
+        `📌 *Plantilla de referencia. Completa los datos que apliquen a tu ficha*\n` +
         (isReq
           ? `📝 *REQUERIMIENTO INMOBILIARIO VECY*\n• Negocio: [Compra o Arriendo]\n• Inmueble: [Apartamento / Casa / Local / Finca]\n• Ciudad y Barrio(s): [Ej. Bogotá: Cedritos, Colina]\n• Presupuesto Máximo: [En COP]\n• Área Mínima: [En m² o fanegadas/hectáreas]\n• Alcobas exactas, Baños y Parqueaderos mínimos: [Ej. 3 alcobas, 2 baños, 1 garaje independiente]\n• Detalles clave: [Balcón, ascensor, estrato, vista]\n• Contacto y Rol: [Nombre, teléfono y si aceptas 40/20/40 o eres cliente directo]`
           : `🏠 *OFERTA INMOBILIARIA VECY*\n• Negocio: [Venta, Arriendo o Permuta]\n• Inmueble: [Apartamento / Casa / Local / Finca]\n• Ciudad y Barrio exacto: [Ej. Bogotá: Santa Bárbara]\n• Precio Venta / Canon Arriendo + Valor Administración: [En COP]\n• Área Total y Privada: [En m², o fanegadas/hectáreas si es rural]\n• Alcobas, Baños, Parqueaderos (independiente/lineal) y Depósito:\n• Estrato, Antigüedad y Piso:\n• Contacto y Rol: [Nombre, teléfono y si eres agente 40/20/40 o propietario directo]`);

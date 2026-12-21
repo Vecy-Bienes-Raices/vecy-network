@@ -3,7 +3,8 @@ import path from "path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildDailyRoutineGuidanceBlock, generateCalendarDailyText, getCalendarTipForDate } from "../_core/cronService";
 import { getAllActiveFounderTeachings, SEED_TEACHINGS } from "../_core/jania/founderKnowledgeService";
-import { GROUP1_REACTION_LEGEND, OFFICIAL_GROUPS_GUIDE } from "../_core/jania/group1PublishingGuide";
+import { GROUP1_REACTION_LEGEND, GROUP1_REQUIREMENT_GUIDE, OFFICIAL_GROUPS_GUIDE } from "../_core/jania/group1PublishingGuide";
+import { handleGroup1DirectMention } from "../_core/jania/group1CommunityService";
 
 const invokeLLM = vi.hoisted(() => vi.fn());
 vi.mock("../_core/whatsapp-match", () => ({ janiaMatchBot: {} }));
@@ -42,7 +43,10 @@ describe("La guía de publicaciones del Grupo 1", () => {
 
     const post = await generateCalendarDailyText(tip, { includeOfficialGroupsGuide: true });
     expect(post.captionText).toContain(OFFICIAL_GROUPS_GUIDE);
-    expect(post.captionText).toContain("Por ejemplo, «Busco comprar apartamento");
+    expect(post.captionText).toContain("Por ejemplo, «Mi cliente busca comprar apartamento");
+    expect(post.captionText).toContain("entrevista a tu cliente");
+    expect(post.captionText).toContain("Distingue lo indispensable de lo deseable");
+    expect(post.captionText).toContain("te etiqueto en el Grupo 1 con un código #M");
     expect(post.captionText).not.toContain("para todos los casos");
   });
 
@@ -55,6 +59,19 @@ describe("La guía de publicaciones del Grupo 1", () => {
     const post = await generateCalendarDailyText(tip);
     expect(post.captionText).toContain(captionText);
     expect(post.captionText).not.toContain(OFFICIAL_GROUPS_GUIDE);
+  });
+
+  it("explica cómo publicar un requerimiento al mencionar a JanIA en el Grupo 1", async () => {
+    const searchFn = vi.fn();
+    const result = await handleGroup1DirectMention({
+      text: "@JanIA ¿cómo se publica un requerimiento para encontrar un MATCH?",
+      participantJid: "573000000091@s.whatsapp.net",
+      searchFn,
+    });
+
+    expect(result.intent).toBe("GROUP_RULES_AND_GUIDE");
+    expect(result.replyText).toContain(GROUP1_REQUIREMENT_GUIDE);
+    expect(searchFn).not.toHaveBeenCalled();
   });
 
   it("actualiza la memoria existente sin reactivar una instrucción desactivada ni cambiar enseñanzas de usuario", () => {

@@ -31,6 +31,8 @@ import { ScrollReveal } from '@/components/ScrollReveal';
 import { useAuth } from '@/_core/hooks/useAuth';
 import UnifiedPublishModal from '@/components/publish/UnifiedPublishModal';
 import { toast } from 'sonner';
+import LandCatalogFilter, { type LandCatalogType } from '@/components/LandCatalogFilter';
+import { LAND_CATALOG_FILTER } from '@shared/colombiaCatalog';
 
 // ─── Tipos y Filtros Doctrinales ──────────────────────────────────────────────
 type FilterType = 
@@ -67,6 +69,7 @@ const FILTER_CONFIG: { id: FilterType; label: string }[] = [
 export default function Properties() {
   const [, navigate] = useLocation();
   const [activeFilter, setActiveFilter] = useState<FilterType>('all');
+  const [landType, setLandType] = useState<LandCatalogType>(LAND_CATALOG_FILTER);
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [onlyWithPhotos, setOnlyWithPhotos] = useState(false);
@@ -104,11 +107,11 @@ export default function Properties() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeFilter, transactionFilter, debouncedSearch, onlyWithPhotos, sortBy, pageSize]);
+  }, [activeFilter, landType, transactionFilter, debouncedSearch, onlyWithPhotos, sortBy, pageSize]);
 
   // Consulta paginada en PostgreSQL priorizando publicaciones completas con fotos propias
   const { data: catalogData, isLoading, isFetching, refetch } = trpc.properties.listCatalog.useQuery({
-    type: activeFilter === 'all' ? undefined : activeFilter,
+    type: activeFilter === 'land' ? landType : activeFilter === 'all' ? undefined : activeFilter,
     transactionType: transactionFilter === 'all' ? undefined : transactionFilter,
     search: debouncedSearch || undefined,
     onlyWithPhotos: onlyWithPhotos || undefined,
@@ -212,6 +215,8 @@ export default function Properties() {
               );
             })}
           </div>
+
+          {activeFilter === 'land' && <LandCatalogFilter value={landType} onChange={setLandType} />}
 
           <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 sm:gap-4">
             <div className="grid w-full min-w-0 gap-2 sm:grid-cols-2 xl:block xl:w-96">

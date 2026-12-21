@@ -29,7 +29,8 @@ import { ScrollReveal } from '@/components/ScrollReveal';
 import { trpc } from '@/lib/trpc';
 import { useAuth } from '@/_core/hooks/useAuth';
 import UnifiedPublishModal from '@/components/publish/UnifiedPublishModal';
-import { getPropertyCategoryGroup } from '../../../shared/colombiaCatalog';
+import { getParkingPropertyType, getPropertyCategoryGroup, LAND_CATALOG_FILTER, PARKING_PROPERTY_LABELS } from '@shared/colombiaCatalog';
+import LandCatalogFilter, { type LandCatalogType } from '@/components/LandCatalogFilter';
 import { consumeReopenRequirementModalFlag } from '../../../shared/requirementDraftStorage';
 import { toast } from 'sonner';
 
@@ -66,6 +67,7 @@ export default function RequirementsMarketplace() {
   const [filter, setFilter] = useState('');
   const [debouncedFilter, setDebouncedFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState<string>('all');
+  const [landType, setLandType] = useState<LandCatalogType>(LAND_CATALOG_FILTER);
   const [txFilter, setTxFilter] = useState<string>('all');
   const [cityFilter, setCityFilter] = useState<string>('');
   const [isPublishOpen, setIsPublishOpen] = useState(false);
@@ -95,7 +97,7 @@ export default function RequirementsMarketplace() {
 
   const { data: requirementsData, isLoading: loading, refetch } = trpc.janIA.listActiveRequirements.useQuery({
     search: debouncedFilter || undefined,
-    propertyType: typeFilter === 'all' ? undefined : typeFilter,
+    propertyType: typeFilter === 'land' ? landType : typeFilter === 'all' ? undefined : typeFilter,
     transactionType: txFilter === 'all' ? undefined : txFilter,
     city: cityFilter.trim() || undefined,
     limit: 300,
@@ -110,7 +112,7 @@ export default function RequirementsMarketplace() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [debouncedFilter, typeFilter, txFilter, cityFilter, pageSize]);
+  }, [debouncedFilter, typeFilter, landType, txFilter, cityFilter, pageSize]);
 
   const totalItems = filteredRequirements.length;
   const totalPages = Math.ceil(totalItems / pageSize) || 1;
@@ -296,6 +298,7 @@ export default function RequirementsMarketplace() {
               <button
                 key={key}
                 type="button"
+                aria-pressed={typeFilter === key}
                 onClick={() => setTypeFilter(key)}
                 className={`px-3 py-1 rounded-full text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer ${
                   typeFilter === key
@@ -307,6 +310,7 @@ export default function RequirementsMarketplace() {
               </button>
             ))}
           </div>
+          {typeFilter === 'land' && <LandCatalogFilter value={landType} onChange={setLandType} />}
         </div>
       </section>
 
@@ -382,6 +386,7 @@ export default function RequirementsMarketplace() {
               <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
               {paginatedRequirements.map((req: any, idx: number) => {
                 const catGroup = getPropertyCategoryGroup(req.tipoInmuebleDeseado);
+                const parkingType = getParkingPropertyType(req.tipoInmuebleDeseado);
                 const extras = typeof req.caracteristicasDeseadas === 'object' && req.caracteristicasDeseadas
                   ? req.caracteristicasDeseadas
                   : null;
@@ -399,7 +404,7 @@ export default function RequirementsMarketplace() {
                         <div className="flex flex-wrap items-center gap-1.5">
                           <div className="bg-primary/10 border border-primary/25 px-3 py-1 rounded-full">
                             <span className="text-[10px] font-black uppercase tracking-widest text-primary">
-                              {extras?.tipoExacto || DEMAND_TYPE_LABELS[req.tipoInmuebleDeseado] || req.tipoInmuebleDeseado}
+                              {parkingType ? PARKING_PROPERTY_LABELS[parkingType] : (extras?.tipoExacto || DEMAND_TYPE_LABELS[req.tipoInmuebleDeseado] || req.tipoInmuebleDeseado)}
                             </span>
                           </div>
                           <div className="bg-white/5 border border-white/10 px-2.5 py-1 rounded-full">

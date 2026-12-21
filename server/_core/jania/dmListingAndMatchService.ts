@@ -5,11 +5,14 @@
  * - Permite consultar coincidencias (MATCH >= 85%) y entrega al usuario los códigos #M...
  *   sin exponer teléfonos ni nombres de contrapartes, indicando contactar a Jani o Eduardo al +57 316 656 9719.
  */
-import { desc, eq, gte, inArray, or, sql } from "drizzle-orm";
+import { desc, eq, inArray, or, sql } from "drizzle-orm";
 import { getDb } from "../../db";
 import { properties, propertyMatches, requirements, users } from "../../../drizzle/schema";
 import { findMatchesForProperty, findMatchesForRequirement } from "../matching";
 import { stripExternalBrokerContactsFromText } from "../../../shared/antiBypassSanitizer";
+import { detectParkingListingType } from "../../../shared/colombiaCatalog";
+import type { FlyerVisionResult } from "./types";
+import type { PrivateMatchUpdate } from "./privateMatchFollowup";
 
 const WEB_AUTHENTICATED_USER_ID_RE = /^web-(?:admin-web-user-|user-|admin-)(\d+)$/i;
 
@@ -187,7 +190,8 @@ export function isDirectDmPropertyOfferOrCompleteDemand(
     return { shouldSave: false };
   }
 
-  const hasPropertyType =
+  const isParking = detectParkingListingType(clean);
+  const hasPropertyType = isParking ||
     /\b(?:apartamento|apto|casa|finca|lote|bodega|local|oficina|consultorio|edificio|hotel|caba[ñn]a|loft|apartaestudio|penthouse|terreno|predio|quinta|d[úu]plex)\b/i.test(
       lower,
     );
@@ -227,7 +231,7 @@ export function isDirectDmPropertyOfferOrCompleteDemand(
     return { shouldSave: true, kind: "offer" };
   }
 
-  if (hasDemandSignal && specCount >= 3) {
+  if (hasDemandSignal && specCount >= (isParking ? 2 : 3)) {
     return { shouldSave: true, kind: "demand" };
   }
 
@@ -238,7 +242,7 @@ export function isDirectDmPropertyOfferOrCompleteDemand(
  * Construye la respuesta oficial para el usuario cuando se guardó un inmueble/demanda desde DM
  * o cuando consulta sus coincidencias (MATCH), entregando códigos #M... y remitiendo a Jani o Eduardo al 3166569719.
  */
-export const GROUP1_MATCH_NOTICE = "Durante las pruebas, los avisos automáticos de coincidencias se publican en el *Grupo 1 Oficial de VECY*.";
+export const GROUP1_MATCH_NOTICE = "Los avisos de fichas publicadas en el grupo se consultan en el *Grupo 1 Oficial de VECY*.";
 
 export function formatUserMatchCodesMessage(params: {
   matches: PublicMatchCodeCard[];
@@ -248,6 +252,7 @@ export function formatUserMatchCodesMessage(params: {
   includeRegistrationCue?: boolean;
   gatekeeperNotice?: string | null;
   groupOnly?: boolean;
+  privateUpdate?: PrivateMatchUpdate;
 }): string {
   const nameSuffix = params.displayName ? `, ${params.displayName}` : "";
   const lines: string[] = [];
@@ -255,7 +260,7 @@ export function formatUserMatchCodesMessage(params: {
   if (params.savedRecordCode) {
     const kindLabel = params.savedKind === "demand" ? "tu requerimiento" : "tu inmueble";
     lines.push(
-      `✅ *¡Listo${nameSuffix}!* Guardé ${kindLabel} en la base de datos oficial de *VECY BIENES RAÍCES* con el código *${params.savedRecordCode}* y ya quedó activo en nuestro radar 24/7. 🏠✨`,
+      `✅ *¡Listo${nameSuffix}!* Guardé ${kindLabel} en la base de datos oficial de *VECY BIENES RAÍCES* con el código *${params.savedRecordCode}*.`,
     );
   }
 
@@ -283,13 +288,19 @@ export function formatUserMatchCodesMessage(params: {
       `📋 *¿Cómo gestionarlos paso a paso para obtener resultados?*\n1️⃣ Escribe o llama a *Jani Alves o Eduardo Rivera* al *+57 316 656 9719* (👉 https://wa.me/573166569719).\n2️⃣ Entrégales estos códigos del MATCH (${codeList}) indicando que *JanIA* te los entregó.\n3️⃣ Nuestro equipo los ubicará en la *Bandeja de Coincidencias*, hará la presentación oficial y gestionará las visitas y contratos de forma segura. 🤝`,
     );
   } else if (params.savedRecordCode) {
-    lines.push(
-      `🔍 Revisé de inmediato nuestra red activa y por ahora no hay coincidencias disponibles. En cuanto exista una contraparte compatible recibirás el código oficial del *MATCH* (` + "`#M...`" + `) para gestionarlo con *Eduardo Rivera o Jani Alves* al *+57 316 656 9719*. 🤝`,
-    );
+    lines.push(params.privateUpdate?.eligible === false
+      ? "La ficha queda pendiente de completar antes de participar en el cotejo."
+      : params.privateUpdate?.evaluated
+        ? "Por ahora no encontré coincidencias vigentes para esta ficha."
+        : "El cruce de tu ficha queda pendiente de confirmación.");
   } else {
     lines.push(
       `🔍 Por ahora no encontré coincidencias activas para esa búsqueda o tu cuenta. Si deseas recibir atención personalizada, comunícate con *Jani Alves o Eduardo Rivera* al *+57 316 656 9719* o envíame la ficha de tu inmueble o requerimiento para registrarlo. 🏠✨`,
     );
+  }
+
+  if (params.privateUpdate?.tracking) {
+    lines.push("Si aparece una coincidencia nueva mientras la ficha siga vigente, te enviaré el código por este mismo chat.");
   }
 
   if (params.includeRegistrationCue) {
@@ -297,6 +308,21 @@ export function formatUserMatchCodesMessage(params: {
   }
 
   return lines.join("\n\n");
+}
+
+export function formatPrivateListingReceipt(params: {
+  savedRecordCode: string;
+  savedKind: "offer" | "demand";
+  displayName?: string;
+  privateUpdate?: PrivateMatchUpdate;
+}): string {
+  return formatUserMatchCodesMessage({ ...params, matches: toPrivateMatchCards(params.privateUpdate) });
+}
+
+function toPrivateMatchCards(update?: PrivateMatchUpdate): PublicMatchCodeCard[] {
+  return (update?.matches || []).map(({ matchCode, score }) => ({
+    matchCode, score, summary: "Coincidencia confidencial VECY",
+  }));
 }
 
 function formatCopLabel(val: any): string | undefined {
@@ -501,6 +527,9 @@ export async function saveDmListingAndCheckMatches(params: {
   imageBuffer?: string;
   pdfBuffer?: string;
   pdfMimeType?: string;
+  flyerVisionData?: FlyerVisionResult;
+  reviewBeforeSave?: boolean;
+  singleListing?: boolean;
 }): Promise<{
   saved: boolean;
   savedCode?: string;
@@ -521,10 +550,12 @@ export async function saveDmListingAndCheckMatches(params: {
     false,
     params.pdfBuffer,
     params.pdfMimeType,
+    undefined, undefined, params.flyerVisionData, undefined,
+    { reviewBeforeSave: params.reviewBeforeSave ?? true, singleListing: params.singleListing },
   );
 
   if (!res?.inserted || !res?.savedId) {
-    return { saved: false, matches: [] };
+    return { saved: false, matches: [], reply: res?.listingClarification };
   }
 
   const savedKind: "offer" | "demand" =
@@ -532,35 +563,7 @@ export async function saveDmListingAndCheckMatches(params: {
   const savedCode = `${savedKind === "demand" ? "REQ-" : "PROP-"}${res.savedId}`;
   const isDmOrigin = !/^(?:web-|guest-)/i.test(String(params.userId || ""));
 
-  // El guardado dispara el cruce en segundo plano. El chat web también muestra resultados aquí.
-  const rawMatches = isDmOrigin ? [] : await (savedKind === "demand"
-    ? findMatchesForRequirement(res.savedId)
-    : findMatchesForProperty(res.savedId)).catch(() => []);
-
-  const cards: PublicMatchCodeCard[] = [];
-  const seen = new Set<string>();
-
-  for (const m of Array.isArray(rawMatches) ? rawMatches : []) {
-    const score = Number((m as any).score || 0);
-    if (score < 85) continue;
-    const rawMatchId = (m as any).matchId;
-    if (!rawMatchId) continue;
-    const matchCode = `#M${rawMatchId}`;
-    if (seen.has(matchCode)) continue;
-    seen.add(matchCode);
-    cards.push({
-      matchCode,
-      score,
-      summary: "Coincidencia confidencial VECY",
-    });
-  }
-
-  // Asegurar orden descendente de score >= 85
-  cards.sort((a, b) => b.score - a.score);
-
-  // Evitar variable sin usar en lint si gte queda importado:
-  void gte;
-
+  const cards = toPrivateMatchCards(res.privateMatchUpdate);
   const includeRegistrationCue = await isUnregisteredForWebPortal(params.userId);
   let gatekeeperNotice: string | null = null;
 
@@ -634,7 +637,7 @@ export async function saveDmListingAndCheckMatches(params: {
       savedKind,
       includeRegistrationCue,
       gatekeeperNotice,
-      groupOnly: isDmOrigin,
+      privateUpdate: res.privateMatchUpdate,
     }),
   };
 }

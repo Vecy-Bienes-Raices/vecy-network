@@ -31,6 +31,41 @@ import {
   X,
 } from "lucide-react";
 
+const publicationFormatLabels = {
+  text: "Texto", link: "Enlace", image: "Imagen", pdf: "PDF",
+  document: "Documento", audio: "Audio", video: "Video",
+};
+
+const publicationProcessingLabels = {
+  processing: "En revisión",
+  reviewed: "Revisión terminada",
+  ignored: "Omitido",
+  unavailable: "Adjunto sin lectura disponible",
+  error: "Error de procesamiento",
+};
+
+const publicationItemLabels = {
+  saved: "Guardada",
+  incomplete: "Datos incompletos",
+  not_saved: "Sin guardado confirmado",
+  ignored: "Omitida",
+  error: "Error de procesamiento",
+};
+
+const publicationMatchLabels = {
+  pending: "Cruce pendiente",
+  completed: "Cruce sin coincidencias",
+  deferred: "Cruce aplazado o ya en curso",
+  not_evaluated: "Cruce sin evaluación registrada",
+  error: "Falló el cruce",
+};
+
+const publicationAlertLabels = {
+  registered: "Despacho al Grupo 1 registrado",
+  not_sent: "Aviso al Grupo 1 sin despacho confirmado",
+  error: "Falló el aviso al Grupo 1",
+};
+
 type FilterKey = "all" | "official" | "external" | "dm" | "unread";
 type DetailTabKey = "chat" | "captures" | "info";
 
@@ -814,7 +849,53 @@ export default function AdminWhatsAppInbox() {
                               {m.body}
                             </p>
 
-                            {m.hasMedia && (
+                            {isInbound && m.publicationFormat ? (
+                              <details className="border-t border-white/10 pt-1.5 text-[11px] text-zinc-300">
+                                <summary className="cursor-pointer break-words">
+                                  {publicationFormatLabels[m.publicationFormat]} · {m.publicationProcessing
+                                    ? publicationProcessingLabels[m.publicationProcessing.status]
+                                    : "Recibido"}
+                                </summary>
+                                {m.publicationProcessing?.combined && (
+                                  <p className="mt-1">Revisión conjunta con otros mensajes de este envío.</p>
+                                )}
+                                {!!m.publicationProcessing?.missingAttachments && (
+                                  <p className="mt-1">
+                                    {m.publicationProcessing.missingAttachments === 1
+                                      ? "Un adjunto sin descargar"
+                                      : `${m.publicationProcessing.missingAttachments} adjuntos sin descargar`}
+                                  </p>
+                                )}
+                                {m.publicationProcessing?.items?.length ? (
+                                  <ul className="mt-1 space-y-1">
+                                    {m.publicationProcessing.items.map((item, index) => {
+                                      const match = item.kind && item.listingId
+                                        ? m.publicationMatches?.[`${item.kind}:${item.listingId}`]
+                                        : undefined;
+                                      return (
+                                        <li key={index}>
+                                          <span className="font-semibold">
+                                            {item.kind === "property" ? "Oferta" : item.kind === "requirement" ? "Demanda" : "Publicación"}
+                                            {item.listingId ? ` #${item.listingId}` : ""} · {publicationItemLabels[item.status]}
+                                          </span>
+                                          {!!item.missingCount && (
+                                            <p>{item.missingCount} {item.missingCount === 1 ? "dato pendiente" : "datos pendientes"}</p>
+                                          )}
+                                          {match && (
+                                            <p>
+                                              {match.status === "completed" && match.matchIds?.length
+                                                ? match.matchIds.map(id => `#M${id}`).join(", ")
+                                                : publicationMatchLabels[match.status]}
+                                              {match.group1Alert ? ` · ${publicationAlertLabels[match.group1Alert]}` : ""}
+                                            </p>
+                                          )}
+                                        </li>
+                                      );
+                                    })}
+                                  </ul>
+                                ) : null}
+                              </details>
+                            ) : m.hasMedia && (
                               <span className="inline-block text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-zinc-300">
                                 Adjunto: {m.messageType}
                               </span>

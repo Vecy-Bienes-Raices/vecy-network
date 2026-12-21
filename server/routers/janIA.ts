@@ -40,7 +40,7 @@ import {
   extractFallbackDataFromText,
   calcularCalificacionCompletitud,
 } from '../_core/janIA';
-import { findDepartmentForCity, getPropertyCategoryGroup } from '../../shared/colombiaCatalog';
+import { catalogPropertyTypes, findDepartmentForCity, getPropertyCategoryGroup } from '../../shared/colombiaCatalog';
 import { parseArea } from '../../shared/colombianRealEstateParser';
 import { buscarLugarColombia } from '../_core/colombia-geography';
 import { liquidarImpuestosVenta } from '../_core/taxEngine';
@@ -52,6 +52,8 @@ import { transcribeAudioBuffer } from '../_core/voiceTranscription';
 import { storagePut } from '../storage';
 import { invalidatePropertiesListCache } from './properties';
 import { normalizeVecyPublicUrls } from '../_core/jania/catalogAndAgendaHelpers';
+import { withPrivateMatchWebThread } from '../_core/jania/privateMatchFollowup';
+import { formatPrivateListingReceipt } from '../_core/jania/dmListingAndMatchService';
 
 // In-memory micro-cache for blazing fast admin responsiveness & Supabase Egress protection
 let cachedAllMatchesData: any = null;
@@ -192,11 +194,11 @@ export function buildWebGroup1ListingRedirectGuide(params: {
 }): string {
   const { userName, isRequirement } = params;
   return (
-    `¡Hola${userName ? `, ${userName}` : ""}! 🏡 Con gusto recibo tu ${isRequirement ? "requerimiento de búsqueda" : "inmueble en oferta"} y te guío para que nuestro motor de MATCH (85%–100%) lo cruce al instante.\n\n` +
-    `Para que quede indexado automáticamente en tiempo real en toda la red VECY BIENES RAÍCES, puedes publicarlo directamente desde tu cuenta gratuita en nuestro portal (https://vecy-bienes-raices.vercel.app/) o enviarlo en nuestro:\n\n` +
+    `¡Hola${userName ? `, ${userName}` : ""}! 🏡 Con gusto recibo tu ${isRequirement ? "requerimiento de búsqueda" : "inmueble en oferta"} y puedo ayudarte a revisar qué datos necesita la ficha para buscar coincidencias.\n\n` +
+    `Puedes presentar la ficha desde tu cuenta gratuita en nuestro portal (https://vecy-bienes-raices.vercel.app/) o enviarlo en nuestro:\n\n` +
     `👉 *Grupo 1 Oficial: 𝗩𝗘𝗖𝗬 𝗜𝗡𝗠𝗢🏠 𝗢𝗙𝗘𝗥𝗧𝗔𝗦🏷️ 𝗬 𝗗𝗘𝗠𝗔𝗡𝗗𝗔𝗦📝 𝗖𝗢𝗟𝗢𝗠𝗕𝗜𝗔🇨🇴*\n` +
     `🔗 https://chat.whatsapp.com/FZpr8Ha78pWI7egrmrFhc6\n\n` +
-    `📌 *Usa esta plantilla estandarizada para que tu publicación sea captada al 100% por JanIA (1=1 en alcobas, área ≥ mínima, baños/garajes ≥):*\n` +
+    `📌 *Plantilla de referencia. Completa los datos que apliquen a tu ficha*\n` +
     (isRequirement
       ? `📝 *REQUERIMIENTO INMOBILIARIO VECY*\n• Negocio: [Compra o Arriendo]\n• Inmueble: [Apartamento / Casa / Local / Finca]\n• Ciudad y Barrio(s): [Ej. Bogotá: Cedritos, Colina]\n• Presupuesto Máximo: [En COP]\n• Área Mínima: [En m² o fanegadas/hectáreas]\n• Alcobas exactas, Baños y Parqueaderos mínimos: [Ej. 3 alcobas, 2 baños, 1 garaje independiente]\n• Detalles clave: [Balcón, ascensor, estrato, vista]\n• Contacto y Rol: [Nombre, teléfono y si aceptas 40/20/40 o eres cliente directo]`
       : `🏠 *OFERTA INMOBILIARIA VECY*\n• Negocio: [Venta, Arriendo o Permuta]\n• Inmueble: [Apartamento / Casa / Local / Finca]\n• Ciudad y Barrio exacto: [Ej. Bogotá: Santa Bárbara]\n• Precio Venta / Canon Arriendo + Valor Administración: [En COP]\n• Área Total y Privada: [En m², o fanegadas/hectáreas si es rural]\n• Alcobas, Baños, Parqueaderos (independiente/lineal) y Depósito:\n• Estrato, Antigüedad y Piso:\n• Contacto y Rol: [Nombre, teléfono y si eres agente 40/20/40 o propietario directo]`)
@@ -332,7 +334,8 @@ export const janIARouter = router({
             insertData.userId = String(ctx.user.id);
           }
           const result = await db.insert(conversations).values(insertData).returning();
-          conversationId = result[0]?.id || 1;
+          if (!result[0]) throw new Error('No se pudo crear la conversación.');
+          conversationId = result[0].id;
         } else {
           conversationId = conversation[0].id;
           // Evitar secuestro de una sesión perteneciente a otro usuario registrado
@@ -356,6 +359,8 @@ export const janIARouter = router({
         }
 
         const mockUserId = ctx.user ? `web-user-${ctx.user.id}` : `web-session-${input.sessionId}`;
+        const canFollowHere = ctx.user && (!conversation[0]?.userId || String(conversation[0].userId) === String(ctx.user.id));
+        const followupConversationId = canFollowHere ? conversationId : 0;
         const mockUserName = ctx.user ? (ctx.user.name ?? undefined) : undefined;
         const isAdmin = ctx.user?.role === 'admin';
 
@@ -486,7 +491,7 @@ export const janIARouter = router({
 
         // 🛡️ Skills Determinísticas Completas (CTL, POT, FinTax, Minutas, PH, IDU, Predial, Identidad/RUES, Notarial, ACM, Marketing, Estudio Creativo, Códigos MATCH y Guardado Directo)
         const lastWebAssistantTurn = recentHistory.find(m => m.role !== "user")?.content || "";
-        const skillRes = await evaluateWebDeterministicSkills({
+        const skillRes = await withPrivateMatchWebThread(mockUserId, followupConversationId, () => evaluateWebDeterministicSkills({
           message: input.message,
           userId: mockUserId,
           userName: webContext.resolvedDisplayName || mockUserName,
@@ -494,7 +499,7 @@ export const janIARouter = router({
           hasActiveHistory: recentHistory.length > 0,
           lastAssistantText: lastWebAssistantTurn,
           formatRawListingGuide: buildWebGroup1ListingRedirectGuide,
-        });
+        }));
 
         if (skillRes.handled && skillRes.replyText) {
           janIAResponse = normalizeVecyPublicUrls(skillRes.replyText);
@@ -558,7 +563,7 @@ export const janIARouter = router({
 
           try {
             const { runWebAgentToolLoop } = await import("../_core/jania/webToolsService");
-            const loopRes = await runWebAgentToolLoop({
+            const loopRes = await withPrivateMatchWebThread(mockUserId, followupConversationId, () => runWebAgentToolLoop({
               messages: llmMessages,
               userMessage: input.message,
               userId: mockUserId,
@@ -567,7 +572,7 @@ export const janIARouter = router({
               highReasoning: complexity.highReasoning,
               allowPaidFailover: effectiveWebAllowPaid,
               enableSearch: webContext.needsLiveSearch && process.env.NODE_ENV !== "test",
-            });
+            }));
 
             const rawContent = loopRes.replyText || "";
             const stickerResolved = resolveWebStickerFromReply(input.message, rawContent, mockUserId);
@@ -711,7 +716,7 @@ export const janIARouter = router({
 
   // Get messages for a conversation session (solo titular o administrador)
   getConversationMessages: protectedProcedure
-    .input(z.object({ sessionId: z.string() }))
+    .input(z.object({ sessionId: z.string(), matchNoticesOnly: z.boolean().optional() }))
     .query(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) return [];
@@ -734,6 +739,13 @@ export const janIARouter = router({
       }
 
       try {
+        if (input.matchNoticesOnly) {
+          return await db.select().from(messages)
+            .where(and(eq(messages.conversationId, conv[0].id),
+              sql`${messages.metadata}->>'privateMatchNotice' = 'true'`))
+            .orderBy(desc(messages.id))
+            .limit(25);
+        }
         return await db
           .select()
           .from(messages)
@@ -799,7 +811,7 @@ export const janIARouter = router({
       if (!db) throw new Error('Database not available');
 
       // 1. Verificar autorización sobre la sesión antes de leer, analizar o guardar
-      const conversation = await db
+      let conversation = await db
         .select()
         .from(conversations)
         .where(eq(conversations.sessionId, input.sessionId))
@@ -903,7 +915,14 @@ export const janIARouter = router({
           ? `[Nota de voz / Audio transcrito]: ${audioTranscriptionText}`
           : `[Archivo: ${input.fileType}]`;
 
-        const result = await processWhatsAppMessage(
+        if (ctx.user && conversation.length === 0) {
+          conversation = await db.insert(conversations).values({
+            sessionId: input.sessionId, userId: String(ctx.user.id), status: 'active',
+          }).returning();
+        }
+        const thread = conversation[0];
+        const canFollowHere = ctx.user && thread && (!thread.userId || String(thread.userId) === String(ctx.user.id));
+        const result = await withPrivateMatchWebThread(mockUserId, canFollowHere ? thread.id : 0, () => processWhatsAppMessage(
           messageText,
           mockUserId,
           mockUserName,
@@ -913,13 +932,21 @@ export const janIARouter = router({
           imageBuffer,
           false,     // isGroup
           pdfBuffer,
-          pdfMimeType
-        );
+          pdfMimeType,
+          undefined, undefined, undefined, undefined,
+          { reviewBeforeSave: true },
+        ));
 
-        const baseAnalysis = result.response && result.response.trim() !== ''
-          ? (result.dmResponse ? result.dmResponse + '\n\n' : '') + result.response
-          : (result.dmResponse || result.response);
-        const analysis = baseAnalysis ? `${baseAnalysis}${creativeTrayHint}` : creativeTrayHint.trim();
+        const baseAnalysis = result.inserted && result.savedId
+          ? formatPrivateListingReceipt({
+              savedRecordCode: `${result.savedType === "requirement" ? "REQ" : "PROP"}-${result.savedId}`,
+              savedKind: result.savedType === "requirement" ? "demand" : "offer",
+              displayName: mockUserName,
+              privateUpdate: result.privateMatchUpdate,
+            })
+          : [result.dmResponse, result.response].filter(Boolean).join("\n\n");
+        const analysis = result.listingClarification ||
+          (baseAnalysis ? `${baseAnalysis}${creativeTrayHint}` : creativeTrayHint.trim());
 
         if (conversation.length > 0) {
           const conversationId = conversation[0].id;
@@ -2489,7 +2516,7 @@ export const janIARouter = router({
 
       return [...mappedDbReqs, ...extraCleanDemands]
         .filter((r: any) => {
-          if (input?.propertyType && input.propertyType !== 'all' && r.tipoInmuebleDeseado !== input.propertyType) {
+          if (input?.propertyType && input.propertyType !== 'all' && !catalogPropertyTypes(input.propertyType).includes(r.tipoInmuebleDeseado)) {
             return false;
           }
           if (input?.transactionType && input.transactionType !== 'all' && r.tipoNegocioDeseado !== input.transactionType) {
@@ -2806,7 +2833,7 @@ Devuelve ÚNICAMENTE el objeto JSON sin bloques de código ni comentarios.`;
       name: z.string().min(2),
       tipoInmuebleDeseado: z.enum([
         "apartment", "house", "building", "warehouse", "farm", "hotel", 
-        "office", "land", "commercial", "loft", "consultorio", "cabin"
+        "office", "land", "commercial", "loft", "consultorio", "cabin", "parking", "commercial_parking"
       ]).default("apartment"),
       tipoNegocioDeseado: z.enum([
         "venta", "arriendo", "venta_o_arriendo", "arriendo_temporal", 

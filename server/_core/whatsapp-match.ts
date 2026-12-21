@@ -38,12 +38,15 @@ import { transcribeAudioBuffer } from './voiceTranscription';
 import { isNonRealEstateText } from './matching';
 import { VECY_OFFICIAL_GROUPS, VECY_BRAND, resolveOfficialVecyGroupKey } from '../../shared/const';
 import { sanitizeResponseMarkdown } from './jania/parsers';
+import { describePublicationCapture, type JanIAResult, type PublicationCaptureObserver } from './jania/types';
+import type { PublicationProcessing, recordWhatsAppPublicationProgress } from './whatsappInboxService';
 import { cleanRawUserName } from './nameAndGenderResolver';
 import { getDmHistory, isEduardoOrJani } from './jania/sessionManager';
 import {
   buildBlueMentionTag,
   buildGroup1QueryRedirectMessage,
   buildGroup2Or3ListingRedirectMessage,
+  buildListingChannelRedirect,
   buildGroupAllMentions,
   buildGroupDeleteKey,
   buildNormalizedChatStateNode,
@@ -52,6 +55,8 @@ import {
   evaluateGroupMediaModerationDecision,
   evaluateGroupModerationPolicy,
   isOfficialVecyNotice,
+  isListingReviewQuestion,
+  isListingWorkflowQuestion,
   isBotGroupAdmin,
   isSenderGroupAdmin,
   shouldRespondToGroupAdminMessage,
@@ -584,6 +589,7 @@ interface BufferedMessage {
   pdfMimeType?: string;
   flyerVisionData?: any;
   originalMsg: proto.IWebMessageInfo;
+  inboxReceipt?: Promise<void>;
 }
 
 interface MessageBuffer {
@@ -1468,8 +1474,7 @@ export class JaniaMatchBot {
 
     const sent = await this.queuedSend(targetJid, text, {
       allowDirectMessage: true,
-      allowGroupMessage: isOfficial || Boolean(opts.allowExternalGroup),
-      allowExternalGroupResponse: Boolean(opts.allowExternalGroup),
+      allowExternalGroup: isGroup && !isOfficial && Boolean(opts.allowExternalGroup),
       sentByAdmin: true,
       sentByAdminEmail: opts.adminEmail,
     });
@@ -2913,10 +2918,10 @@ export class JaniaMatchBot {
             const textLower = body.toLowerCase();
             const hasDirectMention = this.isBotDirectlyMentioned(msg, body);
 
-            // --- OBTENCIÓN DEL NOMBRE DEL GRUPO E IDENTIFICACIÓN ROBUSTA DE GRUPOS OFICIALES VECY (JID + Unicode NFKC) ---
+            // El nombre se conserva en la ficha. Solo el ID oficial autoriza interacción.
             const groupName = groupSubject || await this.resolveGroupName(chatId);
             const resolvedOfficialKey =
-              resolveOfficialVecyGroupKey(chatId, groupName) ||
+              resolveOfficialVecyGroupKey(chatId) ||
               (chatId === this.targetGroupId ? "grupo1" : chatId === this.buzonGroupId ? "grupo2" : chatId === this.circuloGroupId ? "grupo3" : null);
             if (resolvedOfficialKey === "grupo1") this.targetGroupId = chatId;
             if (resolvedOfficialKey === "grupo2") this.buzonGroupId = chatId;
@@ -2974,6 +2979,7 @@ export class JaniaMatchBot {
             }
 
             // 📥 Bandeja JanIA Live (non-blocking, fail-safe): registrar mensaje de grupo en tiempo real
+            let inboxReceipt: Promise<void> | undefined;
             {
               const inboxPhone = senderId.endsWith('@s.whatsapp.net')
                 ? senderId.split('@')[0].split(':')[0]
@@ -2991,8 +2997,8 @@ export class JaniaMatchBot {
                 rawMsg?.extendedTextMessage?.contextInfo?.quotedMessage?.conversation ||
                 rawMsg?.extendedTextMessage?.contextInfo?.quotedMessage?.extendedTextMessage?.text ||
                 null;
-              void import('./whatsappInboxService')
-                .then(({ recordInboundWhatsAppInboxMessage }) =>
+              inboxReceipt = import('./whatsappInboxService')
+                .then(({ recordInboundWhatsAppInboxMessage, getPublicationFormat }) =>
                   recordInboundWhatsAppInboxMessage({
                     chatJid: chatId,
                     chatTitle: groupName,
@@ -3006,6 +3012,11 @@ export class JaniaMatchBot {
                     body: body.trim() || `[${inboxMsgType}]`,
                     hasMedia: hasRawMedia,
                     quotedText: quotedContextRaw,
+                    metadata: isMainGroup || !isOfficialGroup ? {
+                      publicationFormat: getPublicationFormat(
+                        inboxMsgType, body, rawMsg?.documentMessage?.mimetype, rawMsg?.documentMessage?.fileName,
+                      ),
+                    } : undefined,
                   }),
                 )
                 .catch(() => {});
@@ -3227,7 +3238,6 @@ export class JaniaMatchBot {
                   mentions: [participantJidForMention],
                   quoted: msg,
                   allowGroupMessage: true,
-                  allowExternalGroupResponse: true,
                 });
                 await this.logToDb(chatId, 'janIA', `[GROUP-MODERATION-DELETE] ${modDecision.warningMessage}`);
                 this.deleteGroupMessageAsAdmin(chatId, msg.key, participantJidForMention, 1200).catch(() => {});
@@ -3297,19 +3307,20 @@ export class JaniaMatchBot {
             // En grupos externos no oficiales, CAPTURAMOS publicaciones comerciales e inmuebles (descartando cortesías cortas y reacciones).
             const isAdminPromoBroadcast = isFounderSender && !adminExplicitlyInvokedBot && /^@(?:all|todos)\b/i.test(body.trim());
             const isListingGroup = isMainGroup || (!isBuzonGroup && !isCirculoGroup);
-            const isListing = !hasDirectMention && !isStrictOffTopicInGroup && isListingGroup && !isReactionMessage && !isShortCourtesy && !isAdminPromoBroadcast && (isPossibleListing || !isOfficialGroup || (hasRawMedia && !rawMsg?.videoMessage));
+            const isListingQuestion = isOfficialGroup && !hasRawMedia && isListingWorkflowQuestion(body);
+            const isListing = !isListingQuestion && !hasDirectMention && !isStrictOffTopicInGroup && isListingGroup && !isReactionMessage && !isShortCourtesy && !isAdminPromoBroadcast && (isPossibleListing || !isOfficialGroup || (hasRawMedia && !rawMsg?.videoMessage));
 
             // Regla doctrinal v34.67: Si publica un admin/fundador en cualquier grupo, JanIA guarda silencio absoluto
             // salvo que la citen, la mencionen individualmente o le pidan explícitamente que actúe.
             const hasMeaningfulQuery = ((textClean.length >= 4 || isConversationalContinuation) && !isShortCourtesy && !isReactionMessage) || hasRawMedia;
-            const isMainGroupNonListingOffTopic = isMainGroup && !isListing && !isReactionMessage && !isVideoMessage && (isStrictOffTopicInGroup || (!isShortCourtesy && body.trim().length >= 12));
+            const isMainGroupNonListingOffTopic = isMainGroup && !isListingQuestion && !isListing && !isReactionMessage && !isVideoMessage && (isStrictOffTopicInGroup || (!isShortCourtesy && body.trim().length >= 12));
             const shouldRespond = isFounderSender
               ? adminExplicitlyInvokedBot
               : (isBuzonGroup || isCirculoGroup)
                 ? hasMeaningfulQuery
                 : isMainGroup
-                  ? (hasDirectMention || isMainGroupNonListingOffTopic)
-                  : hasDirectMention;
+                  ? ((isListingQuestion ? this.isBotDirectlyMentioned(msg, body, true) : hasDirectMention) || isMainGroupNonListingOffTopic)
+                  : false;
 
             if (isListing) {
               this.enteredGroupListingCount++;
@@ -3326,7 +3337,10 @@ export class JaniaMatchBot {
                   msg,
                 );
               }
-              await this.handleIncomingGroupMessage(msg, chatId, body, isFounderSender, imageBufferImmediate, pdfBufferImmediate, pdfMimeTypeImmediate);
+              await this.handleIncomingGroupMessage(
+                msg, chatId, body, isFounderSender, imageBufferImmediate, pdfBufferImmediate, pdfMimeTypeImmediate,
+                isMainGroup || !isOfficialGroup ? inboxReceipt : undefined,
+              );
               continue;
             }
 
@@ -3339,7 +3353,7 @@ export class JaniaMatchBot {
               } catch (e) { }
             }
 
-            if (shouldRespond) {
+            if (isOfficialGroup && shouldRespond) {
               await this.handleDirectGroupQuestion(msg, chatId, senderId, body, {
                 imageBuffer: imageBufferImmediate,
                 pdfBuffer: pdfBufferImmediate,
@@ -3832,50 +3846,6 @@ export class JaniaMatchBot {
         }
       }
 
-      // Si es un afiche/flyer comercial legítimo (oferta o demanda)
-      if (flyerVisionData && flyerVisionData.isFlyerOrBanner && (flyerVisionData.classification === "INMUEBLE" || flyerVisionData.classification === "REQUERIMIENTO")) {
-        // Ingestar en la base de datos de inmuebles en segundo plano
-        try {
-          const { processWhatsAppMessage } = await import('./jania/handlers/propertiesHandler');
-          processWhatsAppMessage(
-            body || flyerVisionData.flyerVerbatimText || "Publicación de inmueble por flyer",
-            senderId,
-            userName,
-            true,
-            [],
-            undefined,
-            imageBuffer,
-            false,
-            pdfBuffer,
-            pdfMimeType,
-            undefined,
-            undefined,
-            flyerVisionData
-          ).catch(e => console.warn('[JANIA-MATCH] Error ingesting flyer in propertiesHandler:', e));
-        } catch (_) {}
-
-        // Si el usuario NO envió texto conversacional (solo envió la imagen del flyer sin pregunta), responder con acuse de captación inteligente:
-        if (!body.trim() || body.trim().length < 5) {
-          const stopPresence = this.startPresenceLoop(senderId, 'composing');
-          try {
-            const flyerTitle = flyerVisionData.title || (flyerVisionData.classification === "INMUEBLE" ? "Inmueble en Oferta" : "Requerimiento Inmobiliario");
-            const flyerReply = `¡Excelente! He analizado tu afiche comercial con visión artificial: *${flyerTitle}* 📸✨.\n\n` +
-              `Ha quedado captado en nuestro sistema de VECY BIENES RAÍCES para cruzarlo con nuestra base de datos inmobiliaria 🏢✨. Si necesitas consultar el predial en Bogotá o verificar antecedentes de tu cliente, dime y te colaboro de inmediato 🤝.`;
-            await this.queuedSend(senderId, flyerReply, {
-              ...(shouldQuoteDirectMessageReply(messages.length) ? { quoted: mainMsg } : {}),
-              allowDirectMessage: true
-            });
-            const { appendDmHistory } = await import('./janIA');
-            appendDmHistory(senderId, 'user', body || `[Flyer: ${flyerTitle}]`);
-            appendDmHistory(senderId, 'assistant', flyerReply);
-            await this.logToDb(senderId, 'janIA', flyerReply);
-            return;
-          } finally {
-            stopPresence();
-          }
-        }
-      }
-
       let stopPresence = this.startPresenceLoop(senderId, 'composing');
       try {
         const { processPrivateDmConversationalMessage } = await import('./jania/handlers/dmHandler');
@@ -4275,7 +4245,7 @@ export class JaniaMatchBot {
    * REGLA INQUEBRANTABLE v33.96: Jamás retorna true si el mensaje proviene de la propia cuenta de JanIA (Tú / fromMe / LID propio)
    * ni si el texto es un flyer promocional ("¡Buenos días! Soy JanIA, tu aliada inmobiliaria...").
    */
-  public isBotDirectlyMentioned(msg: proto.IWebMessageInfo, text: string): boolean {
+  public isBotDirectlyMentioned(msg: proto.IWebMessageInfo, text: string, requireDirectAddress = false): boolean {
     if (this.isFromOwnBotAccount(msg)) {
       return false;
     }
@@ -4296,7 +4266,9 @@ export class JaniaMatchBot {
     const textLower = normalizedInputText.toLowerCase();
 
     // 1. Detección por nombre o variantes (excluyendo flyers de autopresentación)
-    if (sanitizedForNameCheck.includes("jania") || sanitizedForNameCheck.includes("@jania")) {
+    if (requireDirectAddress
+      ? /@jania\b|^[\s¿¡]*jania\b|,\s*jania[.!?\s]*$/i.test(sanitizedForNameCheck)
+      : sanitizedForNameCheck.includes("jania")) {
       return true;
     }
 
@@ -4306,17 +4278,19 @@ export class JaniaMatchBot {
     if (botPhone && sanitizedForNameCheck.includes(`@${botPhone}`)) {
       return true;
     }
-    if (sanitizedForNameCheck.includes("@573192919978") || sanitizedForNameCheck.includes("@3192919978") || /\b(?:573192919978|3192919978)\b/.test(sanitizedForNameCheck)) {
+    if (sanitizedForNameCheck.includes("@573192919978") || sanitizedForNameCheck.includes("@3192919978") ||
+      (!requireDirectAddress && /\b(?:573192919978|3192919978)\b/.test(sanitizedForNameCheck))) {
       return true;
     }
 
     // 3. Detección por LID de JanIA (WhatsApp Web / Multi-Device inserta @<LID> en el texto plano)
     const rawBotLid = (this.sock?.user as any)?.lid || (this.sock as any)?.authState?.creds?.me?.lid || "167108705018103@lid";
     const cleanBotLid = rawBotLid ? rawBotLid.split(':')[0].split('@')[0] : "167108705018103";
-    if (cleanBotLid && textLower.includes(cleanBotLid)) {
+    const lidPrefix = requireDirectAddress ? "@" : "";
+    if (cleanBotLid && textLower.includes(lidPrefix + cleanBotLid)) {
       return true;
     }
-    if (textLower.includes("167108705018103")) {
+    if (textLower.includes(lidPrefix + "167108705018103")) {
       return true;
     }
 
@@ -4395,7 +4369,8 @@ export class JaniaMatchBot {
   ) {
     try {
       const questionStartedAt = Date.now();
-      const isOfficialGroup = chatId === this.targetGroupId || chatId === this.buzonGroupId || chatId === this.circuloGroupId;
+      const isOfficialGroup = this.isOfficialGroupJid(chatId);
+      if (!isOfficialGroup) return;
 
       // 🛡️ REGLA DOCTRINAL INQUEBRANTABLE (v33.96):
       // JanIA JAMÁS debe responderse a sí misma ni responder cuando alguien de nosotros usa su cuenta, ni auto-responder a sus propios flyers.
@@ -4409,14 +4384,7 @@ export class JaniaMatchBot {
       }
 
       const textLower = bodyText.toLowerCase();
-      const hasDirectMention = this.isBotDirectlyMentioned(msg, bodyText);
-
-      if (!isOfficialGroup && !hasDirectMention) {
-        // 🛡️ BLINDAJE DOCTRINAL INQUEBRANTABLE (Doctrina Eduardo A. Rivera v33.82 / v33.92 / v33.96):
-        // En grupos externos JanIA actúa ÚNICAMENTE si la nombran, citan o arrobean (@) directamente; de resto guarda silencio 100% absoluto.
-        console.log(`[JANIA-SILENT-SHIELD] 🛡️ Mensaje en grupo externo ${chatId} sin mención directa ignorado para respuestas textuales. Silencio 100% preservado.`);
-        return;
-      }
+      const hasDirectMention = this.isBotDirectlyMentioned(msg, bodyText, isListingWorkflowQuestion(bodyText));
 
       let resolvedSenderId = senderId;
       if (senderId.endsWith('@lid') && this.sock?.signalRepository?.lidMapping?.getPNForLID) {
@@ -4528,8 +4496,34 @@ export class JaniaMatchBot {
         return;
       }
       const isMainGroupChat = chatId === this.targetGroupId;
+      const isBuzonOrCirculo = chatId === this.buzonGroupId || chatId === this.circuloGroupId;
+      if (isBuzonOrCirculo && isListingWorkflowQuestion(bodyText)) {
+        const redirect = buildListingChannelRedirect();
+        await this.queuedSend(chatId, redirect, { mentions: [participantJidForMention], quoted: msg, allowGroupMessage: true });
+        await this.logToDb(chatId, 'janIA', redirect);
+        await this.sock.sendPresenceUpdate('paused', chatId).catch(() => {});
+        return;
+      }
       if (isMainGroupChat) {
         if (hasDirectMention) {
+          if (isListingReviewQuestion(bodyText)) {
+            const raw = unwrapMessage(msg.message);
+            const quoted = unwrapMessage(raw?.extendedTextMessage?.contextInfo?.quotedMessage);
+            const ficha = quoted?.conversation || quoted?.extendedTextMessage?.text || quoted?.imageMessage?.caption ||
+              quoted?.documentMessage?.caption || (hasStrongRealEstateListingSignals(bodyText) ? bodyText : "");
+            let reply = "Con gusto reviso tu ficha. Puedes citar la publicación con el texto o enviármela por privado (https://wa.me/573192919978) o en el chat web (https://vecygroup.com/jania).";
+            if (ficha && hasStrongRealEstateListingSignals(ficha)) {
+              const { isExplicitRequirementSearchIntent, previewRequirementQuestion } = await import('./jania/requirementDraftService');
+              const { previewOfferQuestion } = await import('./jania/offerDraftService');
+              const demand = isExplicitRequirementSearchIntent(ficha) || /\b(?:requerimiento|demanda|busco|se\s+busca)\b/i.test(ficha);
+              const question = demand ? previewRequirementQuestion(ficha) : previewOfferQuestion(ficha);
+              reply = question || "Con el texto que puedo leer, ya tengo los datos principales de la ficha. Si hay una condición indispensable que quieras agregar, puedes contarme cuál es.";
+            }
+            await this.queuedSend(chatId, reply, { mentions: [participantJidForMention], quoted: msg, allowGroupMessage: true });
+            await this.logToDb(chatId, 'janIA', reply);
+            await this.sock.sendPresenceUpdate('paused', chatId).catch(() => {});
+            return;
+          }
           const mentionRes = await handleGroup1DirectMention({
             text: bodyText,
             participantJid: participantJidForMention,
@@ -4547,6 +4541,7 @@ export class JaniaMatchBot {
           await this.logToDb(chatId, 'janIA', `[GRUPO1-DIRECT-MENTION:${mentionRes.intent}] ${mentionRes.replyText}`);
           return;
         }
+        if (isListingWorkflowQuestion(bodyText)) return;
         if (!isFounderSender) {
           const redirectMsg = buildGroup1QueryRedirectMessage(participantJidForMention, realName || msg.pushName || undefined);
 
@@ -4560,7 +4555,6 @@ export class JaniaMatchBot {
       }
 
       // 🛡️ MODERACIÓN PRIORITARIA EN GRUPOS 2 Y 3 ANTES DE VERIFICACIÓN ID/CONTACTO (v34.27 / v34.56)
-      const isBuzonOrCirculo = chatId === this.buzonGroupId || chatId === this.circuloGroupId;
       if (isBuzonOrCirculo && !isFounderSender) {
         const officialGroupKeyForMod = chatId === this.buzonGroupId ? 'grupo2' : 'grupo3';
         const rawUnwrappedForMod = unwrapMessage(msg.message);
@@ -4584,7 +4578,7 @@ export class JaniaMatchBot {
             `Aquí atendemos consultas jurídicas, tributarias, avalúos y novedades del proyecto *VECY BIENES RAÍCES* en \`https://vecygroup.com\`. 🤝`;
           const modWarning = modDecision.warningMessage || fallbackWarning;
           await this.safeReact(chatId, msg.key, '🚫', 'WARNING-REACT');
-          await this.queuedSend(chatId, modWarning, { mentions: groupMentions, quoted: msg, allowGroupMessage: true, allowExternalGroupResponse: true });
+          await this.queuedSend(chatId, modWarning, { mentions: groupMentions, quoted: msg, allowGroupMessage: true });
           await this.logToDb(chatId, 'janIA', `[GROUP-MODERATION] ${modWarning}`);
           await this.deleteGroupMessageAsAdmin(chatId, msg.key, participantJidForMention, 1200);
           await this.sock.sendPresenceUpdate('paused', chatId);
@@ -4597,11 +4591,11 @@ export class JaniaMatchBot {
       const idCheck = await executeIdentityVerificationFromWhatsApp(bodyText, true, resolvedSenderId);
       if (idCheck.isVerificationRequest && idCheck.reportText) {
         console.log(`[JANIA-MATCH] [Group ${chatId}] Verificación de identidad atendida para ${resolvedSenderId} (C.C. ${idCheck.cedula})`);
-        await this.queuedSend(chatId, idCheck.reportText, { mentions: groupMentions, quoted: msg, allowExternalGroupResponse: true });
+        await this.queuedSend(chatId, idCheck.reportText, { mentions: groupMentions, quoted: msg });
         await this.logToDb(chatId, 'janIA', idCheck.reportText);
         if (idCheck.followUpQuestionText) {
           await new Promise(r => setTimeout(r, 900));
-          await this.queuedSend(chatId, idCheck.followUpQuestionText, { mentions: groupMentions, allowExternalGroupResponse: true });
+          await this.queuedSend(chatId, idCheck.followUpQuestionText, { mentions: groupMentions });
           await this.logToDb(chatId, 'janIA', idCheck.followUpQuestionText);
         }
         await this.sock.sendPresenceUpdate('paused', chatId);
@@ -4619,7 +4613,7 @@ export class JaniaMatchBot {
           ? `¡${timeSalutation}${realName ? `, ${realName}` : ""}! 👋 Claro que sí, aquí tienes la tarjeta de contacto oficial de nuestros directores *Eduardo A. Rivera y Jani Alves* para atención comercial personalizada de VECY BIENES RAÍCES: 📲`
           : `¡${timeSalutation}${realName ? `, ${realName}` : ""}! 👋 Con gusto, aquí tienes mi tarjeta de contacto oficial como *JanIA*, la Inteligencia Artificial de VECY BIENES RAÍCES: 👩🏻‍💼✨ Guárdame en tus contactos para consultarme siempre que lo necesites.`;
 
-        await this.queuedSend(chatId, contactMsg, { mentions: groupMentions, quoted: msg, allowExternalGroupResponse: true });
+        await this.queuedSend(chatId, contactMsg, { mentions: groupMentions, quoted: msg });
         await this.sendContactCard(chatId, contactType, msg);
         await this.sock.sendPresenceUpdate('paused', chatId);
         await this.logToDb(chatId, 'janIA', `[TARJETA-CONTACTO-${contactType.toUpperCase()}] ${contactMsg}`);
@@ -4630,7 +4624,7 @@ export class JaniaMatchBot {
       const isLocationPinRequest = /(?:env[ií]a(?:me)?|p[aá]same|comp[aá]rteme|dame|mu[eé]strame)\s+(?:la\s+|el\s+)?(?:ubicaci[oó]n\s+gps|pin\s+de\s+ubicaci[oó]n|mapa\s+gps|ubicaci[oó]n\s+de\s+vecy)/i.test(bodyText);
       if (isLocationPinRequest) {
         const locMsg = `¡Claro que sí${realName ? `, ${realName}` : ""}! 📍 Aquí tienes el pin de ubicación GPS interactivo de nuestra sede y zona de influencia ejecutiva de *VECY BIENES RAÍCES* en Bogotá (Parque de la 93 / El Chicó). Recuerda que atendemos en toda Colombia a través de nuestra línea bróker *+57 316 656 9719*: 🤝✨`;
-        await this.queuedSend(chatId, locMsg, { mentions: groupMentions, quoted: msg, allowExternalGroupResponse: true });
+        await this.queuedSend(chatId, locMsg, { mentions: groupMentions, quoted: msg });
         await this.sendLocationPin(chatId, 4.6768, -74.0482, 'VECY BIENES RAÍCES — Mesa Central Bogotá', 'Parque de la 93 / El Chicó, Bogotá D.C., Colombia', msg);
         await this.sock.sendPresenceUpdate('paused', chatId);
         await this.logToDb(chatId, 'janIA', `[UBICACION-GPS] ${locMsg}`);
@@ -4702,7 +4696,6 @@ export class JaniaMatchBot {
               mentions: [participantJidForMention],
               quoted: msg,
               allowGroupMessage: true,
-              allowExternalGroupResponse: true,
             });
             await this.logToDb(chatId, 'janIA', `[GROUP-MEDIA-MODERATION:${mediaModDecision.action}] ${mediaModDecision.warningMessage}`);
             await this.deleteGroupMessageAsAdmin(chatId, msg.key, participantJidForMention, 1200);
@@ -4767,99 +4760,6 @@ export class JaniaMatchBot {
           groupName
         );
 
-      } else if (hasDirectMention) {
-        // 🌐 GRUPO EXTERNO DONDE JANIA ES NOMBRADA DIRECTAMENTE (Doctrina Eduardo A. Rivera v33.82)
-        // 🌐 GRUPO EXTERNO DONDE JANIA ES NOMBRADA, CITADA O ARROBEADA (@) DIRECTAMENTE (Doctrina Eduardo A. Rivera v33.82 / v33.92 / v33.96):
-        // 1. Verificar que realmente se trate de una consulta del tema inmobiliario/jurídico/avalúos/VECY y no de un saludo suelto o flyer.
-        // 2. Si Eduardo o Jani tomaron el control del chat en este grupo recientemente, esperar una ventana prudencial por si actúan en nombre de ella;
-        //    si actúan, JanIA guarda silencio absoluto; si no actúan y la consulta fue dirigida directamente a JanIA, ella responde.
-        const msgTs = msg.messageTimestamp ? Number(msg.messageTimestamp) : undefined;
-        const rawMsg = unwrapMessage(msg.message);
-        let imageBuffer: string | undefined;
-        let pdfBuffer: string | undefined;
-        let pdfMimeType: string | undefined;
-
-        const quotedMeta = await this.extractQuotedContextAndMedia(msg, rawMsg);
-        const quotedContext = quotedMeta.quotedContext;
-        if (!imageBuffer && quotedMeta.quotedImageBuffer) {
-          imageBuffer = quotedMeta.quotedImageBuffer;
-        }
-        if (!pdfBuffer && quotedMeta.quotedPdfBuffer) {
-          pdfBuffer = quotedMeta.quotedPdfBuffer;
-          pdfMimeType = quotedMeta.quotedPdfMimeType || 'application/pdf';
-        }
-
-        const hasAnyExternalMedia = Boolean(
-          rawMsg?.imageMessage || rawMsg?.documentMessage || quotedMeta.hasQuotedMedia
-        );
-
-        if (!this.isRealEstateConsultationForGroup(bodyText, quotedContext, hasAnyExternalMedia)) {
-          console.log(`[JANIA-SILENT-SHIELD] 🛡️ Mención en grupo externo ${chatId} descartada por no constituir una consulta inmobiliaria/jurídica ("${bodyText.slice(0, 60)}").`);
-          await this.sock.sendPresenceUpdate('paused', chatId).catch(() => {});
-          return;
-        }
-
-        const lastTakeoverTs = this.groupHumanTakeoverMap.get(chatId) || 0;
-        if (lastTakeoverTs > 0 && (Date.now() - lastTakeoverTs < 15 * 60 * 1000) && process.env.NODE_ENV !== 'test') {
-          console.log(`[JANIA-HUMAN-TAKEOVER] ⏳ Control humano reciente en ${chatId}. Esperando 6s para verificar si Eduardo/Jani responden manualmente antes de intervenir...`);
-          await new Promise(r => setTimeout(r, 6000));
-          if ((this.groupHumanTakeoverMap.get(chatId) || 0) >= questionStartedAt) {
-            console.log(`[JANIA-HUMAN-TAKEOVER] 🛡️ Eduardo/Jani respondieron manualmente en ${chatId}. JanIA guarda silencio.`);
-            await this.sock.sendPresenceUpdate('paused', chatId).catch(() => {});
-            return;
-          }
-        }
-
-        if (rawMsg?.imageMessage) {
-          try {
-            const mediaBuffer = await downloadMediaSafely(msg as any, 'image');
-            if (mediaBuffer) imageBuffer = mediaBuffer.toString('base64');
-          } catch (e) { }
-        } else if (rawMsg?.documentMessage) {
-          try {
-            const mediaBuffer = await downloadMediaSafely(msg as any, 'document');
-            if (mediaBuffer) {
-              const docMime = (rawMsg.documentMessage.mimetype || 'application/pdf').toLowerCase();
-              if (docMime.startsWith('image/')) {
-                imageBuffer = mediaBuffer.toString('base64');
-              } else {
-                pdfBuffer = mediaBuffer.toString('base64');
-                pdfMimeType = rawMsg.documentMessage.mimetype || 'application/pdf';
-              }
-            }
-          } catch (e) { }
-        }
-
-        const passiveSummary = this.getPassiveGroupContextSummary(chatId);
-        const enrichedQuotedContext = [
-          quotedContext ? `Mensaje citado: "${quotedContext}"` : '',
-          passiveSummary ? `Hilo reciente del grupo al que JanIA estuvo prestando atención en silencio:\n${passiveSummary}` : ''
-        ].filter(Boolean).join('\n\n') || undefined;
-
-        // Si citaron la consulta de otro colega para que JanIA la responda:
-        const queryToProcess = quotedContext
-          ? `[Instrucción de consulta citada]: ${bodyText}\n\n[Consulta citada del colega a resolver]: ${quotedContext}`
-          : bodyText;
-
-        result = await processConsultingMessage(
-          queryToProcess,
-          resolvedSenderId,
-          realName,
-          imageBuffer,
-          pdfBuffer,
-          pdfMimeType,
-          isAudioPTT ? ('mock-audio:' + bodyText) : undefined,
-          msgTs,
-          enrichedQuotedContext
-        );
-
-        // En un grupo externo JanIA es invitada consultora, NUNCA moderadora de publicaciones del grupo externo
-        if (result && (result.classification === 'VIOLACION_DE_NORMAS' || result.classification === 'INMUEBLE' || result.classification === 'REQUERIMIENTO')) {
-          console.log(`[JANIA-SILENT-SHIELD] 🛡️ Resultado ${result.classification} suprimido en grupo externo ${chatId} (JanIA solo responde consultas en grupos externos).`);
-          await this.sock.sendPresenceUpdate('paused', chatId).catch(() => {});
-          return;
-        }
-
       } else {
         await this.handlePrivateDmRedirect(chatId, resolvedSenderId, realName);
         await this.sock.sendPresenceUpdate('paused', chatId);
@@ -4880,7 +4780,6 @@ export class JaniaMatchBot {
             mentions: [participantJidForMention],
             quoted: msg,
             allowGroupMessage: true,
-            allowExternalGroupResponse: true,
           });
           await this.logToDb(chatId, 'janIA', redirectText);
           await this.deleteGroupMessageAsAdmin(chatId, msg.key, participantJidForMention, 1200);
@@ -4937,14 +4836,14 @@ export class JaniaMatchBot {
             mimetype: 'application/pdf',
             fileName: result.fileName || 'Documento_Oficial_VECY.pdf',
             caption: textToDeliver
-          }, { mentions: groupMentions, quoted: msg, allowExternalGroupResponse: true });
+          }, { mentions: groupMentions, quoted: msg });
         } else if (creativeBufferToSend) {
           // 🖼️ Despacho nativo de Flyer / Infografía 1080x1080 directamente en el grupo
           await this.queuedSend(chatId, {
             image: creativeBufferToSend,
             mimetype: 'image/jpeg',
             caption: creativeCaptionToSend
-          }, { mentions: groupMentions, quoted: msg, allowExternalGroupResponse: true });
+          }, { mentions: groupMentions, quoted: msg });
         } else if (isExplicitLegalPdfRequest(bodyText)) {
           try {
             const groupPdf = await generateLegalPdfForDmRequest(bodyText, {
@@ -4955,9 +4854,9 @@ export class JaniaMatchBot {
               mimetype: 'application/pdf',
               fileName: groupPdf.fileName,
               caption: textToDeliver
-            }, { mentions: groupMentions, quoted: msg, allowExternalGroupResponse: true });
+            }, { mentions: groupMentions, quoted: msg });
           } catch (_) {
-            await this.queuedSend(chatId, textToDeliver, { mentions: groupMentions, quoted: msg, allowExternalGroupResponse: true });
+            await this.queuedSend(chatId, textToDeliver, { mentions: groupMentions, quoted: msg });
           }
         } else if (isExplicitCreativeImageRequest(bodyText)) {
           try {
@@ -4969,9 +4868,9 @@ export class JaniaMatchBot {
               image: groupImg.buffer,
               mimetype: 'image/jpeg',
               caption: textToDeliver || groupImg.caption
-            }, { mentions: groupMentions, quoted: msg, allowExternalGroupResponse: true });
+            }, { mentions: groupMentions, quoted: msg });
           } catch (_) {
-            await this.queuedSend(chatId, textToDeliver, { mentions: groupMentions, quoted: msg, allowExternalGroupResponse: true });
+            await this.queuedSend(chatId, textToDeliver, { mentions: groupMentions, quoted: msg });
           }
         } else {
           // Decisión Autónoma de JanIA (IA Pura): Nota de Voz PTT mesurada o Texto (y si hubo resumen ejecutivo por longitud/tablas, acompaña el texto completo)
@@ -4992,13 +4891,12 @@ export class JaniaMatchBot {
                   audio: audioBuffer,
                   mimetype: media.mimetype || 'audio/ogg; codecs=opus',
                   ptt: true
-                }, { mentions: groupMentions, quoted: msg, allowExternalGroupResponse: true, skipDelay: true });
+                }, { mentions: groupMentions, quoted: msg, skipDelay: true });
                 console.log(`[JANIA-MATCH] ✓ JanIA respondió autónomamente con Nota de Voz PTT en grupo ${chatId}.`);
                 if (groupVoiceSummary.wasSummarized || textToDeliver.includes('http')) {
                   await this.queuedSend(chatId, textToDeliver, {
                     mentions: groupMentions,
                     quoted: msg,
-                    allowExternalGroupResponse: true
                   });
                 }
               } else {
@@ -5006,7 +4904,6 @@ export class JaniaMatchBot {
                 await this.queuedSend(chatId, textToDeliver, {
                   mentions: groupMentions,
                   quoted: msg,
-                  allowExternalGroupResponse: true
                 });
               }
             } catch (audioSendErr: any) {
@@ -5014,7 +4911,6 @@ export class JaniaMatchBot {
               await this.queuedSend(chatId, textToDeliver, {
                 mentions: groupMentions,
                 quoted: msg,
-                allowExternalGroupResponse: true
               });
             }
           } else {
@@ -5022,7 +4918,6 @@ export class JaniaMatchBot {
             await this.queuedSend(chatId, textToDeliver, {
               mentions: groupMentions,
               quoted: msg,
-              allowExternalGroupResponse: true
             });
           }
         }
@@ -5032,7 +4927,7 @@ export class JaniaMatchBot {
           console.log(`[JANIA-MATCH] [GROUP-STICKER] Despachando sticker 3D oficial de JanIA en grupo oficial ${chatId}`);
           await this.queuedSend(chatId, {
             sticker: groupStickerBuffer
-          }, { mentions: groupMentions, allowExternalGroupResponse: true, skipDelay: true });
+          }, { mentions: groupMentions, skipDelay: true });
         }
 
         // Registrar la respuesta enviada por JanIA en la BD de mensajes para mantener el hilo de la conversación
@@ -5137,7 +5032,8 @@ export class JaniaMatchBot {
     isFounderSender: boolean,
     imageBufferImmediate?: string,
     pdfBufferImmediate?: string,
-    pdfMimeTypeImmediate?: string
+    pdfMimeTypeImmediate?: string,
+    inboxReceipt?: Promise<void>,
   ) {
     if (!msg.key || !msg.message) return;
 
@@ -5317,7 +5213,8 @@ export class JaniaMatchBot {
         pdfBuffer: pdfBufferImmediate,
         pdfMimeType: pdfMimeTypeImmediate,
         flyerVisionData: flyerVisionData,
-        originalMsg: msg
+        originalMsg: msg,
+        inboxReceipt,
       };
 
       if (buffer) {
@@ -5555,6 +5452,46 @@ export class JaniaMatchBot {
     const senderId = bufferKey.split('_')[1];
     const chatId = buffer.chatId;
     const userName = buffer.userName;
+    let progressWrites = Promise.resolve();
+    const recordProgress = (
+      entries: BufferedMessage[],
+      update: Parameters<typeof recordWhatsAppPublicationProgress>[2],
+    ) => {
+      const tracked = entries.filter(entry => entry.inboxReceipt && entry.originalMsg.key?.id);
+      if (!tracked.length) return;
+      progressWrites = progressWrites.then(() => Promise.all(tracked.map(entry => entry.inboxReceipt)))
+        .then(async () => {
+          const { recordWhatsAppPublicationProgress } = await import('./whatsappInboxService');
+          await recordWhatsAppPublicationProgress(chatId, tracked.map(entry => entry.originalMsg.key.id!), update);
+        })
+        .catch(() => console.warn('[JanIA] No se pudo actualizar el seguimiento de una publicación.'));
+    };
+    const processTracked = async (
+      entries: BufferedMessage[],
+      run: (observe?: PublicationCaptureObserver) => Promise<JanIAResult>,
+    ) => {
+      if (!entries.some(entry => entry.inboxReceipt && entry.originalMsg.key?.id)) return run();
+      const combined = entries.length > 1;
+      const missingAttachments = entries.filter(entry => {
+        const message = unwrapMessage(entry.originalMsg.message);
+        return (message?.imageMessage || message?.documentMessage) && !entry.imageBuffer && !entry.pdfBuffer;
+      }).length;
+      recordProgress(entries, { processing: { status: "processing", combined } });
+      try {
+        const result = await run((kind, id, match) => recordProgress(entries, { listing: { kind, id }, match }));
+        const processing: PublicationProcessing = {
+          status: "reviewed",
+          combined,
+          missingAttachments,
+          items: result.captureItems ?? [describePublicationCapture(result)],
+        };
+        recordProgress(entries, { processing });
+        return result;
+      } catch (error) {
+        recordProgress(entries, { processing: { status: "error", combined } });
+        throw error;
+      }
+    };
 
     let resolvedSenderId = senderId;
     if (senderId.endsWith('@lid') && this.sock?.signalRepository?.lidMapping?.getPNForLID) {
@@ -5626,7 +5563,10 @@ export class JaniaMatchBot {
           // ✅ FIX: Permitir mensajes imagen-sola o pdf-solo (body vacío pero imageBuffer/pdfBuffer presente)
           const hasMediaOnly = (!!bufferedMsg.imageBuffer || !!bufferedMsg.pdfBuffer) && (!bufferedMsg.body || bufferedMsg.body.trim() === '');
           if (!bufferedMsg.body || bufferedMsg.body.trim() === '') {
-            if (!hasMediaOnly) continue; // Solo omitir si NO tiene imagen ni PDF
+            if (!hasMediaOnly) {
+              recordProgress([bufferedMsg], { processing: { status: bufferedMsg.hasMedia ? "unavailable" : "ignored" } });
+              continue;
+            }
           }
 
           const bodyText = bufferedMsg.body || '';
@@ -5661,7 +5601,7 @@ export class JaniaMatchBot {
             );
           }
 
-          const result = await processWhatsAppMessage(
+          const result = await processTracked([bufferedMsg], observe => processWhatsAppMessage(
             bodyText,
             resolvedSenderId,
             userName,
@@ -5674,8 +5614,9 @@ export class JaniaMatchBot {
             bufferedMsg.pdfMimeType,
             chatId,
             groupName,
-            bufferedMsg.flyerVisionData
-          );
+            bufferedMsg.flyerVisionData,
+            observe,
+          ));
 
           const isOfficialGroupSingle = this.isOfficialGroupJid(chatId);
           if (isOfficialGroupSingle && result) {
@@ -5697,6 +5638,9 @@ export class JaniaMatchBot {
       // ✅ FIX v26.0: Si el mensaje es solo imagen o solo PDF (sin texto), igual debe procesarse
       if (!fullText.trim() && !imageMsg?.imageBuffer && !pdfMsg?.pdfBuffer && !isAudioPTT) {
         console.log(`[JANIA-MATCH] Buffer vacío sin imagen/PDF/audio para ${resolvedSenderId}. Omitiendo.`);
+        for (const entry of buffer.messages) {
+          recordProgress([entry], { processing: { status: entry.hasMedia ? "unavailable" : "ignored" } });
+        }
         return;
       }
 
@@ -5789,7 +5733,15 @@ export class JaniaMatchBot {
             lastBufferedMsg,
           );
         }
-        result = await processWhatsAppMessage(
+        const contributing = buffer.messages.filter(entry =>
+          entry.body.trim() || entry === imageMsg || entry === pdfMsg
+        );
+        for (const entry of buffer.messages) {
+          if (!contributing.includes(entry)) {
+            recordProgress([entry], { processing: { status: entry.hasMedia ? "unavailable" : "ignored" } });
+          }
+        }
+        result = await processTracked(contributing, observe => processWhatsAppMessage(
           fullText,
           resolvedSenderId,
           userName,
@@ -5802,8 +5754,9 @@ export class JaniaMatchBot {
           pdfMsg?.pdfMimeType,
           chatId,
           groupName,
-          imageMsg?.flyerVisionData || buffer.messages.find(m => m.flyerVisionData)?.flyerVisionData
-        );
+          imageMsg?.flyerVisionData || buffer.messages.find(m => m.flyerVisionData)?.flyerVisionData,
+          observe,
+        ));
       }
 
       // --- REACCIONAR A LA PUBLICACIÓN EN GRUPOS OFICIALES (CAPTURA SILENCIOSA EN EXTERNOS) ---
@@ -6162,13 +6115,9 @@ export class JaniaMatchBot {
           targetJid = targetJid.replace('@c.us', '@s.whatsapp.net');
         }
 
-        if (targetJid.endsWith('@g.us')) {
-          const isAuthorized = targetJid === this.targetGroupId ||
-            targetJid === this.buzonGroupId ||
-            targetJid === this.circuloGroupId ||
-            options.allowExternalGroupResponse === true ||
-            options.allowGroupMessage === true;
-          if (!isAuthorized) {
+        if (targetJid.endsWith('@g.us') && !this.isOfficialGroupJid(targetJid)) {
+          const manuallyConfirmed = options.sentByAdmin === true && options.allowExternalGroup === true;
+          if (!manuallyConfirmed) {
             console.log(`[JANIA-MATCH-SHIELD] Bloqueado envío de mensaje a grupo no autorizado (Modo Ingesta Fantasma): ${targetJid}`);
             return;
           }
@@ -6519,6 +6468,7 @@ export class JaniaMatchBot {
   ): Promise<boolean> {
     try {
       if (!this.sock || !this.isReady) return false;
+      if (!shouldAllowGroupReactionOrSticker(targetJid)) return false;
       const cleanOptions = options.map(o => String(o).trim()).filter(Boolean).slice(0, 12);
       if (cleanOptions.length < 2) return false;
       const safeIdx = Math.max(0, Math.min(cleanOptions.length - 1, correctAnswerIndex));
@@ -6594,6 +6544,7 @@ export class JaniaMatchBot {
   public async sendQuestionPrompt(targetJid: string, questionText: string): Promise<boolean> {
     try {
       if (!this.sock || !this.isReady) return false;
+      if (!shouldAllowGroupReactionOrSticker(targetJid)) return false;
       const questionProto: proto.IMessage = {
         extendedTextMessage: {
           text: questionText,
@@ -6650,6 +6601,7 @@ export class JaniaMatchBot {
   ): Promise<boolean> {
     try {
       if (!this.sock || !this.isReady) return false;
+      if (!shouldAllowGroupReactionOrSticker(targetJid)) return false;
       console.log(`[JANIA-MATCH] 📍 Despachando pin de ubicación GPS (${name}) a ${targetJid}...`);
       await this.sock.sendMessage(targetJid, {
         location: {
@@ -6677,6 +6629,7 @@ export class JaniaMatchBot {
         return false;
       }
       const targetJid = groupId || this.buzonGroupId;
+      if (!shouldAllowGroupReactionOrSticker(targetJid)) return false;
       if (targetJid.endsWith('@newsletter')) {
         const cRes = await this.sendChannelPoll(name, options, selectableCount, targetJid);
         return cRes.success;
@@ -6714,6 +6667,7 @@ export class JaniaMatchBot {
   public async sendContactCard(targetJid: string, contactType: 'jania' | 'broker' = 'jania', quoted?: any): Promise<boolean> {
     try {
       if (!this.sock || !this.isReady) return false;
+      if (!shouldAllowGroupReactionOrSticker(targetJid)) return false;
       let displayName = 'JanIA — IA de VECY Bienes Raíces';
       let vcard =
         'BEGIN:VCARD\n' +
@@ -6758,6 +6712,7 @@ export class JaniaMatchBot {
   public async sendEventMessage(targetJid: string, eventData: { name: string; description?: string; startTime: number; location?: string }): Promise<boolean> {
     try {
       if (!this.sock || !this.isReady) return false;
+      if (!shouldAllowGroupReactionOrSticker(targetJid)) return false;
       const startTimeSeconds = Math.floor(eventData.startTime > 9999999999 ? eventData.startTime / 1000 : eventData.startTime);
       try {
         await this.sock.sendMessage(targetJid, {
@@ -6791,23 +6746,7 @@ export class JaniaMatchBot {
     fallbackParticipantJid?: string,
     delayMs: number = 1200,
   ): Promise<boolean> {
-    if (!this.sock || !msgKey?.id) return false;
-    const isOfficial = Boolean(
-      resolveOfficialVecyGroupKey(chatId) ||
-        chatId === this.targetGroupId ||
-        chatId === this.buzonGroupId ||
-        chatId === this.circuloGroupId,
-    );
-    let isBotAdmin = false;
-    try {
-      const metadata = await this.getCachedGroupMetadata(chatId);
-      isBotAdmin = isBotGroupAdmin(metadata?.participants, this.sock?.user);
-    } catch (_) { }
-
-    if (!isBotAdmin && !isOfficial) {
-      return false;
-    }
-
+    if (!this.sock || !msgKey?.id || !this.isOfficialGroupJid(chatId)) return false;
     const deleteKey = buildGroupDeleteKey(chatId, msgKey, fallbackParticipantJid);
     const executeDelete = async (): Promise<boolean> => {
       try {
@@ -6836,6 +6775,7 @@ export class JaniaMatchBot {
   public async deleteMessage(targetJid: string, messageKey: any): Promise<boolean> {
     try {
       if (!this.sock || !this.isReady || !messageKey) return false;
+      if (!shouldAllowGroupReactionOrSticker(targetJid)) return false;
       await this.sock.sendMessage(targetJid, { delete: messageKey });
       return true;
     } catch (err: any) {
@@ -6879,6 +6819,7 @@ export class JaniaMatchBot {
   ) {
     try {
       const target = groupId || this.targetGroupId;
+      if (!shouldAllowGroupReactionOrSticker(target)) return { success: false, error: "Grupo externo en captura silenciosa" };
       let targetJid = target;
       if (targetJid.endsWith('@c.us')) {
         targetJid = targetJid.replace('@c.us', '@s.whatsapp.net');
@@ -6938,6 +6879,7 @@ export class JaniaMatchBot {
   public async sendVoiceToGroup(text: string, groupId?: string, imagePath?: string, captionText?: string) {
     try {
       const target = groupId || this.targetGroupId;
+      if (!shouldAllowGroupReactionOrSticker(target)) return;
       let targetJid = target;
       if (targetJid.endsWith('@c.us')) {
         targetJid = targetJid.replace('@c.us', '@s.whatsapp.net');

@@ -17,6 +17,7 @@ import { sanitizeMatchPublicText } from "./dmListingAndMatchService";
 import { hasStrongRealEstateListingSignals } from "./heuristics";
 import { getGreetingByTime } from "../whatsapp-utils";
 import { hasRecentGroup1Publication, recordGroup1MatchAudit, type Group1MatchStatus } from "./group1MatchAuditService";
+import { GROUP1_REQUIREMENT_GUIDE } from "./group1PublishingGuide";
 
 export const GROUP1_WELCOME_BATCH_SIZE = 10;
 export const GROUP1_WELCOME_SESSION_KEY = "group1_welcome_batch_v1";
@@ -175,6 +176,10 @@ export function classifyGroup1DirectMentionIntent(text: string): Group1MentionIn
     return "MUTE_NOTIFICATIONS_HELP";
   }
 
+  if (/\bc[oó]mo\s+(?:publico|publicar|se\s+publica|subo|registro|registrar)\b/i.test(lower)) {
+    return "GROUP_RULES_AND_GUIDE";
+  }
+
   if (
     /\b(?:40\s*\/\s*20\s*\/\s*40|50\s*\/\s*50|80\s*\/\s*20|comisi[oó]n|comisiones|honorarios|colegaje|puntas?|porcentaje|alianza\s+con\s+vecy|inmuebles?\s+directos?\s+de\s+vecy|propiedad\s+directa)\b/i.test(
       lower,
@@ -192,7 +197,7 @@ export function classifyGroup1DirectMentionIntent(text: string): Group1MentionIn
   }
 
   if (
-    /\b(?:reglas|reglamento|c[oó]mo\s+funciona\s+(?:el\s+grupo|jania|esto)|c[oó]mo\s+publico|como\s+publico|c[oó]mo\s+subo|como\s+subo|qu[eé]\s+se\s+puede\s+publicar|15\s+d[ií]as|tiendas?\s+web|p[aá]gina\s+web|vecygroup|beneficios\s+del\s+grupo|permutas?|opci[oó]n\s+de\s+compra)\b/i.test(
+    /\b(?:reglas|reglamento|c[oó]mo\s+funciona\s+(?:el\s+grupo|jania|esto)|qu[eé]\s+se\s+puede\s+publicar|15\s+d[ií]as|tiendas?\s+web|p[aá]gina\s+web|vecygroup|beneficios\s+del\s+grupo|permutas?|opci[oó]n\s+de\s+compra)\b/i.test(
       lower,
     )
   ) {
@@ -273,7 +278,9 @@ export function buildGroup1DeterministicMentionReply(
       `📋 *GUÍA OFICIAL — ${VECY_OFFICIAL_GROUPS.grupo1.name}* 📋\n\n` +
       `Hola ${mentionText} 👋🏻, así funciona este grupo administrado *24/7 por JanIA*:\n\n` +
       `✅ *Qué sí puedes publicar:* Ofertas, Demandas, Permutas y Arriendos con opción de compra en Colombia (texto completo, flyers o videos acompañados de datos y condiciones).\n` +
-      `⏳ *Vigencia estricta de 15 días:* Todo sube automático a https://vecygroup.com/ofertas y https://vecygroup.com/demandas con stock real de máximo 15 días.\n` +
+      `⏳ Los avisos registrados pueden participar en el cotejo durante su vigencia. La publicación en las tiendas web depende de la ficha y de sus condiciones de publicación.\n` +
+      `\n${GROUP1_REQUIREMENT_GUIDE}\n\n` +
+      `Si hay un dato que no pude confirmar, podemos revisar la ficha paso a paso en mi chat privado o en la consola de VECY.\n\n` +
       `🎯 *Alertas de MATCH 24/7:* Si hay coincidencia ≥ 85%, te etiqueto con el código *#M...* para que escribas a *Eduardo o Jani (${OFFICIAL_BROKER_PHONE_DISPLAY})*.\n` +
       `🔎 *Buscador instantáneo:* Etiqueta a *@JanIA* y dime qué inmueble viste (zona, tipo o precio) para darte el código.\n` +
       `🤝 *Esquema:* *40/20/40* en alianzas y cruces colaborativos | *50/50* en propiedades directas propias de VECY.\n` +

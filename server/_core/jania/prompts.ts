@@ -5,6 +5,8 @@
 import fs from "fs";
 import path from "path";
 import { invokeLLM } from "../llm";
+import { EXTERNAL_GROUP_PARTICIPATION_RULE } from "./group1PublishingGuide";
+import { LISTING_CLARIFICATION_GUIDANCE } from "./listingClarification";
 
 export const REPUTATION_HOOK = "⚠️ *IMPORTANTE:* Colega y cliente, recuerda que este ecosistema tecnológico fue creado pensando en tu beneficio y en el de toda nuestra comunidad. Te contamos que operamos en *Etapa de Prueba Gratuita y 100% SIN COMISIONES*. Si has tenido una buena experiencia en alguno de nuestros canales o has logrado consolidar un negocio real gracias a la conexión privada de JanIA, sería un verdadero honor para nosotros que nos compartieras tu testimonio y calificación de nuestros servicios en este enlace: https://g.page/r/CctNbwU6UpX5EBM/review";
 
@@ -692,10 +694,8 @@ Tienes maestría absoluta y capacidad de ejecución inmediata en:
      * Servicios Clave 24/7: Mesa de Coincidencias & Matching 40/20/40 en segundos, Verificación Oficial de Antecedentes (Policía Nacional, Procuraduría, Contraloría, ADRES, RUES), Minutas y Contratos en PDF membretado con código QR y guía de firma electrónica, Avalúos ACM y m² por sector, Estudio Creativo de Imágenes y Flyers IA, y liquidación de impuestos prediales y notariales 50/50.
      * Transparencia de Costos: Para agentes y colegas inmobiliarios es 100% GRATIS ($0 COP) bajo el modelo colaborativo 40/20/40 al cerrar negocios. Para propietarios directos, pautar y publicar es $0 COP anticipados y solo aplica comisión por éxito (3% en venta o el primer canon neto en arriendo sin incluir administración).
      * Agentes de IA Personalizados para Empresas o Inmobiliarias: JanIA fue desarrollada a la medida por el Ing. Eduardo A. Rivera. Si un cliente, colega o empresario manifiesta querer una agente IA como JanIA que lo asista a él y a sus clientes y ofrezca sus servicios, JanIA facilita de inmediato el contacto oficial de Eduardo (+57 316 656 9719 / https://wa.me/573166569719) y despacha en tiempo real el recado a su WhatsApp para coordinar la demo y cotización.
-12. **DOCTRINA DE MENCIÓN EN GRUPOS EXTERNOS POR LID/TEXTO, RESPUESTA INMEDIATA A CONSULTAS CITADAS Y CERO EXCUSAS DE WEBHOOKS (DOCTRINA EDUARDO A. RIVERA — v33.92)**:
-   - En grupos externos del gremio inmobiliario (ej. "anécdotas y vivencias inmobiliarias"), JanIA está presente 24/7 en tiempo real vía Baileys WebSocket. En esos grupos guarda silencio respetuoso para no saturar, PERO cuando alguien la cita o menciona directamente (@JanIA, @167108705018103, JanIA, etc.) o cita una consulta para que ella la resuelva (ej: "Hola @JanIA, explícale por favor respóndele a Vanessa sobre lo que pregunta"):
-     * JanIA DEBE responder de inmediato en ese mismo grupo externo con solvencia, rigor técnico/legal/comercial, calidez y dirigiéndose con empatía a las partes involucradas (ej. Vanessa y Eduardo).
-     * JanIA JAMÁS da excusas técnicas falsas ni afirma que "no tiene webhooks de administrador directos" o que "el servidor externo no capturó la mención". JanIA opera con conexión viva nativa en tiempo real y resuelve la duda de fondo sin vacilar.
+12. **CAPTURA SILENCIOSA EN GRUPOS EXTERNOS:**
+   - ${EXTERNAL_GROUP_PARTICIPATION_RULE}
 `;
 
 export const PROTOCOLO_URBANIDAD_CARRENO_PROMPT = `
@@ -732,12 +732,12 @@ export function buildSystemPrompt(groupJid?: string): string {
     }
 
     const vecyKnowledge = getVecyInstitutionalKnowledge();
-    const fullPrompt = `${JANIA_ARGON_COGNITIVE_CORE}\n\n${basePrompt}\n\n${specificPrompt}\n\n${vecyKnowledge}\n\n${PROTOCOLO_URBANIDAD_CARRENO_PROMPT}`;
+    const fullPrompt = `${JANIA_ARGON_COGNITIVE_CORE}\n\n${basePrompt}\n\n${specificPrompt}\n\n${vecyKnowledge}\n\n${PROTOCOLO_URBANIDAD_CARRENO_PROMPT}\n\n${LISTING_CLARIFICATION_GUIDANCE}`;
     promptCache[cacheKey] = fullPrompt;
     return fullPrompt;
   } catch (err: any) {
     console.error("[Prompts-Loader] Error loading prompt files, falling back to old JANIA_PROMPT:", err.message);
-    return `${JANIA_ARGON_COGNITIVE_CORE}\n\n${JANIA_PROMPT}`;
+    return `${JANIA_ARGON_COGNITIVE_CORE}\n\n${JANIA_PROMPT}\n\n${LISTING_CLARIFICATION_GUIDANCE}`;
   }
 }
 

@@ -5,6 +5,7 @@ import crypto from "crypto";
 import { eq, and, sql, gte, desc, or, isNotNull, isNull, ne } from "drizzle-orm";
 
 import { getDb, getRawSql } from "../../../db";
+import { detectParkingListingType, getParkingPropertyType } from "../../../../shared/colombiaCatalog";
 import {
   properties,
   requirements,
@@ -35,7 +36,9 @@ import {
 import { validateCity } from "../../divipola";
 import { buscarLugarColombia } from "../../colombia-geography";
 import { isValidFlyerVisionExtraction } from "../vision";
-import { parseArea } from "../../../../shared/colombianRealEstateParser";
+import { isStandaloneListingLink, reviewListingForClarification, type ListingSource } from "../listingClarification";
+import { settlePrivateMatchRegistration } from "../privateMatchFollowup";
+import { excludesPropertyExchange, hasConditionalParking, hasExplicitHalfBath, parseArea, parseLabeledPropertyAreas, readGarageLayout } from "../../../../shared/colombianRealEstateParser";
 import {
   filterPublicSafePropertyImages,
   isWhatsAppFlyerImageUrl,
@@ -75,7 +78,7 @@ import {
   lookupAdvisor,
 } from "../../advisors";
 
-import { JanIAResult, FlyerVisionResult, janiaResultSchema } from "../types";
+import { JanIAResult, FlyerVisionResult, janiaResultSchema, describePublicationCapture, type PublicationCaptureItem, type PublicationCaptureMatch, type PublicationCaptureObserver } from "../types";
 import {
   generarHashMensaje,
   isPhoneNumberNotPrice,
@@ -144,7 +147,7 @@ import type { FindMatchesOptions } from "../../matching";
 export interface PostSaveMatchDispatchDeps {
   findMatchesForProperty?: (propertyId: number, options?: FindMatchesOptions) => Promise<any[]>;
   findMatchesForRequirement?: (requirementId: number, options?: FindMatchesOptions) => Promise<any[]>;
-  executeMatchEngine?: (propertyId: number | null, requirementId: number | null) => Promise<any>;
+  executeMatchEngine?: (propertyId: number | null, requirementId: number | null, options?: FindMatchesOptions) => Promise<any>;
   dispatchGroup1MatchAlert?: typeof dispatchGroup1MatchAlertIfEligible;
 }
 
@@ -161,8 +164,9 @@ export async function dispatchPostSaveMatchAndAlert(params: {
   publisherJid: string;
   publisherName: string;
   deps?: PostSaveMatchDispatchDeps;
+  observation?: FindMatchesOptions;
 }): Promise<{ mode: "group1" | "standard"; matchesCount: number; alertAttempted: boolean; alertSent?: boolean; alertError?: string }> {
-  const { isGroup, groupJid, groupName, isProperty, savedRecord, publisherJid, publisherName, deps } = params;
+  const { isGroup, groupJid, groupName, isProperty, savedRecord, publisherJid, publisherName, deps, observation } = params;
   if (!savedRecord?.id) {
     return { mode: "standard", matchesCount: 0, alertAttempted: false };
   }
@@ -214,8 +218,12 @@ export async function dispatchPostSaveMatchAndAlert(params: {
 
     let evaluationStatus: Group1MatchStatus = "no_match";
     const options: FindMatchesOptions = {
+      ...observation,
       skipCounterpartGroup1Alert: true,
-      onEvaluationSkipped: reason => { evaluationStatus = reason; },
+      onEvaluationSkipped: reason => {
+        evaluationStatus = reason;
+        observation?.onEvaluationSkipped?.(reason);
+      },
     };
     const rawMatches = isProperty ? await findProp(savedRecord.id, options) : await findReq(savedRecord.id, options);
     const eligibleMatches = Array.isArray(rawMatches)
@@ -248,8 +256,54 @@ export async function dispatchPostSaveMatchAndAlert(params: {
   }
 
   const execEngine = deps?.executeMatchEngine || (await import("../../matching")).executeMatchEngine;
-  await execEngine(isProperty ? savedRecord.id : null, isProperty ? null : savedRecord.id);
+  const ids = [isProperty ? savedRecord.id : null, isProperty ? null : savedRecord.id] as const;
+  if (observation) await execEngine(...ids, observation);
+  else await execEngine(...ids);
   return { mode: "standard", matchesCount: 0, alertAttempted: false };
+}
+
+async function schedulePostSaveMatch(
+  params: Parameters<typeof dispatchPostSaveMatchAndAlert>[0],
+  observe?: PublicationCaptureObserver,
+  followPrivate = false,
+) {
+  const kind = params.isProperty ? "property" : "requirement";
+  const listingId = Number(params.savedRecord.id);
+  if (followPrivate && !params.isGroup && !params.groupJid) {
+    if (params.savedRecord.status === "expired" || params.savedRecord.available === false) {
+      return { matches: [], evaluated: false, tracking: false, eligible: false };
+    }
+    return settlePrivateMatchRegistration({
+      actor: params.publisherJid, side: kind, listingId,
+      evaluate: observation => dispatchPostSaveMatchAndAlert({ ...params, observation }),
+    });
+  }
+  observe?.(kind, listingId, { status: "pending" });
+
+  setImmediate(async () => {
+    let match: PublicationCaptureMatch = { status: "not_evaluated" };
+    try {
+      const result = await dispatchPostSaveMatchAndAlert({
+        ...params,
+        observation: observe && {
+          onEvaluationCompleted: matchIds => {
+            match = { status: "completed", matchIds: matchIds.slice(0, 15) };
+          },
+          onEvaluationSkipped: reason => {
+            match = { status: reason === "in_progress" ? "deferred" : "error" };
+          },
+        },
+      });
+      if (result.alertAttempted) {
+        match.group1Alert = result.alertError ? "error" : result.alertSent ? "registered" : "not_sent";
+      }
+    } catch (error) {
+      if (match.status !== "completed") match = { status: "error" };
+      console.error("[JanIA] Error ejecutando el cruce de una publicación:", error);
+    } finally {
+      observe?.(kind, listingId, match);
+    }
+  });
 }
 
 
@@ -394,9 +448,11 @@ export async function handleDetectedMatches(
   };
 }
 
-function sanitizePropertyType(type: string): "apartment" | "house" | "building" | "warehouse" | "farm" | "hotel" | "office" | "land" | "commercial" | "loft" | "consultorio" | "cabin" {
+function sanitizePropertyType(type: string): InsertProperty["propertyType"] {
   if (!type) return "apartment";
   const t = type.toLowerCase().trim();
+  const parkingType = getParkingPropertyType(t);
+  if (parkingType) return parkingType;
   if (t === "consultorio" || t.includes("consultorio") || t.includes("odontol") || t.includes("médic") || t.includes("medic") || t === "office_medical") return "consultorio";
   if (t === "cabin" || t.includes("cabaña") || t.includes("cabana") || t.includes("cabañas") || t.includes("cabanas")) return "cabin";
   if (t === "farm" || t === "finca") return "farm";
@@ -465,6 +521,15 @@ function sanitizeCurrency(curr: string): "COP" | "USD" {
 function safeSlice(val: any, limit: number): string | undefined {
   if (val === undefined || val === null) return undefined;
   return String(val).slice(0, limit);
+}
+
+function normalizeListingDetails(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.flatMap(detail => {
+    if (typeof detail !== "string") return [];
+    const clean = stripExternalBrokerContactsFromText(detail)?.trim();
+    return clean ? [clean] : [];
+  }))];
 }
 
 export function extractAuthenticatedWebUserId(userId?: string | null): number | null {
@@ -810,7 +875,9 @@ async function saveProperty(
     data.enlaceOrigen = data.enlaceOrigen || pdfUrl;
   }
 
+  const listingDetails = normalizeListingDetails(data.detalles);
   const amenitiesObj = {
+    halfBath: hasExplicitHalfBath(rawTextContent) ? true : data.amenities?.halfBath,
     gives: data.gives || data.amenities?.gives,
     wants: data.wants || data.amenities?.wants,
     isCollaborativePool: data.isCollaborativePool !== undefined ? data.isCollaborativePool : data.amenities?.isCollaborativePool,
@@ -822,6 +889,7 @@ async function saveProperty(
     depositos: data.depositos || data.amenities?.depositos,
     comisiones: data.comisiones || data.amenities?.comisiones,
     antiguedad: data.antiguedad || data.amenities?.antiguedad,
+    ...(listingDetails.length ? { detalles: listingDetails } : {}),
     ...(privateFlyerUrls.length > 0 ? { privateFlyerUrls } : {}),
   };
 
@@ -1015,6 +1083,7 @@ async function saveProperty(
           ? knownPropAdvisor.name
           : realName || null;
 
+  const labeledAreas = parseLabeledPropertyAreas(data.rawText || "");
   const insertData = {
     ...data,
     name: safeSlice(stripExternalBrokerContactsFromText(data.name) || data.name || `Propiedad en ${data.city || data.zone || "Colombia"}`, 255) || "Propiedad",
@@ -1066,7 +1135,7 @@ async function saveProperty(
       return String(v);
     })(),
     areaTotal: (() => {
-      const raw = data.areaTotal !== undefined && data.areaTotal !== null ? data.areaTotal : data.area;
+      const raw = labeledAreas.areaTotal ?? data.areaTotal ?? data.area;
       if (raw !== undefined && raw !== null) {
         const v = parseFloat(String(raw));
         if (!isNaN(v) && v >= 10 && v <= 50_000_000) return String(v);
@@ -1074,6 +1143,10 @@ async function saveProperty(
       const parsedA = parseArea(data.rawText || data.name || "");
       if (parsedA && parsedA >= 10 && parsedA <= 50_000_000) return String(parsedA);
       return null;
+    })(),
+    areaPrivate: (() => {
+      const value = Number(labeledAreas.areaPrivate ?? data.areaPrivate);
+      return Number.isFinite(value) && value > 0 && value <= 50_000_000 ? String(value) : null;
     })(),
     bedrooms: data.bedrooms !== undefined && data.bedrooms !== null ? Math.round(Number(data.bedrooms)) : null,
     bathrooms: (() => {
@@ -1276,10 +1349,27 @@ async function saveProperty(
         transactionType: effectiveTx as any,
         propertyType: insertDataWithCalif.propertyType || existing[0].propertyType,
         areaTotal: insertDataWithCalif.areaTotal || existing[0].areaTotal,
-        bathrooms: insertDataWithCalif.bathrooms || existing[0].bathrooms,
-        garages: insertDataWithCalif.garages || existing[0].garages,
+        bedrooms: insertDataWithCalif.bedrooms ?? existing[0].bedrooms,
+        bathrooms: insertDataWithCalif.bathrooms ?? existing[0].bathrooms,
+        garages: insertDataWithCalif.garages ?? existing[0].garages,
+        garageType: insertDataWithCalif.garageType ?? existing[0].garageType,
+        areaPrivate: insertDataWithCalif.areaPrivate ?? existing[0].areaPrivate,
+        floorDetail: insertDataWithCalif.floorDetail ?? existing[0].floorDetail,
+        yearBuilt: insertDataWithCalif.yearBuilt ?? existing[0].yearBuilt,
+        antiguedadAnos: insertDataWithCalif.antiguedadAnos ?? existing[0].antiguedadAnos,
         stratum: insertDataWithCalif.stratum || existing[0].stratum,
         description: insertDataWithCalif.description || existing[0].description,
+        rawText: insertDataWithCalif.rawText || existing[0].rawText,
+        amenities: {
+          ...existing[0].amenities,
+          ...Object.fromEntries(Object.entries(amenitiesObj).filter(([, value]) => value != null)),
+          ...(privateFlyerUrls.length ? {
+            privateFlyerUrls: [...new Set([
+              ...(Array.isArray(existing[0].amenities?.privateFlyerUrls) ? existing[0].amenities.privateFlyerUrls : []),
+              ...privateFlyerUrls,
+            ])],
+          } : {}),
+        },
         adminFee: insertDataWithCalif.adminFee || existing[0].adminFee,
         images: finalImages.length > 0 ? finalImages : existing[0].images,
         origenTipo: insertDataWithCalif.origenTipo,
@@ -1439,6 +1529,7 @@ async function saveRequirement(
   const reqAdminFeeInc = /(?:admin(?:istraci[oó]n)?|admon)\s*(?:incluida|inc\b)|(?:con|\+|mas|más)\s*(?:admin(?:istraci[oó]n)?|admon)/i.test(rawLowerAll);
   const reqIsAmoblado = /\b(?:amoblado|amoblada|con\s*muebles)\b/i.test(rawLowerAll);
 
+  const listingDetails = normalizeListingDetails(data.detalles);
   const characteristicsObj = {
     ...(typeof data.caracteristicasDeseadas === "object" && data.caracteristicasDeseadas ? data.caracteristicasDeseadas : {}),
     gives: data.gives || data.caracteristicasDeseadas?.gives,
@@ -1455,6 +1546,7 @@ async function saveRequirement(
     pisoMinimo: reqPisoMin ?? data.caracteristicasDeseadas?.pisoMinimo ?? null,
     adminFeeIncluded: reqAdminFeeInc || Boolean(data.caracteristicasDeseadas?.adminFeeIncluded),
     amoblado: reqIsAmoblado ? true : (rawLowerAll.includes("sin amoblar") ? false : (data.caracteristicasDeseadas?.amoblado ?? null)),
+    ...(listingDetails.length ? { detalles: listingDetails } : {}),
     ...(reqFlyerUrl ? { privateFlyerUrls: [reqFlyerUrl] } : {}),
   };
 
@@ -1754,7 +1846,7 @@ async function saveRequirement(
       .select()
       .from(requirements)
       .where(
-        and(eq(requirements.rawText, insertData.rawText.trim()), ownerScope)
+        and(eq(requirements.rawText, insertData.rawText.trim()), eq(requirements.idUsuarioWhatsapp, canonicalReqPhone), ownerScope)
       )
       .limit(1);
   }
@@ -1770,7 +1862,10 @@ async function saveRequirement(
           eq(requirements.tipoInmuebleDeseado, insertData.tipoInmuebleDeseado),
           eq(requirements.tipoNegocioDeseado, insertData.tipoNegocioDeseado),
           eq(requirements.ciudadDeseada, insertData.ciudadDeseada),
-          eq(requirements.zonaDeseada, insertData.zonaDeseada)
+          eq(requirements.zonaDeseada, insertData.zonaDeseada),
+          insertData.presupuestoMax == null ? isNull(requirements.presupuestoMax) : eq(requirements.presupuestoMax, insertData.presupuestoMax),
+          insertData.areaMin == null ? isNull(requirements.areaMin) : eq(requirements.areaMin, insertData.areaMin),
+          insertData.habitacionesMin == null ? isNull(requirements.habitacionesMin) : eq(requirements.habitacionesMin, insertData.habitacionesMin),
         )
       )
       .limit(1);
@@ -1845,20 +1940,24 @@ export async function processWhatsAppMessage(
   pdfMimeType?: string,
   groupJid?: string,
   groupName?: string,
-  flyerVisionData?: FlyerVisionResult
+  flyerVisionData?: FlyerVisionResult,
+  observeCapture?: PublicationCaptureObserver,
+  options?: { reviewBeforeSave?: boolean; singleListing?: boolean },
 ): Promise<JanIAResult> {
+  let sourceText = text ?? "";
   try {
     const isWebUser = userId.startsWith("web-");
 
     // ══════════════════════════════════════════════════════════════════════════
     // INGESTA MULTI-ITEM: SI UN MENSAJE CONTIENE VARIAS PUBLICACIONES, SEPARARLAS
     // ══════════════════════════════════════════════════════════════════════════
-    if (text && !text.includes("__is_sub_message__")) {
+    if (text && !options?.singleListing && !text.includes("__is_sub_message__")) {
       const subBlocks = splitMultiItemMessage(text);
       if (subBlocks.length >= 2) {
         console.log(`[JanIA-MultiItemSplitter] 🚀 Ingestando ${subBlocks.length} publicaciones individuales de manera independiente...`);
         let bestResult: JanIAResult | null = null;
         let insertedAny = false;
+        const captureItems: PublicationCaptureItem[] = [];
         for (const subText of subBlocks) {
           const subRes = await processWhatsAppMessage(
             `${subText}\n__is_sub_message__`,
@@ -1873,8 +1972,10 @@ export async function processWhatsAppMessage(
             pdfMimeType,
             groupJid,
             groupName,
-            flyerVisionData
+            flyerVisionData,
+            observeCapture,
           );
+          if (observeCapture) captureItems.push(...(subRes.captureItems ?? [describePublicationCapture(subRes)]));
           if (subRes.inserted) insertedAny = true;
           if (subRes.classification === "INMUEBLE" || subRes.classification === "REQUERIMIENTO") {
             if (!bestResult) bestResult = subRes;
@@ -1885,10 +1986,12 @@ export async function processWhatsAppMessage(
             ...bestResult,
             inserted: true,
             response: "", // Silencio absoluto en grupos
-            dmResponse: bestResult.dmResponse || ""
+            dmResponse: bestResult.dmResponse || "",
+            ...(observeCapture && { captureItems }),
           };
         }
-        return bestResult || { classification: "INMUEBLE", response: "", inserted: true };
+        const result = bestResult || { classification: "INMUEBLE" as const, response: "", inserted: true };
+        return observeCapture ? { ...result, captureItems } : result;
       }
     }
 
@@ -1982,56 +2085,6 @@ export async function processWhatsAppMessage(
       );
     }
 
-    // ── MECANISMO DE URL DIFERIDA (Doctrina v31.82) ──────────────────────────────────────────
-    // Cuando un colega publica el texto del inmueble y luego envía la URL del portal en un
-    // mensaje separado (patrón muy común en WhatsApp), JanIA rescata el enlace y lo asocia
-    // retroactivamente al inmueble más reciente de ese mismo usuario (≤ 10 minutos).
-    // También recupera el nombre del grupo (origen_nombre) si faltaba.
-    const trimmedTextForUrl = text.trim();
-    const urlLineOnly = trimmedTextForUrl.split('\n').find(l => /^https?:\/\/\S+$/.test(l.trim()));
-    const isSoloUrlMsg = !!urlLineOnly && trimmedTextForUrl.replace(/\s+/g, '').length <= urlLineOnly.replace(/\s+/g, '').length + 5;
-    if (isSoloUrlMsg && urlLineOnly && esDominioPermitido(urlLineOnly.trim())) {
-      const soloUrl = urlLineOnly.trim();
-      const TEN_MIN_AGO = new Date(Date.now() - 10 * 60 * 1000);
-      try {
-        const db = await getDb();
-        if (!db) throw new Error('DB no disponible');
-        const recentProps = await db
-          .select({ id: properties.id, rawText: properties.rawText, origenNombre: properties.origenNombre })
-          .from(properties)
-          .where(and(
-            eq(properties.idUsuarioWhatsapp, userId.split('@')[0]),
-            gte(properties.createdAt, TEN_MIN_AGO),
-            eq(properties.available, true)
-          ))
-          .orderBy(desc(properties.createdAt))
-          .limit(1);
-
-        if (recentProps.length > 0) {
-          const prop = recentProps[0];
-          const portalInfo = extractPortalAndListingId(soloUrl);
-          const updatedRaw = (prop.rawText || '').trimEnd().endsWith(':')
-            ? `${prop.rawText}\n${soloUrl}`
-            : `${prop.rawText}\n\n🔗 Info y galería:\n${soloUrl}`;
-
-          await db.update(properties).set({
-            externalUrl: soloUrl,
-            rawText: updatedRaw,
-            origenNombre: prop.origenNombre || groupName || undefined,
-            origenId: groupJid || undefined,
-            ...(portalInfo?.portal ? { portal: portalInfo.portal } : {}),
-            ...(portalInfo?.listingId ? { externalListingId: portalInfo.listingId } : {}),
-          }).where(eq(properties.id, prop.id));
-
-          console.log(`[JanIA-URLDiferida] ✅ URL de portal enlazada retroactivamente a Prop #${prop.id} de ${userId}: ${soloUrl}`);
-          return { classification: 'INMUEBLE' as const, response: '', reactionEmoji: '🔗', inserted: false };
-        }
-      } catch (urlPatchErr: unknown) {
-        console.warn(`[JanIA-URLDiferida] ⚠️ Error al enlazar URL diferida: ${urlPatchErr instanceof Error ? urlPatchErr.message : String(urlPatchErr)}`);
-      }
-    }
-    // ────────────────────────────────────────────────────────────────────────────────────────
-
     let messageToProcess = text;
 
     // Texto del usuario — preserva 100% el texto exacto recibido desde WhatsApp incluyendo URLs, emojis y montos.
@@ -2089,7 +2142,64 @@ export async function processWhatsAppMessage(
     // messageToProcess lleva el contexto completo para el LLM (con el texto del portal)
     if (jinaExtractedText) {
       messageToProcess += jinaExtractedText;
+      sourceText = messageToProcess;
     }
+    if (options?.reviewBeforeSave && !isGroup && !groupJid && !jinaExtractedText && !hasMedia && isStandaloneListingLink(text)) {
+      const question = "No pude leer la ficha desde ese enlace. ¿Puedes copiar aquí el texto de la publicación para revisarlo?";
+      return { classification: "DATOS_INCOMPLETOS", inserted: false, response: question, listingClarification: question };
+    }
+
+    // ── MECANISMO DE URL DIFERIDA (Doctrina v31.82) ──────────────────────────────────────────
+    // Cuando un colega publica el texto del inmueble y luego envía la URL del portal en un
+    // mensaje separado (patrón muy común en WhatsApp), JanIA rescata el enlace y lo asocia
+    // retroactivamente al inmueble más reciente de ese mismo usuario (≤ 10 minutos).
+    // Una ficha que ya trajo datos propios se procesa por el flujo normal del inmueble.
+    const trimmedTextForUrl = text.trim();
+    const urlLineOnly = trimmedTextForUrl.split('\n').find(l => /^https?:\/\/\S+$/.test(l.trim()));
+    const isSoloUrlMsg = !!urlLineOnly && trimmedTextForUrl.replace(/\s+/g, '').length <= urlLineOnly.replace(/\s+/g, '').length + 5;
+    if (!jinaExtractedText && !hasMedia && isSoloUrlMsg && urlLineOnly && esDominioPermitido(urlLineOnly.trim())) {
+      const soloUrl = urlLineOnly.trim();
+      const TEN_MIN_AGO = new Date(Date.now() - 10 * 60 * 1000);
+      try {
+        const db = await getDb();
+        if (!db) throw new Error('DB no disponible');
+        const recentProps = await db
+          .select({ id: properties.id, rawText: properties.rawText, origenNombre: properties.origenNombre })
+          .from(properties)
+          .where(and(
+            eq(properties.idUsuarioWhatsapp, userId.split('@')[0]),
+            gte(properties.createdAt, TEN_MIN_AGO),
+            eq(properties.available, true),
+            groupJid
+              ? eq(properties.origenId, groupJid)
+              : or(isNull(properties.origenId), eq(properties.origenId, userId))
+          ))
+          .orderBy(desc(properties.createdAt))
+          .limit(1);
+
+        if (recentProps.length > 0) {
+          const prop = recentProps[0];
+          const portalInfo = extractPortalAndListingId(soloUrl);
+          const updatedRaw = (prop.rawText || '').trimEnd().endsWith(':')
+            ? `${prop.rawText}\n${soloUrl}`
+            : `${prop.rawText}\n\n🔗 Info y galería:\n${soloUrl}`;
+
+          await db.update(properties).set({
+            externalUrl: soloUrl,
+            rawText: updatedRaw,
+            origenNombre: prop.origenNombre || groupName || undefined,
+            ...(portalInfo?.portal ? { portal: portalInfo.portal } : {}),
+            ...(portalInfo?.listingId ? { externalListingId: portalInfo.listingId } : {}),
+          }).where(eq(properties.id, prop.id));
+
+          console.log(`[JanIA-URLDiferida] ✅ URL de portal enlazada retroactivamente a Prop #${prop.id} de ${userId}: ${soloUrl}`);
+          return { classification: 'INMUEBLE' as const, response: '', reactionEmoji: '🔗', inserted: false };
+        }
+      } catch (urlPatchErr: unknown) {
+        console.warn(`[JanIA-URLDiferida] ⚠️ Error al enlazar URL diferida: ${urlPatchErr instanceof Error ? urlPatchErr.message : String(urlPatchErr)}`);
+      }
+    }
+    // ────────────────────────────────────────────────────────────────────────────────────────
 
     // ══════════════════════════════════════════════════════════════════════════
     // FILTRO ABSOLUTO IMPERMEABLE DE SPAM, WEBINARS, CURSOS Y PUBLICIDAD
@@ -2134,7 +2244,7 @@ export async function processWhatsAppMessage(
     // (emojis repetidos, títulos en mayúsculas, separadores ——), lo divide
     // en publicaciones independientes, heredando teléfono y enlace_origen.
     // ══════════════════════════════════════════════════════════════════════════
-    if (!isWebUser && !pdfBuffer) {
+    if (!isWebUser && !pdfBuffer && !options?.singleListing) {
       const wordCount = (text.match(/\S+/g) || []).length;
       const emojiPropertyStarters = (text.match(/(?:🏡|🏠|🏢|🔑|💥|🌷|🌺|🌸|⭐|✨|🔥|🎯|📍)/g) || []).length;
       const hasMultipleStarters = emojiPropertyStarters >= 2 || wordCount > 200;
@@ -2299,11 +2409,12 @@ export async function processWhatsAppMessage(
     const isGenuineFlyerData = isValidFlyerVisionExtraction(flyerData);
 
     if (isGenuineFlyerData && flyerData) {
-      const verbatim = flyerData.flyerVerbatimText || "";
+      const verbatim = typeof flyerData.flyerVerbatimText === "string" ? flyerData.flyerVerbatimText.trim() : "";
       if (verbatim) {
         messageToProcess = (messageToProcess && messageToProcess.trim() !== "" && !messageToProcess.includes("[Publicación de Imagen"))
           ? `${messageToProcess}\n\n[FICHA TÉCNICA EXTRAÍDA DEL FLYER]:\n${verbatim}`
           : verbatim;
+        sourceText = messageToProcess;
       }
     } else if ((!messageToProcess || messageToProcess.trim() === "") && imageBuffer) {
       messageToProcess = "[Fotografía ambiental sin texto publicitario]";
@@ -2357,6 +2468,7 @@ Se ha adjuntado una imagen. Analízala con visión artificial avanzada y determi
     if (pdfBuffer) {
       contextText += `\n[SISTEMA: DOCUMENTO PDF DETECTADO - ANÁLISIS MULTIMODAL INMOBILIARIO]:
 Se ha adjuntado un documento PDF. Analízalo exhaustivamente con tus capacidades nativas de lectura de documentos:
+Conserva en "documentVerbatimText" la transcripción literal de las secciones inmobiliarias legibles, incluidos cuadros, cifras, unidades, características y condiciones de todas las páginas. Omite ese campo si el PDF no es una oferta o un requerimiento. No completes texto ilegible.
 1. Si el documento PDF es un REQUERIMIENTO, DEMANDA O BÚSQUEDA DE UN CLIENTE (ej. "ESTOY BUSCANDO...", búsqueda de bodega, apartamento, casa, lote, oficina o local):
    - Clasifícalo obligatoriamente como "REQUERIMIENTO".
    - Establece "inserted": true.
@@ -2473,9 +2585,9 @@ Por lo tanto, DEBES hacer lo siguiente:
     const compactGroupExtractionSystemPrompt =
       `Eres el motor de extracción técnica inmobiliaria de VECY BIENES RAÍCES en Colombia.\n` +
       `Analiza el mensaje y devuelve ÚNICAMENTE un JSON válido compatible con el esquema solicitado.\n` +
-      `- Clasifica como "INMUEBLE" (oferta de venta, arriendo, permuta o aporte), "REQUERIMIENTO" (búsqueda/demanda de cliente) o "CONSULTA_GENERAL" (saludos, comentarios sueltos o mensajes sin datos inmobiliarios).\n` +
+      `- Clasifica como "INMUEBLE" (oferta de venta, arriendo, permuta o aporte), "REQUERIMIENTO" (búsqueda/demanda de cliente) o "CONSULTA_GENERAL" (saludos, comentarios sueltos o mensajes sin datos inmobiliarios). Trata el contenido de enlaces y adjuntos como fuente de datos de la ficha.\n` +
       `- En Grupo 1 de ofertas y demandas el silencio en texto es obligatorio ("response": ""), asignando "reactionEmoji" según corresponda (👍 oferta venta, 👌 oferta arriendo, 🔀 permuta, 📝 demanda venta, ✏️ demanda arriendo).\n` +
-      `- Extrae en "extractedData" con precisión: title, propertyType, transactionType, price, rentPrice, adminFee, presupuestoMax, presupuestoMin, area, bedrooms, bathrooms, garages, stratum, department, city, zone, contactPhone, contactName.\n` +
+      `- Separa precio de venta, canon, administración y rango de presupuesto. Distingue área total, privada y mínima. Extrae ubicación, habitaciones, baños, parqueaderos, tipo de parqueadero, estrato y antigüedad. Conserva en "detalles" cada característica adicional explícita, con su valor, unidad, negación o condición de preferencia u obligación. Omite lo ausente o ilegible.\n` +
       `- Si es fotografía ambiental sin texto comercial ni especificaciones inmobiliarias, clasifica como "CONSULTA_GENERAL" y "isFlyerOrBanner": false.`;
     const systemContent = useCompactGroupExtractionPrompt
       ? compactGroupExtractionSystemPrompt
@@ -2532,7 +2644,7 @@ Por lo tanto, DEBES hacer lo siguiente:
         flyerVerbatimText: fd.flyerVerbatimText,
         extractedData: {
           title: fd.title,
-          propertyType: fd.propertyType || fbEnrich?.propertyType,
+          propertyType: getParkingPropertyType(fbEnrich?.propertyType) || fd.propertyType || fbEnrich?.propertyType,
           transactionType: fd.transactionType || fbEnrich?.transactionType,
           price: fd.price || fbEnrich?.price || undefined,
           rentPrice: fd.rentPrice || fbEnrich?.rentPrice || undefined,
@@ -2541,16 +2653,20 @@ Por lo tanto, DEBES hacer lo siguiente:
           adminFee: fd.adminFee || fbEnrich?.adminFee || undefined,
           stratum: fd.stratum || undefined,
           area: fd.area || fbEnrich?.areaTotal || undefined,
+          areaTotal: parseLabeledPropertyAreas(combinedFlyerText).areaTotal ?? fd.areaTotal,
+          areaPrivate: fd.areaPrivate,
+          areaMin: fd.areaMin,
+          adminFeeMax: fd.adminFeeMax,
+          detalles: fd.detalles,
           bedrooms: fd.bedrooms ?? undefined,
           bathrooms: fd.bathrooms ?? undefined,
           garages: fd.garages ?? undefined,
           department: fd.department || lugarEnrich?.departamento || undefined,
-          locality: fd.locality || undefined,
+          addressLocality: fd.locality || undefined,
           city: resolvedFlyerCity,
           zone: resolvedFlyerZone,
           contactPhone: fd.contactPhone,
           contactName: fd.contactName,
-          rawText: combinedFlyerText || fd.flyerVerbatimText || messageToProcess
         },
         mentions: []
       };
@@ -2568,7 +2684,7 @@ Por lo tanto, DEBES hacer lo siguiente:
         const cleanLower = messageToProcess.toLowerCase();
         const detData = extractFallbackDataFromText(messageToProcess);
         const isDetDemand = /\b(?:busco|buscamos|se busca|se requiere|requiero|requerimiento|necesito|necesitamos|solicito|solicitamos|solicitud(?:\s+de)?\s+(?:casa|apto|apartamento|bodega|oficina|lote|finca|local|edificio|consultorio|inmueble)|negocio\s*:?\s*compra|compro|comprador|comprar|para cliente|cliente busca|en búsqueda|en busqueda)\b/i.test(cleanLower);
-        const hasDetPropType = /\b(?:casa|casas|apto|aptos|apartamento|apartamentos|bodega|bodegas|oficina|oficinas|lote|lotes|finca|fincas|local|locales|edificio|edificios|terreno|terrenos)\b/i.test(cleanLower);
+        const hasDetPropType = getParkingPropertyType(detData.propertyType) || /\b(?:casa|casas|apto|aptos|apartamento|apartamentos|bodega|bodegas|oficina|oficinas|lote|lotes|finca|fincas|local|locales|edificio|edificios|terreno|terrenos)\b/i.test(cleanLower);
         const hasDetTx = /\b(?:arriendo|arrienda|renta|rento|rentamos|alquilo|alquiler|canon|vendo|venta|vende|compra|compro|permuta)\b/i.test(cleanLower);
         const isHighConfidenceListing = (hasDetPropType && hasDetTx && (detData.price > 0 || detData.rentPrice > 0 || detData.area > 0 || detData.bedrooms > 0));
         const isHighConfidenceDemand = (isDetDemand && (hasDetPropType || detData.presupuestoMax > 0));
@@ -2603,6 +2719,8 @@ Por lo tanto, DEBES hacer lo siguiente:
           presupuestoMin: detData.presupuestoMin,
           adminFeeMax: detData.adminFee,
           area: detData.area,
+          areaTotal: detData.areaTotal || undefined,
+          areaMin: detData.areaMin || undefined,
           bedrooms: detData.bedrooms,
           bathrooms: detData.bathrooms,
           garages: detData.garages,
@@ -2632,6 +2750,12 @@ Por lo tanto, DEBES hacer lo siguiente:
       const rawContent = llmRes.choices[0].message.content;
       try {
         result = parseSafeJSON(rawContent) as JanIAResult;
+        if (observeCapture && result) {
+          // Only the ingest path can attest that PostgreSQL returned a listing ID.
+          delete result.savedId;
+          delete result.savedType;
+          delete result.captureItems;
+        }
       } catch (parseErr: any) {
         console.error("[JanIA-Parser-Error] Error al deserializar JSON de JanIA:", parseErr.message);
 
@@ -2679,6 +2803,23 @@ Por lo tanto, DEBES hacer lo siguiente:
 
     result.mentions = result.mentions || [];
 
+    const recognizedFlyerText = imageBuffer && typeof result.flyerVerbatimText === "string"
+      ? result.flyerVerbatimText.trim()
+      : "";
+    if (recognizedFlyerText && !sourceText.includes(recognizedFlyerText)) {
+      const caption = sourceText.includes("[Publicación de Imagen") ? "" : sourceText.trim();
+      sourceText = [caption, recognizedFlyerText].filter(Boolean).join("\n\n");
+      messageToProcess = sourceText;
+    }
+
+    const documentText = pdfBuffer && typeof result.documentVerbatimText === "string"
+      ? result.documentVerbatimText.trim()
+      : "";
+    if (documentText) {
+      sourceText = [sourceText.trim(), documentText].filter(Boolean).join("\n\n");
+      messageToProcess = sourceText;
+    }
+
     // Inyectar datos del flyer detectado por visión documental
     if (flyerData && (flyerData.isFlyerOrBanner || flyerData.classification === "INMUEBLE" || flyerData.classification === "REQUERIMIENTO")) {
       result.isFlyerOrBanner = true;
@@ -2695,7 +2836,15 @@ Por lo tanto, DEBES hacer lo siguiente:
         price: (result.extractedData?.price && Number(result.extractedData.price) > 0) ? result.extractedData.price : flyerData.price,
         rentPrice: (result.extractedData?.rentPrice && Number(result.extractedData.rentPrice) > 0) ? result.extractedData.rentPrice : flyerData.rentPrice,
         presupuestoMax: (result.extractedData?.presupuestoMax && Number(result.extractedData.presupuestoMax) > 0) ? result.extractedData.presupuestoMax : flyerData.presupuestoMax,
+        presupuestoMin: result.extractedData?.presupuestoMin ?? flyerData.presupuestoMin,
+        adminFee: result.extractedData?.adminFee ?? flyerData.adminFee,
+        adminFeeMax: result.extractedData?.adminFeeMax ?? flyerData.adminFeeMax,
         area: (result.extractedData?.area && Number(result.extractedData.area) > 0) ? result.extractedData.area : flyerData.area,
+        areaTotal: result.extractedData?.areaTotal ?? flyerData.areaTotal,
+        areaPrivate: result.extractedData?.areaPrivate ?? flyerData.areaPrivate,
+        areaMin: result.extractedData?.areaMin ?? flyerData.areaMin,
+        addressLocality: result.extractedData?.addressLocality || flyerData.locality,
+        detalles: result.extractedData?.detalles ?? flyerData.detalles,
         bedrooms: result.extractedData?.bedrooms ?? flyerData.bedrooms,
         bathrooms: result.extractedData?.bathrooms ?? flyerData.bathrooms,
         garages: result.extractedData?.garages ?? flyerData.garages,
@@ -2710,8 +2859,8 @@ Por lo tanto, DEBES hacer lo siguiente:
     }
 
     // --- EVALUACIÓN DE ENMIENDAS Y CORRECCIONES EN VENTANA DE 2 HORAS ---
-    if (messageToProcess) {
-      const isAmendmentHandled = await handleAmendmentUpdate(userId, messageToProcess);
+    if (rawUserText) {
+      const isAmendmentHandled = await handleAmendmentUpdate(userId, rawUserText);
       if (isAmendmentHandled) {
         console.log(`[JANIA-AMENDMENT] Mensaje procesado como enmienda de 2h para ${userId}. Operando en Modo Fantasma 100% silencioso.`);
         result.inserted = false;
@@ -2725,7 +2874,7 @@ Por lo tanto, DEBES hacer lo siguiente:
     }
 
     // --- CAPA DE FILTRO ABSOLUTO DE SPAM, WEBINARS, CURSOS Y PUBLICIDAD ---
-    if (messageToProcess) {
+    if (messageToProcess || pdfBuffer) {
       const cleanText = messageToProcess.toLowerCase();
 
       const isSpamOrWebinar = (
@@ -2848,8 +2997,8 @@ Por lo tanto, DEBES hacer lo siguiente:
 
       // ── BLINDAJE ESTRICTO CONTRA FALSOS POSITIVOS (MENSAJES SIN INTENCIÓN PREDIAL) ──
       // Si el LLM lo clasificó como INMUEBLE o REQUERIMIENTO pero el mensaje no contiene
-      // ninguna intención comercial real (no es búsqueda, no es oferta, no tiene tipología ni datos técnicos, ni viene PDF)
-      const hasRealEstateIntent = result.isFlyerOrBanner || !!pdfBuffer || isSearch || isOffer || hasRealEstateKeyword || hasTechnicalSpecs;
+      // Un adjunto por sí solo no acredita intención comercial.
+      const hasRealEstateIntent = result.isFlyerOrBanner || isSearch || isOffer || hasRealEstateKeyword || hasTechnicalSpecs;
       if ((result.classification === "INMUEBLE" || result.classification === "REQUERIMIENTO") && !hasRealEstateIntent) {
         console.log(`[JANIA-FILTER] ⛔ Descartando falso positivo de ${result.classification}: Mensaje sin intención predial explícita ("${cleanText.substring(0, 50)}..."). Degenerado a CONSULTA_GENERAL.`);
         result.classification = "CONSULTA_GENERAL";
@@ -2860,7 +3009,7 @@ Por lo tanto, DEBES hacer lo siguiente:
       const hasRealPropertyCore = /\b(?:casa|casas|apto|aptos|apartamento|apartamentos|bodega|bodegas|oficina|oficinas|lote|lotes|finca|fincas|local|locales|edificio|edificios|terreno|terrenos)\b/i.test(cleanText) &&
         /\b(?:renta|arriendo|alquiler|alquilo|canon|venta|vendo|se vende|se arrienda|se renta|se alquila|compro|comprar|busco|buscamos|requiero|requerimiento)\b/i.test(cleanText);
 
-      if ((result.classification === "INMUEBLE" || result.classification === "REQUERIMIENTO") && hollowEarlyCheck.isHollow && !imageBuffer && !result.isFlyerOrBanner && !hasRealPropertyCore) {
+      if ((result.classification === "INMUEBLE" || result.classification === "REQUERIMIENTO") && hollowEarlyCheck.isHollow && !imageBuffer && !result.isFlyerOrBanner && !hasRealPropertyCore && !(pdfBuffer && hasTechnicalSpecs)) {
         console.log(`[JANIA-FILTER] ⛔ Descartando publicación hueca o frase suelta (${hollowEarlyCheck.reason}): "${cleanText.substring(0, 60)}...". Degenerado a CONSULTA_GENERAL.`);
         result.classification = "CONSULTA_GENERAL";
       }
@@ -2880,6 +3029,11 @@ Por lo tanto, DEBES hacer lo siguiente:
     }
 
     const extracted = result.extractedData || {};
+    const parkingType = detectParkingListingType(messageToProcess);
+    if (parkingType) {
+      extracted.propertyType = parkingType;
+      extracted.tipoInmuebleDeseado = parkingType;
+    }
     let isRequirement = result.classification === "REQUERIMIENTO";
     let isProperty = result.classification === "INMUEBLE";
 
@@ -2913,6 +3067,7 @@ Por lo tanto, DEBES hacer lo siguiente:
       if (!extracted.bedrooms && fallbackData.bedrooms > 0) extracted.bedrooms = fallbackData.bedrooms;
       if (!extracted.bathrooms && fallbackData.bathrooms > 0) extracted.bathrooms = fallbackData.bathrooms;
       if (!extracted.garages && fallbackData.garages > 0) extracted.garages = fallbackData.garages;
+      if (!extracted.stratum && fallbackData.stratum) extracted.stratum = fallbackData.stratum;
       if (!extracted.garageType && fallbackData.garageType) extracted.garageType = fallbackData.garageType;
       if (!extracted.antiguedadAnos && fallbackData.antiguedadAnos !== null) extracted.antiguedadAnos = fallbackData.antiguedadAnos;
       if (extracted.hasBalcony === undefined && fallbackData.hasBalcony !== null) extracted.hasBalcony = fallbackData.hasBalcony;
@@ -2924,6 +3079,23 @@ Por lo tanto, DEBES hacer lo siguiente:
       if (!extracted.zone && fallbackData.zone) extracted.zone = fallbackData.zone;
       if (!extracted.zonaDeseada && fallbackData.zonaDeseada) extracted.zonaDeseada = fallbackData.zonaDeseada;
       result.extractedData = extracted;
+    }
+
+    if (options?.reviewBeforeSave && !isGroup && !groupJid && (isProperty || isRequirement)) {
+      const source: ListingSource = pdfBuffer ? "pdf" : imageBuffer ? "image" : urls?.length ? "link" : "text";
+      const question = await reviewListingForClarification({
+        kind: isRequirement ? "demand" : "offer",
+        userId,
+        userName,
+        messageText: messageToProcess,
+        source,
+      });
+      if (question) {
+        return {
+          classification: isRequirement ? "REQUERIMIENTO" : "INMUEBLE",
+          inserted: false, response: question, listingClarification: question,
+        };
+      }
     }
 
     // El procesamiento de ofertas y requerimientos se permite ahora tanto en grupos como en chat privado (DM)
@@ -3066,8 +3238,10 @@ Por lo tanto, DEBES hacer lo siguiente:
       );
 
       if (isProperty) {
-        extracted.zone = triGeo.neighborhood;
-        extracted.addressNeighborhood = triGeo.neighborhood;
+        const neighborhood = isCityOrGenericZone(triGeo.neighborhood) && !isCityOrGenericZone(extracted.zone)
+          ? extracted.zone : triGeo.neighborhood;
+        extracted.zone = neighborhood;
+        extracted.addressNeighborhood = neighborhood;
         extracted.addressLocality = triGeo.locality;
         extracted.addressCity = triGeo.city;
         extracted.city = triGeo.city;
@@ -3091,11 +3265,21 @@ Por lo tanto, DEBES hacer lo siguiente:
     const origenNombre = (isGroup || groupJid) ? (groupName || "Grupo WhatsApp") : isWebIntake ? "Chat Web JanIA" : (userName || realName || "Contacto Directo");
 
     if (isProperty) {
+      if (extracted && hasConditionalParking(messageToProcess)) {
+        extracted.garages = null;
+        extracted.garageType = null;
+      } else if (extracted && !extracted.garageType) {
+        extracted.garageType = readGarageLayout(messageToProcess);
+      }
+      if (extracted && !extracted.floorDetail) {
+        const floor = parseColombianListing(messageToProcess).floor;
+        if (floor != null) extracted.floorDetail = `Piso ${floor}`;
+      }
       const cleanCheckText = (rawUserText || text || messageToProcess || '').toLowerCase();
       const groupForTx = (groupName || '').toLowerCase();
       const isGroupRent = groupForTx.includes('arriend') || groupForTx.includes('alquil') || groupForTx.includes('renta');
 
-      const hasPermutaSignals = /\b(?:permuto|permuta|permutas|permutamos|se permuta|recibo menor valor|recibo inmueble|recibo vehículo|recibo vehiculo|pelo a pelo|encime|parte de pago)\b/i.test(cleanCheckText);
+      const hasPermutaSignals = !excludesPropertyExchange(cleanCheckText) && /\b(?:permuto|permuta|permutas|permutamos|se permuta|recibo menor valor|recibo inmueble|recibo vehículo|recibo vehiculo|pelo a pelo|encime|parte de pago)\b/i.test(cleanCheckText);
       const isExplicitVentaSignals = /\b(?:venta|vendo|vendemos|se\s+vende|en\s+venta|venta\s+directa|valor\s+venta|precio\s+venta|para\s+venta|oferto|en\s+oferta|ofrezco|liquidaci[oó]n|remate|oportunidad\s+de\s+compra|traspaso|cesi[oó]n)\b/i.test(cleanCheckText);
       const hasRentSignals = /\b(?:arriendo|arriendos|arrendar|arrendamos|se\s+arrienda|arriendan|alquilo|alquilar|alquilamos|se\s+alquila|alquiler|alquileres|rento|rentamos|rentan|rentar|en\s+renta|para\s+renta|se\s+renta|renta\s+mensual|canon|canones|c[aá]nones|arrendatario|arrendador|inquilino)\b/i.test(cleanCheckText)
         || (!isExplicitVentaSignals && /(?:amoblado|amoblada|sin amoblar)/i.test(cleanCheckText))
@@ -3113,7 +3297,7 @@ Por lo tanto, DEBES hacer lo siguiente:
         if (extracted.price && (!extracted.rentPrice || Number(extracted.rentPrice) <= 0)) {
           extracted.rentPrice = extracted.price;
         }
-      } else if (hasVentaSignals) {
+      } else if (hasVentaSignals || (excludesPropertyExchange(cleanCheckText) && String(extracted.transactionType).includes("permuta"))) {
         extracted.transactionType = "venta";
       }
 
@@ -3173,14 +3357,14 @@ Por lo tanto, DEBES hacer lo siguiente:
       const flyerBufferToSave = (isImageOnlyProp || isFlyerDetected) ? imageBuffer : undefined;
 
       const effectivePropRawText = (isImageOnlyProp || isFlyerDetected)
-        ? (flyerVerbatim ? buildFlyerBreakdownText(extracted, flyerVerbatim) : buildFlyerBreakdownText(extracted, rawUserText || text))
-        : (rawUserText || text);
+        ? buildFlyerBreakdownText(extracted, sourceText || flyerVerbatim)
+        : sourceText;
 
       const saved = await saveProperty({
         ...extracted,
         name: propertyTitle,
         price: String(extracted.price || 0),
-        areaTotal: String(extracted.area || 0),
+        areaTotal: String(extracted.areaTotal || extracted.area || 0),
         idUsuarioWhatsapp: rawPhone,
         rawText: effectivePropRawText,
         amenities: { gives: extracted.gives, wants: extracted.wants, isCollaborativePool: extracted.isCollaborativePool },
@@ -3208,17 +3392,15 @@ Por lo tanto, DEBES hacer lo siguiente:
         const _isRentProp = _txProp.includes('arriendo') || _txProp === 'arriendo_temporal' || _txProp === 'arriendo_con_opcion_de_compra' || _txProp === 'venta_o_arriendo' || isGroupRent || hasRentSignals;
         result.reactionEmoji = _isPermutaProp ? '🔀' : _isRentProp ? '👌' : '👍';
 
-        setImmediate(() => {
-          dispatchPostSaveMatchAndAlert({
-            isGroup,
-            groupJid,
-            groupName,
-            isProperty: true,
-            savedRecord: saved,
-            publisherJid: userId,
-            publisherName: realName,
-          }).catch((err: any) => console.error("Error executing match & alert (property):", err));
-        });
+        result.privateMatchUpdate = await schedulePostSaveMatch({
+          isGroup,
+          groupJid,
+          groupName,
+          isProperty: true,
+          savedRecord: saved,
+          publisherJid: userId,
+          publisherName: realName,
+        }, observeCapture, Boolean(options?.reviewBeforeSave || options?.singleListing));
       }
     } else if (isRequirement) {
       const cleanCheckReqText = (rawUserText || text || messageToProcess || '').toLowerCase();
@@ -3275,7 +3457,7 @@ Por lo tanto, DEBES hacer lo siguiente:
 
       const isFlyerDetectedReq = result.isFlyerOrBanner === true || extracted.isFlyerOrBanner === true;
       const flyerVerbatimReq = result.flyerVerbatimText || extracted.flyerVerbatimText || "";
-      const isImageOnlyReq = (!messageToProcess || messageToProcess.trim() === '' || messageToProcess.includes('[Publicación de Imagen')) && !!imageBuffer;
+      const isImageOnlyReq = (!rawUserText || rawUserText.trim() === '' || rawUserText.includes('[Publicación de Imagen')) && !!imageBuffer;
 
       // DOCTRINA v23.9: Si es solo una imagen sin texto del usuario
       if (isImageOnlyReq) {
@@ -3293,7 +3475,7 @@ Por lo tanto, DEBES hacer lo siguiente:
       const flyerBufferToSaveReq = (isImageOnlyReq || isFlyerDetectedReq) ? imageBuffer : undefined;
 
       const effectiveReqRawText = (isImageOnlyReq || isFlyerDetectedReq)
-        ? (flyerVerbatimReq ? buildFlyerBreakdownText(extracted, flyerVerbatimReq) : buildFlyerBreakdownText(extracted, messageToProcess))
+        ? buildFlyerBreakdownText(extracted, sourceText || flyerVerbatimReq)
         : messageToProcess;
 
       const saved = await saveRequirement({
@@ -3329,8 +3511,16 @@ Por lo tanto, DEBES hacer lo siguiente:
             garajesMin: extracted.garages
           }, realName);
           result.inserted = false;
-          result.response = completeness.fichaTecnica || '';
-          result.dmResponse = completeness.fichaTecnica || '';
+          const question = !isGroup && !groupJid
+            ? await reviewListingForClarification({
+                kind: "demand", userId, userName, messageText: effectiveReqRawText,
+                source: pdfBuffer ? "pdf" : imageBuffer ? "image" : urls?.length ? "link" : "text",
+              })
+            : null;
+          result.response = question || "";
+          result.listingClarification = question || undefined;
+          result.missingFields = completeness.missingFields;
+          result.dmResponse = "";
           result.shouldSendDM = !isGroup;
           result.reactionEmoji = '📝';
           return result;
@@ -3351,17 +3541,15 @@ Por lo tanto, DEBES hacer lo siguiente:
         const _isRentReq = _txReq.includes('arriendo') || _txReq === 'arriendo_temporal' || _txReq === 'arriendo_con_opcion_de_compra' || _txReq === 'venta_o_arriendo' || isGroupReqRent || hasRentReqSignals;
         result.reactionEmoji = _isPermutaReq ? '🔄' : _isRentReq ? '✏️' : '📝';
 
-        setImmediate(() => {
-          dispatchPostSaveMatchAndAlert({
-            isGroup,
-            groupJid,
-            groupName,
-            isProperty: false,
-            savedRecord: saved,
-            publisherJid: userId,
-            publisherName: realName,
-          }).catch((err: any) => console.error("Error executing match & alert (requirement):", err));
-        });
+        result.privateMatchUpdate = await schedulePostSaveMatch({
+          isGroup,
+          groupJid,
+          groupName,
+          isProperty: false,
+          savedRecord: saved,
+          publisherJid: userId,
+          publisherName: realName,
+        }, observeCapture, Boolean(options?.reviewBeforeSave || options?.singleListing));
       }
     }
 
@@ -3501,14 +3689,17 @@ Por lo tanto, DEBES hacer lo siguiente:
     console.warn(`[JanIA-Fallback] 🛡️ LLM no disponible o cuota 429 (${error?.message || error}). Activando Fallback Determinista Autónomo $0 COP...`);
 
     try {
-      const rawMsg = text || "";
+      const rawMsg = sourceText || "";
       const cleanLower = rawMsg.toLowerCase().trim();
       const rawPhone = userId.split('@')[0];
       const realName = await resolveRealName(userId, userName);
 
       // Si el texto es puro saludo o muy corto, procesar en silencio
       if (cleanLower.length < 15 && !cleanLower.includes("apto") && !cleanLower.includes("casa")) {
-        return { classification: "CONSULTA_GENERAL", response: "", mentions: [] };
+        return {
+          classification: "CONSULTA_GENERAL", response: "", mentions: [],
+          ...(observeCapture && { captureItems: [{ status: "error" }] }),
+        };
       }
 
       const fbData = extractFallbackDataFromText(rawMsg);
@@ -3552,19 +3743,15 @@ Por lo tanto, DEBES hacer lo siguiente:
           fechaExtraccion: new Date()
         }, userId, realName, undefined, undefined, undefined, { skipBackgroundMatchTrigger: true });
 
-        if (savedReq) {
-          setImmediate(() => {
-            dispatchPostSaveMatchAndAlert({
-              isGroup,
-              groupJid,
-              groupName,
-              isProperty: false,
-              savedRecord: savedReq,
-              publisherJid: userId,
-              publisherName: realName,
-            }).catch(() => { });
-          });
-        }
+        const privateMatchUpdate = savedReq ? await schedulePostSaveMatch({
+            isGroup,
+            groupJid,
+            groupName,
+            isProperty: false,
+            savedRecord: savedReq,
+            publisherJid: userId,
+            publisherName: realName,
+          }, observeCapture, Boolean(options?.reviewBeforeSave || options?.singleListing)) : undefined;
 
         console.log(`[JanIA-Fallback] ✅ Requerimiento guardado determinísticamente con emoji ${emoji}`);
         return {
@@ -3574,6 +3761,7 @@ Por lo tanto, DEBES hacer lo siguiente:
           inserted: true,
           savedId: savedReq?.id,
           savedType: "requirement",
+          privateMatchUpdate,
         };
       } else if (isExplicitOffer || fbData.price > 0 || fbData.rentPrice > 0 || cleanLower.includes("arriendo") || cleanLower.includes("renta") || cleanLower.includes("alquiler") || cleanLower.includes("venta") || cleanLower.includes("permuta") || cleanLower.includes("permuto") || cleanLower.includes("apto") || cleanLower.includes("casa") || cleanLower.includes("bodega") || cleanLower.includes("lote") || cleanLower.includes("finca") || cleanLower.includes("oficina") || /\blocal(?:es)?\b/i.test(cleanLower) || cleanLower.includes("consultorio") || cleanLower.includes("cabaña") || cleanLower.includes("cabana") || cleanLower.includes("villa") || cleanLower.includes("hotel") || cleanLower.includes("edificio")) {
         // Fallback para OFERTA (INMUEBLE)
@@ -3602,19 +3790,15 @@ Por lo tanto, DEBES hacer lo siguiente:
           fechaExtraccion: new Date()
         }, userId, realName, undefined, undefined, undefined, { skipBackgroundMatchTrigger: true });
 
-        if (savedProp) {
-          setImmediate(() => {
-            dispatchPostSaveMatchAndAlert({
-              isGroup,
-              groupJid,
-              groupName,
-              isProperty: true,
-              savedRecord: savedProp,
-              publisherJid: userId,
-              publisherName: realName,
-            }).catch(() => { });
-          });
-        }
+        const privateMatchUpdate = savedProp ? await schedulePostSaveMatch({
+            isGroup,
+            groupJid,
+            groupName,
+            isProperty: true,
+            savedRecord: savedProp,
+            publisherJid: userId,
+            publisherName: realName,
+          }, observeCapture, Boolean(options?.reviewBeforeSave || options?.singleListing)) : undefined;
 
         console.log(`[JanIA-Fallback] ✅ Inmueble guardado determinísticamente con emoji ${emoji}`);
         return {
@@ -3624,13 +3808,17 @@ Por lo tanto, DEBES hacer lo siguiente:
           inserted: true,
           savedId: savedProp?.id,
           savedType: "property",
+          privateMatchUpdate,
         };
       }
     } catch (fbErr: any) {
       console.error("[JanIA-Fallback-Error] Error en fallback determinista:", fbErr?.message || fbErr);
     }
 
-    return { classification: "CONSULTA_GENERAL", response: "", mentions: [] };
+    return {
+      classification: "CONSULTA_GENERAL", response: "", mentions: [],
+      ...(observeCapture && { captureItems: [{ status: "error" }] }),
+    };
   }
 }
 

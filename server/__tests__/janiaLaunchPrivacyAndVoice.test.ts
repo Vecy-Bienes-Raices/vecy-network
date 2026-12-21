@@ -53,25 +53,23 @@ describe("JanIA y Agenda · documentos privados", () => {
     await expect(agendaRouter.createCaller(identity()).startVerifyIdentity({ tipoDocumento: "CC", numeroDocumento: "demo" })).rejects.toMatchObject({ code: "UNAUTHORIZED" });
   });
 
-  it("un registro por WhatsApp confirma el radicado y reserva el aviso automático para el Grupo 1", async () => {
+  it("confirma el radicado y devuelve los códigos por el canal privado que recibió la ficha", async () => {
     const intake = await import("../_core/jania/handlers/propertiesHandler");
     const saved = vi.spyOn(intake, "processWhatsAppMessage").mockResolvedValue({
       classification: "REQUERIMIENTO", savedType: "requirement", response: "", inserted: true, savedId: 401,
+      privateMatchUpdate: { matches: [{ matchCode: "#M402", score: 95 }], evaluated: true, tracking: true },
     });
-    const matching = await import("../_core/matching");
-    const scoreLookup = vi.spyOn(matching, "findMatchesForRequirement").mockResolvedValue([{ matchId: 402, score: 95 }]);
     try {
       const args = { textoCompletoPublicacion: "Busco apartamento de 80 m² en Bogotá hasta 480 millones" };
       const dm = await executeJaniaDmTool("registrar_inmueble_o_requerimiento", args, "99000401@lid", "Demo");
-      expect(dm.resultJson).toMatchObject({ insertado: true, registroId: expect.stringContaining("REQ-401"), canalAvisosDeMatch: "Grupo 1 Oficial de VECY", matchesEncontrados: [] });
-      expect(JSON.stringify(dm.resultJson)).not.toContain("#M402");
-      expect(scoreLookup).not.toHaveBeenCalled();
+      expect(dm.resultJson).toMatchObject({
+        insertado: true, registroId: expect.stringContaining("REQ-401"), canalAvisosDeMatch: "Este chat privado",
+      });
+      expect(dm.resultJson.matchesEncontrados).toEqual([{ matchCode: "#M402" }]);
 
       const web = await executeJaniaDmTool("registrar_inmueble_o_requerimiento", args, "web-user-401", "Demo", undefined, false, { channel: "web", isAdmin: false });
-      expect(scoreLookup).toHaveBeenCalledWith(401);
       expect(web.resultJson.matchesEncontrados).toEqual([{ matchCode: "#M402" }]);
     } finally {
-      scoreLookup.mockRestore();
       saved.mockRestore();
     }
   });

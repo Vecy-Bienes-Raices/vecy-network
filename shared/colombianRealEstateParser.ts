@@ -331,14 +331,60 @@ export function parseColombianCurrency(rawText: string): number | null {
     if (!isNaN(val)) return Math.round(val * 1_000);
   }
 
-  // Caso D: Taquigrafía de miles con un solo punto (ej: "3.500" para arriendo -> 3.500.000)
+  // Caso D: Taquigrafía de miles con un solo punto (ej: "3.500" para arriendo -> 3.500.000),
+  // mientras que 3 dígitos antes del punto ("250.000", "512.000") ya representan pesos completos.
   const shortThousandMatch = clean.match(/(?:(?:cop|\$)\s*)?(\d{1,3})[.,](\d{3})\b/);
   if (shortThousandMatch) {
     const n = parseInt(shortThousandMatch[1] + shortThousandMatch[2], 10);
-    return n * 1_000;
+    return shortThousandMatch[1].length === 3 ? n : n * 1_000;
   }
 
   return null;
+}
+
+export function parseLabeledPropertyAreas(rawText: string) {
+  const text = rawText.replace(/[*_~]/g, "");
+  const built = text.match(/(?<!\p{L})(?:(?:[aá]rea|superficie)[ \t]+construida|construid[oa][ \t]*:)[ \t]*[:=]?[ \t]*(?:de[ \t]+)?(\d+(?:[.,]\d+)?[ \t]*(?:m²|m2|mts2?|metros(?: cuadrados)?)?)/iu)?.[1];
+  const total = built ?? text.match(/(?<!\p{L})(?:[aá]rea|superficie)[ \t]+total[ \t]*[:=]?[ \t]*(?:de[ \t]+)?(\d+(?:[.,]\d+)?[ \t]*(?:m²|m2|mts2?|metros(?: cuadrados)?)?)/iu)?.[1];
+  const privateArea = text.match(/(?<!\p{L})(?:[aá]rea|superficie)[ \t]+privada[ \t]*[:=]?[ \t]*(?:de[ \t]+)?(\d+(?:[.,]\d+)?[ \t]*(?:m²|m2|mts2?|metros(?: cuadrados)?)?)/iu)?.[1];
+  return {
+    areaTotal: total ? parseArea(`Área: ${total}`) : null,
+    areaPrivate: privateArea ? parseArea(`Área: ${privateArea}`) : null,
+  };
+}
+
+export function excludesPropertyExchange(text: string): boolean {
+  return /\b(?:no\s+(?:(?:se\s+)?acepta(?:n|mos)?\s+|recibo\s+)?|sin\s+)(?:permuta(?:s|r)?|canjes?)\b|\bsolo\s+efectivo\b/i.test(text);
+}
+
+export function hasConditionalParking(text: string): boolean {
+  const conditional = /\bsorteo\s+(?:de\s+)?(?:cupos?\s+de\s+)?(?:parqueaderos?|garajes?)\b|\b(?:parqueaderos?|garajes?)\s+(?:de\s+uso\s+)?(?:comunal(?:es)?|por\s+sorteo)\b/i;
+  const assigned = /\b(?:parqueaderos?|garajes?)\s+(?:privad[oa]s?|propi[oa]s?|asignad[oa]s?)\b/i;
+  return conditional.test(text) && !assigned.test(text);
+}
+
+export function hasBathroomPerBedroom(text: string): boolean {
+  return /\b(?:cada\s+(?:un[ao]|habitaci[oó]n|alcoba)|todas\s+las\s+(?:alcobas|habitaciones))\s+con\s+(?:(?:su|un)\s+)?ba[ñn]o\b|\bba[ñn]o\s+privado\s+en\s+cada\s+(?:habitaci[oó]n|alcoba)\b/i.test(text);
+}
+
+export function readGarageLayout(text: string): "independiente" | "lineal" | null {
+  if (/\b(?:parqueaderos?|garajes?)\s+(?:son\s+)?(?:independientes?|no\s+lineales?|sin\s+servidumbre)\b|\b(?:independientes?)\s+(?:parqueaderos?|garajes?)\b/i.test(text)) return "independiente";
+  if (/\b(?:parqueaderos?|garajes?)\s+(?:son\s+)?(?:lineales?|en\s+l[ií]nea|(?:en\s+)?servidumbre)\b/i.test(text)) return "lineal";
+  return null;
+}
+
+export function readExplicitStratum(text: string): number | undefined {
+  const match = text.replace(/[*_~]/g, "").match(/\bestrato[ \t]*[:=]?[ \t]*([1-6])\b/i);
+  return match ? Number(match[1]) : undefined;
+}
+
+export function hasExplicitHalfBath(text: string): boolean {
+  return /\b(?:ba[ñn]o\s+medio\s*:\s*s[ií]|(?:un|tiene|con)\s+medio\s+ba[ñn]o)(?!\p{L})/iu.test(text.replace(/[*_~]/g, ""));
+}
+
+export function requiresNewProperty(text: string): boolean {
+  if (/\b(?:modern[oa]|remodelad[oa])\s+o\s+(?:para\s*|a\s*)?estrenar\b|\bno\s+(?:tiene\s+que\s+ser\s+|necesariamente\s+)?(?:nuev[oa]|(?:a|para)\s+estrenar)\b/i.test(text)) return false;
+  return /\b(?:a|para)\s+estrenar\b|\b(?:apto|apartamento|casa|inmueble|bodega|oficina|consultorio|local|edificio|condici[oó]n|estado)\s*:?\s+nuev[oa]\b|^\s*nuev[oa]\s*$/i.test(text);
 }
 
 /**
@@ -401,12 +447,18 @@ export function parseAdminFee(rawText: string): { fee: number | null; isIncluded
   const isIncluded = /(?:administraci[oó]n|admin|admon|adm)\s*(?:est[aá]|va)?\s*incluid[ao]|incluid[ao]\s*(?:la\s*)?(?:administraci[oó]n|admin|admon|adm)|(?:admi?n|adm[oó]n)\s*inc\b|con\s+(?:admi?n|adm[oó]n|adm\b)/i.test(clean);
   const requiresInquiry = /\+\s*(?:admi?n|adm[oó]n|adm\b)|\b(?:mas|más)\s*(?:admi?n|adm[oó]n|adm\b)/i.test(clean);
 
-  const feeMatch = clean.match(/(?:max|máximo|hasta|tope|de|valor)?\s*(?:cop|\$)?\s*(\d+(?:[\s.'’]\d+)*)\s*(?:m|millones|millon|mil|k)?\s*(?:de\s+)?(?:admin|admon|admón|adm|administraci[oó]n|cuota)/i)
-    || clean.match(/(?:admin|admon|admón|adm|administraci[oó]n|cuota)(?:[^\d\n]*?)\$?\s*(\d+(?:[\s.'’]\d+)*)\s*(?:m|millones|millon|mil|k)?/i);
+  const feeMatch = clean.match(/(?:max|máximo|hasta|tope|de|valor)?\s*(?:cop|\$)?\s*(\d+(?:[ \t.'’]\d+)*)\s*(mil\s+millones?|millones?|mill[oó]n|mm|mil|k|m)?\b\s*(?:de\s+)?(?:administraci[oó]n|admin|admon|admón|adm|cuota)\b/i)
+    || clean.match(/(?:administraci[oó]n|admin|admon|admón|adm|cuota)\b[^\d\n]*?\$?\s*(\d+(?:[ \t.'’]\d+)*)(?:[ \t]*(mil\s+millones?|millones?|mill[oó]n|mm|mil|k|m)\b)?/i);
 
   let fee: number | null = null;
   if (feeMatch) {
-    fee = parseColombianCurrency(feeMatch[0]);
+    const [, amount, unit] = feeMatch;
+    if (unit) {
+      fee = parseColombianCurrency(`${amount} ${unit}`);
+    } else if (/^\d+$|^\d{1,3}(?:[ \t.'’]\d{3})+$/.test(amount)) {
+      const pesos = Number(amount.replace(/[ \t.'’]/g, ""));
+      if (Number.isSafeInteger(pesos) && pesos > 0) fee = pesos;
+    }
   }
 
   return { fee, isIncluded, requiresInquiry };

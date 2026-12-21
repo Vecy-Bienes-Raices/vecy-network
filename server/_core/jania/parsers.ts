@@ -7,10 +7,10 @@ import crypto from "crypto";
 import { getDb } from "../../db";
 import { inmobiliarioLexicon, users } from "../../../drizzle/schema";
 import { sql, eq } from "drizzle-orm";
-import { parseColombianListing, parseOutdoorAreas, isOutdoorAreaPreceding, parseArea } from "../../../shared/colombianRealEstateParser";
+import { excludesPropertyExchange, hasBathroomPerBedroom, hasConditionalParking, parseColombianListing, parseLabeledPropertyAreas, parseOutdoorAreas, isOutdoorAreaPreceding, parseArea, readExplicitStratum, readGarageLayout } from "../../../shared/colombianRealEstateParser";
 import { buscarLugarColombia } from "../colombia-geography";
 import { findVeredaInText } from "../veredas-lookup";
-import { getPropertyCategoryGroup } from "../../../shared/colombiaCatalog";
+import { detectParkingListingType, getPropertyCategoryGroup } from "../../../shared/colombiaCatalog";
 import { parseStreetCarreraBoundaries } from "../matching";
 import { lookupBarriosByPerimeter } from "../geo-lookup";
 import {
@@ -685,12 +685,17 @@ export function buildFlyerBreakdownText(
 
 export function parseColombianPriceOrBudget(numStr: string, unit: string, isSale: boolean): number {
   if (!numStr) return 0;
-  const cleanStr = (numStr || "").trim().replace(/[$COPcop'´`’‘\u00B4\u2019\u2018*\s\u2060\u200B\u200C\u200D\uFEFF\u00A0\u200E\u200F\u2028\u2029]/g, "");
+  const cleanStr = (numStr || "").trim().replace(/[$COPcop'´`’‘\u00B4\u2019\u2018*\s\u2060\u200B\u200C\u200D\uFEFF\u00A0\u200E\u200F\u2028\u2029]/g, "").replace(/[.,]+$/, "");
   const cleanUnit = (unit || "").toLowerCase();
 
   if (cleanUnit.includes("mil millon")) {
     const v = parseFloat(cleanStr.replace(",", "."));
     return Math.round(v * 1_000_000_000);
+  }
+
+  if (cleanUnit === "mil" || cleanUnit === "k") {
+    const v = parseFloat(cleanStr.replace(",", "."));
+    return isNaN(v) ? 0 : Math.round(v * 1_000);
   }
 
   // Si tiene formato de número completo colombiano con puntos (ej: "3.800.000", "2.900.000", "1.390.000.000", "1450.000.000")
@@ -699,10 +704,15 @@ export function parseColombianPriceOrBudget(numStr: string, unit: string, isSale
     return parsed;
   }
 
-  // Si tiene formato de miles con punto o coma (ej: "2.100", "1.390", "1.300", "1,800", "3.500")
+  // Si tiene formato de miles con punto o coma (ej: "2.100", "1.390", "1.300", "1,800", "3.500", "250.000")
   if (/^\d{1,3}[.,]\d{3}$/.test(cleanStr)) {
     const n = parseInt(cleanStr.replace(/[.,]/g, ""), 10);
     if (!isSale) {
+      // En arriendo, cifras de 3 dígitos antes del punto ("250.000", "850.000") sin unidad son pesos completos,
+      // mientras que 1-2 dígitos ("3.500", "12.500") son taquigrafía en miles de miles.
+      if (n >= 100_000 && !cleanUnit) {
+        return n;
+      }
       return n * 1_000; // 3800 -> 3.800.000 COP en arriendo
     }
     return n * 1_000_000; // 1800 * 1M = 1.800.000.000 COP en venta
@@ -1038,11 +1048,12 @@ export function extractFallbackDataFromText(text: string): any {
     .replace(/[\u2013\u2014]/g, "-")
     .replace(/['´`’‘\u00B4\u2019\u2018]/g, ".")
     .replace(/[*_~]/g, "")
+    .replace(/\bnavar{3,}a\b/g, "navarra")
     .replace(/[\t ]+/g, " ");
 
   let transactionType = "venta";
   const isInvestorPurchase = /\b(?:inversionista|inversionistas|para inversi[oó]n|para inversion|rentando|est[eé] rentando|est[eé]n rentando|ojal[aá] rentando|ya rentando|generando renta|produciendo renta|con renta activa|para compra|compro|compra ya|busco para compra)\b/i.test(clean);
-  const hasPermutaSignals = /\b(?:permuto|permuta|permutas|permutamos|se permuta|recibo menor valor|recibo inmueble|recibo vehículo|recibo vehiculo|pelo a pelo|encime|parte de pago)\b/i.test(clean);
+  const hasPermutaSignals = !excludesPropertyExchange(clean) && /\b(?:permuto|permuta|permutas|permutamos|se permuta|recibo menor valor|recibo inmueble|recibo vehículo|recibo vehiculo|pelo a pelo|encime|parte de pago)\b/i.test(clean);
   const hasRentSignals = !isInvestorPurchase && (
     /\b(?:arriendo|arriendos|arrendar|arrendamos|se arrienda|arriendan|alquilo|alquilar|alquilamos|se alquila|alquiler|alquileres|rento|rentar|se renta|en renta|para renta|busca para renta|canon|canones|cánones|amoblado|amoblada|sin amoblar|arrendatario|arrendador|inquilino)\b/i.test(clean)
     || /\b(?:para tomar ya|tomar ya|toma ya|para tomar de inmediato|toma inmediata|toma de inmediato|para tomar|para alquilar|para arrendar|en arriendo)\b/i.test(clean)
@@ -1066,6 +1077,8 @@ export function extractFallbackDataFromText(text: string): any {
   }
 
   let propertyType = "apartment";
+  const parkingType = detectParkingListingType(text);
+  const explicitlyApartment = /\btipo\s+de\s+inmueble\s*:\s*apartamento\b/i.test(clean);
   const hasExplicitVillaType =
     /\bvilla\b(?!\s*(?:de\s+leyva|del\s+rosario|del\s+prado|del\s+r[ií]o|del\s+sol|magdala|carolina|santos|campestre|ol[ií]mpica|luz|alsacia|gorgona|mar[ií]a|pinz[oó]n|nueva|garz[oó]n))/i.test(clean);
   const hasExplicitLocalType =
@@ -1074,7 +1087,11 @@ export function extractFallbackDataFromText(text: string): any {
   const hasExplicitCasaCampestre = /\b(?:casa\s+campestre|casa\s+quinta|casas\s+campestres|casas\s+quintas)\b/i.test(clean);
   const hasCampestreWithoutColina = clean.includes("campestre") && !clean.includes("colina campestre") && !clean.includes("villa campestre");
 
-  if ((clean.includes("consultorio") || clean.includes("consultorios") || clean.includes("odontol") || clean.includes("médic") || clean.includes("medic")) && !clean.includes("apartamento") && !clean.includes("apto") && !clean.includes("casa")) {
+  if (parkingType) {
+    propertyType = parkingType;
+  } else if (explicitlyApartment) {
+    propertyType = "apartment";
+  } else if ((clean.includes("consultorio") || clean.includes("consultorios") || clean.includes("odontol") || clean.includes("médic") || clean.includes("medic")) && !clean.includes("apartamento") && !clean.includes("apto") && !clean.includes("casa")) {
     propertyType = "consultorio";
   } else if ((clean.includes("oficina") || clean.includes("oficinas") || clean.includes("office")) && !clean.includes("home office") && !clean.includes("apartamento") && !clean.includes("apto") && !clean.includes("casa")) {
     propertyType = "office";
@@ -1105,44 +1122,69 @@ export function extractFallbackDataFromText(text: string): any {
   let presupuestoMax = 0;
   let rentPrice = 0;
   let adminFee = 0;
+  // El sufijo monetario «M» no corresponde a la unidad de superficie «m²».
+  const moneyText = clean
+    .replace(/https?:\/\/\S+/gi, " ")
+    .replace(/(?<![\d.$])(?:\+?57[ \t.-]*)?3\d{2}[ \t.-]*\d{3}[ \t.-]*\d{2}[ \t.-]*\d{2}(?!\d|[.,]\d)/g, value => /00000$/.test(value) ? value : " ")
+    .replace(/\b(?:rentabilidad|ingresos?(?:\s+mensuales|\s+por\s+(?:arriendo|alquiler|estacionamiento|parqueo|cupos)))\s*:?\s*\$?\s*\d[\d.,]*(?:[ \t]*(?:millones?|m\b))?(?:[ \t]*\/\s*mes)?/gi, " ")
+    .replace(/\d[\d.,]*[ \t]*(?:m²|m\^2|m2|mts?2|metros?\s+cuadrados?)(?![\p{L}\p{N}])/giu, " ");
 
-  // 1. Cuota de Administración (ej: "-ADMÓN: $1.471.000", "Administración: $1´425.000", "Adm $2.056.503", "Admon $825.000")
-  // 1A. Prefijo con soporte de viñetas y guiones (-admón:, -admon:, etc.)
-  const adminMatch = clean.match(/(?:^|[-•*#\s])(?:v\s*[\/\-]\s*)?(?:adm[oó]n|admon|administraci[oó]n|administ|admin|cta\s*adm[oó]n|cuota\s*adm[oó]n)\s*(?:m[aá]xima|max|hasta|tope|no\s*mayor\s*a|no\s*superior\s*a|l[ií]mite)?\s*[:\/\-=\s]?\s*(?:aprox\.?)?\s*\$?\s*([\d.]+)(?:\s*mil\b|\s*k\b)?/i);
+  // 1. Cuota de Administración (ej: "-ADMÓN: $1.471.000", "Administración: $1´425.000", "Adm $2.056.503", "Admon $825.000", "Administración 80 mil", "$80.000 de administración")
+  // 1A. Prefijo con soporte de viñetas, guiones y "+" (-admón:, + administración $60.000, cuota de administración $120.000)
+  const adminPrefixRe = /(?:^|[-•*#\s+])(?:v\s*[\/\-]\s*)?(?:adm[oó]n|admon|administraci[oó]n|administ|admin|cta\s*adm[oó]n|cuota\s*(?:de\s*)?adm[oó]n|cuota\s*(?:de\s*)?administraci[oó]n)\s*(?:m[aá]xima|max|hasta|tope|no\s*mayor\s*a|no\s*superior\s*a|l[ií]mite)?\s*(?:de\s*)?[:\/\-=\s]?\s*(?:aprox\.?)?\s*\$?\s*([\d.]+)(?:[ \t]*(mil|k)\b)?/i;
+  const adminSuffixRe = /\$?\s*([\d.]+)(?:[ \t]*(mil|k)\b)?[ \t]*(?:de[ \t]+)?[:\/\-=\s]?(?:adm|admon|admón|administraci[oó]n|administ|admin)\b/i;
+  const adminMilRe = /(?:^|[-•*#\s+])(?:admon|adm[oó]n|administraci[oó]n|adm|admin|cuota(?:\s+de\s+administraci[oó]n)?)\s*(?:de\s*)?[:\/\-=\s]?\s*\$?\s*(\d{1,4}(?:[.,]\d{1,3})?)[ \t]*(?:mil|k)\b/i;
+
+  const adminMatch = moneyText.match(adminPrefixRe);
   if (adminMatch) {
     let rawANum = parseFloat(adminMatch[1].replace(/\./g, ''));
-    if (rawANum >= 100 && rawANum < 10_000) {
+    const hasMilUnit = Boolean(adminMatch[2]);
+    if (hasMilUnit && !isNaN(rawANum) && rawANum > 0 && rawANum < 30_000) {
+      rawANum = Math.round(rawANum * 1000);
+    } else if (!hasMilUnit && rawANum >= 100 && rawANum < 10_000) {
       rawANum = rawANum * 1000;
     }
     if (!isNaN(rawANum) && rawANum >= 10_000 && rawANum <= 30_000_000 && !isPhoneNumberNotPrice(rawANum, text)) {
       adminFee = rawANum;
     }
   }
-  // 1B. Sufijo: "$ 575.000 admón", "$1.175.000 administración"
+  // 1B. Sufijo: "$ 575.000 admón", "$1.175.000 administración", "$80.000 de administración", "80 mil de administración"
   if (adminFee === 0) {
-    const adminSuffixMatch = clean.match(/\$?\s*([\d.]+)\s*(?:mil\b|\s*k\b)?\s*[:\/\-=\s]?\s*(?:adm|admon|admón|administraci[oó]n|administ|admin)\b/i);
+    const adminSuffixMatch = moneyText.match(adminSuffixRe);
     if (adminSuffixMatch) {
-      const rawANum = parseFloat(adminSuffixMatch[1].replace(/\./g, ''));
+      let rawANum = parseFloat(adminSuffixMatch[1].replace(/\./g, ''));
+      if (adminSuffixMatch[2] && !isNaN(rawANum) && rawANum > 0 && rawANum < 30_000) {
+        rawANum = Math.round(rawANum * 1000);
+      }
       if (!isNaN(rawANum) && rawANum >= 10_000 && rawANum <= 30_000_000 && !isPhoneNumberNotPrice(rawANum, text)) {
         adminFee = rawANum;
       }
     }
   }
   if (adminFee === 0) {
-    const adminMilMatch = clean.match(/(?:^|[-•*#\s])(?:admon|adm[oó]n|adm|admin|cuota)\s*[:\/\-=\s]?\s*\$?\s*(\d{1,4}(?:[.,]\d{1,3})?)\s*(?:mil|k)\b/i);
+    const adminMilMatch = moneyText.match(adminMilRe);
     if (adminMilMatch) {
       const numParsed = parseFloat(adminMilMatch[1].replace(',', '.'));
       if (!isNaN(numParsed) && numParsed >= 20 && numParsed <= 15000) {
         const calculatedFee = Math.round(numParsed * 1000);
-        if (calculatedFee >= 50_000 && calculatedFee <= 15_000_000) {
+        if (calculatedFee >= 20_000 && calculatedFee <= 15_000_000) {
           adminFee = calculatedFee;
         }
       }
     }
   }
 
-  // 2. Canon de Arriendo Explícito (ej: "CANON $11'500.000", "CANON DE ARRIENDO: $4.500.000", "Canon: $6.200.000", "Arriendo $3.800.000", "VR RENTA $5.300.000")
-  const canonMatch = clean.match(/(?:canon(?:\s*de\s*arriendo)?|valor\s*(?:de\s*)?arriendo|precio\s*(?:de\s*)?arriendo|vr\s*[\.\/]?\s*renta|renta)\s*[:\/\-=\s]?\s*\$?\s*([\d][\d.,\s']*)(?:\s*(mil\s*millones?|millones?|millon|millón|mll|mlls|mill|mills|mm|m))?/i);
+  // Retirar cláusulas de valor exclusivo de administración antes de buscar canon o precio,
+  // evitando que un anuncio que solo declara administración la guarde como canon de arriendo.
+  const moneyTextForPrice = adminFee > 0
+    ? moneyText
+        .replace(new RegExp(adminPrefixRe.source, "gi"), " ")
+        .replace(new RegExp(adminSuffixRe.source, "gi"), " ")
+        .replace(new RegExp(adminMilRe.source, "gi"), " ")
+    : moneyText;
+
+  // 2. Canon de Arriendo Explícito (ej: "CANON $11'500.000", "CANON DE ARRIENDO: $4.500.000", "Canon: $250.000 mensuales", "Canon 250 mil")
+  const canonMatch = moneyTextForPrice.match(/(?:canon(?:\s*de\s*arriendo)?|valor\s*(?:de\s*)?arriendo|precio\s*(?:de\s*)?arriendo|vr\s*[\.\/]?\s*renta|renta)\s*[:\/\-=\s]?\s*\$?\s*([\d][\d., \t']*)(?:[ \t]*(mil\s*millones?|millones?|millon|millón|mll|mlls|mill|mills|mm|mil|k|m)\b)?/i);
   if (canonMatch) {
     const isSale = false;
     const computed = parseColombianPriceOrBudget(canonMatch[1], canonMatch[2] || "", isSale);
@@ -1152,7 +1194,7 @@ export function extractFallbackDataFromText(text: string): any {
   }
 
   // 3. Precio de Venta Explícito (ej: "PRECIO DE VENTA/ $950.000.000", "Precio de venta: $3.400.000.000", "VALOR VENTA: $2.400'000.000", "VR. VENTA $1.600.000.000", "Venta: $885.000.000", "Valor un poco negociable $780 MM", "$1 450 Millones")
-  const saleMatch = clean.match(/(?:precio\s*(?:de\s*)?venta|valor\s*(?:de\s*)?venta|vr\s*[\.\/]?\s*venta|venta\s*(?:de\s*apartamento|de\s*apto|de\s*casa)?|valor\s*un\s*poco\s*negociable|valor\s*negociable|precio\s*negociable)\s*[:\/\-=\s]?\s*\$?\s*([\d][\d.,\s']*)(?:\s*(mil\s*millones?|millones?|millon|millón|mll|mlls|mill|mills|mm|m))?/i);
+  const saleMatch = moneyTextForPrice.match(/(?:precio\s*(?:de\s*)?venta|valor\s*(?:de\s*)?venta|vr\s*[\.\/]?\s*venta|venta\s*(?:de\s*apartamento|de\s*apto|de\s*casa)?|valor\s*un\s*poco\s*negociable|valor\s*negociable|precio\s*negociable)\s*[:\/\-=\s]?\s*\$?\s*([\d][\d., \t']*)(?:[ \t]*(mil\s*millones?|millones?|millon|millón|mll|mlls|mill|mills|mm|m)\b)?/i);
   if (saleMatch) {
     const isSale = true;
     const computed = parseColombianPriceOrBudget(saleMatch[1], saleMatch[2] || "", isSale);
@@ -1164,8 +1206,8 @@ export function extractFallbackDataFromText(text: string): any {
 
   // 4. Rango de Presupuesto en Demanda (ej: "Presupuesto 1.300 - 1.400", "de 14 o 15 millones", "entre 800 y 900 millones", "ppto 1200 a 1400", "800 a 1.200 millones")
   if (price === 0 && rentPrice === 0) {
-    const rangeMatch = clean.match(/(?:presupuesto|prespuesto|ppto|inversi[oó]n|compra)\s*:?\s*(?:entre\s+)?\$?\s*([\d][\d.,\s']*)\s*(?:a|hasta|-|y|o|u)\s*\$?\s*([\d][\d.,\s']*)\s*(mil\s*millones?|millones?|millon|millón|mll|mlls|mill|mills|mm|m)?/i)
-      || clean.match(/(?:entre|de)\s+\$?\s*([\d][\d.,\s']*)\s*(?:a|hasta|-|y|o|u)\s*\$?\s*([\d][\d.,\s']*)\s*(mil\s*millones?|millones?|millon|millón|mll|mlls|mill|mills|mm|m)\b/i);
+    const rangeMatch = moneyTextForPrice.match(/(?:presupuesto|prespuesto|ppto|inversi[oó]n|compra)\s*:?\s*(?:entre\s+)?\$?\s*([\d][\d., \t']*)\s*(?:a|hasta|-|y|o|u)\s*\$?\s*([\d][\d., \t']*)[ \t]*(mil\s*millones?|millones?|millon|millón|mll|mlls|mill|mills|mm|mil|k|m)?\b/i)
+      || moneyTextForPrice.match(/(?:entre|de)\s+\$?\s*([\d][\d., \t']*)\s*(?:a|hasta|-|y|o|u)\s*\$?\s*([\d][\d., \t']*)[ \t]*(mil\s*millones?|millones?|millon|millón|mll|mlls|mill|mills|mm|mil|k|m)\b/i);
     if (rangeMatch) {
       const isSale = transactionType !== "arriendo";
       presupuestoMin = parseColombianPriceOrBudget(rangeMatch[1], rangeMatch[3] || "", isSale);
@@ -1179,9 +1221,9 @@ export function extractFallbackDataFromText(text: string): any {
 
   // 5. Presupuesto Máximo con Prefijos (ej: "Prespuesto Máximo $ 540 millones", "Presupuesto máximo de $800 mll", "Presupuesto: 1.500 millones máximo", "Presupuesto: 1,800 MILLONES CONTADO", "Hasta 4 millones", "Ppto max 12 MM")
   if (price === 0 && rentPrice === 0) {
-    const ceilingMatch = clean.match(/(?:presupuesto(?:\s*m[aá]ximo)?|prespuesto(?:\s*m[aá]ximo)?|ppto(?:\s*m[aá]ximo)?|\btope\b|\btecho\b|\bl[ií]mite\b)\s*(?:m[aá]ximo|max)?\s*(?:de)?\s*:?\s*\$?\s*([\d][\d.,\s']*)(?:\s*(mil\s*millones?|millones?|millon|millón|mll|mlls|mill|mills|mm|m))?/i);
+    const ceilingMatch = moneyTextForPrice.match(/(?:presupuesto(?:\s*m[aá]ximo)?|prespuesto(?:\s*m[aá]ximo)?|ppto(?:\s*m[aá]ximo)?|\btope\b|\btecho\b|\bl[ií]mite\b)\s*(?:m[aá]ximo|max)?\s*(?:de)?\s*:?\s*\$?\s*([\d][\d., \t']*)(?:[ \t]*(mil\s*millones?|millones?|millon|millón|mll|mlls|mill|mills|mm|mil|k|m)\b)?/i);
     if (ceilingMatch) {
-      const afterText = clean.slice(clean.indexOf(ceilingMatch[0]) + ceilingMatch[0].length, clean.indexOf(ceilingMatch[0]) + ceilingMatch[0].length + 15);
+      const afterText = moneyTextForPrice.slice(moneyTextForPrice.indexOf(ceilingMatch[0]) + ceilingMatch[0].length, moneyTextForPrice.indexOf(ceilingMatch[0]) + ceilingMatch[0].length + 15);
       if (!/años|anos|edad|antig/i.test(afterText)) {
         const isSale = transactionType !== "arriendo";
         const computed = parseColombianPriceOrBudget(ceilingMatch[1], ceilingMatch[2] || "", isSale);
@@ -1199,7 +1241,7 @@ export function extractFallbackDataFromText(text: string): any {
 
   // 6. Etiqueta Simple "Precio: $..." o "Valor: $..."
   if (price === 0 && rentPrice === 0) {
-    const simplePriceMatch = clean.match(/(?:precio|valor)\s*[:\/\-=\s]?\s*\$?\s*([\d][\d.,\s']*)(?:\s*(mil\s*millones?|millones?|millon|millón|mll|mlls|mill|mills|mm|m))?/i);
+    const simplePriceMatch = moneyTextForPrice.match(/(?:precio|valor)\s*[:\/\-=\s]?\s*\$?\s*([\d][\d., \t']*)(?:[ \t]*(mil\s*millones?|millones?|millon|millón|mll|mlls|mill|mills|mm|mil|k|m)\b)?/i);
     if (simplePriceMatch) {
       const isSale = transactionType !== "arriendo";
       const computed = parseColombianPriceOrBudget(simplePriceMatch[1], simplePriceMatch[2] || "", isSale);
@@ -1220,7 +1262,7 @@ export function extractFallbackDataFromText(text: string): any {
     const isSaleContext = transactionType !== "arriendo" || clean.includes("venta") || clean.includes("vendo");
     if (isSaleContext) {
       // 7A. Buscar todas las cifras completas colombianas (con $ o como cifra numérica de millones con puntos/apóstrofes ej: 850.000.000)
-      const allColMatches = [...clean.matchAll(/(?:\$\s*|(?<=\s|^))(\d{1,4}(?:[.\s']\d{3}){1,4})(?=\s|$|[.,;:!])/g)];
+      const allColMatches = [...moneyTextForPrice.matchAll(/(?:\$\s*|(?<=\s|^))(\d{1,4}(?:[.\s']\d{3}){1,4})(?=\s|$|[.,;:!])/g)];
       for (const m of allColMatches) {
         const parsed = parseColombianPriceOrBudget(m[1], "", true);
         if (!isNaN(parsed) && !isPhoneNumberNotPrice(parsed, text) && parsed !== adminFee && parsed >= 30_000_000) {
@@ -1233,7 +1275,7 @@ export function extractFallbackDataFromText(text: string): any {
 
       // 7B. Buscar cifras con taquigrafía tipo "$1,250. MM" o "850 millones" o "$1 450 Millones"
       if (price === 0) {
-        const mmMatches = [...clean.matchAll(/(?:precio|valor|venta)?\s*[:\/\-=\s]?\s*\$?\s*([\d][\d.,\s']*)\s*(?:mil\s*millones?|millones?|millon|millón|mll|mlls|mill|mills|mm|m)\b/gi)];
+        const mmMatches = [...moneyTextForPrice.matchAll(/(?:precio|valor|venta)?\s*[:\/\-=\s]?\s*\$?\s*([\d][\d., \t']*)[ \t]*(?:mil\s*millones?|millones?|millon|millón|mll|mlls|mill|mills|mm|m)\b/gi)];
         for (const m of mmMatches) {
           const computed = parseColombianPriceOrBudget(m[1], "millones", true);
           if (computed >= 30_000_000 && computed !== adminFee && !isPhoneNumberNotPrice(computed, text)) {
@@ -1245,13 +1287,25 @@ export function extractFallbackDataFromText(text: string): any {
         }
       }
     } else {
-      // Para arriendo: buscar cifras < 100M
-      const colMatch = clean.match(/(?:\$\s*|(?<=\s|^))(\d{1,4}(?:[.\s']\d{3}){1,4})(?=\s|$|[.,;:!])/);
+      // Para arriendo: buscar cifras < 100M (pesos completos o taquigrafía en miles/millones)
+      const colMatch = moneyTextForPrice.match(/(?:\$\s*|(?<=\s|^))(\d{1,4}(?:[.\s']\d{3}){1,4})(?=\s|$|[.,;:!])/);
       if (colMatch) {
         const parsed = parseColombianPriceOrBudget(colMatch[1], "", false);
         if (!isNaN(parsed) && !isPhoneNumberNotPrice(parsed, text) && parsed !== adminFee && parsed <= 100_000_000) {
           rentPrice = parsed;
           presupuestoMax = parsed;
+        }
+      }
+      if (rentPrice === 0) {
+        const unitRentMatch = moneyTextForPrice.match(/(?:\$\s*(\d{1,4}(?:[.,]\d{1,2})?)[ \t]*(mil|k|millones?|mill[oó]n|mm|m)\b|(?<=\s|^)(\d{1,4}(?:[.,]\d{1,2})?)[ \t]*(mil|k|millones?|mill[oó]n|mm)\b)/i);
+        if (unitRentMatch) {
+          const numPart = unitRentMatch[1] || unitRentMatch[3] || "";
+          const unitPart = unitRentMatch[2] || unitRentMatch[4] || "";
+          const parsed = parseColombianPriceOrBudget(numPart, unitPart, false);
+          if (!isNaN(parsed) && parsed >= 50_000 && parsed <= 100_000_000 && parsed !== adminFee && !isPhoneNumberNotPrice(parsed, text)) {
+            rentPrice = parsed;
+            presupuestoMax = parsed;
+          }
         }
       }
     }
@@ -1261,13 +1315,14 @@ export function extractFallbackDataFromText(text: string): any {
     price = rentPrice;
   }
 
-  let area = 0;
+  const labeledAreas = parseLabeledPropertyAreas(text);
+  let area = labeledAreas.areaTotal ?? 0;
   let areaMin = 0;
   let areaMax = 0;
 
   // 0. Captura dimensiones multiplicadas (ej: "8*25 MTS2", "8x25 m2", "10*30 mts")
   const dimMultMatch = (text || "").match(/(\d+(?:[.,]\d+)?)\s*[*xX]\s*(\d+(?:[.,]\d+)?)\s*(?:m2|mts2|mts|mt2|metros(?:\s+cuadrados)?|m²)?/i);
-  if (dimMultMatch) {
+  if (area === 0 && dimMultMatch) {
     const d1 = parseFloat(dimMultMatch[1].replace(',', '.'));
     const d2 = parseFloat(dimMultMatch[2].replace(',', '.'));
     if (!isNaN(d1) && !isNaN(d2) && d1 > 0 && d2 > 0 && d1 <= 500 && d2 <= 500) {
@@ -1416,8 +1471,10 @@ export function extractFallbackDataFromText(text: string): any {
     if (countBaths > 0) bathrooms = countBaths;
   }
 
+  if (bedroomsMin > 0 && hasBathroomPerBedroom(clean)) bathrooms = Math.max(bathrooms, bedroomsMin);
+
   let garages = 0;
-  let garageType: string | null = null;
+  const garageType = hasConditionalParking(clean) ? null : readGarageLayout(clean);
   // A. Formato Key-Value con Prefijo (ej: *Parqueaderos*: 2, Garajes: 2)
   const kvGarMatch = clean.match(/(?:🚙|🚗|🚘)?\s*(?:parqueaderos?|garajes?|parqueos?|estacionamientos?|pks?|parqs?)\s*[:\-=]\s*(?:m[ií]nimo\s*|minimo\s*|m[ií]n\s*|min\s*)?(un|una|uno|dos|tres|cuatro|cinco|\d{1,2})\b/i);
   if (kvGarMatch) {
@@ -1442,11 +1499,7 @@ export function extractFallbackDataFromText(text: string): any {
       garages = 1;
     }
   }
-  if (clean.includes("en linea") || clean.includes("en línea") || clean.includes("lineal")) {
-    garageType = "lineal";
-  } else if (clean.includes("independiente") || clean.includes("independientes")) {
-    garageType = "independiente";
-  }
+  if (hasConditionalParking(clean)) garages = 0;
 
   let antiguedadAnos: number | null = null;
   const ageMatch = clean.match(/(?:🏢|⏳|⏱️|edificio|antigüedad|antiguedad|tiene|\||,|\.)\s*(\d{1,3})\s*a[ñn]os\b/i)
@@ -1769,6 +1822,9 @@ export function extractFallbackDataFromText(text: string): any {
     adminFee: adminFee > 0 ? adminFee : null,
     adminFeeIncluded,
     area,
+    areaTotal: labeledAreas.areaTotal ?? (area > 0 ? area : null),
+    areaPrivate: labeledAreas.areaPrivate,
+    stratum: readExplicitStratum(text),
     areaMin: areaMin > 0 ? areaMin : (area > 0 ? area : null),
     areaMax: areaMax > 0 ? areaMax : (area > 0 ? area : null),
     bedrooms,

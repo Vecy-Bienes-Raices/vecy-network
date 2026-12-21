@@ -1,3 +1,6 @@
+export const EXTERNAL_GROUP_PARTICIPATION_RULE =
+  "En grupos externos, JanIA capta ofertas y demandas elegibles en silencio, incluso si la mencionan o citan. Los avisos públicos de coincidencias salen únicamente en el Grupo 1 oficial.";
+
 export const GROUP1_REACTION_LEGEND =
   `*Si ofreces un inmueble*\n` +
   `• 👍 Inmueble en venta.\n` +
@@ -8,12 +11,17 @@ export const GROUP1_REACTION_LEGEND =
   `• ✏️ Búsqueda para arrendar.\n` +
   `• 🔄 Búsqueda con permuta, por ejemplo, para comprar entregando otro inmueble como parte de pago.`;
 
+export const GROUP1_REQUIREMENT_GUIDE =
+  `*Antes de publicar un requerimiento, entrevista a tu cliente.* Confirma cuánto puede pagar, si el tope de arriendo incluye administración, qué sectores acepta y para cuándo lo necesita. Distingue lo indispensable de lo deseable. Si importan las alcobas, el ascensor o el parqueadero, indica cuántos o qué tipo. Escribe con palabras completas las siglas que puedan prestarse a dudas.\n\n` +
+  `Por ejemplo, «Mi cliente busca comprar apartamento en Medellín, Belén o Laureles, hasta $450 millones. Indispensable: mínimo 70 m² y 3 alcobas. Deseable: balcón. Para los próximos tres meses».`;
+
 export const GROUP1_PUBLISHING_GUIDE =
   `*Grupo 1 · Ofertas y Demandas*\n` +
-  `Si tienes un inmueble disponible o buscas uno para ti o para un cliente, publica en el Grupo 1. Leo tu aviso, identifico el tipo de negocio y organizo datos como el barrio, el precio y el área. Cuando la información es suficiente, la guardo en la base de datos de VECY para cruzar ofertas con búsquedas. Así puedo trabajar sin llenar el grupo de respuestas. El emoji indica cómo interpreté tu anuncio. El registro, la publicación en la tienda y una coincidencia son pasos distintos.\n\n` +
+  `Colega, si tienes un inmueble en venta, arriendo o permuta, o tu cliente te encargó buscar uno, publica el aviso en el Grupo 1. Soy JanIA. Comparo las ofertas y las búsquedas de los colegas para que puedan encontrar oportunidades sin revisar grupo por grupo.\n\n` +
+  `Mi emoji te indica cómo entendí tu aviso. Cuando corresponde avisarte de una coincidencia, te etiqueto en el Grupo 1 con un código #M. Compártelo con el equipo VECY para confirmar disponibilidad y coordinar el siguiente paso.\n\n` +
   `${GROUP1_REACTION_LEGEND}\n\n` +
-  `*¿Qué datos poner?* Di si ofreces o buscas, el tipo de negocio, la ciudad, el barrio o sector y el precio, canon o presupuesto. Agrega el área, las alcobas y los demás detalles que importen. Si hay permuta, explica qué aceptas o qué puedes entregar.\n\n` +
-  `Por ejemplo, «Busco comprar apartamento en Medellín, sector Belén, desde 70 m², 3 alcobas y hasta $450 millones». Si el sistema encuentra una coincidencia elegible y recibes un código #M, compártelo con VECY para revisar cómo avanzar.`;
+  `*¿Qué datos poner?* Di si ofreces o buscas, el tipo de inmueble y de negocio, la ciudad, los barrios o sectores, el área y el precio, canon o presupuesto. Si hay permuta, explica qué aceptas o qué puedes entregar.\n\n` +
+  GROUP1_REQUIREMENT_GUIDE;
 
 export const OFFICIAL_GROUPS_GUIDE =
   `${GROUP1_PUBLISHING_GUIDE}\n\n` +

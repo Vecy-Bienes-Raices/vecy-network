@@ -330,6 +330,13 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
+### v34.90 — Consolidación Local JanIA/Parqueaderos, 4 Fixes P0 y Reconciliación con `origin/main` (`fd34ff0d`)
+
+- `shared/colombiaCatalog.ts`: refuerza `detectParkingListingType()` para clasificar instalaciones multi-vehículo (`para 30 tractocamiones`, `para 25 carros`) como `commercial_parking` preservando cupos individuales como `parking`, y soportar encabezados (`En arriendo: parqueadero...`, `Se arrienda: garaje...`, salto de línea) sin falsos positivos cuando líneas previas anuncian otro inmueble; normaliza acentos y cláusulas de exclusión/operación en `commercialParkingScope()` (`Sólo el predio`, `se vende con la operación`, `vendo los derechos del negocio`, `no incluye el terreno`).
+- `server/_core/jania/parsers.ts`, `shared/colombianRealEstateParser.ts`, `server/routers/properties.ts` y `client/src/components/admin/AdminMatches.tsx`: soporta canon en cientos de miles (`$250.000`, `250 mil`), corrige `\b` en unidades de moneda y separa/enmascara cuotas exclusivas de administración (`$120.000 de administración`, `120 mil`) para que jamás se guarden como canon de arriendo.
+- `server/__tests__/parkingCatalog.test.ts`: añade 4 pruebas reproducibles para P0-1..P0-4 y casos borde en `extractFallbackDataFromText`, `parsePropertyDeterministically`, `normalizeImportedPropertyType`, `commercialParkingScope` y `explicarMatch`.
+- **Nota de despliegue:** rama local `codex/jania-cierre-lanzamiento` reconciliada con `origin/main` (`fd34ff0d`), `VECY_VERSION = "v34.90"`, `package.json = "34.90.0"`. Antes de pasar a producción en Contabo es obligatorio ejecutar `drizzle/0020_parking_property_type.sql` en PostgreSQL 17.11.
+
 ### v34.89 — Recuperación Signal Completa (`maxMsgRetryCount: 5`) y `assertSessions` en DMs `CIPHERTEXT`
 
 - `server/_core/whatsapp-match.ts`: restablece `maxMsgRetryCount: 5` y `retryRequestDelayMs: 400` (protegido contra PDOs al móvil por `placeholderResendCache` de `v34.79`), añade `resolveCiphertextAssertTarget()` para habilitar `assertSessions([target], true)` en DMs privados además de grupos bajo cooldown de 10 min, y expone `errMessage` real en `formatBaileysLogArgs` (`signalRetryAndDmCiphertextRecoveryV34_89.test.ts`, `VECY_VERSION = "v34.89"`).

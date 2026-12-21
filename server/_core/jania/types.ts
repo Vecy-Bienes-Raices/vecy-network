@@ -3,10 +3,30 @@
  * Módulo central de tipos, interfaces y esquemas para JanIA.
  */
 
+export type PublicationCaptureItem = {
+  kind?: "property" | "requirement";
+  listingId?: number;
+  status: "saved" | "incomplete" | "not_saved" | "ignored" | "error";
+  missingCount?: number;
+};
+
+export type PublicationCaptureMatch = {
+  status: "pending" | "completed" | "deferred" | "not_evaluated" | "error";
+  matchIds?: number[];
+  group1Alert?: "registered" | "not_sent" | "error";
+};
+
+export type PublicationCaptureObserver = (
+  kind: "property" | "requirement",
+  listingId: number,
+  match: PublicationCaptureMatch,
+) => void;
+
 export type JanIAResult = {
   classification: "INMUEBLE" | "REQUERIMIENTO" | "CONSULTA_GENERAL" | "RESPUESTA_A_PREGUNTA_IA" | "DATOS_INCOMPLETOS" | "VIOLACION_DE_NORMAS" | "ANALISIS_DE_MERCADO" | "RESPUESTA_A_BURLA" | "SOBRE_VECY";
   extractedData?: any;
   missingFields?: string[];
+  listingClarification?: string;
   response: string;      // Respuesta para el grupo (Silencio de Oro si no hay match)
   dmResponse?: string;   // Respuesta para el chat privado (DM)
   mentions?: string[];
@@ -20,8 +40,11 @@ export type JanIAResult = {
   inserted?: boolean;
   savedId?: number;
   savedType?: "property" | "requirement";
+  privateMatchUpdate?: import("./privateMatchFollowup").PrivateMatchUpdate;
+  captureItems?: PublicationCaptureItem[];
   isFlyerOrBanner?: boolean;
   flyerVerbatimText?: string;
+  documentVerbatimText?: string;
   document?: Buffer;
   fileName?: string;
   creativeImageBuffer?: Buffer;
@@ -30,6 +53,21 @@ export type JanIAResult = {
   stickerKey?: string;
   stickerBuffer?: Buffer;
 };
+
+export function describePublicationCapture(result: JanIAResult): PublicationCaptureItem {
+  const kind = result.savedType ?? (
+    result.classification === "INMUEBLE" ? "property"
+      : result.classification === "REQUERIMIENTO" ? "requirement" : undefined
+  );
+  if (kind && result.inserted && typeof result.savedId === "number" && Number.isInteger(result.savedId) && result.savedId > 0) {
+    return { kind, listingId: result.savedId, status: "saved" };
+  }
+  const missingCount = Array.isArray(result.missingFields) ? result.missingFields.length : undefined;
+  if (result.classification === "DATOS_INCOMPLETOS" || missingCount) {
+    return { kind, status: "incomplete", missingCount };
+  }
+  return { kind, status: kind ? "not_saved" : "ignored" };
+}
 
 export const janiaResultSchema = {
   type: "OBJECT",
@@ -57,6 +95,7 @@ export const janiaResultSchema = {
     voiceResponse: { type: "STRING" },
     isFlyerOrBanner: { type: "BOOLEAN" },
     flyerVerbatimText: { type: "STRING" },
+    documentVerbatimText: { type: "STRING" },
     missingFields: {
       type: "ARRAY",
       items: { type: "STRING" }
@@ -82,13 +121,18 @@ export const janiaResultSchema = {
           }
         },
         price: { type: "NUMBER" },
+        rentPrice: { type: "NUMBER" },
+        presupuestoMin: { type: "NUMBER" },
+        presupuestoMax: { type: "NUMBER" },
+        adminFeeMax: { type: "NUMBER" },
         zone: { type: "STRING" },
         city: { type: "STRING" },
+        addressLocality: { type: "STRING" },
         propertyType: {
           type: "STRING",
           enum: [
             "apartment", "house", "building", "warehouse", "office", "farm",
-            "land", "commercial", "loft", "consultorio", "cabin", "hotel"
+            "land", "commercial", "loft", "consultorio", "cabin", "hotel", "parking", "commercial_parking"
           ]
         },
         transactionType: {
@@ -103,11 +147,25 @@ export const janiaResultSchema = {
           items: { type: "STRING" }
         },
         area: { type: "NUMBER" },
+        areaTotal: { type: "NUMBER" },
+        areaPrivate: { type: "NUMBER" },
+        areaMin: { type: "NUMBER" },
         bedrooms: { type: "NUMBER" },
+        habitacionesMin: { type: "NUMBER" },
         bathrooms: { type: "NUMBER" },
+        banosMin: { type: "NUMBER" },
         garages: { type: "NUMBER" },
+        parqueaderosMin: { type: "NUMBER" },
+        garageType: { type: "STRING" },
         stratum: { type: "NUMBER" },
+        estratoDeseado: { type: "ARRAY", items: { type: "NUMBER" } },
         adminFee: { type: "NUMBER" },
+        description: { type: "STRING" },
+        detalles: { type: "ARRAY", items: { type: "STRING" } },
+        contactPhone: { type: "STRING" },
+        contactName: { type: "STRING" },
+        yearBuilt: { type: "NUMBER" },
+        antiguedadAnos: { type: "NUMBER" },
         isCollaborativePool: { type: "BOOLEAN" },
         interiorExterior: {
           type: "STRING",
@@ -169,6 +227,11 @@ export interface FlyerVisionResult {
   adminFee?: number;
   stratum?: number;
   area?: number;
+  areaTotal?: number;
+  areaPrivate?: number;
+  areaMin?: number;
+  adminFeeMax?: number;
+  detalles?: string[];
   bedrooms?: number;
   bathrooms?: number;
   garages?: number;

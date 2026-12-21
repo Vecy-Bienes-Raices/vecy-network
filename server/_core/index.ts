@@ -389,6 +389,13 @@ async function startServer() {
         targetPhone = cleanPhone.endsWith("@s.whatsapp.net") ? cleanPhone : `${cleanPhone}@s.whatsapp.net`;
       }
 
+      if (targetPhone.endsWith("@g.us")) {
+        const { resolveOfficialVecyGroupKey } = await import("../../shared/const");
+        if (!resolveOfficialVecyGroupKey(targetPhone)) {
+          return res.status(403).json({ error: "Grupo externo en captura silenciosa." });
+        }
+      }
+
       const matchBot = (global as any).janiaMatchBotInstance;
       if (!matchBot?.isReady || !matchBot.sock) {
         return res.status(503).json({ ok: false, error: "WhatsApp de JanIA no está conectado." });

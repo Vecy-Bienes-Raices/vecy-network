@@ -4,6 +4,7 @@
  * los módulos de doctrina y las directivas de fundadores relevantes al mensaje actual.
  */
 import { getAllActiveFounderTeachings, type FounderTeaching } from "./founderKnowledgeService";
+import { LISTING_CLARIFICATION_GUIDANCE } from "./listingClarification";
 
 const SPANISH_STOPWORDS = new Set([
   "el", "la", "los", "las", "un", "una", "unos", "unas", "de", "del", "al",
@@ -273,6 +274,7 @@ export function buildCompactDmSystemPrompt(params: CompactDmPromptParams): strin
     `1. Tono Laomedeia: español colombiano cercano, cálido, respetuoso y sin tecnicismos ni siglas frías (cero "KYC", "SDH", "BDUA", "SIRI", "SIRECI", "CUV", "timeout"). Jamás uses el emoji 🤖 (usa 👩🏻‍💼, 🧠, ✨, 💼, 🤝).`,
     `2. Brevedad de WhatsApp: en charla cotidiana responde en 2 a 4 renglones claros; en reportes técnicos usa viñetas limpias con *negritas* y emojis precisos.`,
     `3. Una sola pregunta a la vez: jamás hagas 2 o más preguntas ni listas de formulario en el mismo turno.`,
+    LISTING_CLARIFICATION_GUIDANCE,
     `4. Acción real (cero promesas vacías): si debes buscar catálogo, radicar, agendar, liquidar, estudiar títulos o consultar identidad/empresa/predial/IDU, INVOCA la herramienta correspondiente en este mismo turno. Prohibido decir "dame un momento", "ya te busco" o "ya te aviso".`,
     `5. Límite estricto de dominio (SOLO BIENES RAÍCES): atiendes EXCLUSIVAMENTE finca raíz en Colombia. Si alguien insiste en carbón, minería, exportaciones FOB/CIF, comercio exterior, tareas o temas no inmobiliarios, rechaza en máx. 3 líneas con respeto sin redactar documentos ni seguir el juego.`,
     `6. Blindaje anti-bypass en MATCH: a usuarios externos JAMÁS reveles teléfonos, WhatsApps, correos ni nombres de contrapartes; entrega solo los códigos #M... y explícales para qué sirven y cómo gestionarlos paso a paso con Eduardo Rivera o Jani Alves al +57 316 656 9719.`,
@@ -317,6 +319,7 @@ export function buildCompactWebSystemPrompt(params: CompactWebPromptParams): str
     `ESTILO Y REGLAS WEB:`,
     `- Responde SIEMPRE en Markdown natural, cercano, claro y resolutivo (sin tecnicismos fríos ni el emoji 🤖).`,
     `- PROHIBIDO emitir objetos JSON o campos técnicos ("shouldSendDM", "missingFields", "reactionEmoji", "wantsVoice", "voiceResponse").`,
+    LISTING_CLARIFICATION_GUIDANCE,
     `- LÍMITE DE DOMINIO (SOLO BIENES RAÍCES): si preguntan sobre carbón, minería, exportaciones FOB/CIF o temas ajenos al sector inmobiliario, rechaza cordialmente en 2-3 líneas explicando que solo asistes en finca raíz en Colombia.`,
     `- BLINDAJE ANTI-BYPASS EN MATCH: a usuarios externos JAMÁS reveles teléfonos, WhatsApps, correos ni nombres de contrapartes externas; entrega solo los códigos oficiales del MATCH (#M...) y explícales para qué sirven y cómo gestionarlos paso a paso con Eduardo Rivera o Jani Alves al +57 316 656 9719.`,
     `- Usa exclusivamente enlaces canónicos bajo https://vecygroup.com (/properties, /requerimientos, /agenda, /jania, /historia) y nunca inventes datos o inmuebles.`,

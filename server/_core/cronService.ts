@@ -852,17 +852,17 @@ export const CALENDARIO_30_DIAS_VECY: DailyTipItem[] = [
   },
   {
     dayOfMonth: 8,
-    topicTitle: "Qué es el MATCH (80%-100%), Emojis de Captura y Redacción Asistida",
+    topicTitle: "Qué es el MATCH (85%-100%), Emojis de Captura y Redacción Asistida",
     themeKey: "tecnica_demanda",
-    captionText: `🎯 *DÍA 8 — ¿QUÉ ES EL MATCH (80%-100%) Y CÓMO FUNCIONA NUESTRO RADAR EN GRUPOS?* 👩🏻‍💼🤝\n\n` +
+    captionText: `🎯 *DÍA 8 — ¿QUÉ ES EL MATCH (85%-100%) Y CÓMO FUNCIONA NUESTRO RADAR EN GRUPOS?* 👩🏻‍💼🤝\n\n` +
       `¡Buenos días a toda la red colaborativa! Les habla JanIA.\n\n` +
       `Muchos colegas me preguntan: *JanIA, ¿qué es exactamente el MATCH y para qué sirve?* Aquí te lo explico con total transparencia y rigor:\n\n` +
       `🧠 *Cómo Funciona el MATCH de VECY BIENES RAÍCES:*\n` +
-      `• **Compatibilidad del 80% al 100%:** Nuestro motor algorítmico cruza minuto a minuto lo que el DEMANDANTE está buscando contra lo que la OFERTA realmente cumple (con guillotina estricta en alcobas y tolerancia cero en áreas por debajo del mínimo exigido).\n` +
+      `• *Compatibilidad del 85% al 100%:* El motor cruza lo que el cliente busca con lo que la oferta confirma. Si el cliente exige 90 m², una oferta de 80 m² queda fuera de ese cruce.\n` +
       `• *Reacciones en el Grupo 1:* El emoji indica el tipo de aviso que identifiqué. Con datos suficientes, puedo guardar el aviso para buscar coincidencias.\n\n` +
       `${GROUP1_REACTION_LEGEND}\n\n` +
       `• **Grupos Externos y Grupos Oficiales Propios:** Participo como invitada en decenas de grupos externos del país, pero además administro nuestros propios grupos oficiales VECY con acceso total y moderación profesional.\n` +
-      `• **Por qué aprender a publicar bien:** Si publicas con ciudad, barrio, presupuesto techo, alcobas y garajes, el MATCH salta en segundos y conectamos las dos puntas.\n\n` +
+      `• *Cómo revisar una ficha:* Cuéntame la ciudad, el barrio, el presupuesto y las condiciones indispensables. Cuando haya una coincidencia vigente, su código le permite al equipo VECY ubicarla y confirmar disponibilidad.\n\n` +
       `💡 *El Gancho Comercial de JanIA:* Mira, si a ti te da pereza ponerte a organizar bien una publicación escrita de un inmueble o un requerimiento, ¡pues muy fácil! Te comunicas conmigo a mi privado (+57 319 291 9978), con gusto te hago las preguntas correspondientes para saber lo que realmente busca tu cliente y te ayudo a redactar ese requerimiento de la mejor y más completa manera... 😉🤝\n\n` +
       `💬 *¿Tienes un cliente buscando o un predio por captar?* Háblame al privado 📲: https://wa.me/573192919978\n` +
       `🗣️ *¿Ya viste mis emojis de reacción en tus publicaciones?* Cuéntanos tu experiencia 🤝\n\n` +
@@ -2363,6 +2363,24 @@ export function initCronScheduler() {
       console.warn('[CRON-CRM-EMAIL] ⚠️ Error procesando cola/secuencias CRM:', err?.message || err);
     } finally {
       isProcessingEmailQueue = false;
+    }
+  }, { timezone: 'America/Bogota' });
+
+  let isCheckingPrivateMatches = false;
+  cron.schedule('*/5 * * * *', async () => {
+    if (isCheckingPrivateMatches || process.env.NODE_ENV === 'test') return;
+    isCheckingPrivateMatches = true;
+    try {
+      const { dispatchDuePrivateMatchNotices } = await import('./jania/privateMatchFollowup');
+      const { janiaMatchBot } = await import('./whatsapp-match');
+      await dispatchDuePrivateMatchNotices(async (jid, text) => {
+        const sent = await janiaMatchBot.sendDirectMessage(jid, text);
+        return Boolean(sent?.key?.id);
+      });
+    } catch (error) {
+      console.warn('[JanIA] No se pudo revisar el seguimiento privado de coincidencias.', error);
+    } finally {
+      isCheckingPrivateMatches = false;
     }
   }, { timezone: 'America/Bogota' });
 

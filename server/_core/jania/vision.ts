@@ -151,14 +151,17 @@ Si es INMUEBLE o REQUERIMIENTO (exclusivamente si tiene texto sobreimpreso):
 - classification: "INMUEBLE" | "REQUERIMIENTO" | "CONSULTA_GENERAL".
 - transactionType: "venta" | "arriendo" | "venta_o_arriendo" | "arriendo_temporal" | "arriendo_con_opcion_de_compra" | "permuta" | "venta_permuta" | "aporte".
 - propertyType: string (uno de los 19 tipos oficiales VECY: "apartaestudio", "apartamento", "apartamento_duplex", "penthouse", "penthouse_duplex", "bodega", "cabaña", "casa", "casa_campestre", "casa_quinta", "edificio", "finca", "hostal", "hotel", "aparta_hotel", "local", "lote", "oficina", "consultorio", "villa").
+- Usa "parking" para un cupo individual negociado por separado y "commercial_parking" para un predio adaptado u operado como estacionamiento comercial. Si el garaje acompaña a otro inmueble, indícalo en garages y conserva el tipo principal. Si la publicación comercial indica capacidad por tipo de vehículo, ingresos por cupos o si se transfiere el predio, el negocio o ambos, conserva la evidencia literal en detalles. Los ingresos mensuales no son el canon del predio ni el precio de venta.
 - title: string (título conciso del inmueble o solicitud, ej. "Busco Lotes para Constructores", "Finca en Venta/Permuta en Barichara").
 - price: number en COP sin puntos ni comas (ej. 800000000). Si es arriendo puro o no hay precio, poner null.
 - rentPrice: number en COP si es arriendo.
 - presupuestoMax: number en COP si es REQUERIMIENTO (presupuesto máximo de compra o canon máximo si lo indica).
 - presupuestoMin: number en COP si es REQUERIMIENTO con rango mínimo.
 - adminFee: number en COP si el flyer menciona valor de administración.
+- adminFeeMax: number en COP si el requerimiento establece un tope de administración separado del canon.
 - stratum: number (1 a 6 si menciona estrato).
 - area: number en metros cuadrados m² (ej. 600, 450; si dice hectáreas multiplica por 10000, si dice fanegadas/plazas multiplica por 6400).
+- areaTotal, areaPrivate, areaMin: números en m² cuando se indique explícitamente área total/construida, área privada o área mínima de búsqueda. Conserva por separado los valores distintos.
 - bedrooms: number (número de habitaciones o alcobas si aplica).
 - bathrooms: number (número de baños si aplica).
 - garages: number (número de parqueaderos/garajes si aplica).
@@ -168,6 +171,7 @@ Si es INMUEBLE o REQUERIMIENTO (exclusivamente si tiene texto sobreimpreso):
 - zone: string (barrio, vereda, caserío, sector o subzonas mencionadas, ej. "Vereda Fagua", "Corregimiento Santa Elena", "Cedritos", "El Poblado", etc.).
 - contactPhone: string (teléfono celular de 10 dígitos legible en el flyer, ej. "3112911829" o "573112911829").
 - contactName: string (nombre del asesor o inmobiliaria anunciante, ej. "Juan Pablo Tobo", "Inmo Propiedades").
+- detalles: array de frases literales, una por característica adicional legible. Conserva cifras, rangos, ausencias, condiciones y si son obligatorias o deseables. Omite datos de contacto en este campo.
 - flyerVerbatimText: string (transcripción textual completa y fiel de TODO el texto legible en el flyer).
 
 Devuelve EXCLUSIVAMENTE un JSON válido con esta estructura.`;

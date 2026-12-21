@@ -7,6 +7,84 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 21 de diciembre de 2026 — Consolidación local `v34.90.0`, corrección de 4 hallazgos P0 de parqueaderos y reconciliación con `origin/main`
+
+- **Solicitud de Eduardo:** Tras la auditoría técnica de solo lectura del estado real de `vecy-network`, Eduardo autorizó ejecutar la **Prioridad 1 (solo en local, sin `git push`, sin despliegue en Contabo y sin migraciones en producción todavía)**: auditar el árbol local de `codex/jania-cierre-lanzamiento`, corregir los 4 casos P0 reproducidos en [INFORME_REVISION_JANIA_MATCHING_Y_PARQUEADEROS.md](INFORME_REVISION_JANIA_MATCHING_Y_PARQUEADEROS.md), reconciliar limpiamente con `origin/main` (`fd34ff0d`), alinear versión/bitácoras y validar suite completa, TypeScript y compilación.
+- **Diagnóstico y correcciones quirúrgicas aplicadas (`v34.90.0`):**
+  1. **P0-1 — Canon bajo de garajes y separación de administración (`parsers.ts`, `colombianRealEstateParser.ts`, `properties.ts`, `AdminMatches.tsx`):** `Canon $250.000 mensuales` fallaba por dos causas combinadas (`m` sin `\b` capturaba la inicial de `mensuales`, y `parseColombianPriceOrBudget` multiplicaba cifras de 3 dígitos antes del punto como `250.000` por `1.000`, arrojando `250.000.000` y descartándolo por superar `100M`). Se agregó soporte explícito a `mil`/`k`, se corrigió la interpretación de `^\d{3}[.,]\d{3}$` en arriendo como pesos completos, se añadió `\b` en unidades de precios, se amplió el detector de administración (`120 mil`, `$120.000 de administración`, `+ administración $60.000`) y se enmascaran las cláusulas de administración antes de buscar canon/precio para no confundir administración exclusiva con canon.
+  2. **P0-2 — Capacidad múltiple de parqueaderos (`shared/colombiaCatalog.ts`):** `detectParkingListingType()` ahora clasifica instalaciones con capacidad para múltiples vehículos (`para 30 tractocamiones`, `para 25 carros`, carga pesada en plural) como `commercial_parking`, manteniendo como `parking` los anuncios de un solo cupo (`un cupo de parqueadero para tractocamión`, `un parqueadero para tractocamión`, `garaje para 2 carros`).
+  3. **P0-3 — Encabezados habituales de parqueadero (`shared/colombiaCatalog.ts`):** `detectParkingListingType()` reconoce encabezados como `En arriendo: parqueadero cubierto...`, `Se arrienda: garaje...`, `En venta - parqueadero...` y encabezados con salto de línea, verificando además que líneas previas no hayan declarado otro inmueble principal (`apartamento`, `casa`, etc.) para evitar falsos positivos.
+  4. **P0-4 — Alcance de parqueadero comercial con tildes y variantes (`shared/colombiaCatalog.ts`):** `commercialParkingScope()` normaliza acentos con `normGeoKey()` (`Sólo el predio` → `"property"`), reconoce `se vende con la operación` (`"both"`), `vendo los derechos del negocio` y exclusiones del terreno (`no incluye el terreno`, `excluye el predio`, `terreno es arrendado` → `"business"`), evitando solicitar alcance en `explicarMatch` cuando la evidencia ya figura en el texto.
+- **Pruebas y reconciliación:** Se añadieron 4 pruebas integrales en `server/__tests__/parkingCatalog.test.ts` cubriendo todos los subcasos P0 y casos borde; `VECY_VERSION = "v34.90"` y `package.json = "34.90.0"`. Se reconcilió `codex/jania-cierre-lanzamiento` con `origin/main` (`fd34ff0d`) en local.
+- **Pendientes explícitos antes de producción:** (1) Aplicar `drizzle/0020_parking_property_type.sql` en PostgreSQL 17.11 del VPS Contabo antes de desplegar esta rama; (2) Confirmar decisiones de negocio abiertas con Eduardo: piso del 90 % en presupuesto de parqueaderos y formato público de alertas del Grupo 1 (`#M... + % + zona + precio` vs. solo códigos `#M...`); (3) Prioridad 2 pendiente: endurecimiento RLS de las 47 tablas públicas sin `rowsecurity` en Supabase/PostgreSQL.
+
+### Informe para revisión en Antigravity
+
+- Se documentaron los cambios de JanIA, captura, cotejo, alertas y parqueaderos, con pruebas, reproducciones y prioridades para el piloto. La auditoría puntual reprodujo cuatro casos de clasificación, canon y alcance de parqueaderos, y una regla de presupuesto que requiere decisión de negocio. La suite general actualizada aprobó 1.200 pruebas y omitió tres verificaciones que requieren configuración privada o el repositorio vecino de Agenda. [Informe técnico](INFORME_REVISION_JANIA_MATCHING_Y_PARQUEADEROS.md)
+
+### Parqueaderos individuales y comerciales en Ofertas y Demandas
+
+- Eduardo precisó tres casos. El garaje incluido acompaña a la vivienda u otro inmueble. El cupo individual negociado por separado tiene ficha propia. El estacionamiento adaptado para explotar una actividad comercial tiene su propia clasificación.
+- Ambas tiendas ofrecen bajo «Lotes / Terrenos» filtros separados de lotes, cupos individuales y parqueaderos comerciales. El motor distingue los tipos y, si una demanda comercial especifica qué quiere adquirir, revisa si la oferta incluye el predio, la operación o ambos. La guía de JanIA pide confirmar alcance, capacidad y datos económicos, y distingue lo anunciado de lo comprobado.
+- Se aprobaron TypeScript, ambas compilaciones y 66 pruebas dirigidas. Chromium comprobó los dos filtros en Ofertas y Demandas a 390 y 1440 px. En PostgreSQL temporal se ejecutó dos veces la migración, y ambos tipos pudieron registrarse junto con los lotes anteriores. Los cambios permanecen en la rama local. La migración y la revisión de fichas históricas quedan pendientes en producción.
+
+### 21 de diciembre de 2026 — Calidad de extracción y cotejo antes del lanzamiento
+
+- Eduardo pidió que la ficha conserve los datos de origen y que JanIA explique qué falta para evaluar una coincidencia. Se reprodujeron localmente el enlace Wasi de Rosales y las cinco lecturas de visión ya obtenidas. La repetición confirma apartamento de estrato 6 en Wasi, 400 m² construidos en El Luján, precio de venta por confirmar y sin permuta en Madrid, parqueadero sin asignación garantizada en Tocancipá y canon por confirmar en el consultorio de Pasadena.
+- La Mesa muestra el porcentaje guardado por el motor del servidor. Los contactos se presentan como información y los campos opcionales pueden mostrar «Sin exigencia». El cotejo diferencia baño por habitación, parqueadero comunal o por sorteo y primer uso del inmueble. El metraje explícitamente flexible se excluye del cálculo de completitud. La evaluación puede proponer una pregunta concreta ante información insuficiente.
+- Planes incluye «Revisar mi ficha», que abre el chat web. El ejemplo contrasta el presupuesto máximo con el canon más administración. Se conservan las condiciones del plan Gratis y la vigencia de 15 días de las fichas.
+- TypeScript y ambas compilaciones aprobaron. Chromium verificó Planes y la Mesa a 390 y 1440 px con datos ficticios. La suite aislada aprobó 1.194 pruebas y omitió tres verificaciones que dependen de credenciales locales o del repositorio vecino de Agenda.
+- Cambios en la rama local. Para el piloto quedan por confirmar en producción el guardado, el cotejo, la entrega del aviso y la revisión de registros anteriores. La Bandeja y la Mesa ya permiten seguir parte de ese recorrido. El piloto debe medir exactitud por formato, coincidencias útiles y tiempo hasta el primer resultado útil antes de ampliar la promoción.
+
+### Auditoría visual de cinco flyers inmobiliarios
+
+- Con autorización expresa, el extractor de visión de JanIA procesó los cinco archivos originales con Gemini Flash Lite en el nivel gratuito. Los reconoció como ofertas en 2,51 a 6,57 s por imagen. La salida se reprodujo en la ingesta local con los tres primeros casos vinculados al mismo remitente ficticio y la base de datos desactivada.
+- En la bodega de Bogotá se leyó correctamente el canon y el IVA anunciado. La extracción complementaria interpretó parte del contacto como precio y asoció «luz independiente» con el garaje. El guardado de arriendos anula el precio de venta. En la casa de El Luján se conservaron el precio y la renta reportada en conceptos distintos, aunque el área principal quedó en 143 m² de terreno frente a los 400 m² construidos.
+- En Madrid la visión dejó el precio vacío, leyó la negativa de permuta y distinguió un baño terminado. La ingesta derivó $315.322.000 del contacto, activó permuta y convirtió el sorteo de parqueadero en una unidad. En Tocancipá conservó 2 alcobas y dejó la tercera como alternativa en el texto. Asignó una unidad numérica al parqueadero comunal. En Pasadena detectó el consultorio y sus condiciones, con canon y área por confirmar.
+- Se comprobó que una imagen ausente o una ejecución sin proveedor visual configurado terminan como consulta general. Auditoría de solo lectura, sin cambios funcionales ni despliegue.
+
+### Auditoría de la ficha Wasi 9850725 de Rosales
+
+- Wasi respondió en 0,66 s y publicó 12 fotos. El lector de enlaces de JanIA recuperó la ficha en 2,58 s. La prueba aislada del flujo de WhatsApp usó el contenido descargado y dejó desactivados el guardado y los envíos.
+- WhatsApp extrajo venta por $1.800 millones, administración de $1,3 millones, 186 m², 3 alcobas, 2 garajes y Rosales, Chapinero, Bogotá. Clasificó la ficha como finca, atribuyó a los garajes la palabra «independiente» de la lavandería y dejó estrato y piso sin campo. Con el enlace devolvió 3 baños. Con el aviso y el enlace devolvió 4 como cifra única.
+- El importador web devolvió apartamento, piso 2 y estrato 4, frente al estrato 6 de Wasi. Las dos rutas excluyeron las imágenes de la ficha importada. El año de construcción, el área privada y el tipo de garaje carecen de una confirmación en la fuente. Se registró el diagnóstico para revisión.
+
+### 21 de diciembre de 2026 — Revisión de fichas por canal y seguimiento privado de MATCH
+
+- WhatsApp privado y el chat web conservan las preguntas de a una. En el Grupo 1 se ofrece revisión al llamar directamente a JanIA. Los grupos 2 y 3 remiten al Grupo 1 o a un chat privado. La captura en grupos externos sigue en silencio.
+- Las fichas registradas en privado devuelven su código y el resultado del motor de coincidencias existente. El seguimiento durante su vigencia usa el mismo WhatsApp o la misma conversación web de la cuenta. Se registran los avisos despachados para evitar repetir una contraparte y reintentar los envíos pendientes. La web muestra el aviso en el historial del titular.
+- Se reprodujo una demanda de apartamento amoblado de dos alcobas en Rosales con el presupuesto abierto. La revisión conserva la descripción y las dos alcobas. La primera pregunta confirma si el negocio es compra o arriendo.
+- Se verificaron TypeScript, la compilación web y del servidor y 56 pruebas dirigidas con datos ficticios. Cambios locales para revisión, pendientes de despliegue.
+
+### 21 de diciembre de 2026 — Aclaraciones de ofertas y requerimientos
+
+- La guía de conversación pide revisar el mensaje y las fuentes legibles, decir qué pudo confirmar JanIA y pedir un solo dato por turno. Distingue la lectura incompleta de un campo que el cliente dejó flexible.
+- El chat privado de WhatsApp y la consola web reutilizan los borradores de oferta y requerimiento para continuar la revisión. Si el enlace no se pudo leer, JanIA pide el texto. El borrador conserva la transcripción o el texto de la ficha para completar el registro sin separar la misma publicación en dos.
+- Se retiraron los acuses de flyer que prometían un registro sin confirmación. El Grupo 1 orienta cuando le piden ayuda. La captura de los grupos externos conserva el silencio. TypeScript y 46 pruebas dirigidas aprobadas. Cambios en la rama local, pendientes de verificación en producción.
+
+### 21 de diciembre de 2026 — Auditoría del cotejo y guía para requerimientos
+
+- El motor de coincidencias usa reglas en TypeScript. Gemini ayuda a interpretar publicaciones. La Mesa vuelve a calcular afinidad en el navegador con una fórmula propia. En una prueba ficticia inspirada en la captura, el servidor produjo 90% y la Mesa 96,2%.
+- Se reprodujo y corrigió la lectura de una administración escrita como `$512.000` o `512 mil`, que aparecía como `$512.000.000`. La Mesa muestra `$512.000 / mes` cuando lee el texto del caso de prueba.
+- La revisión confirmó que «moderno» y «para estrenar» se agrupan, que los baños y garajes sin mínimo reciben la etiqueta «Dato Pendiente» y que la fila informativa de contacto se marca como «Coincide» y no aporta puntos. La unificación de la fórmula y los estados queda para revisión.
+- La guía del Grupo 1 y la respuesta al mencionar a JanIA usan el mismo ejemplo. Piden entrevistar al cliente, confirmar el presupuesto y el plazo y distinguir condiciones indispensables de preferencias. Se probó la consulta de ayuda y se aprobó la regresión dirigida de 64 pruebas. Cambios en la rama local.
+
+### 20 de diciembre de 2026 — Calidad de captura de ofertas y requerimientos
+
+- Los cruces elegibles del Grupo 1 incluyen tanto pares del mismo grupo como pares con fichas externas. Una ficha puede tener varios códigos `#M…` en el mismo aviso del Grupo 1. La Mesa conserva el origen y los detalles de cada par. La reducción del aviso a códigos y el aviso desde el recálculo manual quedan pendientes.
+- La ingesta conserva el texto obtenido de enlaces y la transcripción de un PDF inmobiliario. Los flyers conservan tanto el texto que los acompaña como su transcripción. La ficha puede guardar áreas distintas, rangos y características adicionales en los campos y registros existentes.
+- Un enlace con ficha propia pasa por la ingesta normal. La asociación de enlaces sin ficha legible se limita a publicaciones recientes del mismo chat. Las demandas de un asesor con presupuesto, área o habitaciones distintos conservan fichas independientes aunque compartan sector.
+- La lectura de precios excluye las medidas en metros cuadrados. Así, un requerimiento de 85 m² con tope de $550 millones conserva las dos cifras en sus campos correspondientes.
+- TypeScript y 52 pruebas de captura, privacidad y avisos aprobadas con datos ficticios y servicios simulados. La suite general aprobó 805 pruebas y reportó cuatro fallos en expectativas del cron editorial y de las respuestas en grupos externos. El cambio queda para revisión en la rama local.
+
+### 20 de diciembre de 2026 — Seguimiento por mensaje en la Bandeja JanIA
+
+- Eduardo autorizó el primer punto del plan de confiabilidad. La Bandeja guarda el formato y el resultado de cada publicación en los metadatos del mensaje existente, vinculados por grupo e ID de WhatsApp. Conserva las referencias de todas las fichas de un mensaje compuesto y señala cuando varias partes de un envío se revisaron juntas.
+- Las cuatro vías de guardado usan el mismo disparador de cruce. El seguimiento distingue una ficha guardada, una pendiente y un cruce completado, aplazado o fallido. Un despacho registrado del Grupo 1 no acredita entrega ni lectura.
+- La memoria de JanIA y las publicaciones explicativas usan una sola guía para explicar ofertas, búsquedas y códigos de coincidencia. El cambio quedó local para revisión.
+- La guía del Grupo 1 se enfoca ahora en los agentes y los requerimientos de sus clientes. La entrada web para propietarios, compradores y arrendatarios directos queda como propuesta para una revisión posterior.
+- Se retiró la excepción que permitía a JanIA responder citas y menciones en grupos externos. Se conserva la captura silenciosa y se alinearon los envíos automáticos y la memoria editorial. Los avisos de coincidencias continúan dirigidos al Grupo 1. El envío manual confirmado en la Bandeja sigue identificado como una acción de Administración.
+
 ### 20 de diciembre de 2026 — Guía editorial de JanIA para explicar el Grupo 1
 
 - Eduardo pidió que las publicaciones enseñen en lenguaje sencillo qué ocurre con un aviso y cómo participar. La guía distingue la reacción, el registro en VECY, la publicación en la tienda y la coincidencia. Confirma que la demanda con permuta se reconoce con 🔄 y documenta las seis reacciones con un ejemplo ficticio.

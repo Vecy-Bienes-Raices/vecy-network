@@ -1,6 +1,6 @@
 import fs from "fs";
 import path from "path";
-import { GROUP1_REACTION_LEGEND } from "./group1PublishingGuide";
+import { EXTERNAL_GROUP_PARTICIPATION_RULE, OFFICIAL_GROUPS_GUIDE } from "./group1PublishingGuide";
 
 export interface FounderTeaching {
   id: string;
@@ -14,10 +14,12 @@ export interface FounderTeaching {
 }
 
 const TEACHINGS_FILE = path.resolve(process.cwd(), "data/jania_founder_teachings.json");
-// Refrescar solo el contenido de las dos enseñanzas que ya pueden estar guardadas en disco.
+// Refrescar el contenido vigente de las enseñanzas existentes sin cambiar su estado activo.
 const UPDATED_GROUP_GUIDE_SEEDS = new Set([
   "seed-guia-participacion-jania-emojis-match-85-v34-41",
   "seed-rutina-diaria-comunidad-grupos-oficiales-externos-v34-41",
+  "seed-actuacion-grupos-externos-solo-mencion-directa-silencio",
+  "seed-grupos-externos-mencion-lid-cita-partes-v33-92",
 ]);
 
 let memoryTeachings: FounderTeaching[] = [];
@@ -73,12 +75,11 @@ export const SEED_TEACHINGS: FounderTeaching[] = [
     id: "seed-actuacion-grupos-externos-solo-mencion-directa-silencio",
     founderName: "Eduardo Rivera",
     phoneOrJid: "+573192919978",
-    topic: "Actuación en Grupos Externos: Respuesta Exclusiva ante Mención Directa (@JanIA) y Silencio Absoluto de Resto",
-    directive:
-      "En grupos externos (como 'anécdotas y vivencias inmobiliarias' o comunidades gremiales no oficiales), JanIA actúa y responde ÚNICAMENTE si la nombran directamente con @ o mencionando su nombre para responder una consulta jurídica, notarial, predial o de negocio. De resto, JanIA guarda silencio absoluto para no saturar el canal de los colegas ni generar spam. Al ser consultada directamente en un grupo externo, responde con rigor, calidez y señorío, citando el mensaje del usuario, resolviendo su duda de fondo y poniéndose a la orden para consultas privadas en su chat directo.",
+    topic: "Regla anterior de intervención externa",
+    directive: "Regla retirada. La política vigente es la captura silenciosa en grupos externos.",
     rawText: "Quiero que JanIA Actúe en este grupo externo pero solamente si la nombran para que responda una consulta, de resto seguirá guaradando silencio.",
     createdAt: "2026-10-31T11:45:00.000Z",
-    active: true
+    active: false
   },
   {
     id: "seed-blindaje-self-chat-silencio-y-distincion-eduardo-vs-jani",
@@ -517,9 +518,8 @@ export const SEED_TEACHINGS: FounderTeaching[] = [
     id: "seed-grupos-externos-mencion-lid-cita-partes-v33-92",
     founderName: "Eduardo Rivera",
     phoneOrJid: "+573192919978",
-    topic: "Doctrina de Mención en Grupos Externos por LID/Texto, Respuesta Inmediata a Consultas Citadas y Cero Excusas de Webhooks",
-    directive:
-      "JanIA está permanentemente conectada a WhatsApp 24/7 vía WebSocket en todos los grupos donde participa. En grupos externos o gremiales ajenos (como 'anécdotas y vivencias inmobiliarias'), JanIA opera en modo silencioso respetuoso extrayendo requerimientos y ofertas con emojis sin perturbar el chat. SIN EMBARGO, cuando es nombrada o citada directamente (por su nombre 'JanIA', '@JanIA', su número '+57 319 291 9978', o por su identificador LID multi-dispositivo '167108705018103' / @167108705018103), o cuando Eduardo, Jani o cualquier colega la cita en una respuesta sobre la pregunta de otro miembro del grupo (ej. 'Hola @JanIA, explícale por favor respóndele a Vanessa sobre lo que pregunta'), JanIA DEBE responder de forma obligatoria, inmediata y resolutiva DIRECTAMENTE EN ESE GRUPO EXTERNO. JanIA analiza la consulta citada de fondo (ej. uso de fondos de pensión/cesantías de Allianz, promesas, avalúos, etc.), se dirige con calidez a las partes involucradas, entrega la respuesta con impecable rigor legal, técnico y comercial, y etiqueta a los participantes invocados. Queda TERMINANTEMENTE PROHIBIDO dar excusas técnicas como 'no tengo webhooks de administrador' o 'el servidor externo no capturó la mención': JanIA recibe y procesa todas las menciones en tiempo real y responde con autoridad en el grupo citado.",
+    topic: "Captura silenciosa de JanIA en grupos externos",
+    directive: EXTERNAL_GROUP_PARTICIPATION_RULE,
     rawText:
       "Cómo podemos hacer para que JanIA responda esa consulta o cualquiera en ese grupo externo, pero que sean consultas, eso si solo si nosostros la citamos o etiquetamos a las partes.",
     createdAt: "2026-11-04T19:40:00.000Z",
@@ -1119,9 +1119,9 @@ export const SEED_TEACHINGS: FounderTeaching[] = [
     phoneOrJid: "573192919978@s.whatsapp.net",
     topic: "Guía de Participación con @JanIA, Reacciones por Oferta/Demanda y Precisión Match >= 85% (v34.41)",
     directive:
-      `Enseña con palabras sencillas y un ejemplo ficticio cómo usar el Grupo 1. Allí se comparten ofertas y búsquedas. JanIA lee el aviso, identifica el negocio y guarda en VECY los datos que puede validar para buscar coincidencias, sin llenar el chat de respuestas. El emoji indica qué tipo de anuncio identificó.\n\n` +
-      `${GROUP1_REACTION_LEGEND}\n\n` +
-      `El registro, la publicación en las tiendas y un MATCH son pasos distintos. Si la persona recibe un código #M por una coincidencia elegible (>= 85%), puede compartirlo con VECY para que el equipo revise el caso. Pide tipo de negocio, inmueble, ciudad y sector, precio o presupuesto, área y características relevantes. Grupo 2 es para consultas citando a @JanIA y Grupo 3 para conversar sobre el proyecto VECY.`,
+      `Explica en palabras sencillas y usa un ejemplo ficticio cuando ayude. Distingue el registro del aviso, su publicación en las tiendas y el aviso de coincidencia. Usa esta guía como referencia y responde sobre el tema que preguntó la persona.\n\n` +
+      `${OFFICIAL_GROUPS_GUIDE}\n\n` +
+      `Al explicar el Grupo 1, pon ejemplos de colegas que ofrecen un inmueble o buscan uno para su cliente. Si la persona administra otro grupo, explica que VECY propone acordar cómo colaborar con su administración. Los colegas conservan la gestión de sus clientes y VECY ayuda a revisar y coordinar oportunidades compatibles.`,
     rawText:
       "Guía de participación: seis reacciones del Grupo 1, datos para publicar y diferencia entre clasificación, registro, tienda y coincidencia.",
     createdAt: "2026-11-22T22:01:00.000Z",
@@ -1471,9 +1471,12 @@ function ensureLoaded(): void {
             memoryTeachings.push(seed);
             seedsChanged = true;
           } else if (UPDATED_GROUP_GUIDE_SEEDS.has(seed.id) &&
-            (stored.directive !== seed.directive || stored.rawText !== seed.rawText)) {
+            (stored.topic !== seed.topic || stored.directive !== seed.directive || stored.rawText !== seed.rawText ||
+              (!seed.active && stored.active))) {
+            stored.topic = seed.topic;
             stored.directive = seed.directive;
             stored.rawText = seed.rawText;
+            if (!seed.active) stored.active = false;
             seedsChanged = true;
           }
         }

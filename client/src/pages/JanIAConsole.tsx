@@ -381,6 +381,10 @@ export default function JanIAConsole() {
       enabled: !!sessionId && isAuthenticated,
     }
   );
+  const { data: matchNotices } = trpc.janIA.getConversationMessages.useQuery(
+    { sessionId, matchNoticesOnly: true },
+    { enabled: !!sessionId && isAuthenticated, refetchInterval: 30_000 },
+  );
 
   const deleteConversationMutation = trpc.janIA.deleteConversation.useMutation({
     onSuccess: () => {
@@ -429,6 +433,22 @@ export default function JanIAConsole() {
       setMessages([]);
     }
   }, [historyMessages]);
+
+  useEffect(() => {
+    if (!matchNotices?.length) return;
+    setMessages(current => {
+      const existingIds = new Set(current.map(message => message.id));
+      const unseen = [...matchNotices].reverse().filter(notice => !existingIds.has(`msg-${notice.id}`));
+      if (!unseen.length) return current;
+      return [...current, ...unseen.map(notice => ({
+        id: `msg-${notice.id}`,
+        role: 'janIA' as const,
+        content: notice.content,
+        messageType: 'text' as const,
+        timestamp: new Date(notice.createdAt),
+      }))];
+    });
+  }, [matchNotices, historyMessages]);
 
   const handleNewChat = () => {
     setSessionId(`session-${Date.now()}-${Math.random()}`);

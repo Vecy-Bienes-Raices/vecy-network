@@ -2,11 +2,75 @@ import fs from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { VECY_OFFICIAL_GROUPS } from "../../shared/const";
 import {
+  JaniaMatchBot,
   janiaMatchBot,
   shouldAllowGroupReactionOrSticker,
 } from "../_core/whatsapp-match";
 
 describe("v34.78: Reacciones y stickers 3D exclusivos para grupos oficiales y DM ($0 COP)", () => {
+  it("responde sobre la ficha al llamarla en Grupo 1 y redirige en los Grupos 2 y 3", async () => {
+    const bot = new JaniaMatchBot({ isWorkerOnly: true });
+    const send = vi.spyOn(bot, "queuedSend").mockResolvedValue(undefined);
+    vi.spyOn(bot as any, "logToDb").mockResolvedValue(undefined);
+    vi.spyOn(bot as any, "getCachedGroupMetadata").mockResolvedValue({ participants: [] });
+    bot.sock = { sendPresenceUpdate: vi.fn().mockResolvedValue(undefined) };
+    const publisher = "573000000002@s.whatsapp.net";
+    const ask = (group: string, text: string) => (bot as any).handleDirectGroupQuestion({
+      key: { remoteJid: group, participant: publisher, id: "listing-question", fromMe: false },
+      message: { extendedTextMessage: { text, contextInfo: {
+        quotedMessage: { conversation: "Busco apartamento amoblado de dos alcobas en Rosales. Presupuesto de acuerdo al mercado." },
+      } } },
+    }, group, publisher, text);
+
+    await ask(VECY_OFFICIAL_GROUPS.grupo1.id, "¿Qué le falta a mi requerimiento para que JanIA lo lea?");
+    expect(send).not.toHaveBeenCalled();
+    await ask(VECY_OFFICIAL_GROUPS.grupo1.id, "@JanIA, ¿qué le falta a mi requerimiento?");
+    expect(send).toHaveBeenCalledWith(VECY_OFFICIAL_GROUPS.grupo1.id, expect.stringContaining("compra o para arriendo"), expect.anything());
+    for (const group of [VECY_OFFICIAL_GROUPS.grupo2.id, VECY_OFFICIAL_GROUPS.grupo3.id]) {
+      await ask(group, "¿Dónde puedo registrar una oferta?");
+      expect(send).toHaveBeenCalledWith(group, expect.stringMatching(/Grupo 1[\s\S]*chat web/), expect.anything());
+    }
+  });
+
+  it("guarda silencio automático en un grupo externo aunque alguien mencione a JanIA", async () => {
+    const externalGroup = "120363999888777666@g.us";
+    const bot = new JaniaMatchBot({ isWorkerOnly: true });
+    const sendMessage = vi.fn().mockResolvedValue({ key: { id: "test-sent" } });
+    const sendPresenceUpdate = vi.fn();
+    bot.sock = { sendMessage, sendPresenceUpdate };
+    bot.isReady = true;
+    const inbound = {
+      key: { remoteJid: externalGroup, id: "test-inbound", fromMe: false },
+      message: { conversation: "@JanIA, ¿me ayudas?" },
+    };
+    await (bot as any).handleDirectGroupQuestion(
+      inbound, externalGroup, "573000000001@s.whatsapp.net", inbound.message.conversation,
+    );
+    await expect(bot.queuedSend(externalGroup, "Automático", {
+      allowGroupMessage: true, allowExternalGroupResponse: true, skipDelay: true,
+    })).resolves.toBeUndefined();
+    await expect(bot.sendPollToGroup("Prueba", ["Sí", "No"], externalGroup)).resolves.toBe(false);
+    await expect(bot.sendLocationPin(externalGroup)).resolves.toBe(false);
+    await expect(bot.sendContactCard(externalGroup)).resolves.toBe(false);
+    await expect(bot.sendEventMessage(externalGroup, { name: "Prueba", startTime: 1 })).resolves.toBe(false);
+    expect(sendMessage).not.toHaveBeenCalled();
+    expect(sendPresenceUpdate).not.toHaveBeenCalled();
+
+    await bot.queuedSend(VECY_OFFICIAL_GROUPS.grupo1.id, "Aviso ficticio #M42", { skipDelay: true });
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+    expect(sendMessage).toHaveBeenCalledWith(VECY_OFFICIAL_GROUPS.grupo1.id, expect.objectContaining({
+      text: "Aviso ficticio #M42",
+    }), expect.anything());
+
+    const manual = await bot.sendAdminInboxMessage(externalGroup, "Mensaje humano ficticio", {
+      adminEmail: "admin@example.test",
+      activateTakeover: false,
+      allowExternalGroup: true,
+    });
+    expect(manual).toBeTruthy();
+    expect(sendMessage).toHaveBeenCalledTimes(2);
+  });
+
   it("1. shouldAllowGroupReactionOrSticker permite los 3 grupos oficiales y DMs privados, y bloquea grupos externos", () => {
     expect(shouldAllowGroupReactionOrSticker(VECY_OFFICIAL_GROUPS.grupo1.id)).toBe(true);
     expect(shouldAllowGroupReactionOrSticker(VECY_OFFICIAL_GROUPS.grupo2.id)).toBe(true);
