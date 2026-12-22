@@ -24,9 +24,9 @@ describe("Condiciones indispensables de Eduardo en el motor y en la Mesa", () =>
     },
   );
 
-  it("usa el piso financiero del 95 % y respeta el tope, dentro del rango de afinidad de la Mesa", () => {
+  it("usa el piso financiero del 90 % y respeta el tope, dentro del rango de afinidad de la Mesa", () => {
     const budgetMax = 900_000_000;
-    for (const [offeredPrice, passes] of [[854_999_999, false], [855_000_000, true], [900_000_000, true], [900_000_001, false]] as const) {
+    for (const [offeredPrice, passes] of [[809_999_999, false], [810_000_000, true], [900_000_000, true], [900_000_001, false]] as const) {
       expect(checkFinancialSegmentCoherence({ budgetMax, offeredPrice }).isCompatible).toBe(passes);
     }
   });

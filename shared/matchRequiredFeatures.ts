@@ -74,7 +74,7 @@ export function readMatchStrata(text: string, recorded: unknown): number[] {
 
 function unitCount(text: string, feature: "balcon" | "terraza"): number {
   const unit = feature === "balcon" ? "balcon(?:es)?" : "terrazas?";
-  const count = text.match(new RegExp(`\\b(\\d+|un[ao]?|dos|tres|cuatro|cinco|seis)\\s+${unit}\\b`))?.[1];
+  const count = text.match(new RegExp(`\\b(\\d+|un[ao]?|dos|tres|cuatro|cinco|seis)[ \\t]+${unit}\\b`))?.[1];
   if (count) return COUNTS[count] ?? Number(count);
   return new RegExp(`\\b${feature === "balcon" ? "balcones" : "terrazas"}\\b`).test(text) ? 2 : 1;
 }

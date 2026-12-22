@@ -6,6 +6,11 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 22 de diciembre de 2026 — Corredor `90–100 %`, excepción `Ganga` sin límite, área `+30 %`/sin techo, `No primer piso`, `U+2060` y desglose Arriendo+Admin (`v34.98.0`)
+
+- `shared/colombianRealEstateParser.ts`: `stripInvisibleWhatsAppChars()`, `hasOpportunityPriceSignal()`, `excludesFirstFloor()`, `excludesLastFloor()`, `formatRentAdminBreakdown()`; `checkFinancialSegmentCoherence()` (`90–100 %` + ganga sin límite inferior cuando no hay `budgetMin`); `getMatchAreaBounds()` (`+30 %` con presupuesto, sin techo con presupuesto abierto, guardia `$700M` → `700 m²`); `parseAdminFee()` en la misma línea con rango `10.000–30.000.000`; `readMatchFloor()` inmune a negaciones.
+- `server/_core/matching.ts` (`MATCH_POLICY_VERSION = "VRIF-2.1-90-bargain-area30-floor-admin"`), `server/jobs/nightlyRematch.ts` y `client/src/components/admin/AdminMatches.tsx`: paridad motor↔Mesa en presupuesto limpio (sin rango inventado), badge `🔥 Precio de oportunidad`, desglose arriendo+admin, `≥ X m²`, y `No primer piso (≥ Piso 2)` → `Coincide` en verde. Recálculo silencioso en Contabo autorizado (`0` alertas WhatsApp).
+
 ### 22 de diciembre de 2026 — Continuación del informe de Codex y anomalías empíricas 15d (`v34.97.0`)
 
 - `group1CommunityService.ts`: exige publicación efectiva en Grupo 1 en la ficha contraparte para impedir avisos de cruces Externo↔Externo aunque el autor sea miembro.

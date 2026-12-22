@@ -9,7 +9,9 @@ import {
   checkTransactionCompatibility,
   getRejectedPairsSet,
   isHollowListing,
+  MATCH_POLICY_VERSION,
 } from "../_core/matching";
+import { getMatchAreaBounds } from "../../shared/colombianRealEstateParser";
 import { extractFallbackDataFromText } from "../_core/janIA";
 
 /**
@@ -187,20 +189,26 @@ export async function runNightlyRematch() {
             continue;
           }
 
-          // Pre-filtros rápidos (mismos que scan_all_matches)
+          // Pre-filtros rápidos (mismos que scan_all_matches, protegiendo rangos de habitaciones y áreas mal extraídas)
           if (req._city && prop._city && req._city !== prop._city) continue;
           const transScore = checkTransactionCompatibility(
             req.tipoNegocioDeseado,
             prop.transactionType
           );
           if (transScore === false) continue;
+          const safeReqMinArea = getMatchAreaBounds(req.rawText || "", Number(req.areaMin || 0)).min;
           if (
-            req.areaMin &&
+            safeReqMinArea > 0 &&
             prop.areaTotal &&
-            Number(prop.areaTotal) < Number(req.areaMin)
+            Number(prop.areaTotal) < safeReqMinArea
           )
             continue;
+          const hasBedRange = Boolean(
+            ((req as any).habitacionesMax && Number((req as any).habitacionesMax) > Number(req.habitacionesMin || 0)) ||
+            /\d+\s*(?:a|-|o|hasta)\s*\d+\s*(?:hab|habitaciones|alcoba|alcobas|alc|dormitorio)/i.test(req.rawText || "")
+          );
           if (
+            !hasBedRange &&
             req.habitacionesMin &&
             prop.bedrooms &&
             Number(prop.bedrooms) !== Number(req.habitacionesMin)
@@ -230,9 +238,13 @@ export async function runNightlyRematch() {
 
           seenPairs.add(pairKey);
 
-          // UPSERT — inserta o actualiza el score, NUNCA borra
+          // UPSERT — inserta o actualiza score + explicación + ipc (preservando historial y cero alertas WhatsApp)
           const existing = await db
-            .select({ id: propertyMatches.id, matchScore: propertyMatches.matchScore })
+            .select({
+              id: propertyMatches.id,
+              matchScore: propertyMatches.matchScore,
+              matchExplanation: propertyMatches.matchExplanation,
+            })
             .from(propertyMatches)
             .where(
               and(
@@ -247,7 +259,9 @@ export async function runNightlyRematch() {
               requirementId: req.id,
               propertyId: prop.id,
               matchScore: exp.score.toFixed(2),
-              matchReason: `VECY DOCTRINAL v28.0: ${exp.score.toFixed(0)}/100`,
+              matchReason: `VECY CORE TS Scoring: ${exp.score.toFixed(2)}/100`,
+              matchExplanation: exp,
+              ipc: exp.ipc,
               status: "suggested",
               ownerConfirmed: false,
               seekerConfirmed: false,
@@ -255,12 +269,15 @@ export async function runNightlyRematch() {
             insertedCount++;
           } else {
             const storedScore = parseFloat(String(existing[0].matchScore));
-            if (Math.abs(storedScore - exp.score) > 0.5) {
+            const storedEngineVersion = (existing[0].matchExplanation as any)?.engineVersion;
+            if (Math.abs(storedScore - exp.score) > 0.01 || storedEngineVersion !== MATCH_POLICY_VERSION) {
               await db
                 .update(propertyMatches)
                 .set({
                   matchScore: exp.score.toFixed(2),
-                  matchReason: `VECY DOCTRINAL v28.0: ${exp.score.toFixed(0)}/100`,
+                  matchReason: `VECY CORE TS Scoring: ${exp.score.toFixed(2)}/100`,
+                  matchExplanation: exp,
+                  ipc: exp.ipc,
                 })
                 .where(eq(propertyMatches.id, existing[0].id));
               updatedCount++;

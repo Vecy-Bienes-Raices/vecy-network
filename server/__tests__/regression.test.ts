@@ -2336,8 +2336,8 @@ Adriana Rebeca Orejuela`;
         rawText: "VENDO APARTAMENTO EL NOGAL 125M2 3 HABITACIONES 3 BAÑOS 2 GARAJES $1.550 MILLONES"
       };
       const res1550 = explicarMatch(req1700MM, prop1550MM);
-      expect(res1550.score).toBe(0);
-      expect(res1550.blockers.some(b => b.includes("piso financiero"))).toBe(true);
+      expect(res1550.score).toBeGreaterThanOrEqual(85);
+      expect(res1550.positives.some(p => p.includes("Presupuesto compatible"))).toBe(true);
 
       // 3. Oferta de $1.500 MM (88,2 % del presupuesto) -> Guillotina de Piso Financiero (0% Match)
       const prop1500MM = {
@@ -2378,7 +2378,7 @@ Adriana Rebeca Orejuela`;
       expect(res1190.blockers.some(b => b.includes("piso financiero"))).toBe(true);
     });
 
-    it("Arriendo: Presupuesto $10.000.000 COP acepta el canon de $9.5M y bloquea $9.1M", () => {
+    it("Arriendo: Presupuesto $10.000.000 COP acepta $9.5M y $9.1M (91%), y bloquea $8.5M (85%)", () => {
       const reqArriendo10M = {
         id: 1902,
         tipoInmuebleDeseado: "apartment",
@@ -2413,7 +2413,7 @@ Adriana Rebeca Orejuela`;
       expect(res95M.score).toBeGreaterThanOrEqual(85);
       expect(res95M.positives.some(p => p.includes("Presupuesto compatible"))).toBe(true);
 
-      // 2. Canon de $9.100.000 COP (91 % del presupuesto) queda por debajo del piso
+      // 2. Canon de $9.100.000 COP (91 % del presupuesto) -> Dentro del corredor 90-100 %
       const propArriendo91M = {
         id: 2906,
         propertyType: "apartment",
@@ -2429,8 +2429,8 @@ Adriana Rebeca Orejuela`;
         rawText: "ARRIENDO APTO CHICÓ RESERVADO 104M2 3 HABITACIONES 2 BAÑOS 2 GARAJES $9.100.000"
       };
       const res91M = explicarMatch(reqArriendo10M, propArriendo91M);
-      expect(res91M.score).toBe(0);
-      expect(res91M.blockers.some(b => b.includes("piso financiero"))).toBe(true);
+      expect(res91M.score).toBeGreaterThanOrEqual(85);
+      expect(res91M.positives.some(p => p.includes("Presupuesto compatible"))).toBe(true);
 
       // 3. Canon de $8.500.000 COP (85 % del presupuesto) -> Guillotina de Piso Financiero (0% Match)
       const propArriendo85M = {

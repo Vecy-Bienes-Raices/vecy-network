@@ -26,6 +26,7 @@ import {
   getMatchRentTotal,
   readMatchFloor,
   readMinimumMatchFloor,
+  excludesFirstFloor,
   readPublishedMatchPrice,
   readPublishedBaths,
   parseAdminFee,
@@ -35,7 +36,8 @@ import {
   excludesPropertyExchange,
   requiresNewProperty,
   extractPureBarrio,
-  extractBuildingOrComplex
+  extractBuildingOrComplex,
+  formatRentAdminBreakdown
 } from "../../shared/colombianRealEstateParser";
 import { checkRequiredFeatures, readMatchStrata } from "../../shared/matchRequiredFeatures";
 import { detectSameBrokerOrAgencySelfMatch } from "../../shared/antiSelfMatch";
@@ -314,9 +316,9 @@ export function calculateCvpVector15DMatch(requirement: any, property: any): { c
   vReq[13] = (reqText.includes("silencioso") || reqText.includes("tranquilo")) ? 1 : 0;
   vProp[13] = (!propText.includes("ruidoso") && !propText.includes("via principal")) ? 1 : 0;
 
-  // 15. Coherencia financiera según el corredor del presupuesto.
+  // 15. Coherencia financiera según el corredor del presupuesto (o ganga/oportunidad).
   vReq[14] = 1;
-  vProp[14] = (reqMax > 0 && propPrice > 0 && checkFinancialSegmentCoherence({ budgetMax: reqMax, offeredPrice: propPrice }).isCompatible) ? 1 : 0.8;
+  vProp[14] = (reqMax > 0 && propPrice > 0 && checkFinancialSegmentCoherence({ budgetMax: reqMax, offeredPrice: propPrice, offerRawText: propText }).isCompatible) ? 1 : 0.8;
 
   // Distancia Euclídea de CVP
   let sumSq = 0;
@@ -1198,7 +1200,7 @@ export function matchesGeography(
 
 import { vrifEvents } from "./events";
 
-export const MATCH_POLICY_VERSION = "VRIF-2.0-80-floor-level";
+export const MATCH_POLICY_VERSION = "VRIF-2.1-90-bargain-area30-floor-admin";
 
 export function matchListingRevision(listing: { updatedAt?: Date | string | null; fechaUltimaPublicacion?: Date | string | null; createdAt?: Date | string | null }): number {
   return Math.max(0, ...[listing.updatedAt, listing.fechaUltimaPublicacion, listing.createdAt]
@@ -1880,7 +1882,9 @@ export function explicarMatch(
     positives.push("💰 Presupuesto Abierto en la Demanda: 100% de Cumplimiento Financiero / Sin Restricción de Presupuesto.");
   }
 
-  const reqArea = getMatchAreaBounds(reqRawString, Number(requirement.areaMin || requirement.areaMinimaM2));
+  const reqArea = getMatchAreaBounds(reqRawString, Number(requirement.areaMin || requirement.areaMinimaM2), {
+    hasBudget: !isReqOpenBudget && budgetMaxCheck > 0,
+  });
   const hasReqArea = reqArea.min > 0 || reqArea.max > 0;
   const reqAreaFlexible = !hasReqArea && /(?<!\p{L})(?:[aá]rea|metraje)\s*:?[ \t]*(?:flexible|sin\s+m[ií]nimo|indiferente)\b/iu.test(reqTextLow);
 
@@ -2289,7 +2293,12 @@ export function explicarMatch(
   }
 
   const propAdmin = parseAdminFee(propRawString);
-  const pAdminFee = propAdmin.fee ?? (property.adminFee != null ? Number(property.adminFee) || 0 : -1);
+  const rawDbAdminFee = property.adminFee != null ? Number(property.adminFee) || 0 : -1;
+  const safeDbAdminFee = rawDbAdminFee > 30_000_000 ? -1 : rawDbAdminFee;
+  const pAdminFee = propAdmin.fee ?? safeDbAdminFee;
+  const reqAreaEffective = getMatchAreaBounds(reqRawString, Number(requirement.areaMin || requirement.areaMinimaM2), {
+    hasBudget: !isReqOpenBudget && budgetMax > 0,
+  });
   const reqAdminMax = requirement.adminFeeMax != null ? parseFloat(String(requirement.adminFeeMax)) : -1;
 
   const pEstrato = readMatchStrata(propRawString, property.stratum ?? property.estrato ?? property.amenities?.estrato)[0] ?? -1;
@@ -3068,19 +3077,17 @@ export function explicarMatch(
   }
 
   // D. Choque de Nivel ("NO PRIMER PISO" vs "PISO 1")
-  const reqRejectsFirstFloor = reqRawTextLower.includes("no primer piso") ||
-    reqRawTextLower.includes("no 1er piso") ||
-    reqRawTextLower.includes("no piso 1") ||
-    reqRawTextLower.includes("piso alto");
+  const reqRejectsFirstFloor = excludesFirstFloor(reqRawTextLower) || reqRawTextLower.includes("piso alto");
+  const propFloorForFirstCheck = readMatchFloor(propRawTextLower)
+    ?? readMatchFloor(property.floorDetail ?? property.floor ?? property.piso ?? property.amenities?.piso);
+  const propIsFirstFloor = propFloorForFirstCheck === 1 || /\b(?:primer\s+piso|piso\s*1\b|piso\s+primero|1er\s*piso)\b/i.test(propRawTextLower);
 
-  const propIsFirstFloor = propRawTextLower.includes("primer piso") ||
-    propRawTextLower.includes("piso 1") ||
-    propRawTextLower.includes("piso primero") ||
-    propRawTextLower.includes("1er piso");
-
-  if (reqRejectsFirstFloor && propIsFirstFloor && !reqRawTextLower.includes("primer piso")) {
-    blockers.push("Choque de Nivel Expreso: El cliente exige expresamente 'NO PRIMER PISO' y la oferta está en Piso 1. Match Inviable (0%).");
+  if (reqRejectsFirstFloor && propIsFirstFloor) {
+    blockers.push(`Choque de Nivel Expreso: La demanda exige "No primer piso" (piso 2 en adelante) y la oferta está en Piso 1. Match Inviable (0%).`);
     return buildExplanationResult(0, blockers, positives, negatives);
+  }
+  if (excludesFirstFloor(reqRawTextLower) && propFloorForFirstCheck !== null && propFloorForFirstCheck >= 2) {
+    positives.push(`Nivel compatible: Piso ${propFloorForFirstCheck} (cumple "No primer piso").`);
   }
 
   // E. Choque de Accesibilidad / Ascensor Obligatorio (Doctrina v25.0)
@@ -3367,12 +3374,32 @@ export function explicarMatch(
       blockers.push("Guillotina Financiera: La oferta no especifica canon de arriendo comercial válido.");
       return buildExplanationResult(0, blockers, positives, negatives);
     }
-    const financial = checkFinancialSegmentCoherence({ budgetMax, budgetMin, offeredPrice: effectivePrice, isSale: !rentMatch });
+    const financial = checkFinancialSegmentCoherence({
+      budgetMax,
+      budgetMin,
+      offeredPrice: effectivePrice,
+      isSale: !rentMatch,
+      offerRawText: propRawString,
+    });
     if (!financial.isCompatible) {
       blockers.push(`Guillotina Financiera: ${financial.reason} Match inviable (0%).`);
       return buildExplanationResult(0, blockers, positives, negatives);
     }
-    positives.push(`Presupuesto compatible: ${rentMatch ? "canon total" : "precio"} $${effectivePrice.toLocaleString("es-CO")} dentro del corredor admisible.`);
+    const rentBreakdown = rentMatch
+      ? formatRentAdminBreakdown({
+          canon: rentPrice,
+          adminFee: pAdminFee,
+          isIncluded: propAdmin.isIncluded,
+          requiresInquiry: propAdmin.requiresInquiry,
+        })
+      : null;
+    if (financial.isOpportunityMatch) {
+      positives.push(`🔥 Precio de Oportunidad / Ganga: ${rentMatch ? "canon total" : "precio"} $${effectivePrice.toLocaleString("es-CO")} (excepción controlada por debajo del 90 % del presupuesto).`);
+    } else if (rentBreakdown && propAdmin.isIncluded && pAdminFee > 0 && rentPrice > pAdminFee) {
+      positives.push(`Presupuesto compatible: arriendo total $${effectivePrice.toLocaleString("es-CO")} (canon neto $${rentBreakdown.netCanon.toLocaleString("es-CO")} + administración $${pAdminFee.toLocaleString("es-CO")} incluida).`);
+    } else {
+      positives.push(`Presupuesto compatible: ${rentMatch ? "canon total" : "precio"} $${effectivePrice.toLocaleString("es-CO")} dentro del corredor admisible.`);
+    }
   }
 
   const featureChecks = checkRequiredFeatures(requirement, property);
@@ -3386,13 +3413,13 @@ export function explicarMatch(
   }
   for (const feature of featureChecks) positives.push(`Cumple ${feature.label}: ${feature.demanded}`);
 
-  const areaIssue = checkMatchArea(propArea, reqArea);
+  const areaIssue = checkMatchArea(propArea, reqAreaEffective);
   if (areaIssue) {
     blockers.push(`Guillotina de Área Estricta: ${areaIssue} Match inviable (0%).`);
     return buildExplanationResult(0, blockers, positives, negatives, false, [],
       propArea > 0 ? undefined : { side: "offer", question: "¿Cuál es el área de este inmueble?" });
   }
-  if (hasReqArea) positives.push(`Área de ${propArea} m² dentro del rango admisible.`);
+  if (reqAreaEffective.min > 0 || reqAreaEffective.max > 0) positives.push(`Área de ${propArea} m² dentro del rango admisible.`);
 
   const totalPossible = 100;
 

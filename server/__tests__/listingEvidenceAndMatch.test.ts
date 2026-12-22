@@ -107,7 +107,7 @@ describe("Cotejo con el presupuesto, metraje y baños publicados", () => {
     scoreRows(demand, property).rows.find(r => r.label === label);
 
   it.each([
-    [854_999_999, false], [855_000_000, true], [900_000_000, true], [900_000_001, false],
+    [809_999_999, false], [810_000_000, true], [900_000_000, true], [900_000_001, false],
   ])("verifica el precio publicado %i en ambos motores", (price, allowed) => {
     const property = offer(price, 100);
     const result = explicarMatch(req, property);
@@ -115,7 +115,7 @@ describe("Cotejo con el presupuesto, metraje y baños publicados", () => {
     expect(row(req, property, "Precio de Venta")?.status).toBe(allowed ? "exact" : "missing");
   });
 
-  it.each([[99.99, false], [100, true], [105, true], [105.01, false]])(
+  it.each([[99.99, false], [100, true], [130, true], [130.01, false]])(
     "verifica el área publicada %d en ambos motores", (area, allowed) => {
       const property = offer(880_000_000, area);
       const result = explicarMatch(req, property);

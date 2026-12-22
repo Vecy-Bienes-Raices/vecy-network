@@ -32,6 +32,131 @@ export interface ParsedListing {
 }
 
 /**
+ * Elimina caracteres invisibles frecuentes en mensajes de WhatsApp (ej. U+2060 en "$6.400.000.⁠000")
+ * y normaliza espacios duros (NBSP) a espacio estándar.
+ */
+export function stripInvisibleWhatsAppChars(text: string): string {
+  if (!text) return "";
+  return text
+    .replace(/[\u2060\u200B\u200C\u200D\uFEFF\u200E\u200F\u202A-\u202E\u2028\u2029]/g, "")
+    .replace(/\u00A0/g, " ");
+}
+
+/**
+ * Detecta señales explícitas de precio de oportunidad / ganga / remate / liquidación en una oferta.
+ * Permite excepción controlada por debajo del 90 % del presupuesto (sin superar jamás el 100 %).
+ */
+export function hasOpportunityPriceSignal(rawText?: string | null): boolean {
+  if (!rawText) return false;
+  const clean = stripInvisibleWhatsAppChars(rawText).toLowerCase().replace(/[*_~]/g, " ");
+
+  if (/\bganga\b/i.test(clean)) return true;
+  if (/\bprecio\s+(?:de\s+)?(?:oportunidad|remate|liquidaci[oó]n|urgencia|ganga|rebajad[oa]|muy\s+bajo|especial|(?:por\s+)?debajo\s+del\s+aval[uú]o)\b/i.test(clean)) return true;
+  if (/\b(?:de|en)\s+oportunidad\b/i.test(clean)) return true;
+  if (/\b(?:s[uú]per\s*|super\s*)?oferta\s+especial\b|\bs[uú]per\s*oferta\b|\boferta\s+(?:de\s+oportunidad|imperdible|rel[aá]mpago|[uú]nica)\b/i.test(clean)) return true;
+  if (/\b(?:remate(?:\s+bancario|\s+judicial|\s+directo)?|liquidaci[oó]n|(?:por\s+)?debajo\s+del\s+aval[uú]o|baj[oó]\s+de\s+precio|precio\s+rebajado|rebajad[oa]\s+de\s+precio|vendo\s+urgente|venta\s+urgente|se\s+vende\s+urgente|urgente\s+venta|urgencia\s+econ[oó]mica|descuento\s+especial)\b/i.test(clean)) return true;
+
+  // "oportunidad" suelta, descartando frases conversacionales no comerciales ("tener la oportunidad", "dame la oportunidad")
+  const oppMatches = clean.matchAll(/\boportunidad\b/gi);
+  for (const m of oppMatches) {
+    const idx = m.index ?? 0;
+    const before = clean.slice(Math.max(0, idx - 32), idx);
+    if (/(?:tener|tienes|tengo|tenga|dame|brinda|dar(?:le|nos)?)\s+(?:la\s+)?$/i.test(before)) continue;
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Determina si el texto indica explícitamente que NO se acepta primer piso.
+ */
+export function excludesFirstFloor(text?: string | null): boolean {
+  if (!text) return false;
+  const clean = stripInvisibleWhatsAppChars(text).toLowerCase().replace(/[*_~]/g, " ");
+  return /\b(?:no\s+(?:en\s+|sea\s+|acepto\s+|se\s+acepta\s+)?|que\s+no\s+sea\s+|nada\s+de\s+|sin\s+|evitar\s+)(?:el\s+)?(?:primer|1er|1\s*er|1\.?º?|primero)\s+piso\b|\bno\s+(?:en\s+|sea\s+)?piso\s*(?:1|uno)\b/i.test(clean);
+}
+
+/**
+ * Determina si el texto indica explícitamente que NO se acepta último piso.
+ */
+export function excludesLastFloor(text?: string | null): boolean {
+  if (!text) return false;
+  const clean = stripInvisibleWhatsAppChars(text).toLowerCase().replace(/[*_~]/g, " ");
+  return /\b(?:no\s+(?:en\s+|sea\s+|acepto\s+|se\s+acepta\s+)?|que\s+no\s+sea\s+|nada\s+de\s+|sin\s+|evitar\s+)(?:el\s+)?[uú]ltimo\s+piso\b/i.test(clean);
+}
+
+/**
+ * Desglosa de forma clara y coherente el canon de arriendo y la administración mensual.
+ */
+export function formatRentAdminBreakdown({
+  canon,
+  adminFee,
+  isIncluded,
+  requiresInquiry = false,
+  reqAdminIncluded = false,
+  reqRentBudget = 0,
+}: {
+  canon: number;
+  adminFee: number;
+  isIncluded: boolean;
+  requiresInquiry?: boolean;
+  reqAdminIncluded?: boolean;
+  reqRentBudget?: number;
+}): { totalRent: number; netCanon: number; rentOfferedLabel: string; adminOfferedLabel: string } {
+  const cop = (n: number) => `$${Math.round(n).toLocaleString("es-CO")}`;
+  const validAdmin = adminFee >= 10_000 && adminFee <= 30_000_000 ? adminFee : 0;
+
+  if (canon <= 0) {
+    return {
+      totalRent: 0,
+      netCanon: 0,
+      rentOfferedLabel: "N/E (Consultar)",
+      adminOfferedLabel: isIncluded
+        ? (validAdmin > 0 ? `${cop(validAdmin)} / mes (incluida en el canon)` : "Incluida en el canon")
+        : (validAdmin > 0 ? `${cop(validAdmin)} / mes` : (requiresInquiry ? "Administración mensual: Averiguar" : "Administración mensual: Consultar")),
+    };
+  }
+
+  if (isIncluded && validAdmin > 0 && canon > validAdmin) {
+    const netCanon = canon - validAdmin;
+    return {
+      totalRent: canon,
+      netCanon,
+      rentOfferedLabel: `${cop(canon)} total (canon ${cop(netCanon)} + admin ${cop(validAdmin)} incluida)`,
+      adminOfferedLabel: `${cop(validAdmin)} / mes (incluida en el canon)`,
+    };
+  }
+
+  if (isIncluded) {
+    return {
+      totalRent: canon,
+      netCanon: canon,
+      rentOfferedLabel: `${cop(canon)} (administración incluida)`,
+      adminOfferedLabel: "Incluida en el canon",
+    };
+  }
+
+  if (validAdmin > 0) {
+    const totalRent = canon + validAdmin;
+    return {
+      totalRent,
+      netCanon: canon,
+      rentOfferedLabel: `${cop(canon)} + admin ${cop(validAdmin)} = ${cop(totalRent)} total`,
+      adminOfferedLabel: reqAdminIncluded && reqRentBudget > 0 && totalRent <= reqRentBudget
+        ? `${cop(validAdmin)} / mes (Total ${cop(totalRent)} dentro de ppto)`
+        : `${cop(validAdmin)} / mes`,
+    };
+  }
+
+  return {
+    totalRent: canon,
+    netCanon: canon,
+    rentOfferedLabel: requiresInquiry ? `${cop(canon)} + administración por confirmar` : cop(canon),
+    adminOfferedLabel: requiresInquiry ? "Administración mensual: Averiguar" : "Administración mensual: Consultar",
+  };
+}
+
+/**
  * Determina si el texto inmediatamente precedente a una cifra de m² indica que
  * corresponde a una terraza, balcón, patio o espacio exterior y NO al área del inmueble.
  */
@@ -340,7 +465,7 @@ export function parseColombianCurrency(rawText: string): number | null {
 }
 
 export function parseLabeledPropertyAreas(rawText: string) {
-  const text = rawText.replace(/[*_~]/g, "");
+  const text = stripInvisibleWhatsAppChars(rawText).replace(/[*_~]/g, "");
   const built = text.match(/(?<!\p{L})(?:(?:[aá]rea|superficie)[ \t]+construida|construid[oa][ \t]*:)[ \t]*[:=]?[ \t]*(?:de[ \t]+)?(\d+(?:[.,]\d+)?[ \t]*(?:m²|m2|mts2?|metros(?: cuadrados)?)?)/iu)?.[1];
   const total = built ?? text.match(/(?<!\p{L})(?:[aá]rea|superficie)[ \t]+total[ \t]*[:=]?[ \t]*(?:de[ \t]+)?(\d+(?:[.,]\d+)?[ \t]*(?:m²|m2|mts2?|metros(?: cuadrados)?)?)/iu)?.[1];
   const privateArea = text.match(/(?<!\p{L})(?:[aá]rea|superficie)[ \t]+privada[ \t]*[:=]?[ \t]*(?:de[ \t]+)?(\d+(?:[.,]\d+)?[ \t]*(?:m²|m2|mts2?|metros(?: cuadrados)?)?)/iu)?.[1];
@@ -439,24 +564,32 @@ export function parseArea(rawText: string): number | null {
  */
 export function parseAdminFee(rawText: string): { fee: number | null; isIncluded: boolean; requiresInquiry: boolean } {
   if (!rawText) return { fee: null, isIncluded: false, requiresInquiry: false };
-  const clean = rawText.toLowerCase().replace(/[*_~]/g, "");
+  const clean = stripInvisibleWhatsAppChars(rawText).toLowerCase().replace(/[*_~]/g, "");
 
   const isIncluded = /(?:administraci[oó]n|admin|admon|adm)\s*(?:est[aá]|va)?\s*incluid[ao]|incluid[ao]\s*(?:la\s*)?(?:administraci[oó]n|admin|admon|adm)|(?:admi?n|adm[oó]n)\s*inc\b|con\s+(?:admi?n|adm[oó]n|adm\b)/i.test(clean);
   const requiresInquiry = /\+\s*(?:admi?n|adm[oó]n|adm\b)|\b(?:mas|más)\s*(?:admi?n|adm[oó]n|adm\b)/i.test(clean);
 
-  const feeMatch = clean.match(/(?:max|máximo|hasta|tope|de|valor)?\s*(?:cop|\$)?\s*(\d+(?:[ \t.'’]\d+)*)\s*(mil\s+millones?|millones?|mill[oó]n|mm|mil|k|m)?\b\s*(?:de\s+)?(?:administraci[oó]n|admin|admon|admón|adm|cuota)\b/i)
-    || clean.match(/(?:administraci[oó]n|admin|admon|admón|adm|cuota)\b[^\d\n]*?\$?\s*(\d+(?:[ \t.'’]\d+)*)(?:[ \t]*(mil\s+millones?|millones?|mill[oó]n|mm|mil|k|m)\b)?/i);
+  // Priorizar etiqueta antes del monto en la misma línea (evita cruzar \n y capturar precios de venta como "*Valor $875.000.000*\nAdministración $580.000")
+  const labelFirstMatch = clean.match(/(?:administraci[oó]n|admin|admon|adm[oó]n|adm|cuota(?:\s+de\s+administraci[oó]n)?)\b[^\d\n]{0,25}?\$?[ \t]*(\d+(?:[ \t.'’]\d+)*)(?:[ \t]*(mil[ \t]+millones?|millones?|mill[oó]n|mm|mil|k|m)\b)?/i);
+  const amountFirstMatch = clean.match(/(?:max|m[aá]ximo|hasta|tope|de|valor)?[ \t]*(?:cop|\$)?[ \t]*(\d+(?:[ \t.'’]\d+)*)[ \t]*(mil[ \t]+millones?|millones?|mill[oó]n|mm|mil|k|m)?\b[ \t]+(?:de[ \t]+)?(?:administraci[oó]n|admin|admon|adm[oó]n|adm|cuota)\b/i);
 
-  let fee: number | null = null;
-  if (feeMatch) {
-    const [, amount, unit] = feeMatch;
+  const parseFeeCandidate = (m: RegExpMatchArray | null): number | null => {
+    if (!m) return null;
+    const [, amount, unit] = m;
+    let candidate: number | null = null;
     if (unit) {
-      fee = parseColombianCurrency(`${amount} ${unit}`);
+      candidate = parseColombianCurrency(`${amount} ${unit}`);
     } else if (/^\d+$|^\d{1,3}(?:[ \t.'’]\d{3})+$/.test(amount)) {
       const pesos = Number(amount.replace(/[ \t.'’]/g, ""));
-      if (Number.isSafeInteger(pesos) && pesos > 0) fee = pesos;
+      if (Number.isSafeInteger(pesos) && pesos > 0) candidate = pesos;
     }
-  }
+    if (candidate !== null && candidate >= 10_000 && candidate <= 30_000_000) {
+      return candidate;
+    }
+    return null;
+  };
+
+  const fee = parseFeeCandidate(labelFirstMatch) ?? parseFeeCandidate(amountFirstMatch);
 
   return { fee, isIncluded, requiresInquiry };
 }
@@ -466,7 +599,7 @@ export function parseAdminFee(rawText: string): { fee: number | null; isIncluded
  */
 export function parseMaxAge(rawText: string): number | null {
   if (!rawText) return null;
-  const clean = rawText.toLowerCase().replace(/[*_~]/g, "");
+  const clean = stripInvisibleWhatsAppChars(rawText).toLowerCase().replace(/[*_~]/g, "");
   
   // 1. Patrones explícitos de límite máximo o antigüedad requerida
   const explicitMatch = clean.match(/(?:antig[üu]edad|edad)(?:\s*(?:m[aá]xima|max|de|hasta|menor\s*a|tope|no\s*mayor\s*a|:))?\s*(\d{1,2})\s*a[ñn]os?/i)
@@ -657,9 +790,9 @@ export function isIndividualParkingBudgetType(propertyType?: string | null): boo
   return normalized === "parking" || normalized === "parqueadero" || normalized === "garaje" || normalized === "parqueadero garaje individual";
 }
 
-/** Corredor inclusivo. Un mínimo explícito más alto también es obligatorio. */
+/** Corredor inclusivo 90–100 %. Un mínimo explícito más alto es obligatorio. Las gangas / oportunidades pasan sin límite porcentual hacia abajo cuando no hay mínimo explícito. */
 export function checkFinancialSegmentCoherence({
-  budgetMax, offeredPrice, budgetMin, isSale = true,
+  budgetMax, offeredPrice, budgetMin, isSale = true, isBargainOffer, offerRawText,
 }: {
   budgetMax: number;
   offeredPrice: number;
@@ -668,11 +801,15 @@ export function checkFinancialSegmentCoherence({
   isSale?: boolean;
   offeredArea?: number;
   propertyType?: string | null;
-}): { isCompatible: boolean; reason?: string; minAllowedPrice?: number } {
-  if (!(budgetMax > 0)) return { isCompatible: true };
+  isBargainOffer?: boolean;
+  offerRawText?: string | null;
+}): { isCompatible: boolean; reason?: string; minAllowedPrice?: number; isOpportunityMatch?: boolean } {
+  if (!(budgetMax > 0)) return { isCompatible: true, isOpportunityMatch: false };
 
   const maxCents = Math.round(budgetMax * 100);
-  const minCents = Math.max(maxCents - Math.floor(maxCents / 20), Math.round((budgetMin || 0) * 100));
+  const floor90Cents = maxCents - Math.floor(maxCents / 10);
+  const explicitMinCents = Math.round((budgetMin || 0) * 100);
+  const minCents = Math.max(floor90Cents, explicitMinCents);
   const minAllowedPrice = minCents / 100;
   const offerCents = Math.round(offeredPrice * 100);
   const cop = (amount: number) => `$${amount.toLocaleString("es-CO")}`;
@@ -683,16 +820,20 @@ export function checkFinancialSegmentCoherence({
   if (offerCents > maxCents) {
     return { isCompatible: false, reason: `${cop(offeredPrice)} supera el presupuesto máximo de ${cop(budgetMax)}.`, minAllowedPrice };
   }
+  const isOpportunity = Boolean(isBargainOffer || (offerRawText && hasOpportunityPriceSignal(offerRawText)));
   if (offerCents < minCents) {
+    if (isOpportunity && explicitMinCents <= 0) {
+      return { isCompatible: true, minAllowedPrice, isOpportunityMatch: true };
+    }
     const segment = isSale ? "Desproporción de Segmento Comercial" : "Desproporción de Segmento en Arriendo";
-    return { isCompatible: false, reason: `${segment}. ${cop(offeredPrice)} está por debajo del piso financiero de ${cop(minAllowedPrice)} (95 % del presupuesto o mínimo explícito superior).`, minAllowedPrice };
+    return { isCompatible: false, reason: `${segment}. ${cop(offeredPrice)} está por debajo del piso financiero de ${cop(minAllowedPrice)} (90 % del presupuesto o mínimo explícito superior).`, minAllowedPrice };
   }
-  return { isCompatible: true, minAllowedPrice };
+  return { isCompatible: true, minAllowedPrice, isOpportunityMatch: false };
 }
 
 /** Valores publicados con etiqueta comercial y unidades inequívocas. */
 export function readPublishedMatchPrice(text: string, kind: "sale" | "rent" | "budget"): number | undefined {
-  const cleaned = text.replace(/[*_~]/g, "");
+  const cleaned = stripInvisibleWhatsAppChars(text).replace(/[*_~]/g, "");
   const label = kind === "sale"
     ? "(?:precio(?:[ \\t]+de[ \\t]+venta)?|valor[ \\t]+de[ \\t]+venta|ventas?(?=[ \\t]*[:$]))"
     : kind === "rent"
@@ -751,37 +892,54 @@ function parseMatchArea(text: string): number | null {
   return parseArea(text.replace(/(\d)[ \t]*m(?![\p{L}\d²])/giu, "$1"));
 }
 
-/** El rango publicado es literal. Un metraje único admite hasta 5 % adicional. */
-export function getMatchAreaBounds(text: string, extractedMin: number) {
-  const clean = text.replace(/[*_~]/g, "").replace(/[–—]/g, "-");
+/** El rango publicado es literal. Un metraje único admite hasta +30 % con presupuesto definido, o sin techo con presupuesto abierto. */
+export function getMatchAreaBounds(
+  text: string,
+  extractedMin: number,
+  options?: { hasBudget?: boolean },
+): { min: number; max: number; isExplicitRange: boolean; isUnbounded: boolean } {
+  const clean = stripInvisibleWhatsAppChars(text).replace(/[*_~]/g, "").replace(/[–—]/g, "-");
   if (/(?:área|metraje)\s*:?[ \t]*(?:flexible|sin\s+m[ií]nimo|indiferente)\b/i.test(clean)) {
-    return { min: 0, max: 0 };
+    return { min: 0, max: 0, isExplicitRange: false, isUnbounded: false };
   }
   const areaRanges = clean.matchAll(/(?:(?:[aá]rea|metraje|superficie)[ \t]*:?[ \t]*|(?<![\d$.,]))(\d+(?:[.,]\d+)?)[ \t]*(?:m²|m2|mts2?|metros(?: cuadrados)?)?[ \t]*(?:-|a|hasta)[ \t]*(\d+(?:[.,]\d+)?)[ \t]*(?:m²|m2|mts2?|metros(?: cuadrados)?)(?!\p{L})/giu);
   for (const range of areaRanges) {
     if (isOutdoorAreaPreceding(clean.slice(Math.max(0, range.index - 48), range.index))) continue;
     const a = Number(range[1].replace(",", "."));
     const b = Number(range[2].replace(",", "."));
-    if (a > 0 && b > 0) return { min: Math.min(a, b), max: Math.max(a, b) };
+    if (a > 0 && b > 0) return { min: Math.min(a, b), max: Math.max(a, b), isExplicitRange: true, isUnbounded: false };
   }
   const upper = clean.match(/(?:[aá]rea|metraje|superficie)?[ \t]*:?[ \t]*(?:hasta|m[aá]xim[oa]|no\s+m[aá]s\s+de)[ \t]+(\d+(?:[.,]\d+)?)[ \t]*(?:m²|m2|mts2?|metros(?: cuadrados)?)(?!\p{L})/iu);
   if (upper && !isOutdoorAreaPreceding(clean.slice(Math.max(0, (upper.index ?? 0) - 48), upper.index))) {
-    return { min: 0, max: Number(upper[1].replace(",", ".")) };
+    return { min: 0, max: Number(upper[1].replace(",", ".")), isExplicitRange: true, isUnbounded: false };
   }
   const parsedArea = parseMatchArea(clean);
-  const min = parsedArea ?? (extractedMin > 0 ? extractedMin : 0);
-  return { min, max: min * 105 / 100 };
+  let safeExtractedMin = extractedMin > 0 ? extractedMin : 0;
+  // Guardia anti-confusión "$700M" -> 700 m² cuando la columna areaMin heredó un monto en millones sin mención real de área
+  if (parsedArea == null && safeExtractedMin > 0) {
+    const hasAreaUnitMention = /\b(?:m2|m²|mts2?|mt2|metros(?:\s+cuadrados)?|[aá]rea|metraje|superficie)\b/i.test(clean);
+    const matchesBudgetMillions = new RegExp(`(?:\\$|hasta|presupuesto|ppto|max|m[aá]ximo)[^\\n]{0,16}\\b${Math.round(safeExtractedMin)}\\s*(?:m\\b|mm\\b|millones?)`, "i").test(clean);
+    if (matchesBudgetMillions && !hasAreaUnitMention) {
+      safeExtractedMin = 0;
+    }
+  }
+  const min = parsedArea ?? safeExtractedMin;
+  if (min <= 0) return { min: 0, max: 0, isExplicitRange: false, isUnbounded: false };
+  if (options?.hasBudget === false) {
+    return { min, max: 0, isExplicitRange: false, isUnbounded: true };
+  }
+  return { min, max: Number((min * 130 / 100).toFixed(2)), isExplicitRange: false, isUnbounded: false };
 }
 
 export function getOfferedMatchArea(text: string, extractedArea: number): number {
-  return parseLabeledPropertyAreas(text).areaTotal ?? parseMatchArea(text) ?? (extractedArea > 0 ? extractedArea : 0);
+  return parseLabeledPropertyAreas(stripInvisibleWhatsAppChars(text)).areaTotal ?? parseMatchArea(stripInvisibleWhatsAppChars(text)) ?? (extractedArea > 0 ? extractedArea : 0);
 }
 
-export function checkMatchArea(offeredArea: number, { min, max }: ReturnType<typeof getMatchAreaBounds>): string | undefined {
+export function checkMatchArea(offeredArea: number, { min, max, isUnbounded }: ReturnType<typeof getMatchAreaBounds>): string | undefined {
   if (min <= 0 && max <= 0) return undefined;
   if (!(offeredArea > 0)) return "No se puede verificar el área requerida por falta de información en la oferta.";
-  if (offeredArea < min) return `Área ofrecida (${offeredArea} m²) inferior al mínimo exigido (${min} m²).`;
-  if (offeredArea > max) return `Área ofrecida (${offeredArea} m²) superior al máximo admisible (${max} m²).`;
+  if (min > 0 && offeredArea < min) return `Área ofrecida (${offeredArea} m²) inferior al mínimo exigido (${min} m²).`;
+  if (!isUnbounded && max > 0 && offeredArea > max) return `Área ofrecida (${offeredArea} m²) superior al máximo admisible (${max} m²).`;
   return undefined;
 }
 
@@ -797,7 +955,7 @@ const FLOOR_NUMBER = `(?:\\d{1,2}(?:er|ro|do|to|[.º°])?|${Object.keys(FLOOR_OR
 const FLOOR_MENTION = `(?:\\bpisos?(?:[ \\t]*:[ \\t]*|[ \\t]+)(${FLOOR_NUMBER})(?![\\p{L}\\d])|\\b(${FLOOR_NUMBER})[ \\t]+pisos?\\b)`;
 
 function cleanMatchFloorText(value: string) {
-  return value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f*_~]/g, "").trim();
+  return stripInvisibleWhatsAppChars(value).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f*_~]/g, "").trim();
 }
 
 function floorValue(token?: string): number | null {
@@ -806,11 +964,13 @@ function floorValue(token?: string): number | null {
   return Number.isNaN(floor) ? null : floor;
 }
 
-/** Lee «piso 2» y «segundo piso» en una ficha o un valor estructurado. */
+/** Lee «piso 2» y «segundo piso» en una ficha o un valor estructurado, ignorando negaciones como «no primer piso». */
 export function readMatchFloor(value: unknown): number | null {
   if (typeof value !== "string" && typeof value !== "number") return null;
-  const text = cleanMatchFloorText(String(value));
-  if (new RegExp(`^${FLOOR_NUMBER}$`, "u").test(text)) return floorValue(text);
+  const text = cleanMatchFloorText(String(value))
+    .replace(/\b(?:no\s+(?:en\s+|sea\s+|acepto\s+|se\s+acepta\s+)?|que\s+no\s+sea\s+|nada\s+de\s+|sin\s+|evitar\s+)(?:el\s+)?(?:primer|1er|1\s*er|primero|ultimo)\s+piso\b/g, " ")
+    .replace(/\bno\s+(?:en\s+|sea\s+)?piso\s*(?:1|uno)\b/g, " ");
+  if (new RegExp(`^${FLOOR_NUMBER}$`, "u").test(text.trim())) return floorValue(text.trim());
   const match = text.match(new RegExp(FLOOR_MENTION, "u"));
   return floorValue(match?.[1] ?? match?.[2]);
 }
@@ -825,7 +985,7 @@ export function readMinimumMatchFloor(value: string): number | null {
 }
 
 export function readPublishedBaths(text: string): { count: number; addsSocialBath: boolean } | undefined {
-  const clean = text.toLowerCase().replace(/[*_~]/g, "");
+  const clean = stripInvisibleWhatsAppChars(text).toLowerCase().replace(/[*_~]/g, "");
   const match = clean.match(/(?<![\p{L}\d.,])(\d+(?:[.,]\d+)?|un|uno|una|dos|tres|cuatro|cinco|seis)[ \t]*(?:o[ \t]+m[aá]s[ \t]+)?(?:baños?|banos?|bñ|wc)(?!\p{L})/iu)
     || clean.match(/(?:baños?|banos?|bñ|wc)[ \t]*:[ \t]*(\d+(?:[.,]\d+)?|un|uno|una|dos|tres|cuatro|cinco|seis)(?!\p{L})/iu);
   if (!match) return undefined;
@@ -927,8 +1087,8 @@ export function parseOutdoorAreas(rawText: string): ParsedOutdoorAreas {
 
   // Caso D: Con dos puntos o guión: "terraza: 72 m2", "terraza - 72 mts", "terraza 72 m2"
   if (terraceArea === null) {
-    const colonTerraceMatch = clean.match(/(?:terraza|terrazas)\s*[:=-]\s*(\d{1,4}(?:[.,]\d+)?)\s*(?:m2|mts2?|m²|metros)?/i)
-      || clean.match(/(?:terraza|terrazas)\s+(\d{1,4}(?:[.,]\d+)?)\s*(?:m2|mts2?|m²|metros)/i);
+    const colonTerraceMatch = clean.match(/(?:terraza|terrazas)[ \t]*[:=-][ \t]*(\d{1,4}(?:[.,]\d+)?)[ \t]*(?:m2|mts2?|m²|metros)?/i)
+      || clean.match(/(?:terraza|terrazas)[ \t]+(\d{1,4}(?:[.,]\d+)?)[ \t]*(?:m2|mts2?|m²|metros)/i);
     if (colonTerraceMatch) {
       const val = parseFloat(colonTerraceMatch[1].replace(",", "."));
       if (!isNaN(val) && val > 0 && val <= 2000) {
@@ -971,8 +1131,8 @@ export function parseOutdoorAreas(rawText: string): ParsedOutdoorAreas {
 
   // Caso D: Con dos puntos o espacio directo: "balcón: 3 m2", "balcón 4 m2"
   if (balconyArea === null) {
-    const colonBalconyMatch = clean.match(/(?:balc[oó]n|balcones)\s*[:=-]\s*(\d{1,3}(?:[.,]\d+)?)\s*(?:m2|mts2?|m²|metros)?/i)
-      || clean.match(/(?:balc[oó]n|balcones)\s+(\d{1,3}(?:[.,]\d+)?)\s*(?:m2|mts2?|m²|metros)/i);
+    const colonBalconyMatch = clean.match(/(?:balc[oó]n|balcones)[ \t]*[:=-][ \t]*(\d{1,3}(?:[.,]\d+)?)[ \t]*(?:m2|mts2?|m²|metros)?/i)
+      || clean.match(/(?:balc[oó]n|balcones)[ \t]+(\d{1,3}(?:[.,]\d+)?)[ \t]*(?:m2|mts2?|m²|metros)/i);
     if (colonBalconyMatch) {
       const val = parseFloat(colonBalconyMatch[1].replace(",", "."));
       if (!isNaN(val) && val > 0 && val <= 150) {

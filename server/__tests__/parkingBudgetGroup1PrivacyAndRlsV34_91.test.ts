@@ -107,10 +107,10 @@ describe("v34.92 — Piso 90% estricto en presupuesto, campos verdes en alertas 
     expect(explicarMatch(rentDemand260k, rentOffer250k).score).toBeGreaterThanOrEqual(85);
     expect(explicarMatch({ ...rentDemand260k, presupuestoMax: "300000", rawText: rentDemand260k.rawText.replace("260.000", "300.000") }, rentOffer250k).score).toBe(0);
 
-    // Paridad exacta en checkFinancialSegmentCoherence (servidor y AdminMatches): piso 95% uniforme
+    // Paridad exacta en checkFinancialSegmentCoherence (servidor y AdminMatches): piso 90% uniforme
     expect(checkFinancialSegmentCoherence({
       budgetMax: 45_000_000,
-      offeredPrice: 42_750_000,
+      offeredPrice: 40_500_000,
       isSale: true,
       propertyType: "parking",
     }).isCompatible).toBe(true);
@@ -155,7 +155,7 @@ describe("v34.92 — Piso 90% estricto en presupuesto, campos verdes en alertas 
     expect(chips).toContain("Vista exterior");
     expect(chips).toContain("Balcón / Terraza");
     expect(buildGroup1MatchedCriteriaChips({
-      offerLike: { areaTotal: 106, bedrooms: 2, bathrooms: 1 },
+      offerLike: { areaTotal: 131, bedrooms: 2, bathrooms: 1 },
       demandLike: { areaMin: 100, habitacionesMin: 3, banosMin: 2 },
     })).toEqual([]);
 

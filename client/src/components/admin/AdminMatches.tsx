@@ -37,6 +37,9 @@ import {
   getMatchRentTotal,
   readMatchFloor,
   readMinimumMatchFloor,
+  excludesFirstFloor,
+  excludesLastFloor,
+  formatRentAdminBreakdown,
   readPublishedMatchPrice,
   readPublishedBaths,
   parseOutdoorAreas,
@@ -1631,7 +1634,8 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
   const showRentPrice = propRentPrice > 0 || reqRentBudget > 0 || isReqRentMatch || isPropPureRent || isDualBiz;
   const propAdminInfo = parseAdminFee(prop.rawText || prop.description || "");
   const isPropAdminIncluded = propAdminInfo.isIncluded;
-  const recordedAdminFee = prop.adminFee == null || prop.adminFee === "" ? -1 : Number(prop.adminFee);
+  const rawRecordedAdminFee = prop.adminFee == null || prop.adminFee === "" ? -1 : Number(prop.adminFee);
+  const recordedAdminFee = rawRecordedAdminFee > 30_000_000 ? -1 : rawRecordedAdminFee;
   const propAdminFee = (editFormData ? null : propAdminInfo.fee) ?? recordedAdminFee;
   const reqAdminInfoEarly = parseAdminFee(req.rawText || "");
   const isReqAdminIncludedEarly = reqAdminInfoEarly.isIncluded;
@@ -1639,23 +1643,48 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
   const rentAdminPending = !isPropAdminIncluded && propAdminFee < 0
     && (propAdminInfo.requiresInquiry || isReqAdminIncludedEarly);
 
-  const areaR = getMatchAreaBounds(editFormData?.reqArea ? "" : reqTextLower, Number(req.areaMin || req.areaMinimaM2));
+  const hasReqBudgetForArea = !isReqOpenBudget && (isReqRentMatch ? reqRentBudget > 0 : reqSaleBudget > 0);
+  const areaR = getMatchAreaBounds(editFormData?.reqArea ? "" : reqTextLower, Number(req.areaMin || req.areaMinimaM2), {
+    hasBudget: hasReqBudgetForArea,
+  });
   const areaP = getOfferedMatchArea(editFormData?.propArea ? "" : propTextLower, Number(prop.areaTotal || prop.area));
   const budgetMin = parseSafePrice(req.presupuestoMin, req.rawText);
-  const segmentSaleCheck = checkFinancialSegmentCoherence({ budgetMax: reqSaleBudget, budgetMin, offeredPrice: propSalePrice });
-  const segmentRentCheck = checkFinancialSegmentCoherence({ budgetMax: reqRentBudget, budgetMin, offeredPrice: effectivePropRentForEval });
+  const offerRawForPrice = prop.rawText || prop.description || "";
+  const segmentSaleCheck = checkFinancialSegmentCoherence({
+    budgetMax: reqSaleBudget,
+    budgetMin,
+    offeredPrice: propSalePrice,
+    offerRawText: offerRawForPrice,
+  });
+  const segmentRentCheck = checkFinancialSegmentCoherence({
+    budgetMax: reqRentBudget,
+    budgetMin,
+    offeredPrice: effectivePropRentForEval,
+    isSale: false,
+    offerRawText: offerRawForPrice,
+  });
+
+  const rentBreakdown = formatRentAdminBreakdown({
+    canon: propRentPrice,
+    adminFee: propAdminFee,
+    isIncluded: isPropAdminIncluded,
+    requiresInquiry: propAdminInfo.requiresInquiry,
+    reqAdminIncluded: isReqAdminIncludedEarly,
+    reqRentBudget,
+  });
 
   const priceLabel = (maximum: number, minimum?: number) => {
     if (isReqOpenBudget) return "Presupuesto abierto";
     if (maximum <= 0) return "Presupuesto sin confirmar";
-    return minimum && minimum !== maximum ? `${formatCOP(minimum)} – ${formatCOP(maximum)}` : formatCOP(maximum);
+    return minimum && minimum > 0 && minimum !== maximum ? `${formatCOP(minimum)} – ${formatCOP(maximum)}` : formatCOP(maximum);
   };
   if (showSalePrice) {
     const status: MatchStatus = isReqRentMatch || reqSaleBudget <= 0 || isReqOpenBudget
       ? "neutral"
       : segmentSaleCheck.isCompatible ? "exact" : "missing";
-    const offered = propSalePrice > 0 ? formatCOP(propSalePrice) : "N/E (Consultar)";
-    add("Precio de Venta", isReqRentMatch ? "Búsqueda de arriendo" : priceLabel(reqSaleBudget, segmentSaleCheck.minAllowedPrice),
+    let offered = propSalePrice > 0 ? formatCOP(propSalePrice) : "N/E (Consultar)";
+    if (segmentSaleCheck.isOpportunityMatch && propSalePrice > 0) offered += " (🔥 Precio de oportunidad)";
+    add("Precio de Venta", isReqRentMatch ? "Búsqueda de arriendo" : priceLabel(reqSaleBudget, budgetMin > 0 ? budgetMin : undefined),
       offered, status, isReqRentMatch ? 0 : 15, <DollarSign className="w-3.5 h-3.5" />);
   }
 
@@ -1663,11 +1692,9 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
     const status: MatchStatus = !isReqRentMatch || reqRentBudget <= 0 || isReqOpenBudget
       ? "neutral"
       : !rentAdminPending && segmentRentCheck.isCompatible ? "exact" : "missing";
-    let offered = propRentPrice > 0 ? formatCOP(propRentPrice) : "N/E (Consultar)";
-    if (isPropAdminIncluded) offered += " (administración incluida)";
-    else if (effectivePropRentForEval > propRentPrice) offered += ` + administración (${formatCOP(effectivePropRentForEval)} total)`;
-    else if (rentAdminPending) offered += " + administración por confirmar";
-    add("Precio de Arriendo / Canon", isReqRentMatch ? priceLabel(reqRentBudget, segmentRentCheck.minAllowedPrice) : "Búsqueda de venta",
+    let offered = rentBreakdown.rentOfferedLabel;
+    if (segmentRentCheck.isOpportunityMatch && propRentPrice > 0) offered += " (🔥 Precio de oportunidad)";
+    add("Precio de Arriendo / Canon", isReqRentMatch ? priceLabel(reqRentBudget, budgetMin > 0 ? budgetMin : undefined) : "Búsqueda de venta",
       offered, status, isReqRentMatch ? 15 : 0, <DollarSign className="w-3.5 h-3.5" />);
   }
 
@@ -1679,13 +1706,9 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
   }
 
   const requiresLowAdmin = /administraci[oó]n\s*(?:muy\s*)?baja|baja\s*administraci[oó]n|administraci[oó]n\s*econ[oó]mica|edificio(?:s)?\s*(?:de\s*)?administraci[oó]n\s*baja|sin\s*administraci[oó]n/i.test(reqTextLower);
-  let propAdminLabel = isPropAdminIncluded
-    ? "Incluida en el canon"
-    : (propAdminFee > 0
-        ? `${formatCOP(propAdminFee)} / mes`
-        : (propAdminInfo.requiresInquiry
-            ? "Administración mensual: Averiguar"
-            : (isReqRentMatch || isPropPureRent ? "Administración mensual: Consultar" : "Flexible / N/E")));
+  let propAdminLabel = (isReqRentMatch || isPropPureRent || isPropAdminIncluded || propAdminFee > 0 || propAdminInfo.requiresInquiry)
+    ? rentBreakdown.adminOfferedLabel
+    : "Flexible / N/E";
   let reqAdminLabel = reqAdminMax > 0
     ? `≤ ${formatCOP(reqAdminMax)} Max.`
     : (requiresLowAdmin
@@ -1771,7 +1794,9 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
   }
 
   const reqAreaLabel = !hasAreaLimits ? "Sin exigencia de área"
-    : areaR.min > 0 ? `${areaR.min} – ${areaR.max} m²` : `≤ ${areaR.max} m²`;
+    : areaR.isExplicitRange && areaR.min > 0 ? `${areaR.min} – ${areaR.max} m²`
+    : areaR.min > 0 ? `≥ ${areaR.min} m²`
+    : `≤ ${areaR.max} m²`;
 
   add("Área Total", reqAreaLabel, areaPropLabel, areS, 10, <Ruler className="w-3.5 h-3.5" />);
 
@@ -2431,26 +2456,40 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
     );
   }
 
-  // 25. Piso y Nivel del Edificio (Doctrina v31.9)
+  // 25. Piso y Nivel del Edificio (Doctrina v31.9 / v34.98)
   const reqFloorFromField = (req.caracteristicasDeseadas as any)?.piso || (req as any).floorDetail || null;
   const propFloorFromField = prop.floorDetail || (prop.amenities as any)?.piso || null;
+  const reqNoFirstFloor = excludesFirstFloor(reqTextLower);
+  const reqNoLastFloor = excludesLastFloor(reqTextLower);
+  const reqFloorSanitized = reqTextLower
+    .replace(/\b(?:no\s+(?:en\s+|sea\s+|acepto\s+|se\s+acepta\s+)?|que\s+no\s+sea\s+|nada\s+de\s+|sin\s+|evitar\s+)(?:el\s+)?(?:primer|1er|1\s*er|primero|[uú]ltimo)\s+piso\b/gi, " ")
+    .replace(/\bno\s+(?:en\s+|sea\s+)?piso\s*(?:1|uno)\b/gi, " ");
   const reqMinFloor = readMinimumMatchFloor(reqTextLower)
     ?? readMatchFloor(req.caracteristicasDeseadas?.pisoMinimo ?? req.pisoMinimo);
-  const reqFloorMatch = reqTextLower.match(/piso\s*(\d+)|primer\s*piso|segundo\s*piso|tercer\s*piso|piso\s*alto|piso\s*bajo/i);
+  const reqFloorMatch = reqFloorSanitized.match(/piso\s*(\d+)|primer\s*piso|segundo\s*piso|tercer\s*piso|piso\s*alto|piso\s*bajo/i);
   const propFloorNum = readMatchFloor(propRawText)
     ?? readMatchFloor(propFloorFromField ?? prop.floor ?? prop.piso);
   const propFloorMatch = propRawText.match(/piso\s*alto|piso\s*bajo/i);
 
-  if (reqMinFloor !== null || reqFloorFromField || reqFloorMatch || propFloorNum !== null || propFloorFromField || propFloorMatch) {
-    const reqFloorLabel = reqMinFloor !== null ? `Desde piso ${reqMinFloor}` : String(reqFloorFromField || reqFloorMatch?.[0]?.toUpperCase() || "Flexible");
+  if (reqNoFirstFloor || reqNoLastFloor || reqMinFloor !== null || reqFloorFromField || reqFloorMatch || propFloorNum !== null || propFloorFromField || propFloorMatch) {
+    const reqFloorLabel = reqMinFloor !== null
+      ? `Desde piso ${reqMinFloor}`
+      : reqNoFirstFloor
+        ? "No primer piso (≥ Piso 2)"
+        : reqNoLastFloor
+          ? "No último piso"
+          : String(reqFloorFromField || reqFloorMatch?.[0]?.toUpperCase() || "Flexible");
     const propFloorLabel = propFloorNum !== null ? `Piso ${propFloorNum}` : String(propFloorFromField || propFloorMatch?.[0]?.toUpperCase() || "Consultar");
     let floorS: MatchStatus = "neutral";
-    const reqNoFirstFloor = /no\s*(?:en\s*)?(?:primer|1er|1\s*er)\s*piso/i.test(reqTextLower);
 
-    if (reqNoFirstFloor && propFloorNum === 1) {
-      floorS = "missing"; // 🔴 Cliente vetó explícitamente 1er piso
+    if (reqNoFirstFloor) {
+      if (propFloorNum === 1) floorS = "missing";
+      else if (propFloorNum !== null && propFloorNum >= 2) floorS = "exact";
+      else floorS = "warn";
     } else if (reqMinFloor !== null && propFloorNum !== null) {
       floorS = propFloorNum < reqMinFloor ? "missing" : "exact";
+    } else if (reqNoLastFloor) {
+      floorS = propFloorNum !== null ? "neutral" : "warn";
     } else if (reqFloorLabel !== "Flexible" && propFloorLabel !== "Consultar") {
       floorS = reqFloorLabel.toLowerCase() === propFloorLabel.toLowerCase() ? "exact" : "warn";
     } else if (reqFloorLabel === "Flexible" && propFloorLabel !== "Consultar") {
