@@ -731,6 +731,9 @@ describe("Piloto Bolsa Colaborativa — 5 casos ficticios obligatorios ($0 COP)"
     await expectTrpcCode(diffuser.bolsaPilot.adminListDesk(), "FORBIDDEN");
 
     // Administración confirma la cita con datos de contraparte reservados solo para Admin
+    await admin.bolsaPilot.completeVisitDocumentVerification({
+      visitRequestId: visitReq.visitRequestId, confirmReview: true,
+    });
     const confirmed = await admin.bolsaPilot.adminConfirmVisit({
       visitRequestId: visitReq.visitRequestId,
       confirmedSchedule: "Jueves 4:00 PM confirmado",

@@ -1,5 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
+import { continueListingClarification, isStandaloneListingLink, reviewListingForClarification } from "../listingClarification";
 import { executeIduAssistanceFromWhatsApp, isIduInquiry, hasPendingIduSession } from "../../iduValorizacionService";
 import {
   executeIdentityVerificationFromWhatsApp,
@@ -63,6 +65,7 @@ import {
   extractAsyncJobCodeFromText,
   formatAsyncTaskStatusReply,
   getAsyncTaskStatus,
+  getOwnedAsyncTaskPdfUrl,
   getLatestAsyncTaskForUser,
   isAsyncJobStatusQuery,
   runHeavyTaskWithFastRace,
@@ -146,7 +149,9 @@ export function isAllowedWebUploadFile(filename: string, mimetype?: string): boo
   return ALLOWED_WEB_UPLOAD_MIMES.has(mime);
 }
 
-export const PRIVATE_JANIA_ATTACHMENTS_DIR = path.resolve(process.cwd(), "private/jania-attachments");
+export const PRIVATE_JANIA_ATTACHMENTS_DIR = path.resolve(
+  (process.env.NODE_ENV === "test" && process.env.VECY_TEST_PRIVATE_ATTACHMENTS_DIR) || "private/jania-attachments",
+);
 export const PRIVATE_ATTACHMENT_URL_PREFIX = "/api/janIA/attachments/";
 const SAFE_ATTACHMENT_FILENAME_RE = /^[a-zA-Z0-9._-]+$/;
 
@@ -170,6 +175,7 @@ export function writePrivateAttachmentMeta(
     sessionId: string | null;
     originalName?: string;
     mimeType?: string;
+    ownerOnly?: boolean;
   },
 ): void {
   const cleanName = String(filename || "").trim();
@@ -188,6 +194,7 @@ export function writePrivateAttachmentMeta(
       sessionId: meta.sessionId ? String(meta.sessionId) : null,
       originalName: meta.originalName || null,
       mimeType: meta.mimeType || null,
+      ownerOnly: meta.ownerOnly === true,
       createdAt: new Date().toISOString(),
     }),
     "utf8",
@@ -274,7 +281,7 @@ export function authorizePrivateAttachmentAccess(params: {
     return { authorized: false, statusCode: 403, reason: "missing_meta" };
   }
 
-  let meta: { ownerUserId?: string | null; sessionId?: string | null };
+  let meta: { ownerUserId?: string | null; sessionId?: string | null; ownerOnly?: boolean };
   try {
     meta = JSON.parse(fs.readFileSync(metaPath, "utf8"));
   } catch {
@@ -285,7 +292,7 @@ export function authorizePrivateAttachmentAccess(params: {
   const metaSessionId = meta?.sessionId != null ? String(meta.sessionId) : null;
   const normalizedUrl = `${PRIVATE_ATTACHMENT_URL_PREFIX}${rawFile}`;
 
-  if (params.user && String(params.user.role || "").toLowerCase() === "admin") {
+  if (!meta?.ownerOnly && params.user && String(params.user.role || "").toLowerCase() === "admin") {
     return { authorized: true, statusCode: 200, filePath, ext, normalizedUrl, sizeBytes, ownerUserId };
   }
 
@@ -327,6 +334,7 @@ export function resolveSafeUploadedAttachmentPath(fileUrl: string): {
   const uploadsRoot = path.resolve(process.cwd(), "public/uploads");
   const resolved = path.resolve(uploadsRoot, relRaw);
   if (!resolved.startsWith(uploadsRoot + path.sep)) return null;
+  if (resolved.startsWith(path.join(uploadsRoot, "jania-docs") + path.sep)) return null;
 
   const ext = path.extname(resolved).toLowerCase();
   if (!ALLOWED_WEB_UPLOAD_EXTENSIONS.has(ext)) return null;
@@ -359,6 +367,8 @@ export function resolveSafeUploadedWebPhotoPath(fileUrl: string): string | null 
   const uploadsRoot = path.resolve(process.cwd(), "public/uploads");
   const resolved = path.resolve(uploadsRoot, rel);
   if (!resolved.startsWith(uploadsRoot + path.sep)) return null;
+  if (resolved.startsWith(path.join(uploadsRoot, "jania-docs") + path.sep)) return null;
+  if (!/\.(?:jpe?g|png|webp|gif)$/i.test(resolved)) return null;
   if (!fs.existsSync(resolved)) return null;
   try {
     if (!fs.statSync(resolved).isFile()) return null;
@@ -392,29 +402,45 @@ export function persistWebGeneratedImage(imgBuffer?: Buffer | null, imgFileName?
   }
 }
 
-/**
- * Persiste en disco (public/uploads/jania-docs) cualquier PDF generado en la consulta web
- * para entregar un enlace de descarga directo en el navegador del usuario (omitido en NODE_ENV=test).
- */
-export function persistWebGeneratedPdf(pdfBuffer?: Buffer | null, pdfFileName?: string): string | undefined {
-  if (!pdfBuffer || pdfBuffer.length === 0) return undefined;
-  if (process.env.NODE_ENV === "test") {
-    const safeName = (pdfFileName || "Documento_VECY.pdf").replace(/[^a-zA-Z0-9._-]/g, "_");
-    return `/uploads/jania-docs/${safeName}`;
-  }
+export function getJaniaWebAccountId(userId: string): string | undefined {
+  return /^web-(?:user|admin)-(\d+)$/.exec(userId)?.[1];
+}
+
+export function persistJaniaPrivatePdf(
+  pdfBuffer: Buffer | null | undefined,
+  pdfFileName: string | undefined,
+  ownerUserId: string | undefined,
+): string | undefined {
+  if (!pdfBuffer?.length || !ownerUserId || pdfBuffer.length > MAX_WEB_ATTACHMENT_BYTES) return undefined;
+  const filename = `${randomUUID()}.pdf`;
+  if (process.env.NODE_ENV === "test") return `${PRIVATE_ATTACHMENT_URL_PREFIX}${filename}`;
+  let diskPath: string | undefined;
   try {
-    const docsDir = path.resolve(process.cwd(), "public/uploads/jania-docs");
-    if (!fs.existsSync(docsDir)) {
-      fs.mkdirSync(docsDir, { recursive: true });
-    }
-    const safeBase = (pdfFileName || "Documento_VECY.pdf").replace(/[^a-zA-Z0-9._-]/g, "_");
-    const finalName = `${Date.now()}_${safeBase}`;
-    fs.writeFileSync(path.join(docsDir, finalName), pdfBuffer);
-    return `/uploads/jania-docs/${finalName}`;
+    diskPath = path.join(getPrivateAttachmentsDir(), filename);
+    fs.writeFileSync(diskPath, pdfBuffer, { flag: "wx", mode: 0o600 });
+    writePrivateAttachmentMeta(filename, {
+      ownerUserId,
+      sessionId: null,
+      originalName: pdfFileName,
+      mimeType: "application/pdf",
+      ownerOnly: true,
+    });
+    return `${PRIVATE_ATTACHMENT_URL_PREFIX}${filename}`;
   } catch (err: any) {
+    if (diskPath) {
+      try { fs.unlinkSync(diskPath); } catch {}
+    }
     console.warn("[WebChatService] No se pudo guardar PDF generado en disco:", err?.message);
     return undefined;
   }
+}
+
+export function persistWebGeneratedPdf(
+  pdfBuffer: Buffer | null | undefined,
+  pdfFileName: string | undefined,
+  userId: string,
+): string | undefined {
+  return persistJaniaPrivatePdf(pdfBuffer, pdfFileName, getJaniaWebAccountId(userId));
 }
 
 /**
@@ -457,8 +483,9 @@ export function detectRawWebListingPost(message: string): { isRawListing: boolea
   const lower = raw.toLowerCase();
 
   // Nunca interceptar preguntas, consultas técnicas o explicaciones de VECY/MATCH
+  const listingText = raw.replace(/\s*¿?\s*qu[eé]\s+tienes(?:\s+disponible)?\s*\?+\s*$/i, "");
   const hasConsultationIntent =
-    /[?¿]/.test(raw) ||
+    /[?¿]/.test(listingText) ||
     /\b(?:c[oó]mo|cu[aá]nto|cu[aá]l|qu[eé]\s+(?:es|son|vale|cuesta|riesgos?|pros|contras|norma)|expl[ií]ca(?:me)?|ens[eé][nñ]a(?:me)?|cu[eé]nta(?:me)?|redacta|hazme|calcula|simula|liquida|audita|revisa|analiza|sondeo|aval[uú]o|acm|minuta|contrato|retroventa|leasing|hipoteca|cap\s*rate|roi|reglamento|propiedad\s+horizontal|chip|predial|idu|rues|pot|sinupot|noticias?|copy|marketing|dinosaurios|40\/20\/40|80\/20|registr(?:ar|o)|publicar|funciona\s+el\s+match)\b/i.test(
       raw
     );
@@ -499,15 +526,15 @@ export async function evaluateWebDeterministicSkills(params: {
   const requestedJobCode = extractAsyncJobCodeFromText(clean);
   if (requestedJobCode || isAsyncJobStatusQuery(clean)) {
     const job = requestedJobCode
-      ? await getAsyncTaskStatus(requestedJobCode)
+      ? await getAsyncTaskStatus(requestedJobCode, userId)
       : await getLatestAsyncTaskForUser(userId);
     if (requestedJobCode || job) {
       return {
         handled: true,
         replyText: formatAsyncTaskStatusReply(job, requestedJobCode || undefined),
-        pdfUrl: job?.pdfUrl,
+        pdfUrl: getOwnedAsyncTaskPdfUrl(job),
         pdfFileName: job?.pdfFileName,
-        asyncJobId: job?.jobId || requestedJobCode || undefined,
+        asyncJobId: job?.jobId,
         asyncTaskType: job?.taskType,
         stickerKey: "ok",
         stickerUrl: "/assets/stickers/jania_ok.webp",
@@ -597,7 +624,7 @@ export async function evaluateWebDeterministicSkills(params: {
       requesterName: userName,
     });
     if (ctlCheck.isCtlDocument && ctlCheck.report) {
-      const pdfUrl = persistWebGeneratedPdf(ctlCheck.pdfBuffer, ctlCheck.pdfFileName);
+      const pdfUrl = persistWebGeneratedPdf(ctlCheck.pdfBuffer, ctlCheck.pdfFileName, userId);
       const reply = appendGroupSatisfactionClosing(ctlCheck.report.whatsappSummary) +
         (pdfUrl ? `\n\n📥 *Descargar Estudio de Títulos PDF:* ${pdfUrl}` : "");
       return {
@@ -622,7 +649,7 @@ export async function evaluateWebDeterministicSkills(params: {
       requesterName: userName,
     });
     if (potCheck.isPotRequest && potCheck.report) {
-      const pdfUrl = persistWebGeneratedPdf(potCheck.pdfBuffer, potCheck.pdfFileName);
+      const pdfUrl = persistWebGeneratedPdf(potCheck.pdfBuffer, potCheck.pdfFileName, userId);
       const reply = appendGroupSatisfactionClosing(potCheck.responseText) +
         (pdfUrl ? `\n\n📥 *Descargar Concepto POT PDF:* ${pdfUrl}` : "");
       return {
@@ -648,7 +675,7 @@ export async function evaluateWebDeterministicSkills(params: {
       generatePdf: true,
     });
     if (finCheck.isFinancialTaxRequest && finCheck.report) {
-      const pdfUrl = persistWebGeneratedPdf(finCheck.pdfBuffer, finCheck.pdfFileName);
+      const pdfUrl = persistWebGeneratedPdf(finCheck.pdfBuffer, finCheck.pdfFileName, userId);
       const reply = appendGroupSatisfactionClosing(finCheck.responseText) +
         (pdfUrl ? `\n\n📥 *Descargar Ficha Financiera / Tributaria PDF:* ${pdfUrl}` : "");
       return {
@@ -675,7 +702,7 @@ export async function evaluateWebDeterministicSkills(params: {
     if (contractCheck.handled && contractCheck.whatsappReply) {
       const pdfBuffer = contractCheck.pdfResult?.pdfBuffer;
       const pdfFileName = contractCheck.pdfResult?.fileName;
-      const pdfUrl = persistWebGeneratedPdf(pdfBuffer, pdfFileName);
+      const pdfUrl = persistWebGeneratedPdf(pdfBuffer, pdfFileName, userId);
       const baseText =
         contractCheck.mode === "guidance"
           ? contractCheck.whatsappReply
@@ -702,7 +729,7 @@ export async function evaluateWebDeterministicSkills(params: {
     if (phCheck.handled && phCheck.whatsappReply) {
       const pdfBuffer = phCheck.pdfResult?.pdfBuffer;
       const pdfFileName = phCheck.pdfResult?.fileName;
-      const pdfUrl = persistWebGeneratedPdf(pdfBuffer, pdfFileName);
+      const pdfUrl = persistWebGeneratedPdf(pdfBuffer, pdfFileName, userId);
       const baseText =
         phCheck.mode === "guidance"
           ? phCheck.whatsappReply
@@ -722,6 +749,7 @@ export async function evaluateWebDeterministicSkills(params: {
 
   // 8. IDU Paz y Salvo Valorización Bogotá
   if (isIduInquiry(clean) || hasPendingIduSession(userId)) {
+    if (!getJaniaWebAccountId(userId)) return { handled: true, replyText: "Inicia sesión para consultar y recibir tu certificado IDU en privado." };
     let iduCheck: any;
     if (process.env.NODE_ENV !== "test") {
       const iduRace = await runHeavyTaskWithFastRace({
@@ -747,7 +775,7 @@ export async function evaluateWebDeterministicSkills(params: {
       iduCheck = await executeIduAssistanceFromWhatsApp(clean, userId, true);
     }
     if (iduCheck?.isIduRequest && iduCheck?.reportText) {
-      const pdfUrl = persistWebGeneratedPdf(iduCheck.pdfBuffer, iduCheck.pdfFileName);
+      const pdfUrl = persistWebGeneratedPdf(iduCheck.pdfBuffer, iduCheck.pdfFileName, userId);
       const reply = appendGroupSatisfactionClosing(iduCheck.reportText) +
         (pdfUrl ? `\n\n📥 *Descargar Certificado IDU PDF:* ${pdfUrl}` : "");
       return {
@@ -764,6 +792,9 @@ export async function evaluateWebDeterministicSkills(params: {
 
   // 9. Predial Bogotá (CHIP + Cédula/NIT)
   const looksLikePredialQuery = /\b(?:chip|predial|impuesto\s+predial|shd|hacienda|aaa\d{4})\b/i.test(clean);
+  if (looksLikePredialQuery && !getJaniaWebAccountId(userId)) {
+    return { handled: true, replyText: "Inicia sesión para consultar y recibir tu factura predial en privado." };
+  }
   let predialCheck: any;
   if (process.env.NODE_ENV !== "test" && looksLikePredialQuery) {
     const predialRace = await runHeavyTaskWithFastRace({
@@ -789,7 +820,7 @@ export async function evaluateWebDeterministicSkills(params: {
     predialCheck = await executePredialAssistanceFromWhatsApp(clean, userId, true);
   }
   if (predialCheck?.isPredialRequest && predialCheck?.reportText) {
-    const pdfUrl = persistWebGeneratedPdf(predialCheck.pdfBuffer, predialCheck.pdfFileName);
+    const pdfUrl = persistWebGeneratedPdf(predialCheck.pdfBuffer, predialCheck.pdfFileName, userId);
     const reply = appendGroupSatisfactionClosing(predialCheck.reportText) +
       (pdfUrl ? `\n\n📥 *Descargar Factura Predial PDF:* ${pdfUrl}` : "");
     return {
@@ -806,6 +837,7 @@ export async function evaluateWebDeterministicSkills(params: {
   // 10. Verificación de Identidad (CC/CE) y RUES Empresas
   const idItems = extractAllCedulasForVerification(clean, false);
   if (idItems.length > 0 || isExplicitCompanyRuesQuery(clean) || Boolean(getPendingCedulaSession(userId))) {
+    if (!getJaniaWebAccountId(userId)) return { handled: true, replyText: "Inicia sesión para hacer esta consulta y mantener el resultado en privado." };
     let idCheck: any;
     if (process.env.NODE_ENV !== "test") {
       const idRace = await runHeavyTaskWithFastRace({
@@ -997,16 +1029,22 @@ export async function evaluateWebDeterministicSkills(params: {
   }
 
   // 13.9 Guardado directo de Oferta o Demanda completa en Chat Web hacia PostgreSQL + Match >= 85%
+  const draftReply = await continueListingClarification({
+    userId, userName, displayName: userName, messageText: clean,
+  });
+  if (draftReply) return { handled: true, replyText: draftReply };
+
   if (process.env.NODE_ENV !== "test" || params.allowDirectListingSaveInTest) {
     const dmSaveCheck = isDirectDmPropertyOfferOrCompleteDemand(clean, false);
-    if (dmSaveCheck.shouldSave) {
+    if (dmSaveCheck.shouldSave || isStandaloneListingLink(clean)) {
       const saveRes = await saveDmListingAndCheckMatches({
         text: clean,
         userId,
         userName,
         displayName: userName,
+        reviewBeforeSave: true,
       }).catch(() => ({ saved: false, matches: [] as any[], reply: undefined }));
-      if (saveRes.saved && saveRes.reply) {
+      if (saveRes.reply) {
         return {
           handled: true,
           replyText: saveRes.reply,
@@ -1021,13 +1059,17 @@ export async function evaluateWebDeterministicSkills(params: {
   const rawListingCheck = detectRawWebListingPost(clean);
   if (rawListingCheck.isRawListing) {
     const isReq = rawListingCheck.isRequirement;
+    const reply = await reviewListingForClarification({
+      kind: isReq ? "demand" : "offer", userId, userName, messageText: clean, source: "text",
+    });
+    if (reply) return { handled: true, replyText: reply };
     const guideReply = formatRawListingGuide
       ? formatRawListingGuide({ userName, isRequirement: isReq })
-      : `¡Hola${userName ? `, ${userName}` : ""}! 🏡 Con gusto recibo tu ${isReq ? "requerimiento de búsqueda" : "inmueble en oferta"} y te guío para que nuestro motor de MATCH (85%–100%) lo cruce al instante.\n\n` +
-        `Para que quede indexado automáticamente en tiempo real en toda la red VECY BIENES RAÍCES, puedes publicarlo directamente desde tu cuenta gratuita en nuestro portal (https://vecygroup.com/) o enviarlo en nuestro:\n\n` +
+      : `¡Hola${userName ? `, ${userName}` : ""}! 🏡 Con gusto recibo tu ${isReq ? "requerimiento de búsqueda" : "inmueble en oferta"} y puedo ayudarte a revisar qué datos necesita la ficha para buscar coincidencias.\n\n` +
+        `Puedes presentar la ficha desde tu cuenta gratuita en nuestro portal (https://vecygroup.com/) o enviarlo en nuestro:\n\n` +
         `👉 *Grupo 1 Oficial: 𝗩𝗘𝗖𝗬 𝗜𝗡𝗠𝗢🏠 𝗢𝗙𝗘𝗥𝗧𝗔𝗦🏷️ 𝗬 𝗗𝗘𝗠𝗔𝗡𝗗𝗔𝗦📝 𝗖𝗢𝗟𝗢𝗠𝗕𝗜𝗔🇨🇴*\n` +
         `🔗 https://chat.whatsapp.com/FZpr8Ha78pWI7egrmrFhc6\n\n` +
-        `📌 *Usa esta plantilla estandarizada para que tu publicación sea captada al 100% por JanIA (1=1 en alcobas, área ≥ mínima, baños/garajes ≥):*\n` +
+        `📌 *Plantilla de referencia. Completa los datos que apliquen a tu ficha*\n` +
         (isReq
           ? `📝 *REQUERIMIENTO INMOBILIARIO VECY*\n• Negocio: [Compra o Arriendo]\n• Inmueble: [Apartamento / Casa / Local / Finca]\n• Ciudad y Barrio(s): [Ej. Bogotá: Cedritos, Colina]\n• Presupuesto Máximo: [En COP]\n• Área Mínima: [En m² o fanegadas/hectáreas]\n• Alcobas exactas, Baños y Parqueaderos mínimos: [Ej. 3 alcobas, 2 baños, 1 garaje independiente]\n• Detalles clave: [Balcón, ascensor, estrato, vista]\n• Contacto y Rol: [Nombre, teléfono y si aceptas 40/20/40 o eres cliente directo]`
           : `🏠 *OFERTA INMOBILIARIA VECY*\n• Negocio: [Venta, Arriendo o Permuta]\n• Inmueble: [Apartamento / Casa / Local / Finca]\n• Ciudad y Barrio exacto: [Ej. Bogotá: Santa Bárbara]\n• Precio Venta / Canon Arriendo + Valor Administración: [En COP]\n• Área Total y Privada: [En m², o fanegadas/hectáreas si es rural]\n• Alcobas, Baños, Parqueaderos (independiente/lineal) y Depósito:\n• Estrato, Antigüedad y Piso:\n• Contacto y Rol: [Nombre, teléfono y si eres agente 40/20/40 o propietario directo]`);

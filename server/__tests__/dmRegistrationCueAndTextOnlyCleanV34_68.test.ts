@@ -333,6 +333,9 @@ describe("Cuña de registro DM, ofertas solo texto y auto-limpieza pública (v34
 
     expect(dmRes.saved).toBe(true);
     expect(dmRes.savedCode).toMatch(/^PROP-/);
+    expect(dmRes.matches).toEqual([]);
+    expect(dmRes.reply).toContain("te enviaré el código por este mismo chat");
+    expect(dmRes.reply).not.toContain("#M");
     expect(dmRes.reply).toContain("login?mode=register");
     expect(dmRes.reply).toContain("/planes");
     expect(dmRes.reply).toContain("página web personalizable");
@@ -341,7 +344,7 @@ describe("Cuña de registro DM, ofertas solo texto y auto-limpieza pública (v34
 
     // Usuario ya autenticado desde la web: no repite cuña de registro
     const webRes = await evaluateWebDeterministicSkills({
-      message: "Vendo casa en Chía Cundinamarca, 3 habitaciones, 2 baños, 140 m2 por $680 millones.",
+      message: "Vendo casa en el barrio Mercedes de Calahorra, Chía, Cundinamarca. 3 habitaciones, 2 baños, 1 garaje, 140 m2. Precio $680 millones.",
       userId: "web-user-42",
       userName: "Camila Torres",
       isAdmin: false,

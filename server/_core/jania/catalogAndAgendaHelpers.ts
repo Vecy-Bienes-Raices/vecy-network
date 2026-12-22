@@ -13,6 +13,7 @@ import {
 } from "../../../shared/agendaServices";
 import { filterPublicSafePropertyImages } from "../../../shared/antiBypassSanitizer";
 import { CATALOG_FRESHNESS_DAYS } from "../publicVisibilityPolicy";
+import { getParkingPropertyType } from "../../../shared/colombiaCatalog";
 
 export const VECY_CANONICAL_PUBLIC_ORIGIN = "https://vecygroup.com";
 export const VECY_CANONICAL_REQUIREMENTS_URL = "https://vecygroup.com/requerimientos";
@@ -103,6 +104,8 @@ function normalizeTokenText(raw?: string | null): string {
  * Mapea nombres de inmuebles en español o inglés a los valores exactos de propertyTypeEnum en PostgreSQL.
  */
 export function normalizeCatalogPropertyType(raw?: string): string | null {
+  const parkingType = getParkingPropertyType(raw);
+  if (parkingType) return parkingType;
   const norm = normalizeTokenText(raw);
   if (!norm) return null;
 

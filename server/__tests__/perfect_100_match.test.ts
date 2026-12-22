@@ -175,26 +175,15 @@ ${amenitiesText}`;
     }
   };
 
-  it("debe generar todas las casillas de la tabla de cotejo en estado 'exact' sin ninguna advertencia, plus ni dato pendiente", () => {
+  it("califica al 100% cuando todos los criterios coinciden y mantiene los contactos como información", () => {
     const result = scoreRows(req, prop);
-
-    console.log(`\n==============================================`);
-    console.log(`TOTAL CASILLAS GENERADAS EN TABLA DE COTEJO: ${result.rows.length}`);
-    console.log(`SCORE AUTOMÁTICO VECY: ${result.autoScore}%`);
-    console.log(`==============================================\n`);
-
-    const nonExact = result.rows.filter(r => r.status !== "exact");
-    if (nonExact.length > 0) {
-      console.log("FILAS QUE NO SON EXACTAS:");
-      nonExact.forEach(r => {
-        console.log(` - [${r.status}] ${r.label}: Req="${r.reqVal}" | Prop="${r.propVal}"`);
-      });
-    }
+    const contact = result.rows.find(row => row.label === "Teléfono / Contacto WhatsApp");
+    const criteria = result.rows.filter(row => row !== contact);
 
     expect(result.autoScore).toBe(100);
-    expect(nonExact.length).toBe(0);
-    expect(result.rows.length).toBeGreaterThanOrEqual(70);
-    expect(result.rows.every(r => r.status === "exact")).toBe(true);
+    expect(contact?.status).toBe("neutral");
+    expect(criteria.length).toBeGreaterThanOrEqual(70);
+    expect(criteria.every(row => row.status === "exact")).toBe(true);
   });
 
   it("debe calificar con precisión decimal (ej. 99.99% con un Plus Ofertado)", () => {

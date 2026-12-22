@@ -2991,7 +2991,9 @@ Adriana Rebeca Orejuela`;
       // 4. Pasaporte alfanumérico en fallback resiliente
       const resPa = await executeIdentityVerification("Pasaporte", "PA987654", "Michael Smith");
       expect(resPa.valid).toBe(true);
-      expect(resPa.match).toBe(true);
+      expect(resPa.match).toBe(false);
+      expect(resPa.verificationPending).toBe(true);
+      expect(resPa.officialName).toBeUndefined();
       expect(resPa.message).toContain("Pasaporte en formato válido");
     });
 
@@ -5277,7 +5279,7 @@ Aliados Inmobiliarios COMPRA CASA EXTERNA Norte y  Oeste hasta $700.000.000`;
       expect(danielReply).toContain("+57 316 656 9719");
     });
 
-    it("3. Visión universal en DMs: Flyer comercial recibido de cliente externo es identificado y confirmado", async () => {
+    it("3. Visión en DMs: la recepción del flyer precede a la confirmación del registro", async () => {
       const { processPrivateDmConversationalMessage } = await import("../_core/jania/handlers/dmHandler");
 
       const flyerReply = await processPrivateDmConversationalMessage(
@@ -5297,10 +5299,8 @@ Aliados Inmobiliarios COMPRA CASA EXTERNA Norte y  Oeste hasta $700.000.000`;
         }
       );
 
-      expect(flyerReply).toContain("Carlos");
-      expect(flyerReply).toContain("He analizado con visión artificial tu afiche comercial");
-      expect(flyerReply).toContain("Apartamento en Venta Chico 120m2");
-      expect(flyerReply).toContain("VECY BIENES RAÍCES");
+      expect(flyerReply).toContain("Recibí el flyer");
+      expect(flyerReply).toContain("todavía no pude confirmar el registro");
     });
 
     it("4. Visión universal en DMs: Foto ambiental o meme recibido de cliente externo genera saludo horario e invitación a servicios", async () => {
@@ -7414,7 +7414,7 @@ Ana Morales Castillo
 
       expect(content).toContain("Grupo 1 Oficial: 𝗩𝗘𝗖𝗬 𝗜𝗡𝗠𝗢🏠 𝗢𝗙𝗘𝗥𝗧𝗔𝗦🏷️ 𝗬 𝗗𝗘𝗠𝗔𝗡𝗗𝗔𝗦📝 𝗖𝗢𝗟𝗢𝗠𝗕𝗜𝗔🇨🇴");
       expect(content).toContain("https://chat.whatsapp.com/FZpr8Ha78pWI7egrmrFhc6");
-      expect(content).toContain("Usa esta plantilla estandarizada para que tu publicación sea captada al 100% por JanIA");
+      expect(content).toContain("Plantilla de referencia. Completa los datos que apliquen a tu ficha");
     });
 
     it("5. Consagración doctrinal de versión v33.41 en shared/const.ts y package.json", async () => {
@@ -7650,9 +7650,8 @@ Ana Morales Castillo
       const fs = await import("fs");
       const content = fs.readFileSync("server/_core/jania/handlers/dmHandler.ts", "utf-8");
 
-      expect(content).toContain("matchesSummary");
-      expect(content).toContain("findMatchesForRequirement");
-      expect(content).toContain("findMatchesForProperty");
+      expect(content).toContain("res.privateMatchUpdate");
+      expect(content).toContain("formatPrivateListingReceipt");
       expect(content).toContain("totalMatchesFound");
       expect(content).toContain("matchesEncontrados");
       expect(content).toContain("#M");
@@ -9466,10 +9465,10 @@ Ana Morales Castillo
 
       const dia8 = CALENDARIO_30_DIAS_VECY.find(t => t.dayOfMonth === 8);
       expect(dia8).toBeDefined();
-      expect(dia8?.topicTitle).toContain("MATCH (80%-100%)");
-      expect(dia8?.captionText).toContain("80% al 100%");
-      expect(dia8?.captionText).toContain("👍 Inmueble en Venta");
-      expect(dia8?.captionText).toContain("📝 Demanda de Compra");
+      expect(dia8?.topicTitle).toContain("MATCH (85%-100%)");
+      expect(dia8?.captionText).toContain("85% al 100%");
+      expect(dia8?.captionText).toContain("👍 Inmueble en venta");
+      expect(dia8?.captionText).toContain("📝 Búsqueda para comprar");
       expect(dia8?.captionText).toContain("pereza ponerte a organizar");
       expect(dia8?.captionText).toContain("+57 319 291 9978");
     });
@@ -10192,32 +10191,29 @@ Ana Morales Castillo
     });
   });
 
-  describe("Suite 168: Actuación en Grupos Externos ante Mención Directa (@JanIA) y Silencio Absoluto de Resto (Doctrina Eduardo A. Rivera — v33.82)", () => {
-    it("1. whatsapp-match.ts no descarta grupos como 'anécdotas y vivencias inmobiliarias' y no bloquea menciones directas en grupos externos", async () => {
+  describe("Suite 168: Captura silenciosa en grupos externos", () => {
+    it("1. whatsapp-match.ts contempla grupos como 'anécdotas y vivencias inmobiliarias' como fuentes de captura", async () => {
       const fs = await import("fs");
       const matchSrc = fs.readFileSync("server/_core/whatsapp-match.ts", "utf-8");
 
       expect(matchSrc).toContain("isRealEstateException");
       expect(matchSrc).toContain("vivencias");
-      expect(matchSrc).toContain("const isListing = !hasDirectMention");
-      expect(matchSrc).toContain("hasDirectMention");
-      expect(matchSrc).toContain("GRUPO EXTERNO DONDE JANIA ES NOMBRADA DIRECTAMENTE (Doctrina Eduardo A. Rivera v33.82)");
+      expect(matchSrc).toContain("const isListing = !isListingQuestion");
     });
 
-    it("2. handleDirectGroupQuestion atiende consultas en grupos externos cuando hay hasDirectMention y preserva silencio si no hay mención", async () => {
+    it("2. handleDirectGroupQuestion limita las respuestas automáticas a grupos oficiales", async () => {
       const fs = await import("fs");
       const matchSrc = fs.readFileSync("server/_core/whatsapp-match.ts", "utf-8");
 
-      expect(matchSrc).toContain("if (!isOfficialGroup && !hasDirectMention)");
+      expect(matchSrc).toContain("const isOfficialGroup = this.isOfficialGroupJid(chatId);\n      if (!isOfficialGroup) return;");
       expect(matchSrc).toContain("processConsultingMessage");
     });
 
-    it("3. SEED_TEACHINGS consagra seed-actuacion-grupos-externos-solo-mencion-directa-silencio en founderKnowledgeService", async () => {
-      const fs = await import("fs");
-      const teachingsSrc = fs.readFileSync("server/_core/jania/founderKnowledgeService.ts", "utf-8");
-
-      expect(teachingsSrc).toContain("seed-actuacion-grupos-externos-solo-mencion-directa-silencio");
-      expect(teachingsSrc).toContain("Actuación en Grupos Externos: Respuesta Exclusiva ante Mención Directa (@JanIA) y Silencio Absoluto de Resto");
+    it("3. La memoria mantiene inactiva la regla anterior de respuesta por mención externa", async () => {
+      const { SEED_TEACHINGS } = await import("../_core/jania/founderKnowledgeService");
+      const oldRule = SEED_TEACHINGS.find(rule => rule.id === "seed-actuacion-grupos-externos-solo-mencion-directa-silencio");
+      expect(oldRule).toMatchObject({ active: false });
+      expect(oldRule?.directive).toContain("captura silenciosa en grupos externos");
     });
 
     it("4. Consagración doctrinal de versión v33.82 en shared/const.ts y package.json (33.82.0)", async () => {
@@ -10903,7 +10899,7 @@ Ana Morales Castillo
     });
   });
 
-  describe("SUITE 178: DOCTRINA DE MENCIÓN EN GRUPOS EXTERNOS POR LID/TEXTO, RESPUESTA INMEDIATA A CONSULTAS CITADAS Y CERO EXCUSAS DE WEBHOOKS (Doctrina Eduardo A. Rivera — v33.92)", () => {
+  describe("SUITE 178: Menciones por LID y captura silenciosa en grupos externos", () => {
     it("1. isBotDirectlyMentioned detecta menciones por nombre, teléfono, LID y mentionedJid multi-device", async () => {
       const { janiaMatchBot } = await import("../_core/whatsapp-match");
 
@@ -10966,42 +10962,16 @@ Ana Morales Castillo
       expect(janiaMatchBot.isBotDirectlyMentioned(msgNoMention, "Alguien conoce a un administrador de PH, que necesite trabajar por prestación de servicios?")).toBe(false);
     });
 
-    it("2. queuedSend autoriza el despacho en grupos externos ante allowExternalGroupResponse y bloquea tráfico no autorizado", async () => {
+    it("2. El prompt y las enseñanzas aplican la captura silenciosa en externos", async () => {
       const fs = await import("fs");
-      const matchSrc = fs.readFileSync("server/_core/whatsapp-match.ts", "utf-8");
+      const { SEED_TEACHINGS } = await import("../_core/jania/founderKnowledgeService");
+      const { EXTERNAL_GROUP_PARTICIPATION_RULE } = await import("../_core/jania/group1PublishingGuide");
 
-      // Validar que queuedSend permite allowExternalGroupResponse y allowGroupMessage
-      expect(matchSrc).toContain("options.allowExternalGroupResponse === true ||");
-      expect(matchSrc).toContain("options.allowGroupMessage === true;");
-      expect(matchSrc).toContain("[JANIA-MATCH-SHIELD] Bloqueado envío de mensaje a grupo no autorizado (Modo Ingesta Fantasma)");
-    });
-
-    it("3. handleDirectGroupQuestion fusiona la instrucción y la consulta citada y etiqueta a ambas partes (groupMentions)", async () => {
-      const fs = await import("fs");
-      const matchSrc = fs.readFileSync("server/_core/whatsapp-match.ts", "utf-8");
-
-      expect(matchSrc).toContain("[Instrucción de consulta citada]: ${bodyText}\\n\\n[Consulta citada del colega a resolver]: ${quotedContext}");
-      expect(matchSrc).toContain("const groupMentions: string[] = [senderId];");
-      expect(matchSrc).toContain("if (quotedSenderId && quotedSenderId !== senderId && !groupMentions.includes(quotedSenderId))");
-      expect(matchSrc).toContain("allowExternalGroupResponse: true");
-    });
-
-    it("4. base.md y prompts.ts incorporan la Doctrina de Mención en Grupos Externos y Cero Excusas de Webhooks (v33.92)", async () => {
-      const fs = await import("fs");
-      const baseMd = fs.readFileSync("server/_core/prompts/base.md", "utf-8");
-      const promptsTs = fs.readFileSync("server/_core/jania/prompts.ts", "utf-8");
-
-      expect(baseMd).toContain("DOCTRINA DE MENCIÓN EN GRUPOS EXTERNOS POR LID/TEXTO, RESPUESTA INMEDIATA A CONSULTAS CITADAS Y CERO EXCUSAS DE WEBHOOKS (DOCTRINA EDUARDO A. RIVERA — v33.92)");
-      expect(promptsTs).toContain("DOCTRINA DE MENCIÓN EN GRUPOS EXTERNOS POR LID/TEXTO, RESPUESTA INMEDIATA A CONSULTAS CITADAS Y CERO EXCUSAS DE WEBHOOKS (DOCTRINA EDUARDO A. RIVERA — v33.92)");
-    });
-
-    it("5. founderKnowledgeService consagra seed-grupos-externos-mencion-lid-cita-partes-v33-92", async () => {
-      const fs = await import("fs");
-      const teachingsSrc = fs.readFileSync("server/_core/jania/founderKnowledgeService.ts", "utf-8");
-
-      expect(teachingsSrc).toContain("seed-grupos-externos-mencion-lid-cita-partes-v33-92");
-      expect(teachingsSrc).toContain("Doctrina de Mención en Grupos Externos por LID/Texto");
-      expect(teachingsSrc).toContain("Cero Excusas de Webhooks");
+      expect(fs.readFileSync("server/_core/prompts/base.md", "utf-8")).toContain("CAPTURA SILENCIOSA EN GRUPOS EXTERNOS");
+      expect(SEED_TEACHINGS.find(seed => seed.id === "seed-grupos-externos-mencion-lid-cita-partes-v33-92")?.directive)
+        .toBe(EXTERNAL_GROUP_PARTICIPATION_RULE);
+      expect(SEED_TEACHINGS.find(seed => seed.id === "seed-actuacion-grupos-externos-solo-mencion-directa-silencio")?.active)
+        .toBe(false);
     });
 
     it("6. Consagración doctrinal de versión v33.92 en shared/const.ts y package.json (33.92.0)", async () => {
@@ -14245,14 +14215,14 @@ A: BANCO DE BOGOTA
 
       const finRes = await evaluateWebDeterministicSkills({
         message: "Simula crédito hipotecario vs leasing habitacional para apto de $500 millones",
-        userId: "web:test_v34_21_fin",
+        userId: "web-user-3421",
         userName: "Carlos Eduardo",
         hasActiveHistory: false,
       });
       expect(finRes.handled).toBe(true);
       expect(finRes.replyText).toMatch(/Pros y Contras Clave/i);
       expect(finRes.replyText).toMatch(/Leasing Habitacional/i);
-      expect(finRes.pdfUrl).toMatch(/^\/uploads\/jania-docs\/.*\.pdf$/);
+      expect(finRes.pdfUrl).toMatch(/^\/api\/janIA\/attachments\/.*\.pdf$/);
 
       const sticker = resolveWebStickerFromReply(
         "¡Gracias JanIA!",

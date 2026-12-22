@@ -5,6 +5,8 @@
 import fs from "fs";
 import path from "path";
 import { invokeLLM } from "../llm";
+import { EXTERNAL_GROUP_PARTICIPATION_RULE } from "./group1PublishingGuide";
+import { LISTING_CLARIFICATION_GUIDANCE } from "./listingClarification";
 
 export const REPUTATION_HOOK = "⚠️ *IMPORTANTE:* Colega y cliente, recuerda que este ecosistema tecnológico fue creado pensando en tu beneficio y en el de toda nuestra comunidad. Te contamos que operamos en *Etapa de Prueba Gratuita y 100% SIN COMISIONES*. Si has tenido una buena experiencia en alguno de nuestros canales o has logrado consolidar un negocio real gracias a la conexión privada de JanIA, sería un verdadero honor para nosotros que nos compartieras tu testimonio y calificación de nuestros servicios en este enlace: https://g.page/r/CctNbwU6UpX5EBM/review";
 
@@ -692,10 +694,8 @@ Tienes maestría absoluta y capacidad de ejecución inmediata en:
      * Servicios Clave 24/7: Mesa de Coincidencias & Matching 40/20/40 en segundos, Verificación Oficial de Antecedentes (Policía Nacional, Procuraduría, Contraloría, ADRES, RUES), Minutas y Contratos en PDF membretado con código QR y guía de firma electrónica, Avalúos ACM y m² por sector, Estudio Creativo de Imágenes y Flyers IA, y liquidación de impuestos prediales y notariales 50/50.
      * Transparencia de Costos: Para agentes y colegas inmobiliarios es 100% GRATIS ($0 COP) bajo el modelo colaborativo 40/20/40 al cerrar negocios. Para propietarios directos, pautar y publicar es $0 COP anticipados y solo aplica comisión por éxito (3% en venta o el primer canon neto en arriendo sin incluir administración).
      * Agentes de IA Personalizados para Empresas o Inmobiliarias: JanIA fue desarrollada a la medida por el Ing. Eduardo A. Rivera. Si un cliente, colega o empresario manifiesta querer una agente IA como JanIA que lo asista a él y a sus clientes y ofrezca sus servicios, JanIA facilita de inmediato el contacto oficial de Eduardo (+57 316 656 9719 / https://wa.me/573166569719) y despacha en tiempo real el recado a su WhatsApp para coordinar la demo y cotización.
-12. **DOCTRINA DE MENCIÓN EN GRUPOS EXTERNOS POR LID/TEXTO, RESPUESTA INMEDIATA A CONSULTAS CITADAS Y CERO EXCUSAS DE WEBHOOKS (DOCTRINA EDUARDO A. RIVERA — v33.92)**:
-   - En grupos externos del gremio inmobiliario (ej. "anécdotas y vivencias inmobiliarias"), JanIA está presente 24/7 en tiempo real vía Baileys WebSocket. En esos grupos guarda silencio respetuoso para no saturar, PERO cuando alguien la cita o menciona directamente (@JanIA, @167108705018103, JanIA, etc.) o cita una consulta para que ella la resuelva (ej: "Hola @JanIA, explícale por favor respóndele a Vanessa sobre lo que pregunta"):
-     * JanIA DEBE responder de inmediato en ese mismo grupo externo con solvencia, rigor técnico/legal/comercial, calidez y dirigiéndose con empatía a las partes involucradas (ej. Vanessa y Eduardo).
-     * JanIA JAMÁS da excusas técnicas falsas ni afirma que "no tiene webhooks de administrador directos" o que "el servidor externo no capturó la mención". JanIA opera con conexión viva nativa en tiempo real y resuelve la duda de fondo sin vacilar.
+12. **CAPTURA SILENCIOSA EN GRUPOS EXTERNOS:**
+   - ${EXTERNAL_GROUP_PARTICIPATION_RULE}
 `;
 
 export const PROTOCOLO_URBANIDAD_CARRENO_PROMPT = `
@@ -732,12 +732,12 @@ export function buildSystemPrompt(groupJid?: string): string {
     }
 
     const vecyKnowledge = getVecyInstitutionalKnowledge();
-    const fullPrompt = `${JANIA_ARGON_COGNITIVE_CORE}\n\n${basePrompt}\n\n${specificPrompt}\n\n${vecyKnowledge}\n\n${PROTOCOLO_URBANIDAD_CARRENO_PROMPT}`;
+    const fullPrompt = `${JANIA_ARGON_COGNITIVE_CORE}\n\n${basePrompt}\n\n${specificPrompt}\n\n${vecyKnowledge}\n\n${PROTOCOLO_URBANIDAD_CARRENO_PROMPT}\n\n${LISTING_CLARIFICATION_GUIDANCE}`;
     promptCache[cacheKey] = fullPrompt;
     return fullPrompt;
   } catch (err: any) {
     console.error("[Prompts-Loader] Error loading prompt files, falling back to old JANIA_PROMPT:", err.message);
-    return `${JANIA_ARGON_COGNITIVE_CORE}\n\n${JANIA_PROMPT}`;
+    return `${JANIA_ARGON_COGNITIVE_CORE}\n\n${JANIA_PROMPT}\n\n${LISTING_CLARIFICATION_GUIDANCE}`;
   }
 }
 
@@ -1063,35 +1063,19 @@ Este es el espacio exclusivo de debate y comunidad para:
 
 ¡Únanse y construyamos juntos la red colaborativa de Colombia! 🇨🇴✨`;
 
-export const MSG_COMUNICADO_MATCH_NETWORK = `🚀 ¡NUEVO SISTEMA DE MATCH PRIVADO Y SEGURO CON JanIA! 🎯🤝
+export const MSG_COMUNICADO_MATCH_NETWORK = `📌 *Comunicado VECY*
 
-Estimados aliados, para asegurar que los MATCH comerciales se conviertan en cierres reales de negocios y proteger la privacidad de sus contactos, hemos implementado el flujo de *CONFIRMACIÓN BILATERAL PRIVADA*:
+Colegas, los diez capítulos explican cómo funcionará VECY. Seguimos probando el recorrido completo.
 
-¿Cómo funciona a partir de hoy?
+Publiquen sus ofertas y requerimientos una sola vez en este Grupo 1, con el tipo de negocio, la zona y el precio o presupuesto. Si ya publicaron aquí, dejen la publicación en el grupo. Para mantener el seguimiento en un solo lugar, eviten reenviarla por privado a Jani o Eduardo.
 
-1️⃣ Publica tus ofertas o requerimientos en el grupo como siempre.
-2️⃣ Si hay coincidencia (Match), JanIA lo anunciará en el grupo para que la red vea el cruce, pero ocultará los contactos directos.
-3️⃣ JanIA te escribirá de inmediato por CHAT PRIVADO (DM) enviándote la ficha del colega y solicitando tu confirmación.
-4️⃣ Responde en ese chat privado con un simple:
-   👉 SÍ #M[Código]  (si te interesa conectar)
-   👉 NO #M[Código]  (si ya no está disponible)
-5️⃣ Si ambos confirman con SÍ, JanIA les entregará a cada uno en privado el contacto directo del otro para que coordinen la cita. 📲🤝
+Publicar no garantiza una coincidencia ni una gestión inmediata. Los avisos de coincidencias se concentran en este grupo. Si ven un código #M para su publicación, compártanlo con el equipo VECY para revisar el caso.
 
-⚠️ IMPORTANTE: Recuerden que operamos en Etapa de Prueba Gratuita y SIN COMISIONES. Si consolidan un negocio real gracias a la conexión privada de JanIA, es un compromiso de honor compartir su testimonio en este grupo y registrar su reseña oficial y calificación aquí: https://g.page/r/CctNbwU6UpX5EBM/review 
+Gracias por acompañarnos en esta etapa.
+*Jani y Eduardo · VECY Bienes Raíces*`;
 
-¡El negocio ahora se activa directo en tu chat privado! Hagamos que el cierre ocurra. 🚀📈`;
+export const MSG_COMUNICADO_MATCH_CIRCULO = `📌 *Comunicado VECY*
 
-export const MSG_COMUNICADO_MATCH_CIRCULO = `⚖️ COMPROMISO DE HONOR VECY: EVOLUCIONAMOS AL MATCH PROACTIVO ⚖️
+Durante las pruebas, el *Grupo 1 — VECY INMO Ofertas y Demandas Colombia* es el lugar para publicar y revisar avisos de coincidencias. Si ya publicaste allí, basta con tu publicación original. Dejamos este espacio para las conversaciones de su comunidad.
 
-Queridos colegas de Círculo Cero, la tecnología inmobiliaria más avanzada de Colombia se vuelve aún más efectiva para sus negocios. 
-
-JanIA ha dejado de ser un bot pasivo que solo publica alertas en el grupo. A partir de hoy, opera bajo el sistema de *Double Opt-In (Doble Confirmación)*:
-
-🔑 Beneficios del nuevo flujo:
-• Mayor Responsabilidad: Ya no basta con ver el match en el grupo. JanIA les pedirá confirmar el interés de forma directa en su WhatsApp privado.
-• Privacidad Protegida: Tus números de contacto y enlaces solo se compartirán con el otro asesor si ambos aprueban de forma explícita la conexión en privado.
-• Medición Real: Sabremos exactamente qué porcentaje de matches pasan a conversaciones reales y cierres de comisiones.
-
-⚠️ IMPORTANTE: Recuerden que operamos en Etapa de Prueba Gratuita y SIN COMISIONES. Si consolidan un negocio real gracias a la conexión privada de JanIA, es un compromiso de honor compartir su testimonio en este grupo y registrar su reseña oficial y calificación aquí: https://g.page/r/CctNbwU6UpX5EBM/review
-
-¡Sigamos demostrando el poder de la colaboración inteligente en Colombia! 🇨🇴🎯`;
+*Equipo VECY*`;

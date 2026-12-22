@@ -27,6 +27,7 @@ import {
   ensureColombiaTimeGreetingAndGender,
 } from "../parsers";
 import { invokeLLM, classifyLlmReasoningComplexity } from "../../llm";
+import { LISTING_CLARIFICATION_GUIDANCE } from "../listingClarification";
 import { JanIAResult } from "../types";
 import { VECY_OFFICIAL_GROUPS } from "../../../../shared/const";
 import { enhanceResponseWithCommercialFunnel, COMMERCIAL_CLOSING_CTA, PATRIMONIAL_RISK_ALERT } from "../../commercialFunnelService";
@@ -831,9 +832,8 @@ Se ha adjuntado un documento PDF. Analízalo con tus capacidades nativas:
     }
 
     const dynamicTeachings = formatFounderTeachingsForPrompt();
-    const fullConsultingSystemPrompt = dynamicTeachings
-      ? `${systemPrompt}\n\n${dynamicTeachings}`
-      : systemPrompt;
+    const fullConsultingSystemPrompt = [systemPrompt, dynamicTeachings, LISTING_CLARIFICATION_GUIDANCE]
+      .filter(Boolean).join("\n\n");
     const messages: any[] = [
       { role: "system", content: fullConsultingSystemPrompt }
     ];

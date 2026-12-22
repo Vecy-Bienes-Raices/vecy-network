@@ -23,6 +23,7 @@ import { checkStrictOffTopic } from "../heuristics";
 import { buildBlueMentionTag, detectServiceSelfPromotion } from "../groupModerationService";
 import { resolveNameAndGender } from "../../nameAndGenderResolver";
 import { invokeLLM, classifyLlmReasoningComplexity } from "../../llm";
+import { LISTING_CLARIFICATION_GUIDANCE } from "../listingClarification";
 import { JANIA_ARGON_COGNITIVE_CORE } from "../prompts";
 import { stripLeadingGreetingsAndCourtesies, extractAcmAttributesFromText } from "./dmHandler";
 import { formatFounderTeachingsForPrompt } from "../founderKnowledgeService";
@@ -508,7 +509,7 @@ export async function processCirculoMessage(
     const messages: Array<{ role: "system" | "user" | "assistant"; content: string }> = [
       {
         role: "system",
-        content: dynamicTeachings ? `${systemPrompt}\n\n${dynamicTeachings}` : systemPrompt,
+        content: [systemPrompt, dynamicTeachings, LISTING_CLARIFICATION_GUIDANCE].filter(Boolean).join("\n\n"),
       },
     ];
 

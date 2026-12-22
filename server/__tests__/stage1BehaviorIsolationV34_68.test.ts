@@ -183,6 +183,7 @@ const mockDb = vi.hoisted(() => ({
             id: nextId,
             createdAt: new Date(),
             updatedAt: new Date(),
+            ...(tableName === "properties" ? { available: true } : {}),
             ...item,
           };
           if (tableName === "requirements") {
@@ -301,8 +302,12 @@ import {
   resetGroup1CommunityStateForTests,
 } from "../_core/jania/group1CommunityService";
 import * as llmModule from "../_core/llm";
+import * as heuristicsModule from "../_core/jania/heuristics";
 import * as matchingModule from "../_core/matching";
 import * as visionModule from "../_core/jania/vision";
+import * as storageModule from "../storage";
+import { getActiveRequirementDraft } from "../_core/jania/requirementDraftService";
+import { evaluateWebDeterministicSkills } from "../_core/jania/handlers/webChatService";
 import {
   savePendingRequirementDraft,
   consumeReopenRequirementModalFlag,
@@ -550,6 +555,7 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
     // Calentar cachés en RAM de getAllMatches y getAllRequirements
     const warmMatches = await admin.janIA.getAllMatches();
     const warmReqs = await admin.janIA.getAllRequirements();
+    expect(await admin.janIA.getGroup1MatchAudit()).toEqual([]);
     expect(warmMatches.length).toBeGreaterThan(0);
     expect(warmReqs.length).toBeGreaterThan(0);
 
@@ -562,6 +568,7 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
     ];
 
     for (const caller of forbiddenCallers) {
+      await expectTrpcErrorCode(caller.janIA.getGroup1MatchAudit(), "FORBIDDEN");
       await expectTrpcErrorCode(caller.janIA.getAllMatches(), "FORBIDDEN");
       await expectTrpcErrorCode(caller.janIA.getAllRequirements(), "FORBIDDEN");
       await expectTrpcErrorCode(caller.janIA.getAllConversations(), "FORBIDDEN");
@@ -775,7 +782,7 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
         dispatchGroup1MatchAlert: alertSpy,
       },
     });
-    expect(propRes).toEqual({ mode: "group1", matchesCount: 1, alertAttempted: true });
+    expect(propRes).toEqual({ mode: "group1", matchesCount: 1, alertAttempted: true, alertSent: true });
     expect(findPropSpy).toHaveBeenCalledTimes(1);
     expect(alertSpy).toHaveBeenCalledTimes(1);
 
@@ -809,7 +816,7 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
         dispatchGroup1MatchAlert: alertSpy,
       },
     });
-    expect(reqRes).toEqual({ mode: "group1", matchesCount: 1, alertAttempted: true });
+    expect(reqRes).toEqual({ mode: "group1", matchesCount: 1, alertAttempted: true, alertSent: true });
     expect(findReqSpy).toHaveBeenCalledTimes(1);
     expect(alertSpy).toHaveBeenCalledTimes(1);
 
@@ -845,7 +852,7 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
         dispatchGroup1MatchAlert: exactThresholdAlertSpy,
       },
     });
-    expect(exactThresholdRes).toEqual({ mode: "group1", matchesCount: 1, alertAttempted: true });
+    expect(exactThresholdRes).toEqual({ mode: "group1", matchesCount: 1, alertAttempted: true, alertSent: true });
     expect(exactThresholdAlertSpy).toHaveBeenCalledTimes(1);
 
     const aboveThresholdAlertSpy = vi.fn(async () => true);
@@ -863,7 +870,7 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
         dispatchGroup1MatchAlert: aboveThresholdAlertSpy,
       },
     });
-    expect(aboveThresholdRes).toEqual({ mode: "group1", matchesCount: 1, alertAttempted: true });
+    expect(aboveThresholdRes).toEqual({ mode: "group1", matchesCount: 1, alertAttempted: true, alertSent: true });
     expect(aboveThresholdAlertSpy).toHaveBeenCalledTimes(1);
 
     // 3.4 Fallo del emisor capturado sin romper ingesta
@@ -1028,7 +1035,9 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
         const built = buildPayload(participants);
         if (built) {
           sentPayloads.push({ groupId, ...built });
+          return `match-demo-${sentPayloads.length}`;
         }
+        return null;
       });
     };
     bindSender();
@@ -1091,8 +1100,12 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
 
     // Ruta 1: Oferta normal vía processWhatsAppMessage (Fast-Path $0 COP -> motor TS real -> alerta Grupo 1)
     memDbState.properties = [];
-    memDbState.requirements = [{ ...matchingPartnerReq }];
+    memDbState.requirements = [
+      { ...matchingPartnerReq, origenId: VECY_OFFICIAL_GROUPS.grupo1.id },
+      { ...matchingPartnerReq, id: 202, idUsuarioWhatsapp: "573000000046", origenId: "120363000000004200@g.us" },
+    ];
     memDbState.propertyMatches = [];
+    const observeCapture = vi.fn();
     const rNormalOffer = await processWhatsAppMessage(
       "VENDO apartamento en Cedritos Bogotá 90 m2 3 alcobas 2 baños 1 garaje $480 millones",
       "573005556677@s.whatsapp.net",
@@ -1106,13 +1119,26 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
       undefined,
       VECY_OFFICIAL_GROUPS.grupo1.id,
       VECY_OFFICIAL_GROUPS.grupo1.name,
+      undefined,
+      observeCapture,
     );
     await flushSetImmediate();
     expect(rNormalOffer.inserted).toBe(true);
+    expect(observeCapture).toHaveBeenNthCalledWith(1, "property", rNormalOffer.savedId, { status: "pending" });
+    expect(memDbState.propertyMatches.map(match => match.requirementId)).toEqual([201, 202]);
+    const mixedOfferMatchIds = memDbState.propertyMatches.map(match => match.id);
+    expect(observeCapture).toHaveBeenLastCalledWith("property", rNormalOffer.savedId, expect.objectContaining({
+      status: "completed",
+      matchIds: mixedOfferMatchIds,
+    }));
+    expect(sentPayloads[0].matchCodes).toEqual(mixedOfferMatchIds.map(id => `#M${id}`));
     expect(invokeLlmSpy).not.toHaveBeenCalled();
 
     // Ruta 2: Demanda normal vía processWhatsAppMessage (Fast-Path $0 COP -> motor TS real -> alerta Grupo 1)
-    memDbState.properties = [{ ...matchingPartnerProp }];
+    memDbState.properties = [
+      { ...matchingPartnerProp, origenId: VECY_OFFICIAL_GROUPS.grupo1.id },
+      { ...matchingPartnerProp, id: 102, idUsuarioWhatsapp: "573000000046", origenId: "120363000000004200@g.us" },
+    ];
     memDbState.requirements = [];
     memDbState.propertyMatches = [];
     const rNormalDemand = await processWhatsAppMessage(
@@ -1131,6 +1157,8 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
     );
     await flushSetImmediate();
     expect(rNormalDemand.inserted).toBe(true);
+    expect(memDbState.propertyMatches.map(match => match.propertyId)).toEqual([101, 102]);
+    expect(sentPayloads[1].matchCodes).toEqual(memDbState.propertyMatches.map(match => `#M${match.id}`));
     expect(invokeLlmSpy).not.toHaveBeenCalled();
 
     // Ruta 3: Oferta respaldo vía processWhatsAppMessage (salta Fast-Path -> LLM falla -> bloque catch -> motor TS real -> alerta Grupo 1)
@@ -1211,6 +1239,269 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
       expect(sent.text).toContain("+57 316 656 9719");
       expect(sent.mentions).toEqual(["573005556677@s.whatsapp.net"]);
     }
+  });
+
+  it("devuelve el seguimiento de todas las fichas de un mensaje compuesto", async () => {
+    memDbState.properties = [];
+    memDbState.requirements = [];
+    const observeCapture = vi.fn();
+    const result = await processWhatsAppMessage(
+      "VENDO apartamento en Chapinero Bogotá 90 m2 3 alcobas 2 baños 1 garaje $480 millones\n\n---\n\nVENDO casa en Cedritos Bogotá 130 m2 4 alcobas 3 baños 2 garajes $850 millones",
+      "573000000017@s.whatsapp.net", "Captador ficticio", false, [],
+      undefined, undefined, true, undefined, undefined,
+      VECY_OFFICIAL_GROUPS.grupo1.id, VECY_OFFICIAL_GROUPS.grupo1.name, undefined, observeCapture,
+    );
+    expect(memDbState.properties).toHaveLength(2);
+    const ids = memDbState.properties.map(property => property.id);
+    expect(result.captureItems).toEqual(ids.map(listingId => ({
+      kind: "property", status: "saved", listingId,
+    })));
+    await vi.waitFor(() => {
+      for (const id of ids) {
+        expect(observeCapture).toHaveBeenCalledWith("property", id, {
+          status: "completed", matchIds: [],
+        });
+      }
+    });
+  });
+
+  it("separa ofertas del mismo asesor y sector cuando las referencias del portal son distintas", async () => {
+    memDbState.properties = [];
+    memDbState.requirements = [];
+    vi.spyOn(heuristicsModule, "scrapeUrlWithBypass").mockResolvedValue("");
+
+    const publish = (listingId: string, price: string, area: number) => processWhatsAppMessage(
+      `Vendo casa en Yerbabuena, Sopó.\nPrecio de venta: $${price}\n${area} M2\n4 Alcobas\n6 Baños\n3 Garajes\nhttps://info.wasi.co/casa-venta-yerbabuena-sopo/${listingId}?shared=whatsapp`,
+      "573000000013@s.whatsapp.net",
+      "Captador ficticio",
+      false,
+      [],
+      undefined,
+      undefined,
+      true,
+      undefined,
+      undefined,
+      VECY_OFFICIAL_GROUPS.grupo1.id,
+      VECY_OFFICIAL_GROUPS.grupo1.name,
+    );
+
+    const first = await publish("90002011", "3.800.000.000", 2000);
+    const second = await publish("90002012", "2.500.000.000", 2055);
+    const repeated = await publish("90002011", "3.750.000.000", 2000);
+    await new Promise<void>(resolve => setImmediate(resolve));
+
+    expect(first.savedId).toBeDefined();
+    expect(second.savedId).toBeDefined();
+    expect(first.savedId).not.toBe(second.savedId);
+    expect(repeated.savedId).toBe(first.savedId);
+    expect(memDbState.properties).toHaveLength(2);
+    expect(memDbState.properties).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: first.savedId, canonicalExternalId: "WASI:90002011", price: "3750000000", republicacionesCount: 1 }),
+      expect.objectContaining({ id: second.savedId, canonicalExternalId: "WASI:90002012", price: "2500000000", republicacionesCount: 0 }),
+    ]));
+  });
+
+  it("guarda la ficha de un enlace con sus características y conserva el enlace original", async () => {
+    const groupId = "120363000000004200@g.us";
+    memDbState.properties = [{
+      id: 741, name: "Propiedad anterior", rawText: "Venta de bodega en Cota.",
+      propertyType: "warehouse", idUsuarioWhatsapp: "573000000042", origenId: groupId,
+      available: true, createdAt: new Date(),
+    }];
+    memDbState.requirements = [];
+    const url = "https://info.wasi.co/casa-venta-yerbabuena-sopo/90002510";
+    const listingText = "Vendo casa en Yerbabuena, Sopó. Precio de venta: $850 millones. Área privada 140 m², área total 160 m², 3 alcobas, 2 baños, 2 garajes. Tiene calefacción por piso radiante.";
+    vi.spyOn(heuristicsModule, "scrapeUrlWithBypass").mockResolvedValue(listingText);
+
+    const result = await processWhatsAppMessage(
+      url, "573000000042@s.whatsapp.net", "Captador ficticio", false, [],
+      undefined, undefined, true, undefined, undefined,
+      groupId, "Grupo externo ficticio",
+    );
+
+    expect(result.savedId).toBeDefined();
+    expect(memDbState.properties).toEqual([
+      expect.objectContaining({ id: 741, rawText: "Venta de bodega en Cota." }),
+      expect.objectContaining({
+        id: result.savedId,
+        rawText: expect.stringContaining("calefacción por piso radiante"),
+        externalUrl: url,
+        price: "850000000",
+        areaTotal: "160",
+        areaPrivate: "140",
+        bedrooms: 3,
+      }),
+    ]);
+  });
+
+  it("mantiene dos demandas escritas del mismo asesor y barrio cuando cambian los criterios", async () => {
+    memDbState.properties = [];
+    memDbState.requirements = [];
+    const publish = (criteria: string) => processWhatsAppMessage(
+      `Busco apartamento en compra en Cedritos Bogotá ${criteria}`,
+      "573000000045@s.whatsapp.net", "Colega ficticio", false, [],
+      undefined, undefined, true, undefined, undefined,
+      VECY_OFFICIAL_GROUPS.grupo1.id, VECY_OFFICIAL_GROUPS.grupo1.name,
+    );
+
+    const first = await publish("85 m² 2 alcobas 2 baños 1 garaje hasta $550 millones");
+    const second = await publish("120 m² 3 alcobas 3 baños 2 garajes hasta $920 millones");
+    expect(first.savedId).toBeDefined();
+    expect(second.savedId).toBeDefined();
+    expect(second.savedId).not.toBe(first.savedId);
+    expect(memDbState.requirements).toEqual([
+      expect.objectContaining({ id: first.savedId, presupuestoMax: "550000000", habitacionesMin: 2 }),
+      expect.objectContaining({ id: second.savedId, presupuestoMax: "920000000", habitacionesMin: 3 }),
+    ]);
+  });
+
+  it.each([
+    { classification: "INMUEBLE", text: "Vendo casa en Cedritos, Bogotá por $840 millones. Área 150 m², 3 habitaciones, 2 baños y 1 garaje.", detail: "Incluye aspiración central." },
+    { classification: "REQUERIMIENTO", text: "Busco casa en Cedritos, Bogotá para compra hasta $860 millones. Área mínima 140 m², 3 habitaciones, 2 baños y 1 garaje.", detail: "Se aceptan mascotas de raza grande." },
+  ] as const)("registra el flyer de $classification junto con las condiciones del texto adjunto", async ({ classification, text, detail }) => {
+    memDbState.properties = [];
+    memDbState.requirements = [];
+    vi.spyOn(storageModule, "storagePut").mockResolvedValue({ key: "test/flyer.jpg", url: "/test/flyer.jpg" });
+
+    const result = await processWhatsAppMessage(
+      detail, "573000000043@s.whatsapp.net", "Colega ficticio", true, [],
+      undefined, "Zmx5ZXI=", true, undefined, undefined,
+      VECY_OFFICIAL_GROUPS.grupo1.id, VECY_OFFICIAL_GROUPS.grupo1.name,
+      {
+        classification, transactionType: "venta", propertyType: "house", isFlyerOrBanner: true,
+        flyerVerbatimText: text, detalles: ["Garaje con acceso cubierto."], city: "Bogotá", zone: "Cedritos",
+        area: 150, areaMin: 140, areaPrivate: 120, bedrooms: 3, bathrooms: 2, garages: 1,
+        ...(classification === "INMUEBLE" ? { price: 840000000 } : { presupuestoMax: 860000000 }),
+      },
+    );
+    const isOffer = classification === "INMUEBLE";
+    const rows = isOffer ? memDbState.properties : memDbState.requirements;
+    expect(result.savedId).toBeDefined();
+    expect(rows).toEqual([expect.objectContaining({
+      id: result.savedId,
+      [isOffer ? "amenities" : "caracteristicasDeseadas"]: expect.objectContaining({
+        detalles: ["Garaje con acceso cubierto."],
+        privateFlyerUrls: ["/test/flyer.jpg"],
+      }),
+    })]);
+    expect(rows[0].rawText).toContain(detail);
+    expect(rows[0].rawText).toContain(text);
+    expect(Number(rows[0][isOffer ? "areaPrivate" : "areaMin"])).toBe(isOffer ? 120 : 140);
+  });
+
+  it("guarda una oferta PDF sin texto adjunto y omite un PDF vacío de datos inmobiliarios", async () => {
+    memDbState.properties = [];
+    memDbState.requirements = [];
+    const pdf = "JVBERi0xLjQ=";
+    const documentText = "Vendo apartamento en Cedritos, Bogotá. Precio: $880 millones. Área total 105 m², área privada 94 m². 3 alcobas, 2 baños, 2 garajes. Ventanas termoacústicas.";
+    vi.spyOn(storageModule, "storagePut").mockResolvedValue({ key: "test/ficha.pdf", url: "/test/ficha.pdf" });
+    const llm = vi.spyOn(llmModule, "invokeLLM")
+      .mockResolvedValueOnce({ choices: [{ message: { content: JSON.stringify({
+        classification: "INMUEBLE", response: "", documentVerbatimText: documentText,
+        extractedData: {
+          propertyType: "apartment", transactionType: "venta", city: "Bogotá", zone: "Cedritos",
+          price: 880000000, areaTotal: 105, areaPrivate: 94, detalles: ["Ventanas termoacústicas."],
+        },
+      }) } }] } as any)
+      .mockResolvedValueOnce({ choices: [{ message: { content: JSON.stringify({
+        classification: "INMUEBLE", response: "", extractedData: {},
+      }) } }] } as any);
+    const publishPdf = () => processWhatsAppMessage(
+      "", "573000000044@s.whatsapp.net", "Captador ficticio", true, [],
+      undefined, undefined, true, pdf, "application/pdf",
+      "120363000000004200@g.us", "Grupo externo ficticio",
+    );
+
+    const result = await publishPdf();
+    expect(llm).toHaveBeenCalledWith(expect.objectContaining({ pdfBuffer: pdf, pdfMimeType: "application/pdf" }));
+    expect(result.savedId).toBeDefined();
+    expect(memDbState.properties).toEqual([expect.objectContaining({
+      id: result.savedId, rawText: documentText, areaTotal: "105", enlaceOrigen: "/test/ficha.pdf",
+      amenities: expect.objectContaining({ detalles: ["Ventanas termoacústicas."] }),
+    })]);
+    expect(Number(memDbState.properties[0].areaPrivate)).toBe(94);
+
+    const emptyResult = await publishPdf();
+    expect(emptyResult.savedId).toBeUndefined();
+    expect(memDbState.properties).toHaveLength(1);
+    expect(memDbState.requirements).toHaveLength(0);
+  });
+
+  it("pide un solo dato de un PDF parcial y retoma la revisión en la conversación web", async () => {
+    const userId = "web-session-revision-pdf-ficticio";
+    memDbState.properties = [];
+    memDbState.requirements = [];
+    const documentText = "Busco apartamento para compra en Cedritos, Bogotá. Presupuesto hasta $580 millones. 3 alcobas. Ascensor indispensable.";
+    vi.spyOn(llmModule, "invokeLLM").mockResolvedValueOnce({ choices: [{ message: { content: JSON.stringify({
+      classification: "REQUERIMIENTO", response: "", documentVerbatimText: documentText,
+      extractedData: { propertyType: "apartment", transactionType: "venta", city: "Bogotá", zone: "Cedritos", presupuestoMax: 580000000, bedrooms: 3 },
+    }) } }] } as any);
+
+    const result = await processWhatsAppMessage(
+      "", userId, "Colega ficticio", true, [], undefined, undefined, false,
+      "JVBERi0xLjQ=", "application/pdf", undefined, undefined, undefined, undefined, { reviewBeforeSave: true },
+    );
+    expect(result.listingClarification).toContain("en el PDF");
+    expect(result.listingClarification).toContain("Cedritos");
+    expect(result.listingClarification).toContain("área mínima");
+    expect(result.listingClarification?.match(/¿/g)).toHaveLength(1);
+    expect(result.savedId).toBeUndefined();
+    expect(memDbState.requirements).toHaveLength(0);
+
+    const reply = await evaluateWebDeterministicSkills({ userId, message: "Ya está en el PDF", hasActiveHistory: false });
+    expect(reply.replyText).toContain("confirmes ese dato");
+    expect((await getActiveRequirementDraft(userId))?.areaMin).toBeUndefined();
+
+    const next = await evaluateWebDeterministicSkills({ userId, message: "Mínimo 95 m²", hasActiveHistory: true });
+    expect(next.replyText).toContain("otra condición indispensable");
+    expect(next.replyText).not.toContain("ascensor");
+    expect(next.replyText?.match(/¿/g)).toHaveLength(1);
+    expect(await getActiveRequirementDraft(userId)).toMatchObject({ areaMin: 95, budgetMax: 580000000, originalSourceText: expect.stringContaining("Ascensor indispensable") });
+
+    await evaluateWebDeterministicSkills({ userId, message: "Así está bien", hasActiveHistory: true });
+    expect(memDbState.requirements).toEqual([expect.objectContaining({
+      areaMin: "95", presupuestoMax: "580000000", rawText: expect.stringContaining("Ascensor indispensable"),
+    })]);
+  });
+
+  it("pide el texto de un enlace ilegible en privado sin asociarlo a otro inmueble", async () => {
+    vi.spyOn(heuristicsModule, "scrapeUrlWithBypass").mockResolvedValue("");
+    const result = await processWhatsAppMessage(
+      "https://info.wasi.co/casa-venta-cedritos/90002019", "573000000049@s.whatsapp.net", "Colega ficticio", false, [],
+      undefined, undefined, false, undefined, undefined, undefined, undefined, undefined, undefined, { reviewBeforeSave: true },
+    );
+    expect(result.listingClarification).toContain("No pude leer la ficha desde ese enlace");
+    expect(result.listingClarification?.match(/¿/g)).toHaveLength(1);
+    expect(result.inserted).toBe(false);
+  });
+
+  it("reconoce los datos del flyer y pide el precio solo en el chat privado", async () => {
+    memDbState.properties = [];
+    memDbState.requirements = [];
+    const flyer = {
+      isFlyerOrBanner: true, classification: "INMUEBLE" as const,
+      transactionType: "venta" as const, propertyType: "apartment",
+      city: "Bogotá", zone: "Cedritos", area: 108, bedrooms: 3,
+      flyerVerbatimText: "Vendo apartamento en Cedritos, Bogotá. Área 108 m². 3 alcobas. Con balcón.",
+    };
+    const privateResult = await processWhatsAppMessage(
+      "", "573000000052@s.whatsapp.net", "Colega ficticio", true, [], undefined, "Zmx5ZXI=", false,
+      undefined, undefined, undefined, undefined, flyer, undefined, { reviewBeforeSave: true },
+    );
+    expect(privateResult.listingClarification).toContain("en la imagen");
+    expect(privateResult.listingClarification).toContain("Cedritos");
+    expect(privateResult.listingClarification).toContain("precio de venta");
+    expect(privateResult.listingClarification?.match(/¿/g)).toHaveLength(1);
+    expect(memDbState.properties).toHaveLength(0);
+
+    vi.spyOn(storageModule, "storagePut").mockResolvedValue({ key: "test/flyer.jpg", url: "/test/flyer.jpg" });
+    const groupResult = await processWhatsAppMessage(
+      "", "573000000053@s.whatsapp.net", "Colega ficticio", true, [], undefined, "Zmx5ZXI=", true,
+      undefined, undefined, "120363000000004200@g.us", "Grupo externo ficticio", flyer, undefined, { reviewBeforeSave: true },
+    );
+    expect(groupResult.listingClarification).toBeUndefined();
+    expect(groupResult.response).toBe("");
+    expect(groupResult.shouldSendDM).toBe(false);
   });
 
   it("8. Adjuntos privados de JanIA con dos cuentas ficticias: protege acceso al archivo, analyzeFile y chat.photoUrls", async () => {
@@ -1843,9 +2134,10 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
       displayName: "Carlos",
       savedRecordCode: "REQ-9204",
       savedKind: "demand",
+      privateUpdate: { evaluated: true, tracking: true, matches: [] },
     });
     expect(zeroMatchSavedReply).toContain("REQ-9204");
-    expect(zeroMatchSavedReply).toContain("no hay coincidencias disponibles");
-    expect(zeroMatchSavedReply).toContain("316 656 9719");
+    expect(zeroMatchSavedReply).toContain("no encontré coincidencias vigentes");
+    expect(zeroMatchSavedReply).toContain("por este mismo chat");
   });
 });

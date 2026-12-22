@@ -39,6 +39,7 @@ import {
   formatAsyncTaskStatusReply,
   getAsyncTaskStatus,
   getLatestAsyncTaskForUser,
+  resolveOwnedAsyncTaskPdf,
   isAsyncJobStatusQuery,
   runHeavyTaskWithFastRace,
 } from "../asyncTaskQueueService";
@@ -65,7 +66,7 @@ import {
   getColombiaDateTimeContext
 } from "../parsers";
 import {
-  formatUserMatchCodesMessage,
+  formatPrivateListingReceipt,
   isDirectDmPropertyOfferOrCompleteDemand,
   isUserMatchCheckRequest,
   lookupUserMatchesAndFormatReply,
@@ -807,22 +808,14 @@ export async function executeJaniaDmTool(
   userId: string,
   _userName?: string,
   rawUserText?: string,
-  hasMediaAttachment: boolean = false
+  hasMediaAttachment: boolean = false,
+  caller?: { channel: "web"; isAdmin: boolean },
 ): Promise<{ resultJson: Record<string, any>; toolType: JaniaDmToolType }> {
   switch (toolName) {
     case "consultar_matches_o_codigo": {
       const query = String(args.consulta || args.codigo || args.query || rawUserText || "").trim();
       const { executeAdminMatchSearch } = await import("../../adminMatchAssistantService");
-      const uid = String(userId || "");
-      const isAdminCaller =
-        uid.startsWith("web-admin-") ||
-        uid.includes("3192919978") ||
-        uid.includes("225954035179724") ||
-        uid.includes("167108705018103") ||
-        uid.includes("3188096811") ||
-        uid.includes("182781141344345") ||
-        uid.includes("218820279050385") ||
-        uid.includes("3166569719");
+      const isAdminCaller = caller?.channel === "web" ? caller.isAdmin : isEduardoOrJani(userId, true);
 
       if (!isAdminCaller) {
         const publicMatchRes = await lookupUserMatchesAndFormatReply({
@@ -882,9 +875,11 @@ export async function executeJaniaDmTool(
         [],
         undefined,
         undefined,
-        false
+        false,
+        undefined, undefined, undefined, undefined, undefined, undefined,
+        { reviewBeforeSave: true },
       );
-      if (res.dmResponse && res.dmResponse.includes("FICHA TÉCNICA DE REQUERIMIENTO")) {
+      if (res.listingClarification) {
         return {
           toolType: "registro_inmueble",
           resultJson: {
@@ -892,82 +887,20 @@ export async function executeJaniaDmTool(
             clasificacion: res.classification,
             insertado: false,
             esIncompleto: true,
-            guiaFichaTecnica: res.dmResponse,
-            reporteOficial: res.dmResponse,
-            detalle: "Requerimiento incompleto (falta presupuesto, administración, zona o tipología). JanIA guía al usuario con la Entrevista Minuciosa de Perfilamiento Inmobiliario (Doctrina Eduardo A. Rivera) para completar los datos indispensables."
+            reporteOficial: res.listingClarification,
+            detalle: "Usa la pregunta de aclaración. El registro sigue pendiente."
           }
         };
       }
 
-      // 🔍 BÚSQUEDA SÍNCRONA DE COINCIDENCIAS (MATCH) INMEDIATO (DOCTRINA EDUARDO A. RIVERA):
-      let matchesSummary: Array<{
-        matchCode: string;
-        score: number;
-        tipoInmueble: string;
-        zona: string;
-        precioOCanon: string;
-        area?: string;
-        habitaciones?: number;
-        banos?: number;
-        garajes?: number;
-      }> = [];
-
-      if (res.inserted && res.savedId) {
-        try {
-          const { findMatchesForRequirement, findMatchesForProperty } = await import("../../matching");
-          let rawMatches: any[] = [];
-          if (res.savedType === "requirement" || res.classification === "REQUERIMIENTO") {
-            rawMatches = await findMatchesForRequirement(res.savedId);
-          } else {
-            rawMatches = await findMatchesForProperty(res.savedId);
-          }
-
-          if (Array.isArray(rawMatches) && rawMatches.length > 0) {
-            matchesSummary = rawMatches.slice(0, 3).map((m: any) => ({
-              matchCode: `#M${m.matchId || m.id}`,
-              score: Math.round(Number(m.score || 0)),
-              tipoInmueble: sanitizeMatchPublicText(m.propertyType || m.tipoInmuebleDeseado || "Inmueble") || "Inmueble",
-              zona: sanitizeMatchPublicText(m.zone || m.addressNeighborhood || m.zonaDeseada || "Colombia") || "Colombia",
-              ciudad: sanitizeMatchPublicText(m.addressCity || m.ciudadDeseada || "Colombia") || "Colombia",
-              precioOCanon: m.rentPrice || m.rent_price
-                ? `$${Number(m.rentPrice || m.rent_price).toLocaleString('es-CO')} COP/mes`
-                : m.price
-                  ? `$${Number(m.price).toLocaleString('es-CO')} COP`
-                  : "Por acordar",
-              area: m.areaTotal ? `${m.areaTotal} m²` : undefined,
-              habitaciones: m.bedrooms || m.habitacionesMin,
-              banos: m.bathrooms || m.banosMin,
-              garajes: m.garages || m.parqueaderosMin
-            }));
-          }
-        } catch (mErr: any) {
-          console.error("[dmHandler] Error buscando matches para registro:", mErr?.message);
-        }
-      }
-
-      const signatureUrl: string | undefined = undefined;
-      const signatureRequiredBeforeCodes = false;
-
-      const validMatchesForCodes = matchesSummary.filter((m) =>
-        /^#M\d+$/i.test(String(m.matchCode || "")),
-      );
-      const matchesForLlm = validMatchesForCodes.map((m) => ({ matchCode: m.matchCode }));
-      const savedOfficialCode = res.savedId ? `${res.savedType === 'requirement' ? 'REQ-' : 'PROP-'}${res.savedId}` : undefined;
-      const savedKindForReport: "offer" | "demand" =
-        res.savedType === "requirement" || res.classification === "REQUERIMIENTO" ? "demand" : "offer";
-      const reporteOficialRegistro =
-        res.inserted && res.savedId && validMatchesForCodes.length > 0
-          ? formatUserMatchCodesMessage({
-              matches: validMatchesForCodes.map((m) => ({
-                matchCode: m.matchCode,
-                score: m.score,
-                summary: "Coincidencia confidencial VECY",
-              })),
-              displayName: _userName,
-              savedRecordCode: savedOfficialCode,
-              savedKind: savedKindForReport,
-            })
-          : undefined;
+      const matchesForLlm = (res.privateMatchUpdate?.matches || []).map(({ matchCode }) => ({ matchCode }));
+      const savedKind = res.savedType === "requirement" ? "demand" : "offer";
+      const savedCode = res.savedId ? `${savedKind === "demand" ? "REQ" : "PROP"}-${res.savedId}` : undefined;
+      const reporteOficialRegistro = savedCode && res.inserted
+        ? formatPrivateListingReceipt({
+            savedRecordCode: savedCode, savedKind, displayName: _userName, privateUpdate: res.privateMatchUpdate,
+          })
+        : undefined;
 
       return {
         toolType: "registro_inmueble",
@@ -981,9 +914,9 @@ export async function executeJaniaDmTool(
           comisionEsquema: args.comisionEsquema || (args.acepta402040 === true ? "40/20/40" : args.acepta402040 === false ? "plan_pago" : "pendiente"),
           correoPropietario: args.correoPropietario || undefined,
           aceptaTerminosCorretaje: Boolean(args.aceptaTerminosCorretaje),
-          totalMatchesFound: validMatchesForCodes.length,
-          signatureRequiredBeforeCodes,
-          signatureUrl,
+          totalMatchesFound: matchesForLlm.length,
+          canalAvisosDeMatch: "Este chat privado",
+          signatureRequiredBeforeCodes: false,
           matchesEncontrados: matchesForLlm,
           ...(reporteOficialRegistro ? { reporteOficial: reporteOficialRegistro } : {}),
           detalle: res.inserted && res.savedId
@@ -993,9 +926,7 @@ export async function executeJaniaDmTool(
                 : (args.acepta402040 === false
                   ? "AGENTE QUE RECHAZA EL MODELO 40/20/40: Confírmale que queda registrado en el sistema con su radicado oficial, pero adviértele que la gratuidad de MATCHES aplica únicamente bajo el esquema 40/20/40 y que será contactado por la dirección comercial para adquirir un plan de pago mensual o anual. "
                   : "")) +
-              (validMatchesForCodes.length > 0
-                ? `Se encontraron ${validMatchesForCodes.length} cruces verificados. ENTREGA ÚNICAMENTE los códigos de MATCH (#M...) y el número oficial +57 316 656 9719 (JAMÁS reveles resumen, zona, precio, puntaje, teléfonos, correos ni nombres de contrapartes externas) para que Jani Alves o Eduardo Rivera los ubiquen en la Bandeja de Coincidencias y gestionen la presentación.`
-                : "No se encontraron coincidencias inmediatas disponibles, pero el registro quedó 100% activo en el radar 24/7 de VECY Network.")
+              (reporteOficialRegistro || "Confirma el radicado y deja pendiente la revisión de coincidencias.")
             : "No se pudo insertar el registro (datos incompletos o faltantes)."
         }
       };
@@ -1177,7 +1108,7 @@ export async function executeJaniaDmTool(
           queryLabel: chip,
           fastTimeoutMs: DEFAULT_PUPPETEER_FAST_RACE_MS,
           execute: () => executeIduValorizacionFromWhatsApp(chip, userId, true),
-          onBackgroundComplete: (rec) => deliverCompletedAsyncJobToWhatsApp(userId, rec),
+          onBackgroundComplete: (rec, result) => deliverCompletedAsyncJobToWhatsApp(userId, rec, result?.pdfBuffer),
         });
         if (iduRace.deferred) {
           return {
@@ -1223,7 +1154,7 @@ export async function executeJaniaDmTool(
           queryLabel: queryStr,
           fastTimeoutMs: DEFAULT_PUPPETEER_FAST_RACE_MS,
           execute: () => executePredialAssistanceFromWhatsApp(queryStr, userId, true),
-          onBackgroundComplete: (rec) => deliverCompletedAsyncJobToWhatsApp(userId, rec),
+          onBackgroundComplete: (rec, result) => deliverCompletedAsyncJobToWhatsApp(userId, rec, result?.pdfBuffer),
         });
         if (predialRace.deferred) {
           return {
@@ -2153,6 +2084,9 @@ export async function synthesizeToolResponseWithGemini(
   const rawReport =
     toolJson.reporteOficial ||
     (toolType === "sondeo" ? toolJson.reporteAcmEstructurado || JSON.stringify(toolJson) : "");
+  if (toolType === "registro_inmueble" && rawReport && !toolJson.esPropietarioDirecto && toolJson.acepta402040 !== false) {
+    return rawReport;
+  }
 
   // 1. Bypass exclusivo para herramientas con documentos oficiales descargables o formatos especiales (Predial, IDU, Notarial y Match)
   // O consultas directas de Cédula/Empresa donde el usuario aportó el documento y se cuenta con el reporte institucional completo (v33.97 - Doctrina Eduardo A. Rivera)
@@ -2259,6 +2193,7 @@ export async function synthesizeToolResponseWithGemini(
       `  * Si es colega/agente y NO aceptó 40/20/40: Confirma su registro oficial pero recuérdale que la gratuidad de MATCHES aplica únicamente bajo 40/20/40 y que será contactado para adquirir un plan de pago mensual o anual.\n` +
       `  * Si es PROPIETARIO DIRECTO: Exige la aceptación de Términos de corretaje virtual, solicita su correo para enviar el corretaje virtual, e insiste enfáticamente en que debe comunicarse con Jani o Eduardo al +57 316 656 9719 para coordinar condiciones de publicación en el portal y comisión.\n` +
       `- ENTREGA DE RESULTADOS DEL MATCH (DOCTRINA EDUARDO A. RIVERA — FIRMA OBLIGATORIA ANTES DE LIBERAR CÓDIGOS):\n` +
+      `  * Usa el comprobante del registro privado. Entrega solo los códigos verificados y confirma avisos futuros únicamente si el comprobante indica que el seguimiento quedó activo en este chat.\n` +
       `  * Si 'totalMatchesFound' > 0 (SÍ HAY COINCIDENCIAS / MATCHES):\n` +
       `    1. Si 'signatureRequiredBeforeCodes' es true: anuncia con alegría que el radar detectó opción(es) compatible(s) (85%-100%), describe solo el perfil general (zona/tipo/precio SIN revelar códigos #M... ni PROP-... ni teléfonos), y envía el enlace oficial 'signatureUrl' en máximo 3–4 renglones para que firme T&C y Política de Privacidad en 20 segundos y reciba automáticamente el PDF firmado con sus códigos de coincidencia oficiales (o responda "Sí acepto").\n` +
       `    2. Si ya están desbloqueados (o es usuario fundador): entrégale los códigos de coincidencia oficiales (ej. #M15649, #M15650), el porcentaje de afinidad (ej. 90%) y las características generales del inmueble (tipología, zona/barrio, canon o precio y especificaciones físicas).\n` +
@@ -2418,6 +2353,9 @@ export async function synthesizeToolResponseWithGemini(
   } else if (toolType === "registro_inmueble" && toolJson) {
     if (toolJson.esIncompleto && toolJson.guiaFichaTecnica) {
       fallbackText = toolJson.guiaFichaTecnica;
+    } else if (toolJson.insertado && toolJson.canalAvisosDeMatch) {
+      const reference = toolJson.registroId ? ` con radicado *${toolJson.registroId}*` : "";
+      fallbackText = `Tu publicación quedó registrada${reference}. El cruce de la ficha queda pendiente de confirmación.`;
     } else if (toolJson.signatureRequiredBeforeCodes && toolJson.signatureUrl) {
       const regStr = toolJson.registroId ? ` (*${toolJson.registroId}*)` : "";
       const firstM = Array.isArray(toolJson.matchesEncontrados) ? toolJson.matchesEncontrados[0] : null;
@@ -2823,9 +2761,18 @@ export async function processPrivateDmConversationalMessage(
   const requestedJobCode = extractAsyncJobCodeFromText(clean);
   if (requestedJobCode || isAsyncJobStatusQuery(clean)) {
     const job = requestedJobCode
-      ? await getAsyncTaskStatus(requestedJobCode)
+      ? await getAsyncTaskStatus(requestedJobCode, userId)
       : await getLatestAsyncTaskForUser(userId);
     if (requestedJobCode || job) {
+      const pdfPath = job && resolveOwnedAsyncTaskPdf(job);
+      if (pdfPath) {
+        try {
+          const { readFile } = await import("node:fs/promises");
+          setLatestDmPdf(userId, { pdfBuffer: await readFile(pdfPath), pdfFileName: job.pdfFileName || "Documento_VECY.pdf" });
+        } catch {
+          // El resultado del trámite sigue disponible aunque falte el archivo.
+        }
+      }
       const statusMsg = formatAsyncTaskStatusReply(job, requestedJobCode || undefined);
       appendDmHistory(userId, "user", clean);
       appendDmHistory(userId, "assistant", statusMsg);
@@ -3481,7 +3428,7 @@ export async function processPrivateDmConversationalMessage(
 
         const reply =
           `${introReason}\n\n` +
-          `Nuestro motor cruza permanentemente tu búsqueda con todo el inventario de la red. En el instante exacto en que ingrese o se identifique una opción compatible (Score ≥ 80%), te contactaremos de inmediato por este mismo canal para coordinar el cruce.\n\n` +
+          `Cuando corresponde avisar un MATCH de una publicación del Grupo 1, te etiqueto allí con el código. También puedes preguntarme por tus coincidencias en este chat.\n\n` +
           `Para perfilarte en nuestra mesa de operaciones:\n` +
           `En VECY operamos bajo el esquema colaborativo **40/20/40** (40% punta compradora/colocadora, 20% plataforma y mesa técnica central VECY, 40% punta captadora/propietario) garantizando protección de puntas y acompañamiento contractual. ¿Aceptas compartir comisión bajo este modelo para clasificarte como **Aliada Prioritaria** en nuestra mesa de operaciones? 🤝✨`;
 
@@ -4375,18 +4322,26 @@ Aplica de inmediato tu superpoder proactivo para enamorarlo y fidelizarlo:
 
   // 🏠 GUARDADO DIRECTO DE INMUEBLES / DEMANDAS COMPLETAS DESDE CHAT PRIVADO DM A POSTGRESQL (v34.56)
   const dmDirectListingCheck = isDirectDmPropertyOfferOrCompleteDemand(clean, hasImage || hasPdf);
-  if (dmDirectListingCheck.shouldSave && process.env.NODE_ENV !== "test") {
+  const hasCommercialFlyer = Boolean(
+    mediaOptions?.flyerVisionData?.isFlyerOrBanner &&
+    ["INMUEBLE", "REQUERIMIENTO"].includes(mediaOptions.flyerVisionData.classification),
+  );
+  const { isStandaloneListingLink } = await import("../listingClarification");
+  // El detector comercial reconoce adjuntos aunque el mensaje solo contenga el archivo.
+  if ((dmDirectListingCheck.shouldSave || hasCommercialFlyer || isStandaloneListingLink(clean)) && process.env.NODE_ENV !== "test") {
     try {
       const savedRes = await saveDmListingAndCheckMatches({
-        text: clean,
+        text: text.trim(),
         userId,
         userName: realName || userName,
         displayName,
         imageBuffer: mediaOptions?.imageBuffer,
         pdfBuffer: mediaOptions?.pdfBuffer,
         pdfMimeType: mediaOptions?.pdfMimeType,
+        flyerVisionData: mediaOptions?.flyerVisionData ?? undefined,
+        reviewBeforeSave: true,
       });
-      if (savedRes.saved && savedRes.reply) {
+      if (savedRes.reply) {
         const finalSaveReply = ensureColombiaTimeGreetingAndGender(savedRes.reply, {
           timeSalutation,
           displayName,
@@ -5332,8 +5287,7 @@ DIRECTIVAS OBLIGATORIAS:
         return shieldMsg;
       }
       if (mediaOptions?.flyerVisionData?.isFlyerOrBanner || mediaOptions?.flyerVisionData?.title) {
-        const title = mediaOptions.flyerVisionData.title || (mediaOptions.flyerVisionData as any).propertyTitle || "Apartamento en Venta Chico 120m2";
-        const flyerMsg = `¡${timeGreeting} ${displayName}! 👋 He analizado con visión artificial tu afiche comercial: *${title}*. Ya quedó registrado en el sistema de VECY BIENES RAÍCES para cruzarlo con nuestra base de demandas 🤝✨.`;
+        const flyerMsg = "Recibí el flyer y todavía no pude confirmar el registro. ¿Puedes compartir por escrito el dato más importante de la ficha para empezar a revisarla?";
         appendDmHistory(userId, "user", clean);
         appendDmHistory(userId, "assistant", flyerMsg);
         return flyerMsg;

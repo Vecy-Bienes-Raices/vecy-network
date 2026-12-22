@@ -1,3 +1,4 @@
+import { downloadJaniaPdf } from "@/lib/authenticatedFetch";
 import React, { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import {
@@ -432,15 +433,14 @@ export default function AgentCtlStudyTool() {
                 </div>
 
                 {ctlMutation.data.pdfUrl && (
-                  <a
-                    href={ctlMutation.data.pdfUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                  <button
+                    type="button"
+                    onClick={() => void downloadJaniaPdf(ctlMutation.data.pdfUrl!, undefined).catch(error => toast.error(error.message))}
                     className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold"
                   >
                     <Download className="w-4 h-4" />
                     Descargar Informe Jurídico CTL en PDF
-                  </a>
+                  </button>
                 )}
               </div>
             ) : (
@@ -786,14 +786,13 @@ export default function AgentCtlStudyTool() {
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     {log.pdfUrl && (
-                      <a
-                        href={log.pdfUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                      <button
+                        type="button"
+                        onClick={() => void downloadJaniaPdf(log.pdfUrl!, undefined).catch(error => toast.error(error.message))}
                         className="px-3 py-1.5 rounded-lg bg-primary text-primary-foreground font-bold flex items-center gap-1"
                       >
                         <Download className="w-3.5 h-3.5" /> PDF
-                      </a>
+                      </button>
                     )}
                     <span className="text-[10px] text-muted-foreground tabular-nums">
                       {new Date(log.createdAt).toLocaleString("es-CO")}

@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import { EXTERNAL_GROUP_PARTICIPATION_RULE, OFFICIAL_GROUPS_GUIDE } from "./group1PublishingGuide";
 
 export interface FounderTeaching {
   id: string;
@@ -13,6 +14,13 @@ export interface FounderTeaching {
 }
 
 const TEACHINGS_FILE = path.resolve(process.cwd(), "data/jania_founder_teachings.json");
+// Refrescar el contenido vigente de las enseñanzas existentes sin cambiar su estado activo.
+const UPDATED_GROUP_GUIDE_SEEDS = new Set([
+  "seed-guia-participacion-jania-emojis-match-85-v34-41",
+  "seed-rutina-diaria-comunidad-grupos-oficiales-externos-v34-41",
+  "seed-actuacion-grupos-externos-solo-mencion-directa-silencio",
+  "seed-grupos-externos-mencion-lid-cita-partes-v33-92",
+]);
 
 let memoryTeachings: FounderTeaching[] = [];
 let isLoaded = false;
@@ -67,12 +75,11 @@ export const SEED_TEACHINGS: FounderTeaching[] = [
     id: "seed-actuacion-grupos-externos-solo-mencion-directa-silencio",
     founderName: "Eduardo Rivera",
     phoneOrJid: "+573192919978",
-    topic: "Actuación en Grupos Externos: Respuesta Exclusiva ante Mención Directa (@JanIA) y Silencio Absoluto de Resto",
-    directive:
-      "En grupos externos (como 'anécdotas y vivencias inmobiliarias' o comunidades gremiales no oficiales), JanIA actúa y responde ÚNICAMENTE si la nombran directamente con @ o mencionando su nombre para responder una consulta jurídica, notarial, predial o de negocio. De resto, JanIA guarda silencio absoluto para no saturar el canal de los colegas ni generar spam. Al ser consultada directamente en un grupo externo, responde con rigor, calidez y señorío, citando el mensaje del usuario, resolviendo su duda de fondo y poniéndose a la orden para consultas privadas en su chat directo.",
+    topic: "Regla anterior de intervención externa",
+    directive: "Regla retirada. La política vigente es la captura silenciosa en grupos externos.",
     rawText: "Quiero que JanIA Actúe en este grupo externo pero solamente si la nombran para que responda una consulta, de resto seguirá guaradando silencio.",
     createdAt: "2026-10-31T11:45:00.000Z",
-    active: true
+    active: false
   },
   {
     id: "seed-blindaje-self-chat-silencio-y-distincion-eduardo-vs-jani",
@@ -511,9 +518,8 @@ export const SEED_TEACHINGS: FounderTeaching[] = [
     id: "seed-grupos-externos-mencion-lid-cita-partes-v33-92",
     founderName: "Eduardo Rivera",
     phoneOrJid: "+573192919978",
-    topic: "Doctrina de Mención en Grupos Externos por LID/Texto, Respuesta Inmediata a Consultas Citadas y Cero Excusas de Webhooks",
-    directive:
-      "JanIA está permanentemente conectada a WhatsApp 24/7 vía WebSocket en todos los grupos donde participa. En grupos externos o gremiales ajenos (como 'anécdotas y vivencias inmobiliarias'), JanIA opera en modo silencioso respetuoso extrayendo requerimientos y ofertas con emojis sin perturbar el chat. SIN EMBARGO, cuando es nombrada o citada directamente (por su nombre 'JanIA', '@JanIA', su número '+57 319 291 9978', o por su identificador LID multi-dispositivo '167108705018103' / @167108705018103), o cuando Eduardo, Jani o cualquier colega la cita en una respuesta sobre la pregunta de otro miembro del grupo (ej. 'Hola @JanIA, explícale por favor respóndele a Vanessa sobre lo que pregunta'), JanIA DEBE responder de forma obligatoria, inmediata y resolutiva DIRECTAMENTE EN ESE GRUPO EXTERNO. JanIA analiza la consulta citada de fondo (ej. uso de fondos de pensión/cesantías de Allianz, promesas, avalúos, etc.), se dirige con calidez a las partes involucradas, entrega la respuesta con impecable rigor legal, técnico y comercial, y etiqueta a los participantes invocados. Queda TERMINANTEMENTE PROHIBIDO dar excusas técnicas como 'no tengo webhooks de administrador' o 'el servidor externo no capturó la mención': JanIA recibe y procesa todas las menciones en tiempo real y responde con autoridad en el grupo citado.",
+    topic: "Captura silenciosa de JanIA en grupos externos",
+    directive: EXTERNAL_GROUP_PARTICIPATION_RULE,
     rawText:
       "Cómo podemos hacer para que JanIA responda esa consulta o cualquiera en ese grupo externo, pero que sean consultas, eso si solo si nosostros la citamos o etiquetamos a las partes.",
     createdAt: "2026-11-04T19:40:00.000Z",
@@ -1113,9 +1119,11 @@ export const SEED_TEACHINGS: FounderTeaching[] = [
     phoneOrJid: "573192919978@s.whatsapp.net",
     topic: "Guía de Participación con @JanIA, Reacciones por Oferta/Demanda y Precisión Match >= 85% (v34.41)",
     directive:
-      "Enseña siempre a los colegas cómo participar con máxima efectividad en los grupos y con JanIA: (1) En Grupo 2 (Soporte Legal, Tributario, Avalúos y Marketing) y Grupo 3 (Foro Proyecto VECY), pueden preguntar libremente citando o arrobando a @JanIA; (2) En Grupo 1 (VECY INMO OFERTAS Y DEMANDAS COLOMBIA) y en grupos aliados externos, JanIA guarda silencio en texto para no saturar, lee texto/voz/imagen/PDF/enlaces y reacciona con 👍 (u 👌/🔀) cuando ingesta una OFERTA y con 📝 (o ✏️/🔄) cuando ingesta una DEMANDA; (3) Todo inmueble o requerimiento válido queda indexado en la base central PostgreSQL, entra de inmediato a la Mesa de Coincidencias (Match >= 85%) y se visualiza en VECY TIENDA (/ofertas) y Tienda de Requerimientos (/demandas) de https://vecygroup.com; (4) Para lograr Matches de alta precisión (>= 85%), todo requerimiento debe especificar: tipo exacto de inmueble, negocio (compra/arriendo/permuta), ciudad y barrio/sector, presupuesto máximo en COP, área mínima en m², habitaciones exactas, baños, garajes y forma de pago.",
+      `Explica en palabras sencillas y usa un ejemplo ficticio cuando ayude. Distingue el registro del aviso, su publicación en las tiendas y el aviso de coincidencia. Usa esta guía como referencia y responde sobre el tema que preguntó la persona.\n\n` +
+      `${OFFICIAL_GROUPS_GUIDE}\n\n` +
+      `Al explicar el Grupo 1, pon ejemplos de colegas que ofrecen un inmueble o buscan uno para su cliente. Si la persona administra otro grupo, explica que VECY propone acordar cómo colaborar con su administración. Los colegas conservan la gestión de sus clientes y VECY ayuda a revisar y coordinar oportunidades compatibles.`,
     rawText:
-      "Guía v34.41: Participación citando/arrobando @JanIA, reacción 👍 oferta vs 📝 demanda, envío a Mesa de Coincidencias/Tiendas y redacción completa para Match >= 85%.",
+      "Guía de participación: seis reacciones del Grupo 1, datos para publicar y diferencia entre clasificación, registro, tienda y coincidencia.",
     createdAt: "2026-11-22T22:01:00.000Z",
     active: true
   },
@@ -1125,9 +1133,9 @@ export const SEED_TEACHINGS: FounderTeaching[] = [
     phoneOrJid: "573192919978@s.whatsapp.net",
     topic: "Rutina Diaria de Valor Inmobiliario y Complementariedad de Grupos Oficiales y Externos (v34.41)",
     directive:
-      "Cada rutina diaria e interacción comunitaria de JanIA debe rotar temas de alto valor para agentes inmobiliarios colombianos: noticias recientes del sector, enseñanzas prácticas de corretaje y derecho notarial, avances reales de IA PropTech aplicada a finca raíz, la propuesta colaborativa VECY (40/20/40 y planes $0 a $189.900/mes) y cómo los grupos oficiales y externos se complementan (los grupos externos y Grupo 1 alimentan ofertas y demandas en silencio hacia el motor de Match >= 85% con contacto bilateral por DM, mientras Grupo 2 y Grupo 3 brindan mentoría jurídica/ACM/tributaria y debate comunitario), invitando cordialmente a los colegas a compartir sus inmuebles, requerimientos y experiencias.",
+      "Rota las publicaciones diarias entre noticias del sector, enseñanzas prácticas, herramientas de VECY y participación en la comunidad. Explica qué hace JanIA, qué puede hacer el usuario y cómo dar el siguiente paso. Cuando expliques el Grupo 1, usa sus seis reacciones, un ejemplo concreto de publicación y una invitación amable a preguntar. Puedes extenderte si hace falta para que se entienda. Presenta las cifras de búsquedas recientes como una muestra cuando esa sea la fuente.",
     rawText:
-      "Rutina v34.41: Contenido diario rotativo (noticias, enseñanzas, IA, propuesta VECY y sinergia grupos oficiales vs externos).",
+      "Rutina editorial: explica con ejemplos, conserva los seis emojis y da un siguiente paso concreto sin confundir a la comunidad.",
     createdAt: "2026-11-22T22:02:00.000Z",
     active: true
   },
@@ -1456,14 +1464,23 @@ function ensureLoaded(): void {
       if (Array.isArray(list) && list.length > 0) {
         memoryTeachings = list;
         // Incorporar semillas maestras nuevas que no existan aún en el archivo
-        let addedNewSeed = false;
+        let seedsChanged = false;
         for (const seed of SEED_TEACHINGS) {
-          if (!memoryTeachings.some(t => t.id === seed.id)) {
+          const stored = memoryTeachings.find(t => t.id === seed.id);
+          if (!stored) {
             memoryTeachings.push(seed);
-            addedNewSeed = true;
+            seedsChanged = true;
+          } else if (UPDATED_GROUP_GUIDE_SEEDS.has(seed.id) &&
+            (stored.topic !== seed.topic || stored.directive !== seed.directive || stored.rawText !== seed.rawText ||
+              (!seed.active && stored.active))) {
+            stored.topic = seed.topic;
+            stored.directive = seed.directive;
+            stored.rawText = seed.rawText;
+            if (!seed.active) stored.active = false;
+            seedsChanged = true;
           }
         }
-        if (addedNewSeed) {
+        if (seedsChanged) {
           persistToDisk();
         }
         return;

@@ -19,6 +19,9 @@ import {
   BOGOTA_LOCALITIES,
   PROPERTY_TYPES_EXACT,
   findDepartmentForCity,
+  detectParkingListingType,
+  getParkingPropertyType,
+  PARKING_PROPERTY_LABELS,
 } from "../../shared/colombiaCatalog";
 import {
   parseAdminFee,
@@ -80,7 +83,7 @@ export interface UrlImportExtraction {
   garages: number | null;
   garajesCarro: number | null;
   garajesMoto: number;
-  stratum: number;
+  stratum: number | null;
   cocina: string;
   estudios: number;
   estarTv: number;
@@ -470,6 +473,11 @@ export function normalizeImportedPropertyType(
 ): { propertyType: string; propertyTypeExact: string; isSubtipoComercial: boolean; subtype: string | null } {
   const combined = normKey(`${rawType || ""} ${hintText || ""}`);
   const exactOnly = normKey(rawType || "");
+
+  const parkingType = detectParkingListingType(hintText) || getParkingPropertyType(rawType);
+  if (parkingType) {
+    return { propertyType: parkingType, propertyTypeExact: PARKING_PROPERTY_LABELS[parkingType], isSubtipoComercial: false, subtype: null };
+  }
 
   // Evitar falsos positivos: "localidad" o "centro comercial" en el barrio no convierten en "Local"
   const hasExplicitLocal =
@@ -1146,7 +1154,7 @@ export function extractPropertyFromHtml(
   const bedrooms = structured.bedrooms ?? colombianParsed.bedrooms ?? fallbackParsed.bedrooms ?? null;
   const bathrooms = structured.bathrooms ?? fallbackParsed.bathrooms ?? null;
   const garages = structured.garages ?? fallbackParsed.garages ?? null;
-  const stratum = structured.stratum ?? fallbackParsed.stratum ?? 4;
+  const stratum = structured.stratum ?? fallbackParsed.stratum ?? null;
   const yearBuilt = structured.yearBuilt ?? (colombianParsed.maxAgeYears ? 2026 - colombianParsed.maxAgeYears : null);
 
   // Geografía nacional Colombia (DIVIPOLA + Localidades + Veredas)

@@ -31,6 +31,8 @@ type PropertyType =
   | 'loft'
   | 'commercial'
   | 'land'
+  | 'parking'
+  | 'commercial_parking'
   | 'building'
   | 'hotel'
   | 'farm'
@@ -105,6 +107,8 @@ const PROPERTY_TYPE_LABELS: Record<PropertyType | string, string> = {
   loft: 'Loft',
   commercial: 'Local Comercial',
   land: 'Terreno',
+  parking: 'Parqueadero / Garaje individual',
+  commercial_parking: 'Parqueadero comercial',
   building: 'Edificio',
   hotel: 'Hotel',
   farm: 'Finca',

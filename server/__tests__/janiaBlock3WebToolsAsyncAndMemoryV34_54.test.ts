@@ -144,7 +144,7 @@ describe("JanIA Bloque 3 — Herramientas Chat Web, Trámites Puppeteer Asíncro
     await new Promise((r) => setTimeout(r, 140));
     expect(bgCompletedJobId).toBe(slow.jobId);
 
-    const status = await getAsyncTaskStatus(slow.jobId!);
+    const status = await getAsyncTaskStatus(slow.jobId!, "web-user-slow-54");
     expect(status?.status).toBe("completed");
     expect(status?.resultText).toContain("Paz y Salvo IDU emitido");
     expect(formatAsyncTaskStatusReply(status)).toContain("AAA0099BBBB");

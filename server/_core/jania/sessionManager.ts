@@ -743,14 +743,15 @@ const PERSISTENT_SESSIONS_FILE = path.resolve(process.cwd(), "data/jania_persist
 const userPerpetualSessionMap = new Map<string, UserPerpetualSession>();
 let persistentSessionsLoaded = false;
 
-export function isEduardoOrJani(phoneOrJid: string): boolean {
+export function isEduardoOrJani(phoneOrJid: string, exactIdentity = false): boolean {
   if (!phoneOrJid) return false;
-  const clean = phoneOrJid.replace(/\D/g, "");
+  if (exactIdentity && !/^\d+(?::\d+)?@(?:lid|s\.whatsapp\.net)$/.test(phoneOrJid)) return false;
+  const clean = exactIdentity ? phoneOrJid.split(/[:@]/)[0] : phoneOrJid.replace(/\D/g, "");
   const vipList = [
     "3192919978", "573192919978", "225954035179724", "3118536968", "573118536968", "3166569719", "573166569719",
     "3188096811", "573188096811", "167108705018103", "182781141344345", "218820279050385"
   ];
-  return vipList.some(v => clean.includes(v) || v.includes(clean));
+  return exactIdentity ? vipList.includes(clean) : vipList.some(v => clean.includes(v) || v.includes(clean));
 }
 
 function ensureLoadedFromDisk(): void {

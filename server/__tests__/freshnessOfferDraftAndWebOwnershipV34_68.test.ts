@@ -279,6 +279,7 @@ import {
   isExplicitOfferPublishIntent,
 } from "../_core/jania/offerDraftService";
 import { evaluateWebDeterministicSkills } from "../_core/jania/handlers/webChatService";
+import { getActiveRequirementDraft, previewRequirementQuestion } from "../_core/jania/requirementDraftService";
 import { lookupUserMatchesAndFormatReply } from "../_core/jania/dmListingAndMatchService";
 import { extractAuthenticatedWebUserId, isAnonymousWebSessionId } from "../_core/jania/handlers/propertiesHandler";
 import { runWebAgentToolLoop } from "../_core/jania/webToolsService";
@@ -301,6 +302,17 @@ async function expectTrpcCode(promise: Promise<unknown>, code: TRPCError["code"]
 }
 
 describe("Vigencia 15 días, entrevista de ofertas en DM y titularidad en Chat Web (v34.68)", () => {
+  it("pide el negocio para una demanda amoblada y conserva las dos alcobas expresadas en letras", async () => {
+    const note = "Busco apto amoblado cliente directo para universitarios dos alcobas\nRosales presupuesto de acuerdo al Mercado. Que tienes ??";
+    const userId = "web-user-9710";
+    const response = await evaluateWebDeterministicSkills({ message: note, userId, hasActiveHistory: false });
+    expect(response.replyText).toContain("¿Lo estás buscando para compra o para arriendo?");
+    expect(previewRequirementQuestion(note)).toContain("compra o para arriendo");
+    expect(await getActiveRequirementDraft(userId)).toMatchObject({
+      propertyTypeDb: "apartment", bedroomsExact: 2, askedField: "transactionType", originalSourceText: note,
+    });
+  });
+
   beforeEach(() => {
     process.env.NODE_ENV = "test";
     memState.users = [
@@ -675,7 +687,7 @@ describe("Vigencia 15 días, entrevista de ofertas en DM y titularidad en Chat W
     // Sesión anónima tampoco crea usuarios fantasma en tabla users
     await evaluateWebDeterministicSkills({
       message:
-        "Vendo casa en Chía Cundinamarca, 3 habitaciones, 2 baños, 120 m2 por $620 millones",
+        "Vendo casa en Chía Cundinamarca, barrio Mercedes de Calahorra, 3 habitaciones, 2 baños, 1 garaje, 120 m2 por $620 millones",
       userId: "web-session-anon99",
       userName: undefined,
       isAdmin: false,

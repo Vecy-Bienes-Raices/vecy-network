@@ -683,6 +683,7 @@ export function normalizarTextoGeografico(texto: string): string {
   n = n.replace(/\bfaca\b/g, "facatativa");
   n = n.replace(/\bzipa\b/g, "zipaquira");
   n = n.replace(/\bgirardor\b/g, "girardot");
+  n = n.replace(/\bnavar{3,}a\b/g, "navarra");
 
   // Normalizar artículos iniciales para evitar desajustes como "El Virrey" vs "Virrey", "El Chicó" vs "Chicó"
   n = n.replace(/^(?:el|la|los|las)\s+/i, "");

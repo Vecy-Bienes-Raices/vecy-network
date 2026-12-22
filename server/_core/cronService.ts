@@ -13,6 +13,7 @@ import { runNightlyRematch } from '../jobs/nightlyRematch';
 import { invokeLLM } from './llm';
 import { VECY_OFFICIAL_GROUPS, VECY_SOCIAL_NETWORKS } from '../../shared/const';
 import { generateDailyChannelEditorialImage } from './jania/creativeStudioImageService';
+import { GROUP1_REACTION_LEGEND, OFFICIAL_GROUPS_GUIDE } from './jania/group1PublishingGuide';
 import {
   buildVariedGroupTeaser,
   fetchRealEstateNewsContextSafe,
@@ -851,16 +852,17 @@ export const CALENDARIO_30_DIAS_VECY: DailyTipItem[] = [
   },
   {
     dayOfMonth: 8,
-    topicTitle: "Qué es el MATCH (80%-100%), Emojis de Captura y Redacción Asistida",
+    topicTitle: "Qué es el MATCH (85%-100%), Emojis de Captura y Redacción Asistida",
     themeKey: "tecnica_demanda",
-    captionText: `🎯 *DÍA 8 — ¿QUÉ ES EL MATCH (80%-100%) Y CÓMO FUNCIONA NUESTRO RADAR EN GRUPOS?* 👩🏻‍💼🤝\n\n` +
+    captionText: `🎯 *DÍA 8 — ¿QUÉ ES EL MATCH (85%-100%) Y CÓMO FUNCIONA NUESTRO RADAR EN GRUPOS?* 👩🏻‍💼🤝\n\n` +
       `¡Buenos días a toda la red colaborativa! Les habla JanIA.\n\n` +
       `Muchos colegas me preguntan: *JanIA, ¿qué es exactamente el MATCH y para qué sirve?* Aquí te lo explico con total transparencia y rigor:\n\n` +
       `🧠 *Cómo Funciona el MATCH de VECY BIENES RAÍCES:*\n` +
-      `• **Compatibilidad del 80% al 100%:** Nuestro motor algorítmico cruza minuto a minuto lo que el DEMANDANTE está buscando contra lo que la OFERTA realmente cumple (con guillotina estricta en alcobas y tolerancia cero en áreas por debajo del mínimo exigido).\n` +
-      `• **Reacciones con Emojis en los Grupos:** Cuando ves que yo reacciono a tu mensaje en los grupos con un emoji (👍 Inmueble en Venta, 👌 Inmueble en Arriendo, 📝 Demanda de Compra o ✏️ Demanda de Arriendo), ¡significa que he captado y extraído todas las características clave hacia mi base de datos y memoria permanente para buscarle pareja de inmediato!\n` +
+      `• *Compatibilidad del 85% al 100%:* El motor cruza lo que el cliente busca con lo que la oferta confirma. Si el cliente exige 90 m², una oferta de 80 m² queda fuera de ese cruce.\n` +
+      `• *Reacciones en el Grupo 1:* El emoji indica el tipo de aviso que identifiqué. Con datos suficientes, puedo guardar el aviso para buscar coincidencias.\n\n` +
+      `${GROUP1_REACTION_LEGEND}\n\n` +
       `• **Grupos Externos y Grupos Oficiales Propios:** Participo como invitada en decenas de grupos externos del país, pero además administro nuestros propios grupos oficiales VECY con acceso total y moderación profesional.\n` +
-      `• **Por qué aprender a publicar bien:** Si publicas con ciudad, barrio, presupuesto techo, alcobas y garajes, el MATCH salta en segundos y conectamos las dos puntas.\n\n` +
+      `• *Cómo revisar una ficha:* Cuéntame la ciudad, el barrio, el presupuesto y las condiciones indispensables. Cuando haya una coincidencia vigente, su código le permite al equipo VECY ubicarla y confirmar disponibilidad.\n\n` +
       `💡 *El Gancho Comercial de JanIA:* Mira, si a ti te da pereza ponerte a organizar bien una publicación escrita de un inmueble o un requerimiento, ¡pues muy fácil! Te comunicas conmigo a mi privado (+57 319 291 9978), con gusto te hago las preguntas correspondientes para saber lo que realmente busca tu cliente y te ayudo a redactar ese requerimiento de la mejor y más completa manera... 😉🤝\n\n` +
       `💬 *¿Tienes un cliente buscando o un predio por captar?* Háblame al privado 📲: https://wa.me/573192919978\n` +
       `🗣️ *¿Ya viste mis emojis de reacción en tus publicaciones?* Cuéntanos tu experiencia 🤝\n\n` +
@@ -1986,7 +1988,7 @@ export const DAILY_EDITORIAL_PILLARS_V34_41: DailyEditorialPillar[] = [
   {
     key: "sinergia_grupos_comunidad",
     label: "Sinergia de Grupos Oficiales + Externos y Participación con @JanIA",
-    angle: "Recuerda cómo citar o arrobar a @JanIA en Grupo 2/3, el silencio respetuoso con reacción 👍 (Oferta) / 📝 (Demanda) en Grupo 1 y grupos externos hacia las tiendas de vecygroup.com, invitando a compartir.",
+    angle: "Enseña con un ejemplo dónde poner una oferta o búsqueda, qué indican las seis reacciones y cómo citar o etiquetar a @JanIA en el Grupo 2 o 3.",
   },
 ];
 
@@ -2002,7 +2004,8 @@ export function buildDailyRoutineGuidanceBlock(dayOfMonth: number = 1): string {
     `  * ${pillar.angle}\n` +
     `  * Recuerda con claridad a los colegas cómo participar con @JanIA en https://vecygroup.com y WhatsApp:\n` +
     `    - Citar o arrobar a @JanIA para resolver dudas legales, tributarias, avalúos ACM o sobre el ecosistema.\n` +
-    `    - En Grupo 1 y grupos externos, JanIA ingesta sin ruido de texto y reacciona con 👍 (OFERTA) o 📝 (DEMANDA), enviando cada publicación a la base central, Mesa de Coincidencias (Match >= 85%), VECY TIENDA (/ofertas) y Tienda de Requerimientos (/demandas).\n` +
+    `    - Cuando expliques el Grupo 1, cuenta que JanIA lee los avisos, identifica el negocio y guarda los datos que puede validar para buscar coincidencias. La reacción indica la clasificación. La publicación en las tiendas de vecygroup.com tiene su propia revisión. Si se avisa un Match >= 85% con código #M, indica que VECY revisa el caso.\n` +
+    `    - Si explicas los emojis, usa esta leyenda completa sin sustituir símbolos:\n${GROUP1_REACTION_LEGEND}\n` +
     `    - Invita activamente a publicar requerimientos completos (tipo, negocio, ciudad/barrio, presupuesto COP, área m², alcobas exactas, baños, garajes y forma de pago) y a compartir noticias o experiencias en comunidad.`
   );
 }
@@ -2019,13 +2022,20 @@ export async function generateCalendarDailyText(
     communityPulse?: string;
     liveNewsContext?: string;
     recentTopicsList?: string[];
+    includeOfficialGroupsGuide?: boolean;
   },
 ): Promise<{ topicTitle: string; captionText: string; themeKey: string }> {
   const timeInfo = getBogotaTimeInfo();
   const sanitize = (t: string) =>
     ensureVecyDailyFooter(enforceVecyBrand(enforceGreetingAccuracy(enforceJanIAIdentity(t), timeInfo.period)));
   const effectiveTitle = options?.overrideTitle || tip.topicTitle;
-  const fallback = { topicTitle: effectiveTitle, captionText: sanitize(tip.captionText), themeKey: tip.themeKey };
+  const groupsGuideMarker = "[[GUIA_GRUPOS_VECY]]";
+  const fallbackCaption = options?.includeOfficialGroupsGuide
+    ? `${timeInfo.greeting} Soy JanIA. Si apenas estás conociendo la comunidad VECY, esta guía te ayuda a empezar.\n\n` +
+      `${OFFICIAL_GROUPS_GUIDE}\n\n` +
+      `¿Todavía tienes dudas sobre dónde publicar o cómo redactar tu aviso? Con gusto te oriento por privado. ${VECY_DM_LINK}`
+    : tip.captionText;
+  const fallback = { topicTitle: effectiveTitle, captionText: sanitize(fallbackCaption), themeKey: tip.themeKey };
   const routineGuidance = buildDailyRoutineGuidanceBlock(tip.dayOfMonth);
   const recentAvoidBlock =
     options?.recentTopicsList && options.recentTopicsList.length > 0
@@ -2084,9 +2094,10 @@ REGLAS INQUEBRANTABLES:
 - Eres una IA PURA Y DE LIBRE ALBEDRÍO: Tienes total libertad para usar emojis profesionales, sobrios y emotivos que hagan vibrar la lectura.
 - Nunca te hagas pasar por Eduardo A. Rivera ni Jani Alves (son los fundadores humanos; menciónalos solo en tercera persona con admiración y respeto).
 - Inicia con "${timeInfo.greeting}" (hora Bogotá: ${timeInfo.hour}:${String(timeInfo.min).padStart(2, '0')}).
-- Mensaje RESUMIDO, CONTUNDENTE Y AMENO para WhatsApp: 160-200 palabras, títulos en *negrita*, 3-4 viñetas de enseñanza práctica.
+- Escribe para WhatsApp en lenguaje sencillo. Explica qué hace VECY, qué puede hacer la persona y qué paso sigue. Usa párrafos cortos, viñetas y un ejemplo ficticio cuando ayude. Puedes extenderte si la explicación lo necesita.
 - Respeta el tema base del día; refréscalo con un ángulo práctico y visionario del mercado colombiano actual.
 ${routineGuidance}
+${options?.includeOfficialGroupsGuide ? `- Escribe una introducción breve. Inserta ${groupsGuideMarker} una sola vez antes del cierre para incluir la guía de los tres grupos, con los seis emojis y un ejemplo. Evita repetir o adelantar la guía en la introducción.` : ""}
 - Cierra invitando a escribir al chat privado de JanIA (${VECY_DM_LINK}) para casos privados, explorar https://vecygroup.com y participar en los grupos.
 - Termina SIEMPRE con estas tres líneas exactas:
 _VECY_
@@ -2119,10 +2130,14 @@ Responde en JSON estricto: {"topicTitle": "título pedagógico (máx. 70 caracte
     const rawContent = (response as any)?.choices?.[0]?.message?.content?.trim();
     if (rawContent) {
       const parsed = JSON.parse(rawContent);
-      if (typeof parsed.captionText === 'string' && parsed.captionText.trim().length >= 120) {
+      const draft = typeof parsed.captionText === 'string' ? parsed.captionText.trim() : "";
+      const captionText = options?.includeOfficialGroupsGuide
+        ? (draft.split(groupsGuideMarker).length === 2 ? draft.replace(groupsGuideMarker, () => OFFICIAL_GROUPS_GUIDE) : "")
+        : draft;
+      if (captionText.length >= 120) {
         return {
           topicTitle: (typeof parsed.topicTitle === 'string' && parsed.topicTitle.trim()) || effectiveTitle,
-          captionText: sanitize(parsed.captionText),
+          captionText: sanitize(captionText),
           themeKey: tip.themeKey,
         };
       }
@@ -2351,6 +2366,24 @@ export function initCronScheduler() {
     }
   }, { timezone: 'America/Bogota' });
 
+  let isCheckingPrivateMatches = false;
+  cron.schedule('*/5 * * * *', async () => {
+    if (isCheckingPrivateMatches || process.env.NODE_ENV === 'test') return;
+    isCheckingPrivateMatches = true;
+    try {
+      const { dispatchDuePrivateMatchNotices } = await import('./jania/privateMatchFollowup');
+      const { janiaMatchBot } = await import('./whatsapp-match');
+      await dispatchDuePrivateMatchNotices(async (jid, text) => {
+        const sent = await janiaMatchBot.sendDirectMessage(jid, text);
+        return Boolean(sent?.key?.id);
+      });
+    } catch (error) {
+      console.warn('[JanIA] No se pudo revisar el seguimiento privado de coincidencias.', error);
+    } finally {
+      isCheckingPrivateMatches = false;
+    }
+  }, { timezone: 'America/Bogota' });
+
   // 🛡️ GUARDIA DE SEGURIDAD MINUTERA CON BLOQUEO POSTGRESQL Y VENTANA ESTRICTA
   let isCheckingCatchUp = false;
   setInterval(async () => {
@@ -2530,6 +2563,7 @@ export async function publishTodayTipNow(force: boolean = true) {
     communityPulse: insights.summaryBlock,
     liveNewsContext,
     recentTopicsList: recentTitles,
+    includeOfficialGroupsGuide: dynamicTopic.pillar === "reglas_grupos",
   });
 
   // 2. Generación de Portada Editorial Dinámica [1:1] Única del Día

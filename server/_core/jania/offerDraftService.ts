@@ -8,12 +8,17 @@ import {
   getPropertyCategoryGroup,
   findDepartmentForCity,
   PROPERTY_TYPES_EXACT,
+  detectParkingListingType,
+  getParkingPropertyType,
+  PARKING_PROPERTY_LABELS,
 } from "../../../shared/colombiaCatalog";
-import { parseArea, parseColombianCurrency } from "../../../shared/colombianRealEstateParser";
+import { extractFallbackDataFromText } from "./parsers";
+import { excludesPropertyExchange, hasConditionalParking, parseArea, parseLabeledPropertyAreas, readGarageLayout } from "../../../shared/colombianRealEstateParser";
 import { buscarLugarColombia } from "../colombia-geography";
 import { extractAllBarriosFromText } from "../matching";
 import { saveDmListingAndCheckMatches } from "./dmListingAndMatchService";
 import { getUserPerpetualSession, saveUserPerpetualSession } from "./sessionManager";
+import { formatListingClarification, isReferenceToUnreadListingField, type ListingSource } from "./listingClarification";
 
 export type OfferDraftAskedField =
   | "transactionType"
@@ -49,9 +54,11 @@ export interface PendingOfferDraft {
   bathrooms?: number;
   garages?: number;
   garageType?: string;
+  hasAssignedParking?: boolean;
   extrasAndSpecs?: string;
   extrasPrompted?: boolean;
   askedField?: OfferDraftAskedField;
+  originalSourceText?: string;
   rawChunks: string[];
   updatedAt: string;
 }
@@ -104,7 +111,7 @@ export function isExplicitOfferPublishIntent(text: string): boolean {
     /\b(?:vendo|se\s+vende|quiero\s+(?:vender|arrendar|alquilar|permutar|publicar|subir|registrar|consignar)|tengo\s+(?:en\s+|para\s+)?(?:venta|arriendo|permuta)|arriendo|se\s+arrienda|alquilo|se\s+alquila|permuto|se\s+permuta|ofrezco|consigno)\b/i.test(
       low,
     );
-  const hasType = PROPERTY_KEYWORD_MAP.some((p) => p.regex.test(low));
+  const hasType = Boolean(detectParkingListingType(low)) || PROPERTY_KEYWORD_MAP.some((p) => p.regex.test(low));
   const hasGenericPropertyIntent =
     /\b(?:quiero\s+(?:vender|arrendar|publicar|subir|consignar)|tengo\s+(?:un|una|mi)\s+(?:inmueble|propiedad))\b/i.test(
       low,
@@ -131,6 +138,13 @@ export async function saveOfferDraft(userId: string, draft: PendingOfferDraft | 
   await saveUserPerpetualSession(sess);
 }
 
+function findDraftPropertyType(text: string) {
+  const parkingType = detectParkingListingType(text);
+  return parkingType
+    ? { exact: PARKING_PROPERTY_LABELS[parkingType], db: parkingType, subtype: undefined }
+    : PROPERTY_KEYWORD_MAP.find(type => type.regex.test(text));
+}
+
 function mergeMessageIntoOfferDraft(draft: PendingOfferDraft, text: string): PendingOfferDraft {
   const clean = text.trim();
   const low = clean.toLowerCase();
@@ -142,12 +156,12 @@ function mergeMessageIntoOfferDraft(draft: PendingOfferDraft, text: string): Pen
   };
 
   if (draft.askedField === "transactionType") {
-    if (/\bventa\s*(?:y|\/)?\s*permuta\b/i.test(low)) next.transactionType = "venta_permuta";
+    if (!excludesPropertyExchange(low) && /\bventa\s*(?:y|\/)?\s*permuta\b/i.test(low)) next.transactionType = "venta_permuta";
     else if (/\b(?:venta\s*o\s*arriendo|ambos|cualquiera\s+de\s+los\s+dos)\b/i.test(low)) {
       next.transactionType = "venta_o_arriendo";
     } else if (/\bopci[oó]n\s+de\s+compra\b/i.test(low)) {
       next.transactionType = "arriendo_con_opcion_de_compra";
-    } else if (/\bpermuta\b/i.test(low)) {
+    } else if (!excludesPropertyExchange(low) && /\bpermuta\b/i.test(low)) {
       next.transactionType = "permuta";
     } else if (/\b(?:arriendo|alquiler|arrendar|alquilar)\b/i.test(low)) {
       next.transactionType = "arriendo";
@@ -155,7 +169,7 @@ function mergeMessageIntoOfferDraft(draft: PendingOfferDraft, text: string): Pen
       next.transactionType = "venta";
     }
   } else if (draft.askedField === "propertyType") {
-    const matchedType = PROPERTY_KEYWORD_MAP.find((p) => p.regex.test(clean));
+    const matchedType = findDraftPropertyType(clean);
     if (matchedType) {
       next.propertyTypeExact = matchedType.exact;
       next.propertyTypeDb = matchedType.db;
@@ -192,12 +206,14 @@ function mergeMessageIntoOfferDraft(draft: PendingOfferDraft, text: string): Pen
     const m = clean.match(/(\d{1,2})/);
     if (m) next.bathrooms = parseInt(m[1], 10);
   } else if (draft.askedField === "garages") {
-    if (/\b(?:no\s+tiene|ninguno|sin\s+(?:garaje|parqueadero)|cero)\b/i.test(low)) {
+    const conditional = Boolean(next.originalSourceText && hasConditionalParking(next.originalSourceText));
+    if (/\b(?:no\s+tiene|ninguno|sin\s+(?:garaje|parqueadero)|cero)\b/i.test(low) || (conditional && /^no[.!]?$/i.test(low))) {
       next.garages = 0;
     } else {
       const m = clean.match(/(\d{1,2})/);
       if (m) next.garages = parseInt(m[1], 10);
       else if (/\b(?:independiente|lineal|cubierto)\b/i.test(low)) next.garages = 1;
+      if (conditional && Number(next.garages) > 0) next.hasAssignedParking = true;
     }
     if (/independiente/i.test(low)) next.garageType = "Independientes";
     else if (/lineal/i.test(low)) next.garageType = "Lineales";
@@ -211,10 +227,10 @@ function mergeMessageIntoOfferDraft(draft: PendingOfferDraft, text: string): Pen
   }
 
   if (!next.transactionType) {
-    if (/\bventa\s*(?:y|\/)?\s*permuta\b/i.test(low)) next.transactionType = "venta_permuta";
+    if (!excludesPropertyExchange(low) && /\bventa\s*(?:y|\/)?\s*permuta\b/i.test(low)) next.transactionType = "venta_permuta";
     else if (/\b(?:venta\s*o\s*arriendo)\b/i.test(low)) next.transactionType = "venta_o_arriendo";
     else if (/\bopci[oó]n\s+de\s+compra\b/i.test(low)) next.transactionType = "arriendo_con_opcion_de_compra";
-    else if (/\bpermuta\b/i.test(low)) next.transactionType = "permuta";
+    else if (!excludesPropertyExchange(low) && /\bpermuta\b/i.test(low)) next.transactionType = "permuta";
     else if (/\b(?:arriendo|arrendar|alquilo|se\s+arrienda|se\s+alquila|en\s+arriendo)\b/i.test(low)) {
       next.transactionType = "arriendo";
     } else if (/\b(?:vender|vendo|se\s+vende|en\s+venta|venta)\b/i.test(low)) {
@@ -223,7 +239,7 @@ function mergeMessageIntoOfferDraft(draft: PendingOfferDraft, text: string): Pen
   }
 
   if (!next.propertyTypeDb) {
-    const matched = PROPERTY_KEYWORD_MAP.find((p) => p.regex.test(clean));
+    const matched = findDraftPropertyType(clean);
     if (matched) {
       next.propertyTypeExact = matched.exact;
       next.propertyTypeDb = matched.db;
@@ -259,10 +275,11 @@ function mergeMessageIntoOfferDraft(draft: PendingOfferDraft, text: string): Pen
   }
 
   if (!next.price) {
-    const priceParsed = parseColombianCurrency(clean);
+    const extracted = extractFallbackDataFromText(clean);
+    const priceParsed = next.transactionType?.startsWith("arriendo") ? extracted.rentPrice || extracted.price : extracted.price;
     if (priceParsed && priceParsed >= 300_000) {
       next.price = priceParsed;
-    } else if (draft.askedField === "price") {
+    } else if (draft.askedField === "price" && /^\$?[\d.,]+$/.test(clean)) {
       const numOnly = parseFloat(clean.replace(/\./g, "").replace(",", "."));
       if (!isNaN(numOnly) && numOnly > 0) {
         next.price = numOnly < 10_000 ? numOnly * 1_000_000 : numOnly;
@@ -271,7 +288,7 @@ function mergeMessageIntoOfferDraft(draft: PendingOfferDraft, text: string): Pen
   }
 
   if (!next.areaTotal) {
-    const aParsed = parseArea(clean);
+    const aParsed = parseLabeledPropertyAreas(clean).areaTotal ?? parseArea(clean);
     if (aParsed && aParsed > 0) next.areaTotal = aParsed;
   }
 
@@ -285,10 +302,10 @@ function mergeMessageIntoOfferDraft(draft: PendingOfferDraft, text: string): Pen
     if (bathM) next.bathrooms = parseInt(bathM[1], 10);
   }
 
-  if (next.garages === undefined) {
+  if (next.garages === undefined && !hasConditionalParking(clean)) {
     const garM = clean.match(/(\d{1,2})\s*(?:parqueaderos?|garajes?)\b/i);
     if (garM) next.garages = parseInt(garM[1], 10);
-    if (/independiente/i.test(low)) next.garageType = "Independientes";
+    next.garageType ||= readGarageLayout(clean) || undefined;
   }
 
   return next;
@@ -335,7 +352,7 @@ export function getNextMissingOfferQuestion(
         : `¿Cuál es el precio de venta en pesos?`,
     };
   }
-  if (!draft.areaTotal) {
+  if (!draft.areaTotal && draft.propertyTypeDb !== "parking") {
     const unitHint = catGroup === "land" || catGroup === "rural_farm" ? " (m², fanegadas o hectáreas)" : " en m²";
     return {
       field: "areaTotal",
@@ -348,26 +365,37 @@ export function getNextMissingOfferQuestion(
       question: `¿Cuántas habitaciones tiene?`,
     };
   }
-  if (catGroup !== "land" && draft.bathrooms === undefined) {
+  if (catGroup !== "land" && !getParkingPropertyType(draft.propertyTypeDb) && draft.bathrooms === undefined) {
     return {
       field: "bathrooms",
       question: `¿Cuántos baños tiene?`,
     };
   }
-  if (catGroup !== "land" && draft.garages === undefined) {
+  if (catGroup !== "land" && !getParkingPropertyType(draft.propertyTypeDb) && draft.garages === undefined) {
+    if (draft.originalSourceText && hasConditionalParking(draft.originalSourceText)) {
+      return { field: "garages", question: "Vi que el parqueadero es comunal o por sorteo. ¿Cuántos cupos tiene asignados exclusivamente este inmueble? Puedes decir «ninguno»." };
+    }
     return {
       field: "garages",
-      question: `¿Cuántos parqueaderos tiene (y si son independientes)? Si no tiene, dime 0.`,
+      question: `¿Cuántos parqueaderos tiene? Puedes decir 0 si no tiene.`,
     };
   }
   if (!draft.extrasPrompted) {
     return {
       field: "extrasAndSpecs",
-      question: `Por último, ¿deseas agregar administración, estrato, antigüedad o algún detalle clave del inmueble? Si no, dime *"así está bien"*.`,
+      question: draft.originalSourceText
+        ? '¿Quieres agregar algún detalle que aún no hayamos revisado? Si la ficha ya está bien, dime «así está bien».'
+        : `Por último, ¿deseas agregar administración, estrato, antigüedad o algún detalle clave del inmueble? Si no, dime *"así está bien"*.`,
     };
   }
 
   return null;
+}
+
+export function previewOfferQuestion(text: string): string | undefined {
+  const draft = mergeMessageIntoOfferDraft({ active: true, rawChunks: [], updatedAt: "" }, text);
+  const next = getNextMissingOfferQuestion(draft);
+  return next?.field === "extrasAndSpecs" ? undefined : next?.question;
 }
 
 export function buildConsolidatedOfferText(draft: PendingOfferDraft): string {
@@ -393,12 +421,13 @@ export function buildConsolidatedOfferText(draft: PendingOfferDraft): string {
   if (draft.bedrooms !== undefined) parts.push(`${draft.bedrooms} habitaciones`);
   if (draft.bathrooms !== undefined) parts.push(`${draft.bathrooms} baños`);
   if (draft.garages !== undefined) {
-    parts.push(`${draft.garages} parqueaderos${draft.garageType ? ` (${draft.garageType})` : ""}`);
+    parts.push(`${draft.garages} parqueaderos${draft.hasAssignedParking ? " asignados" : ""}${draft.garageType ? ` (${draft.garageType})` : ""}`);
   }
   if (draft.extrasAndSpecs && draft.extrasAndSpecs !== "Sin detalles adicionales") {
     parts.push(`Detalles adicionales: ${draft.extrasAndSpecs}`);
   }
-  return parts.filter(Boolean).join(". ") + ".";
+  return parts.filter(Boolean).join(". ") + "." +
+    (draft.originalSourceText ? `\n\nPublicación original recibida:\n${draft.originalSourceText}` : "");
 }
 
 /**
@@ -411,13 +440,18 @@ export async function handleIncrementalOfferDraftTurn(params: {
   displayName?: string;
   messageText: string;
   isFounder?: boolean;
+  reviewSource?: ListingSource;
   saveOfferFn?: typeof saveDmListingAndCheckMatches;
 }): Promise<string | null> {
   const clean = (params.messageText || "").trim();
   const low = clean.toLowerCase();
-  const existingDraft = await getActiveOfferDraft(params.userId);
+  const existingDraft = params.reviewSource ? null : await getActiveOfferDraft(params.userId);
 
   if (existingDraft) {
+    if (isReferenceToUnreadListingField(clean)) {
+      const next = getNextMissingOfferQuestion(existingDraft, params.displayName);
+      if (next) return `Puede que ya esté en lo que me enviaste. Solo necesito que me confirmes ese dato. ${next.question}`;
+    }
     if (/^(?:cancelar|salir|ya\s+no|olv[ií]dalo|dejar\s+as[ií]|no\s+quiero\s+seguir)\b/i.test(low)) {
       await saveOfferDraft(params.userId, null);
       return `¡Listo${params.displayName ? `, ${params.displayName}` : ""}! Dejamos el registro de ese inmueble en pausa. Cuando quieras retomarlo, me cuentas.`;
@@ -426,27 +460,34 @@ export async function handleIncrementalOfferDraftTurn(params: {
       return null;
     }
   } else {
-    if (!isExplicitOfferPublishIntent(clean)) {
+    if (!params.reviewSource && !isExplicitOfferPublishIntent(clean)) {
       return null;
     }
   }
 
   const baseDraft: PendingOfferDraft = existingDraft || {
     active: true,
+    originalSourceText: params.reviewSource ? clean : undefined,
     rawChunks: [],
     updatedAt: new Date().toISOString(),
   };
 
   const updated = mergeMessageIntoOfferDraft(baseDraft, clean);
   const nextMissing = getNextMissingOfferQuestion(updated, params.displayName);
+  if (params.reviewSource && (!nextMissing || nextMissing.field === "extrasAndSpecs")) return null;
 
   if (nextMissing) {
     updated.askedField = nextMissing.field;
     await saveOfferDraft(params.userId, updated);
-    return nextMissing.question;
+    return formatListingClarification({
+      question: nextMissing.question,
+      source: params.reviewSource || (!existingDraft ? "text" : undefined),
+      facts: [updated.propertyTypeExact || "", [updated.neighborhood, updated.city].filter(Boolean).join(", "),
+        updated.price ? `$${updated.price.toLocaleString("es-CO")} COP` : ""],
+      repeated: existingDraft?.askedField === nextMissing.field,
+    });
   }
 
-  await saveOfferDraft(params.userId, null);
   const consolidatedText = buildConsolidatedOfferText(updated);
 
   try {
@@ -456,17 +497,18 @@ export async function handleIncrementalOfferDraftTurn(params: {
       userId: params.userId,
       userName: params.userName || params.displayName,
       displayName: params.displayName || params.userName,
+      singleListing: true,
     });
 
     if (savedRes.saved && savedRes.reply) {
+      await saveOfferDraft(params.userId, null);
       return savedRes.reply;
     }
   } catch (err: any) {
     console.warn("[offerDraftService] Error radicando oferta por DM:", err?.message);
   }
 
-  return (
-    `¡Perfecto${params.displayName ? `, ${params.displayName}` : ""}! Tomé nota completa de tu inmueble en *${updated.neighborhood || updated.city}*.\n` +
-    `Si deseas completar fotos o enviarlo a revisión para publicación en VECY, comunícate con *Eduardo Rivera o Jani Alves* al *+57 316 656 9719*.`
-  );
+  updated.askedField = undefined;
+  await saveOfferDraft(params.userId, updated);
+  return "Conservé los datos como borrador. Todavía no tengo confirmación del registro. Si quieres que lo intente de nuevo, responde «reintentar».";
 }

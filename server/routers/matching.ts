@@ -312,7 +312,7 @@ export const matchingRouter = router({
     .input(z.object({
       tipoInmuebleDeseado: z.enum([
         "apartment", "house", "building", "warehouse", "farm", "hotel", 
-        "office", "land", "commercial", "loft", "consultorio", "cabin"
+        "office", "land", "commercial", "loft", "consultorio", "cabin", "parking", "commercial_parking"
       ]),
       tipoNegocioDeseado: z.enum([
         "venta", "arriendo", "venta_o_arriendo", "arriendo_temporal",

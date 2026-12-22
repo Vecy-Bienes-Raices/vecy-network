@@ -138,6 +138,23 @@ export default function Planes() {
           </div>
         </ScrollReveal>
 
+        <section className="mb-10 rounded-2xl border border-primary/25 bg-zinc-900/80 p-5 sm:p-6">
+          <div className="grid items-center gap-5 md:grid-cols-[1fr_auto]">
+            <div>
+              <h2 className="text-xl font-bold text-white">Revisa tu primera ficha con JanIA</h2>
+              <p className="mt-2 max-w-2xl text-sm leading-relaxed text-zinc-400">
+                Pega un inmueble o un requerimiento. JanIA te ayuda a confirmar los datos que cambian la búsqueda, como el presupuesto total del arriendo o si un parqueadero está asignado.
+              </p>
+              <p className="mt-2 text-sm text-zinc-300">
+                Si un cliente tiene un tope de $4.200.000 con administración, un canon de $3.800.000 más $450.000 excede el presupuesto en $50.000.
+              </p>
+            </div>
+            <a href="/jania" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-bold text-black transition-colors hover:bg-primary/90">
+              Revisar mi ficha <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </a>
+          </div>
+        </section>
+
         {user && mySub?.entitlements && (
           <div className="mb-10 rounded-2xl bg-zinc-900/80 border border-primary/30 p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div>

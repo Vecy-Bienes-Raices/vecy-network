@@ -23,7 +23,7 @@ import {
   shares,
 } from "../../drizzle/schema";
 import { TRPCError } from "@trpc/server";
-import { getPropertyRefCityPrefix, findDepartmentForCity, BOGOTA_LOCALITIES } from "../../shared/colombiaCatalog";
+import { getPropertyRefCityPrefix, findDepartmentForCity, BOGOTA_LOCALITIES, catalogPropertyTypes, detectParkingListingType, getParkingPropertyType, PARKING_PROPERTY_LABELS } from "../../shared/colombiaCatalog";
 import { parseArea } from "../../shared/colombianRealEstateParser";
 import { buscarLugarColombia } from "../_core/colombia-geography";
 import { extractFallbackDataFromText } from "../_core/janIA";
@@ -49,7 +49,7 @@ const propertyInputSchema = z.object({
   description: z.string().optional(),
   propertyType: z.enum([
     "apartment", "house", "building", "warehouse", "farm", "hotel", 
-    "office", "land", "commercial", "loft", "consultorio", "cabin"
+    "office", "land", "commercial", "loft", "consultorio", "cabin", "parking", "commercial_parking"
   ]),
   transactionType: z.enum([
     "venta", "arriendo", "venta_o_arriendo", "arriendo_temporal", 
@@ -298,7 +298,7 @@ function matchesPublicCatalogFilters(
   input?: Partial<z.infer<typeof storeListInputSchema>>,
 ): boolean {
   if (!input) return true;
-  if (input.type && item.propertyType !== input.type) return false;
+  if (input.type && !catalogPropertyTypes(input.type).includes(item.propertyType)) return false;
   if (input.transactionType && item.transactionType !== input.transactionType) return false;
   if (input.city) {
     const c = input.city.toLowerCase();
@@ -385,7 +385,11 @@ export function parsePropertyDeterministically(text: string) {
   let isSubtipoComercial = false;
   let subtype: string | null = null;
 
-  if (lower.includes("casa comercial") || lower.includes("sede empresarial") || lower.includes("oficina en casa")) {
+  const parkingType = detectParkingListingType(text);
+  if (parkingType) {
+    propertyType = parkingType;
+    propertyTypeExact = PARKING_PROPERTY_LABELS[parkingType];
+  } else if (lower.includes("casa comercial") || lower.includes("sede empresarial") || lower.includes("oficina en casa")) {
     propertyType = "commercial";
     propertyTypeExact = "Casa";
     isSubtipoComercial = true;
@@ -498,44 +502,76 @@ export function parsePropertyDeterministically(text: string) {
     transactionType = "venta_permuta";
   }
 
+  // Cuota de Administración (ej: "-ADMÓN: $1.471.000", "Admon: $800.000", "Administración 80 mil", "$80.000 de administración")
+  let adminFee: string = "0";
+  const admPrefixRe = /(?:^|[-•*#\s+])(?:v\s*[\/\-]\s*)?(?:admon|administracion|administ|admin|cta\s*admon|cuota\s*(?:de\s*)?admon|cuota\s*(?:de\s*)?administracion)\s*(?:maxima|max|hasta|tope|no\s*mayor\s*a|no\s*superior\s*a|limite)?\s*(?:de\s*)?[:\/\-=\s]?\s*(?:aprox\.?)?\s*\$?\s*([\d.]+)(?:[ \t]*(mil|k)\b)?/i;
+  const admSuffixRe = /\$?\s*([\d.]+)(?:[ \t]*(mil|k)\b)?[ \t]*(?:de[ \t]+)?[:\/\-=\s]?(?:adm|admon|administracion|administ|admin)\b/i;
+  const admM = norm.match(admPrefixRe) || norm.match(admSuffixRe);
+  if (admM) {
+    let rawANum = parseFloat(admM[1].replace(/\./g, ''));
+    if (admM[2] && !isNaN(rawANum) && rawANum > 0 && rawANum < 30_000) {
+      rawANum = Math.round(rawANum * 1000);
+    }
+    if (!isNaN(rawANum) && rawANum >= 10_000 && rawANum <= 30_000_000) {
+      adminFee = String(rawANum);
+    }
+  }
+
+  const normForPrice = adminFee !== "0"
+    ? norm
+        .replace(new RegExp(admPrefixRe.source, "gi"), " ")
+        .replace(new RegExp(admSuffixRe.source, "gi"), " ")
+    : norm;
+
+  // Canon de Arriendo (soporta garajes/parqueaderos desde $50.000 y sufijos mil/k/millones)
+  let rentPrice: string = "0";
+  if (transactionType === "arriendo") {
+    const minRent = propertyType === "parking" ? 50_000 : 300_000;
+    const canonM = normForPrice.match(/(?:canon(?:\s*de\s*arriendo)?|valor\s*(?:de\s*)?arriendo|precio\s*(?:de\s*)?arriendo|vr\s*[\.\/]?\s*renta|renta|arriendo)\s*[:\/\-=\s]?\s*\$?\s*([\d.,]+)(?:[ \t]*(mil\s*millones?|millones?|millon|mll|mlls|mill|mills|mm|mil|k|m)\b)?/i);
+    if (canonM) {
+      const unit = (canonM[2] || "").toLowerCase();
+      let parsed = NaN;
+      if (unit === "mil" || unit === "k") {
+        parsed = Math.round(parseFloat(canonM[1].replace(",", ".")) * 1_000);
+      } else if (/mill|mm|^m$/.test(unit)) {
+        parsed = Math.round(parseFloat(canonM[1].replace(",", ".")) * 1_000_000);
+      } else {
+        parsed = parseInt(canonM[1].replace(/\./g, '').replace(/\,/g, '').trim(), 10);
+      }
+      if (!isNaN(parsed) && parsed >= minRent && parsed <= 100_000_000) {
+        rentPrice = String(parsed);
+      }
+    }
+    if (rentPrice === "0") {
+      const milFallback = normForPrice.match(/(?:\$\s*(\d{1,4}(?:[.,]\d{1,2})?)[ \t]*(mil|k)\b|(?<=\s|^)(\d{1,4}(?:[.,]\d{1,2})?)[ \t]*(mil|k)\b)/i);
+      if (milFallback) {
+        const numVal = parseFloat((milFallback[1] || milFallback[3] || "").replace(",", "."));
+        const parsed = Math.round(numVal * 1_000);
+        if (!isNaN(parsed) && parsed >= minRent && parsed <= 100_000_000) {
+          rentPrice = String(parsed);
+        }
+      }
+    }
+  }
+
   // Precio
   let price: string = "0";
-  const ahoraMatch = norm.match(/(?:ahora|hoy|precio|valor|venta)[\s\:\$💲🔥]*([0-9\.\,]+(?:\s*(?:millones|mil millones|mm))?)/i);
+  const ahoraMatch = normForPrice.match(/(?:ahora|hoy|precio|valor|venta)[\s\:\$💲🔥]*([0-9\.\,]+(?:\s*(?:millones|mil millones|mm))?)/i);
   if (ahoraMatch) {
     const cleanNum = ahoraMatch[1].replace(/\./g, "").replace(/\,/g, "").trim();
     const parsed = parseInt(cleanNum, 10);
     if (!isNaN(parsed) && parsed > 100000) price = String(parsed);
   }
   if (price === "0") {
-    const prices = Array.from(norm.matchAll(/\$\s*([0-9]{1,3}(?:\.[0-9]{3}){1,4})/g));
+    const prices = Array.from(normForPrice.matchAll(/\$\s*([0-9]{1,3}(?:\.[0-9]{3}){1,4})/g));
     if (prices.length > 0) {
       const last = prices[prices.length - 1][1].replace(/[^\d]/g, "");
       const parsed = parseInt(last, 10);
       if (!isNaN(parsed) && parsed > 100000) price = String(parsed);
     }
   }
-
-  // Canon de Arriendo
-  let rentPrice: string = "0";
-  if (transactionType === "arriendo") {
-    const canonM = norm.match(/(?:canon(?:\s*de\s*arriendo)?|valor\s*(?:de\s*)?arriendo|precio\s*(?:de\s*)?arriendo|vr\s*[\.\/]?\s*renta|renta|arriendo)\s*[:\/\-=\s]?\s*\$?\s*([\d.]+)\s*(mil\s*millones?|millones?|millon|millón|mll|mlls|mill|mills|mm|m)?/i);
-    if (canonM) {
-      const cleanNum = canonM[1].replace(/\./g, '').replace(/\,/g, '').trim();
-      const parsed = parseInt(cleanNum, 10);
-      if (!isNaN(parsed) && parsed >= 300_000 && parsed <= 100_000_000) {
-        rentPrice = String(parsed);
-      }
-    }
-  }
-
-  // Cuota de Administración (ej: "-ADMÓN: $1.471.000", "Admon: $800.000")
-  let adminFee: string = "0";
-  const admM = norm.match(/(?:^|[-•*#\s])(?:v\s*[\/\-]\s*)?(?:adm[oó]n|admon|administraci[oó]n|administ|admin|cta\s*adm[oó]n|cuota\s*adm[oó]n)\s*(?:m[aá]xima|max|hasta|tope|no\s*mayor\s*a|no\s*superior\s*a|l[ií]mite)?\s*[:\/\-=\s]?\s*(?:aprox\.?)?\s*\$?\s*([\d.]+)(?:\s*mil\b|\s*k\b)?/i);
-  if (admM) {
-    const rawANum = parseFloat(admM[1].replace(/\./g, ''));
-    if (!isNaN(rawANum) && rawANum >= 10_000 && rawANum <= 30_000_000) {
-      adminFee = String(rawANum);
-    }
+  if (transactionType === "arriendo" && rentPrice !== "0" && price === "0") {
+    price = rentPrice;
   }
 
   // Áreas (soporta m², hectáreas y fanegadas)
@@ -771,7 +807,7 @@ function buildStoreWhereConditions(input: z.infer<typeof storeListInputSchema> |
   }
 
   if (input?.type) {
-    whereConditions.push(eq(properties.propertyType, input.type as any));
+    whereConditions.push(inArray(sql<string>`${properties.propertyType}::text`, catalogPropertyTypes(input.type)));
   }
 
   if (input?.transactionType) {
@@ -1289,7 +1325,7 @@ Analiza minuciosamente este texto y/o documento PDF adjunto de un inmueble.
 Extrae de forma exhaustiva y precisa los datos clave en formato JSON con la siguiente estructura estricta:
 {
   "name": "Título estandarizado corto en formato '[Tipo de Inmueble] en [Barrio]', ej: 'Casa en Morato', 'Edificio de Oficinas en Chicó', 'Apartamento en Rosales'",
-  "propertyType": "apartment | house | building | warehouse | farm | hotel | office | land | commercial | loft | consultorio",
+  "propertyType": "apartment | house | building | warehouse | farm | hotel | office | land | commercial | loft | consultorio | parking (cupo independiente) | commercial_parking (estacionamiento comercial)",
   "propertyTypeExact": "Casa | Edificio | Hotel | Hostal | Aparta Hotel | Local | Bodega | Finca | Oficina | Consultorio | Lote / Terreno | Apartamento | Pent House | etc.",
   "subtype": "Subtipo específico (ej: 'Casa Comercial / Oficinas / Sede', 'Consultorio Médico / Odontológico', 'Lote Urbano / Suburbano / Rural', 'Edificio de Oficinas', 'Finca Productiva')",
   "isSubtipoComercial": true o false,
@@ -1337,6 +1373,7 @@ Texto del inmueble:\n${input.text || "Ver documento PDF adjunto"}`;
         const text = response?.choices?.[0]?.message?.content;
         const cleaned = typeof text === 'string' ? text.replace(/```json\n?|\n?```/g, '').trim() : "{}";
         const parsed = JSON.parse(cleaned);
+        const parkingType = getParkingPropertyType(deterministic.propertyType) || getParkingPropertyType(parsed.propertyType);
 
         // Mezclar dando prioridad a campos bien estructurados
         return {
@@ -1344,8 +1381,8 @@ Texto del inmueble:\n${input.text || "Ver documento PDF adjunto"}`;
           ...parsed,
           price: parsed.price ? String(parsed.price) : deterministic.price,
           name: deterministic.name || parsed.name,
-          propertyType: parsed.propertyType || deterministic.propertyType,
-          propertyTypeExact: parsed.propertyTypeExact || deterministic.propertyTypeExact,
+          propertyType: parkingType || parsed.propertyType || deterministic.propertyType,
+          propertyTypeExact: parkingType ? PARKING_PROPERTY_LABELS[parkingType] : (parsed.propertyTypeExact || deterministic.propertyTypeExact),
           subtype: parsed.subtype || deterministic.subtype,
           isSubtipoComercial: parsed.isSubtipoComercial !== undefined ? parsed.isSubtipoComercial : deterministic.isSubtipoComercial,
           transactionType: parsed.transactionType || deterministic.transactionType,

@@ -123,6 +123,14 @@ export default function AdminBolsaPilot() {
     onError: (err) => toast.error(err.message),
   });
 
+  const confirmDocumentReview = trpc.bolsaPilot.completeVisitDocumentVerification.useMutation({
+    onSuccess: () => {
+      toast.success("Cotejo documental registrado");
+      void utils.bolsaPilot.adminListDesk.invalidate();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
   const markVisitDone = trpc.bolsaPilot.adminMarkVisitCompleted.useMutation({
     onSuccess: () => {
       toast.success("Visita marcada como realizada");
@@ -902,6 +910,20 @@ export default function AdminBolsaPilot() {
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
+              {(vr.requesterDocVerificationStatus !== "verified" || vr.clientDocVerificationStatus !== "verified") && (
+                <button
+                  type="button"
+                  disabled={confirmDocumentReview.isPending}
+                  onClick={() => {
+                    if (window.confirm("¿Cotejaste los documentos del solicitante y del cliente?")) {
+                      confirmDocumentReview.mutate({ visitRequestId: vr.visitRequestId, confirmReview: true });
+                    }
+                  }}
+                  className="px-3 py-1.5 rounded-lg border border-amber-500/40 text-amber-200 text-xs font-bold disabled:opacity-40"
+                >
+                  Registrar cotejo
+                </button>
+              )}
               <button
                 type="button"
                 disabled={

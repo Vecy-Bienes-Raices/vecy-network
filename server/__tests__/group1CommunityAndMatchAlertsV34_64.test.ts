@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { VECY_OFFICIAL_GROUPS } from "../../shared/const";
 import { evaluateGroupModerationPolicy } from "../_core/jania/groupModerationService";
 import {
@@ -19,6 +19,52 @@ import {
 describe("v34.64: Grupo 1 24/7 — Enlaces nuevos, Alertas MATCH, Buscador @JanIA, Bienvenida x10 y Tutorial Silenciar ($0 COP)", () => {
   afterEach(() => {
     resetGroup1CommunityStateForTests();
+  });
+
+  it("permite reintentar una alerta sin recibo y omite el tercer intento después del despacho", async () => {
+    const send = vi.fn()
+      .mockImplementationOnce(async (_groupId, buildPayload) => { buildPayload(); return null; })
+      .mockImplementationOnce(async (_groupId, buildPayload) => buildPayload() ? "recibo-demo" : null);
+    registerGroup1MatchAlertSender(send);
+    const input = {
+      groupId: VECY_OFFICIAL_GROUPS.grupo1.id,
+      isProperty: true,
+      savedRecord: { id: 4497, name: "Oferta ficticia" },
+      matches: [{ matchId: 6491, score: 85, name: "Requerimiento ficticio" }],
+      publisherJid: "99901@lid",
+    };
+    expect(await dispatchGroup1MatchAlertIfEligible(input)).toBe(false);
+    expect(await dispatchGroup1MatchAlertIfEligible(input)).toBe(true);
+    expect(await dispatchGroup1MatchAlertIfEligible(input)).toBe(false);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("reserva el mismo código mientras dos publicaciones activan el aviso al mismo tiempo", async () => {
+    let releaseSend!: () => void;
+    let reportStarted!: () => void;
+    const sending = new Promise<void>(resolve => { reportStarted = resolve; });
+    const blocked = new Promise<void>(resolve => { releaseSend = resolve; });
+    const sender = vi.fn(async (_group, makePayload) => {
+      expect(makePayload()?.matchCodes).toEqual(["#M99008"]);
+      reportStarted();
+      await blocked;
+      return "recibo-ficticio";
+    });
+    registerGroup1MatchAlertSender(sender);
+    const input = {
+      groupId: VECY_OFFICIAL_GROUPS.grupo1.id,
+      matches: [{ matchId: 99008, score: 85 }],
+      publisherJid: "997711@lid",
+    };
+    const fromDemand = dispatchGroup1MatchAlertIfEligible({ ...input, isProperty: false, savedRecord: { id: 901 } });
+    await sending;
+    try {
+      expect(await dispatchGroup1MatchAlertIfEligible({ ...input, isProperty: true, savedRecord: { id: 902 } })).toBe(false);
+    } finally {
+      releaseSend();
+    }
+    expect(await fromDemand).toBe(true);
+    expect(sender).toHaveBeenCalledTimes(1);
   });
 
   it("1. Verifica los 3 enlaces oficiales nuevos y permite compartirlos en moderación mientras borra enlaces externos", () => {
@@ -198,8 +244,9 @@ describe("v34.64: Grupo 1 24/7 — Enlaces nuevos, Alertas MATCH, Buscador @JanI
     expect(payload!.mentions).not.toContain("573134445566@s.whatsapp.net");
 
     let dispatchedCount = 0;
-    registerGroup1MatchAlertSender(async () => {
+    registerGroup1MatchAlertSender(async (_groupId, buildPayload) => {
       dispatchedCount++;
+      return buildPayload() ? "recibo-ficticio-1" : null;
     });
     const first = await dispatchGroup1MatchAlertIfEligible({
       groupId: VECY_OFFICIAL_GROUPS.grupo1.id,

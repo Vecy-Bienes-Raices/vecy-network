@@ -5,9 +5,9 @@ import { normalizarTextoGeografico, isLasSantasZone, isBarrioInLasSantas, BARRIO
 import { buscarLugarColombia } from "./colombia-geography";
 import { findVeredaInText } from "./veredas-lookup";
 import { lookupBarriosByPerimeter } from "./geo-lookup";
-import { VECY_OFFICIAL_GROUPS, VECY_VERSION_LABEL } from "../../shared/const";
-import { extractFallbackDataFromText } from "./janIA";
-import { getPropertyCategoryGroup } from "../../shared/colombiaCatalog";
+import { resolveOfficialVecyGroupKey, VECY_VERSION_LABEL } from "../../shared/const";
+import { extractFallbackDataFromText } from "./jania/parsers";
+import { commercialParkingScope, getParkingPropertyType, getPropertyCategoryGroup } from "../../shared/colombiaCatalog";
 import {
   parseSecurityType,
   demands24hSecurity,
@@ -15,6 +15,10 @@ import {
   parseOutdoorAreas,
   parseAdminFee,
   parseArea,
+  hasConditionalParking,
+  hasBathroomPerBedroom,
+  excludesPropertyExchange,
+  requiresNewProperty,
   extractPureBarrio,
   extractBuildingOrComplex
 } from "../../shared/colombianRealEstateParser";
@@ -1180,6 +1184,7 @@ export interface MatchExplanation {
   ipc?: MatchIpc;
   isStrictCompliant?: boolean;
   missingFields?: string[];
+  reviewQuestion?: { side: "offer" | "demand"; question: string };
 }
 
 export interface MatchIpc {
@@ -1281,7 +1286,8 @@ function buildExplanationResult(
   positives: string[],
   negatives: string[],
   isStrictCompliant: boolean = true,
-  missingFields: string[] = []
+  missingFields: string[] = [],
+  reviewQuestion?: MatchExplanation["reviewQuestion"],
 ): MatchExplanation {
   return {
     score,
@@ -1292,7 +1298,8 @@ function buildExplanationResult(
     generatedAt: new Date().toISOString(),
     engineVersion: "VRIF-2.0",
     isStrictCompliant,
-    missingFields
+    missingFields,
+    ...(reviewQuestion ? { reviewQuestion } : {}),
   };
 }
 
@@ -1816,6 +1823,7 @@ export function explicarMatch(
     }
   }
   const hasReqArea = reqAreaCheck > 0;
+  const reqAreaFlexible = !hasReqArea && /(?<!\p{L})(?:[aá]rea|metraje)\s+(?:flexible|sin\s+m[ií]nimo|indiferente)\b/iu.test(reqTextLow);
 
   // 4. Habitaciones Demanda
   let reqBedsCheck = requirement.habitacionesMin ? Number(requirement.habitacionesMin) : 0;
@@ -1831,6 +1839,8 @@ export function explicarMatch(
     const mW = reqTextLow.match(/(\d+(?:\.\d+)?)\s*(?:o\s*más\s*)?(?:wc|baño|baños|bñ)/i) || reqTextLow.match(/(\d+)\s*hab\s*con\s*baño/i);
     if (mW) reqBathsCheck = parseFloat(mW[1]);
   }
+  const reqWantsBathroomPerBedroom = hasBathroomPerBedroom(reqRawString);
+  if (reqWantsBathroomPerBedroom) reqBathsCheck = Math.max(reqBathsCheck, reqBedsCheck);
   const hasReqBathrooms = reqBathsCheck > 0;
 
   // 6. Parqueaderos Demanda
@@ -1887,11 +1897,13 @@ export function explicarMatch(
   }
 
   let propGaragesCheck = property.garages ? Number(property.garages) : 0;
+  const parkingIsConditional = hasConditionalParking(property.rawText || property.description || "");
   if (propGaragesCheck <= 0) {
     const mPG = propTextLow.match(/(\d+)\s*(?:parqueo|parqueos|parqueadero|parqueaderos|garaje|garajes|ptero)/i)
       || propTextLow.match(/(?:parqueo|parqueos|parqueadero|parqueaderos|garaje|garajes|ptero)\s*:?\s*(\d+)/i);
     if (mPG) propGaragesCheck = parseInt(mPG[1], 10);
   }
+  if (parkingIsConditional) propGaragesCheck = 0;
 
   const reqCatGroupEarly = getPropertyCategoryGroup(reqTypeHard);
   const propCatGroupEarly = getPropertyCategoryGroup(propTypeHard);
@@ -1899,7 +1911,7 @@ export function explicarMatch(
   const missingReqFields: string[] = [];
   if (!hasSpecificReqZone) missingReqFields.push("Ubicación / Barrio");
   if (!hasReqBudget) missingReqFields.push("Presupuesto Máx.");
-  if (!hasReqArea) missingReqFields.push("Área Total");
+  if (!hasReqArea && !reqAreaFlexible) missingReqFields.push("Área Total");
   if (reqCatGroupEarly === "residential") {
     if (!hasReqBedrooms) missingReqFields.push("Habitaciones");
   }
@@ -2133,19 +2145,22 @@ export function explicarMatch(
   if (isPhoneNumberNotPrice(price, property.rawText)) price = 0;
   if (isPhoneNumberNotPrice(budgetMax, requirement.rawText)) budgetMax = 0;
 
-  // ── SANIDAD PREDIAL DE PRECIOS EN EL MOTOR v20.0 / v25.4 / v31.3 ──────────────────────────────
+  // ── SANIDAD PREDIAL DE PRECIOS EN EL MOTOR v20.0 / v25.4 / v31.3 / v34.91 ──────────────────────
+  const isIndividualParkingEarly = getParkingPropertyType(property.propertyType) === "parking"
+    || getParkingPropertyType(requirement.tipoInmuebleDeseado || requirement.propertyType) === "parking";
+  const minValidSalePrice = isIndividualParkingEarly ? 5_000_000 : 30_000_000;
   const isSaleMatch = (property.transactionType || "").toLowerCase().includes("venta") || !(property.transactionType || "").toLowerCase().includes("arriendo");
   if (isSaleMatch) {
-    if (price <= 0 || price < 30_000_000) {
-      if (fbProp.price >= 30_000_000) {
+    if (price <= 0 || price < minValidSalePrice) {
+      if (fbProp.price >= minValidSalePrice) {
         price = fbProp.price;
         if ((!property.adminFee || parseFloat(String(property.adminFee)) <= 0) && fbProp.adminFee > 0) {
           (property as any).adminFee = fbProp.adminFee;
         }
       } else {
-        price = 0; // En venta, valores < 30M son cuotas de administración o residuos, NUNCA precio de venta
+        price = 0; // En venta, valores menores al umbral comercial son cuotas de administración o residuos, NUNCA precio de venta
       }
-    } else if (price > 0 && price < 30_000_000) {
+    } else if (price > 0 && price < minValidSalePrice) {
       price = 0;
     }
   }
@@ -2205,6 +2220,7 @@ export function explicarMatch(
     if (pBathrooms <= 0 && fbProp.bathrooms) pBathrooms = fbProp.bathrooms;
     if (pGarages <= 0 && fbProp.garages) pGarages = fbProp.garages;
   }
+  if (parkingIsConditional) pGarages = -1;
 
   // 🛡️ DOCTRINA v32.57: Fidelidad absoluta al texto original de la oferta para alcobas
   const propTextToCheck = (property as any).rawText || (property as any).description || "";
@@ -2372,6 +2388,8 @@ export function explicarMatch(
   // Taxonomía completa Colombia: Ley 388/1997 + tipologías comerciales y residenciales
   const deduceFullType = (typeRaw: string, text: string): string => {
     const t = (typeRaw || "").toLowerCase().trim();
+    const parkingType = getParkingPropertyType(t);
+    if (parkingType) return parkingType;
     // ── Tipos exactos por BD ──
     if (t === "consultorio") return "consultorio";
     if (t === "warehouse" || t === "bodega") return "warehouse";
@@ -2457,6 +2475,21 @@ export function explicarMatch(
 
   const effectivePropType = deduceFullType(propType, property.rawText || property.name || property.description || "");
   const effectiveReqType = deduceFullType(reqType, requirement.rawText || requirement.name || "");
+
+  if (effectiveReqType !== effectivePropType && (getParkingPropertyType(effectiveReqType) || getParkingPropertyType(effectivePropType))) {
+    blockers.push("El tipo de parqueadero no coincide. El cupo individual, el estacionamiento comercial y el terreno se evalúan por separado.");
+    return buildExplanationResult(0, blockers, positives, negatives);
+  }
+  if (effectiveReqType === "commercial_parking") {
+    const requested = commercialParkingScope(reqTextClean);
+    const offered = commercialParkingScope(propTextClean);
+    if (requested && requested !== offered) {
+      blockers.push(offered ? "El alcance de la operación del parqueadero difiere." : "Falta confirmar qué incluye el parqueadero comercial.");
+      return buildExplanationResult(0, blockers, positives, negatives, false, missingFieldsList, offered ? undefined : {
+        side: "offer", question: "¿Ofreces solo el predio, solo el negocio en operación, o el predio y el negocio juntos?",
+      });
+    }
+  }
 
   // CATEGORÍAS DE USO (TOLERANCIA CERO: UN APARTAMENTO NUNCA ES UN CONSULTORIO U OFICINA)
   const RESIDENCIALES = new Set(["apartment", "house", "loft", "cabin", "villa"]);
@@ -2812,10 +2845,12 @@ export function explicarMatch(
         return buildExplanationResult(0, blockers, positives, negatives);
       }
 
-      // 🛡️ REGLA DOCTRINAL v31.107: Guillotina de Piso Financiero en Arriendo (Doctrina Eduardo del 90 al 95%)
-      const lowerRentLimit = budgetMin > 0 ? (budgetMin * 0.90) : (budgetMax * 0.90);
+      // 🛡️ REGLA DOCTRINAL v31.107 / confirmada para lanzamiento v34.92:
+      // Guillotina estricta de Piso Financiero del 90% en Arriendo para TODOS los tipos de inmueble (incluido parking).
+      const rentFloorRatio = 0.90;
+      const lowerRentLimit = budgetMin > 0 ? (budgetMin * rentFloorRatio) : (budgetMax * rentFloorRatio);
       if (totalRent < lowerRentLimit) {
-        blockers.push(`Guillotina de Segmento Financiero (Piso Financiero): Canon de arriendo total ($${totalRent.toLocaleString()}) está por debajo del segmento solicitado (piso mínimo admisible $${lowerRentLimit.toLocaleString()} COP, 90% del canon). Match inviable (0%).`);
+        blockers.push(`Guillotina de Segmento Financiero (Piso Financiero): Canon de arriendo total ($${totalRent.toLocaleString()}) está por debajo del segmento solicitado (piso mínimo admisible $${lowerRentLimit.toLocaleString()} COP, ${Math.round(rentFloorRatio * 100)}% del canon). Match inviable (0%).`);
         return buildExplanationResult(0, blockers, positives, negatives);
       }
 
@@ -2825,13 +2860,14 @@ export function explicarMatch(
         positives.push(`✅ Presupuesto de arriendo cumple: Total $${totalRent.toLocaleString()} dentro del presupuesto máximo ($${budgetMax.toLocaleString()})`);
       }
 
-      // Chequeo de Coherencia de Segmento Financiero en Arriendo (Doctrina v31.105)
+      // Chequeo de Coherencia de Segmento Financiero en Arriendo (Doctrina v31.105 / v34.91)
       const segmentRentCheck = checkFinancialSegmentCoherence({
         budgetMax,
         offeredPrice: totalRent,
         offeredArea: propArea,
         isSale: false,
-        budgetMin
+        budgetMin,
+        propertyType: effectivePropType,
       });
       if (!segmentRentCheck.isCompatible) {
         blockers.push(`Guillotina de Segmento Financiero y Metraje: ${segmentRentCheck.reason} Match Inviable (0%).`);
@@ -2840,10 +2876,12 @@ export function explicarMatch(
     } else {
       // Para Compras / Ventas:
       const budgetMin = requirement.presupuestoMin ? parseFloat(String(requirement.presupuestoMin)) : 0;
+      const isIndividualParking = effectivePropType === "parking" || effectiveReqType === "parking";
+      const minCommercialSalePrice = isIndividualParking ? 5_000_000 : 30_000_000;
       let salePrice = price;
 
-      if (salePrice <= 0 || salePrice < 30_000_000) {
-        blockers.push(`Guillotina Financiera (Tolerancia Cero): La oferta no especifica un precio de venta comercial válido (N/E o menor a $30M) para contrastar con el presupuesto máximo de $${budgetMax.toLocaleString()}. Match inviable (0%).`);
+      if (salePrice <= 0 || salePrice < minCommercialSalePrice) {
+        blockers.push(`Guillotina Financiera (Tolerancia Cero): La oferta no especifica un precio de venta comercial válido (N/E o menor a $${Math.round(minCommercialSalePrice / 1_000_000)}M) para contrastar con el presupuesto máximo de $${budgetMax.toLocaleString()}. Match inviable (0%).`);
         return buildExplanationResult(0, blockers, positives, negatives);
       }
 
@@ -2852,21 +2890,23 @@ export function explicarMatch(
         return buildExplanationResult(0, blockers, positives, negatives);
       }
 
-      // 🛡️ REGLA DOCTRINAL v31.107: Guillotina de Piso Financiero en Venta (Doctrina Eduardo del 90 al 95%)
-      // Si la demanda busca $1.700 MM, ninguna propiedad por debajo de $1.530 MM (90%) puede hacer match (0% Match).
-      const lowerSaleLimit = budgetMin > 0 ? (budgetMin * 0.90) : (budgetMax * 0.90);
+      // 🛡️ REGLA DOCTRINAL v31.107 / confirmada para lanzamiento v34.92:
+      // Guillotina estricta de Piso Financiero del 90% en Venta para TODOS los tipos de inmueble (incluido parking).
+      const saleFloorRatio = 0.90;
+      const lowerSaleLimit = budgetMin > 0 ? (budgetMin * saleFloorRatio) : (budgetMax * saleFloorRatio);
       if (salePrice < lowerSaleLimit) {
-        blockers.push(`Guillotina de Segmento Financiero (Piso Financiero): El precio del inmueble ($${salePrice.toLocaleString()} COP) está por debajo del segmento solicitado (piso mínimo admisible $${lowerSaleLimit.toLocaleString()} COP, 90% del presupuesto). Match inviable (0%).`);
+        blockers.push(`Guillotina de Segmento Financiero (Piso Financiero): El precio del inmueble ($${salePrice.toLocaleString()} COP) está por debajo del segmento solicitado (piso mínimo admisible $${lowerSaleLimit.toLocaleString()} COP, ${Math.round(saleFloorRatio * 100)}% del presupuesto). Match inviable (0%).`);
         return buildExplanationResult(0, blockers, positives, negatives);
       }
 
-      // Chequeo de Coherencia de Segmento Financiero en Venta (Doctrina v31.105)
+      // Chequeo de Coherencia de Segmento Financiero en Venta (Doctrina v31.105 / v34.91)
       const segmentSaleCheck = checkFinancialSegmentCoherence({
         budgetMax,
         offeredPrice: salePrice,
         offeredArea: propArea,
         isSale: true,
-        budgetMin
+        budgetMin,
+        propertyType: effectivePropType,
       });
       if (!segmentSaleCheck.isCompatible) {
         blockers.push(`Guillotina de Segmento Financiero y Metraje: ${segmentSaleCheck.reason} Match Inviable (0%).`);
@@ -2895,7 +2935,7 @@ export function explicarMatch(
     }
   }
 
-  let effectiveReqBaths = reqBathrooms;
+  let effectiveReqBaths = reqWantsBathroomPerBedroom ? Math.max(reqBathrooms, reqBedsCheck) : reqBathrooms;
   // 🛡️ REGLA DOCTRINAL v31.104: Si la demanda exige "X baños + [el] baño social", el mínimo real es X + 1 (2 alcobas + social = 3 baños)
   const socialBathInReq = reqTextLow.match(/(\d+|un|una|dos|tres|cuatro|cinco)\s*(?:baño|baños|bñ)\s*(?:\+|\+|y|m[aá]s|con)\s*(?:el\s*|un\s*)?baño\s*social/i);
   if (socialBathInReq) {
@@ -3018,6 +3058,13 @@ export function explicarMatch(
   }
 
   // ── FILTRO DURO 9: Baños Mínimos (REGLA DOCTRINAL v22.4: Oferta < Demanda = BLOQUEO 0%) ──
+  if (reqWantsBathroomPerBedroom && !hasBathroomPerBedroom(propTextToCheck) && (pBathrooms < 0 || pBathrooms >= effectiveReqBaths)) {
+    blockers.push("Falta confirmar si cada habitación cuenta con baño privado.");
+    return buildExplanationResult(0, blockers, positives, negatives, false, missingFieldsList, {
+      side: "offer", question: "¿Cada habitación tiene su propio baño privado?",
+    });
+  }
+
   if (effectiveReqBaths > 0) {
     if (pBathrooms >= 0) {
       if (pBathrooms < effectiveReqBaths) {
@@ -3043,7 +3090,12 @@ export function explicarMatch(
       }
     } else {
       blockers.push(`No se pueden verificar los parqueaderos requeridos (${effectiveReqGarages}) por falta de información en la oferta.`);
-      return buildExplanationResult(0, blockers, positives, negatives);
+      return buildExplanationResult(0, blockers, positives, negatives, false, missingFieldsList, {
+        side: "offer",
+        question: parkingIsConditional
+          ? "¿Cuántos cupos de parqueadero tiene asignados de forma exclusiva el inmueble?"
+          : "¿Cuántos parqueaderos tiene asignados el inmueble?",
+      });
     }
   }
 
@@ -3149,10 +3201,7 @@ export function explicarMatch(
   const reqRawTextLower = (requirement.rawText || "").toLowerCase();
 
   // A. Choque de Permuta ("NO PERMUTA" vs "ENTREGO CARRO / PARTE DE PAGO")
-  const propRejectsPermute = propRawTextLower.includes("no permuta") ||
-    propRawTextLower.includes("sin permuta") ||
-    propRawTextLower.includes("solo efectivo") ||
-    propRawTextLower.includes("no se acepta permuta") ||
+  const propRejectsPermute = excludesPropertyExchange(propRawTextLower) ||
     propRawTextLower.includes("no se reciben vehiculos");
 
   const reqOffersTradeIn = requirement.tipoNegocioDeseado === "permuta" ||
@@ -3372,11 +3421,24 @@ export function explicarMatch(
   }
 
   // O. Choque de Estado Físico y Modernidad: Demanda busca Moderno/Estrenar vs Oferta Para Remodelar/Antigua (Doctrina v31.85)
-  const reqDemandsModern = /\b(?:moderno|modernos|para\s*estrenar|a\s*estrenar|estrenar|acabados\s*modernos|nuevo|pareja\s*joven|bonito,\s*moderno)\b/i.test(reqRawTextLower);
+  const reqDemandsModern = /\b(?:moderno|modernos|acabados\s*modernos|bonito,\s*moderno)\b/i.test(reqRawTextLower);
   const propNeedsRemodel = /\b(?:para\s*remodelar|potencial\s*de\s*remodelaci[oó]n|remodelar|para\s*actualizar|original)\b/i.test(propRawTextLower);
 
+  if (requiresNewProperty(reqRawTextLower)) {
+    if (earlyPropAge > 0 || /\b(?:usad[oa]|remodelad[oa])\b/i.test(propRawTextLower)) {
+      blockers.push("La demanda exige estrenar. La oferta es usada o remodelada.");
+      return buildExplanationResult(0, blockers, positives, negatives, false, missingFieldsList);
+    }
+    if (!requiresNewProperty(propRawTextLower)) {
+      blockers.push("Falta confirmar si el inmueble está para estrenar.");
+      return buildExplanationResult(0, blockers, positives, negatives, false, missingFieldsList, {
+        side: "offer", question: "¿El inmueble está para estrenar o ya ha sido ocupado?",
+      });
+    }
+  }
+
   if (reqDemandsModern && (propNeedsRemodel || earlyPropAge >= 25)) {
-    blockers.push(`Choque de Estado Físico y Modernidad: La demanda busca un inmueble moderno/estrenar para pareja joven y la oferta es un inmueble antiguo de ${earlyPropAge >= 0 ? earlyPropAge + ' años' : 'época'} con potencial de remodelación. Match Inviable (0%).`);
+    blockers.push(`Choque de Estado Físico y Modernidad: La demanda busca un inmueble moderno y la oferta es antigua o requiere remodelación. Match Inviable (0%).`);
     return buildExplanationResult(0, blockers, positives, negatives);
   }
 
@@ -3524,14 +3586,16 @@ export function explicarMatch(
   const isReqRentForScore = reqBizForScore.includes("arriendo");
   const isReqSaleForScore = reqBizForScore.includes("venta") || reqBizForScore.includes("permuta");
 
+  const isIndividualParkingScore = effectivePropType === "parking" || effectiveReqType === "parking";
   let effectivePrice = price;
   if (isReqRentForScore) {
     const rp = property.rentPrice ? parseFloat(String(property.rentPrice)) : 0;
     if (rp > 0) effectivePrice = rp;
     else if (price > 0 && price < 100_000_000) effectivePrice = price;
   } else if (isReqSaleForScore) {
-    if (effectivePrice < 30_000_000) {
-      effectivePrice = 0; // en ventas, valores < 30M son cuotas de administración o N/E
+    const minSaleThreshold = isIndividualParkingScore ? 5_000_000 : 30_000_000;
+    if (effectivePrice < minSaleThreshold) {
+      effectivePrice = 0; // en ventas, valores menores al mínimo comercial son cuotas de administración o N/E
     }
   }
 
@@ -3762,7 +3826,8 @@ export function explicarMatch(
     if (propAge >= 0) filledDownstreamSpecs++;
   }
 
-  const completionRatio = Math.min(1.0, filledDownstreamSpecs / totalDownstreamSpecs);
+  const applicableSpecs = reqAreaFlexible ? totalDownstreamSpecs - 1 : totalDownstreamSpecs;
+  const completionRatio = Math.min(1.0, filledDownstreamSpecs / applicableSpecs);
 
   // DOCTRINA VECY v31.80: Con los 5 campos en duro 100% en verde y CERO bloqueadores:
   // 100.00% es y siempre será EXCLUSIVO de Coincidencia Plena (Match Perfecto 100%).
@@ -3777,7 +3842,10 @@ export function explicarMatch(
     positives.push(`✅ Match Compatible ${finalPercentage}%: 5 campos en duro 100% en verde + alta compatibilidad en especificaciones (${Math.round(completionRatio * 100)}%)`);
   }
 
-  return buildExplanationResult(finalPercentage, blockers, positives, negatives, isStrictCompliant, missingFieldsList);
+  const reviewQuestion = !hasReqArea && !reqAreaFlexible && /\b(?:apartamento|casa|apto|bodega|oficina|lote|consultorio)\b/i.test(reqRawString)
+    ? { side: "demand" as const, question: "¿El cliente exige un área mínima o puede ser flexible con el metraje?" }
+    : undefined;
+  return buildExplanationResult(finalPercentage, blockers, positives, negatives, isStrictCompliant, missingFieldsList, reviewQuestion);
 
 }
 
@@ -3859,18 +3927,62 @@ const lastMatchingTimeProps = new Map<number, number>();
 
 export interface FindMatchesOptions {
   skipCounterpartGroup1Alert?: boolean;
+  onEvaluationSkipped?: (reason: "in_progress" | "matching_error") => void;
+  onEvaluationCompleted?: (matchIds: number[]) => void;
 }
 
 /**
  * Busca requerimientos que hagan match con un inmueble recién publicado.
  */
+async function saveCalculatedMatch(
+  db: NonNullable<Awaited<ReturnType<typeof getDb>>>,
+  propertyId: number,
+  requirementId: number,
+  explanation: ReturnType<typeof explicarMatch>,
+  previouslyFoundId?: number,
+) {
+  const score = explanation.score.toFixed(2);
+  const persist = async (writer: Pick<typeof db, "insert" | "update">, existingId?: number) => {
+    if (existingId) {
+      await writer.update(propertyMatches).set({
+        matchScore: score, matchExplanation: explanation, ipc: explanation.ipc, createdAt: new Date(),
+      }).where(eq(propertyMatches.id, existingId));
+      return { id: existingId, created: false };
+    }
+    const [inserted] = await writer.insert(propertyMatches).values({
+      propertyId,
+      requirementId,
+      matchScore: score,
+      matchReason: `VECY CORE TS Scoring: ${score}/100`,
+      matchExplanation: explanation,
+      ipc: explanation.ipc,
+      status: "suggested",
+      ownerConfirmed: false,
+      seekerConfirmed: false,
+    }).returning({ id: propertyMatches.id });
+    return { id: inserted.id, created: true };
+  };
+
+  if (previouslyFoundId || typeof db.transaction !== "function") return persist(db, previouslyFoundId);
+  return db.transaction(async tx => {
+    // Ambos sentidos del motor comparten el candado para la misma oferta y demanda.
+    await tx.execute(sql`select pg_advisory_xact_lock(${propertyId}::int, ${requirementId}::int)`);
+    const [current] = await tx.select({ id: propertyMatches.id }).from(propertyMatches)
+      .where(and(eq(propertyMatches.propertyId, propertyId), eq(propertyMatches.requirementId, requirementId)))
+      .orderBy(propertyMatches.id).limit(1);
+    return persist(tx, current?.id);
+  });
+}
+
 export async function findMatchesForProperty(propertyId: number, options?: FindMatchesOptions) {
   if (activeMatchingProps.has(propertyId)) {
+    options?.onEvaluationSkipped?.("in_progress");
     console.log(`[MATCHING-DEBOUNCE] Propiedad #${propertyId} ya está en ejecución activa. Omitiendo duplicado.`);
     return [];
   }
   const lastTimeP = lastMatchingTimeProps.get(propertyId) || 0;
   if (Date.now() - lastTimeP < 20_000) {
+    options?.onEvaluationSkipped?.("in_progress");
     console.log(`[MATCHING-DEBOUNCE] Propiedad #${propertyId} evaluada hace menos de 20s. Omitiendo recálculo concurrente.`);
     return [];
   }
@@ -3879,6 +3991,7 @@ export async function findMatchesForProperty(propertyId: number, options?: FindM
 
   const db = await getDb();
   if (!db) {
+    options?.onEvaluationSkipped?.("matching_error");
     activeMatchingProps.delete(propertyId);
     return [];
   }
@@ -3963,41 +4076,17 @@ export async function findMatchesForProperty(propertyId: number, options?: FindM
       const explanation = explicarMatch(req, property, undefined, fbProp, undefined, propBarrios);
       const score = explanation.score;
       if (score >= 85) {
-        let matchId: number;
-        const matchIdExisting = existingMatchesMap.get(req.id);
-        const ipcObj = calcularIPC(req, property, score);
-        explanation.ipc = ipcObj;
-        if (matchIdExisting) {
-          matchId = matchIdExisting;
-          await db.update(propertyMatches).set({
-            matchScore: score.toFixed(2),
-            matchExplanation: explanation,
-            ipc: ipcObj,
-            createdAt: new Date()
-          }).where(eq(propertyMatches.id, matchId));
-          vrifEvents.emit("match:updated", matchId);
-        } else {
-          const [newMatch] = await db.insert(propertyMatches).values({
-            propertyId: propertyId,
-            requirementId: req.id,
-            matchScore: score.toFixed(2),
-            matchReason: `VECY CORE TS Scoring: ${score.toFixed(2)}/100`,
-            matchExplanation: explanation,
-            ipc: ipcObj,
-            status: "suggested",
-            ownerConfirmed: false,
-            seekerConfirmed: false,
-          }).returning();
-          matchId = newMatch.id;
-          // Emitir evento de dominio desacoplado
-          vrifEvents.emit("match:created", matchId);
-        }
+        explanation.ipc = calcularIPC(req, property, score);
+        const match = await saveCalculatedMatch(db, propertyId, req.id, explanation, existingMatchesMap.get(req.id));
+        const matchId = match.id;
+        vrifEvents.emit(match.created ? "match:created" : "match:updated", matchId);
 
         validMatches.push({
           ...req,
           score: score,
           matchId: matchId,
           idUsuarioWhatsapp: req.idUsuarioWhatsapp,
+          matchedPositives: explanation.positives || [],
         });
       } else if (existingMatchesMap.has(req.id)) {
         // Si el score bajó de 80 o es inviable, purgar SOLO si existía previamente
@@ -4011,8 +4100,7 @@ export async function findMatchesForProperty(propertyId: number, options?: FindM
     console.log(`[Matching] Inmueble #${propertyId}: ${validMatches.length} matches detectados.`);
     if (
       !options?.skipCounterpartGroup1Alert &&
-      validMatches.length > 0 &&
-      property.origenId !== VECY_OFFICIAL_GROUPS.grupo1.id
+      resolveOfficialVecyGroupKey(property.origenId ?? undefined) !== "grupo1"
     ) {
       void import("./jania/group1CommunityService")
         .then(({ dispatchGroup1CounterpartMatchAlertsIfEligible }) =>
@@ -4026,8 +4114,10 @@ export async function findMatchesForProperty(propertyId: number, options?: FindM
           console.warn("[Matching] Aviso alerta bidireccional Grupo 1 (propiedad):", err?.message || err),
         );
     }
+    options?.onEvaluationCompleted?.(validMatches.map(match => match.matchId));
     return validMatches;
   } catch (e: any) {
+    options?.onEvaluationSkipped?.("matching_error");
     console.error("[Matching] Error en findMatchesForProperty:", e.message);
     return [];
   } finally {
@@ -4040,11 +4130,13 @@ export async function findMatchesForProperty(propertyId: number, options?: FindM
  */
 export async function findMatchesForRequirement(requirementId: number, options?: FindMatchesOptions) {
   if (activeMatchingReqs.has(requirementId)) {
+    options?.onEvaluationSkipped?.("in_progress");
     console.log(`[MATCHING-DEBOUNCE] Requerimiento #${requirementId} ya está en ejecución activa. Omitiendo duplicado.`);
     return [];
   }
   const lastTimeR = lastMatchingTimeReqs.get(requirementId) || 0;
   if (Date.now() - lastTimeR < 20_000) {
+    options?.onEvaluationSkipped?.("in_progress");
     console.log(`[MATCHING-DEBOUNCE] Requerimiento #${requirementId} evaluado hace menos de 20s. Omitiendo recálculo concurrente.`);
     return [];
   }
@@ -4053,6 +4145,7 @@ export async function findMatchesForRequirement(requirementId: number, options?:
 
   const db = await getDb();
   if (!db) {
+    options?.onEvaluationSkipped?.("matching_error");
     activeMatchingReqs.delete(requirementId);
     return [];
   }
@@ -4141,41 +4234,17 @@ export async function findMatchesForRequirement(requirementId: number, options?:
       const explanation = explicarMatch(req, prop, fbReq, undefined, reqBarrios, undefined);
       const score = explanation.score;
       if (score >= 85) {
-        let matchId: number;
-        const matchIdExisting = existingMatchesMap.get(prop.id);
-        const ipcObj = calcularIPC(req, prop, score);
-        explanation.ipc = ipcObj;
-        if (matchIdExisting) {
-          matchId = matchIdExisting;
-          await db.update(propertyMatches).set({
-            matchScore: score.toFixed(2),
-            matchExplanation: explanation,
-            ipc: ipcObj,
-            createdAt: new Date()
-          }).where(eq(propertyMatches.id, matchId));
-          vrifEvents.emit("match:updated", matchId);
-        } else {
-          const [newMatch] = await db.insert(propertyMatches).values({
-            propertyId: prop.id,
-            requirementId: requirementId,
-            matchScore: score.toFixed(2),
-            matchReason: `VECY CORE TS Scoring: ${score.toFixed(2)}/100`,
-            matchExplanation: explanation,
-            ipc: ipcObj,
-            status: "suggested",
-            ownerConfirmed: false,
-            seekerConfirmed: false,
-          }).returning();
-          matchId = newMatch.id;
-          // Emitir evento de dominio desacoplado
-          vrifEvents.emit("match:created", matchId);
-        }
+        explanation.ipc = calcularIPC(req, prop, score);
+        const match = await saveCalculatedMatch(db, prop.id, requirementId, explanation, existingMatchesMap.get(prop.id));
+        const matchId = match.id;
+        vrifEvents.emit(match.created ? "match:created" : "match:updated", matchId);
 
         validMatches.push({
           ...prop,
           score: score,
           matchId: matchId,
           idUsuarioWhatsapp: prop.idUsuarioWhatsapp,
+          matchedPositives: explanation.positives || [],
         });
       } else if (existingMatchesMap.has(prop.id)) {
         // Si el score bajó de 80 o es inviable, purgar SOLO si existía previamente
@@ -4189,8 +4258,7 @@ export async function findMatchesForRequirement(requirementId: number, options?:
     console.log(`[Matching] Requerimiento #${requirementId}: ${validMatches.length} matches detectados.`);
     if (
       !options?.skipCounterpartGroup1Alert &&
-      validMatches.length > 0 &&
-      req.origenId !== VECY_OFFICIAL_GROUPS.grupo1.id
+      resolveOfficialVecyGroupKey(req.origenId ?? undefined) !== "grupo1"
     ) {
       void import("./jania/group1CommunityService")
         .then(({ dispatchGroup1CounterpartMatchAlertsIfEligible }) =>
@@ -4204,8 +4272,10 @@ export async function findMatchesForRequirement(requirementId: number, options?:
           console.warn("[Matching] Aviso alerta bidireccional Grupo 1 (requerimiento):", err?.message || err),
         );
     }
+    options?.onEvaluationCompleted?.(validMatches.map(match => match.matchId));
     return validMatches;
   } catch (e: any) {
+    options?.onEvaluationSkipped?.("matching_error");
     console.error("[Matching] Error en findMatchesForRequirement:", e.message);
     return [];
   } finally {
@@ -4217,9 +4287,16 @@ export async function findMatchesForRequirement(requirementId: number, options?:
  * MÓDULO 5 & MÓDULO 6: Motor de Match Real y Alertas Directas y Confidenciales a Socios
  * Reglas estrictas de Eduardo: mismo tipo, mismo barrio/ciudad, área ±10%, precio+admin dentro del presupuesto, mismas habitaciones.
  */
-export async function executeMatchEngine(propertyId: number | null, requirementId: number | null): Promise<void> {
+export async function executeMatchEngine(
+  propertyId: number | null,
+  requirementId: number | null,
+  options?: FindMatchesOptions,
+): Promise<void> {
   const db = await getDb();
-  if (!db) return;
+  if (!db) {
+    options?.onEvaluationSkipped?.("matching_error");
+    return;
+  }
 
   try {
     if (!propertyId && !requirementId) {
@@ -4236,14 +4313,15 @@ export async function executeMatchEngine(propertyId: number | null, requirementI
 
     if (requirementId) {
       console.log(`[MATCHING-TS] ⚡ Ejecutando Motor Autoritativo TypeScript para Requerimiento #${requirementId}...`);
-      const matches = await findMatchesForRequirement(requirementId);
+      const matches = await findMatchesForRequirement(requirementId, options);
       console.log(`[MATCHING-TS] ✅ ${matches.length} matches validados por TypeScript para Requerimiento #${requirementId}.`);
     } else if (propertyId) {
       console.log(`[MATCHING-TS] ⚡ Ejecutando Motor Autoritativo TypeScript para Propiedad #${propertyId}...`);
-      const matches = await findMatchesForProperty(propertyId);
+      const matches = await findMatchesForProperty(propertyId, options);
       console.log(`[MATCHING-TS] ✅ ${matches.length} matches validados por TypeScript para Propiedad #${propertyId}.`);
     }
   } catch (err: any) {
+    options?.onEvaluationSkipped?.("matching_error");
     console.error(`[MATCHING-RPC-ERROR] Error ejecutando RPC:`, err?.message || err);
   }
 }

@@ -20,6 +20,7 @@ import { sanitizeMatchPublicText } from "./dmListingAndMatchService";
 import {
   formatAsyncTaskStatusReply,
   getAsyncTaskStatus,
+  getOwnedAsyncTaskPdfUrl,
   getLatestAsyncTaskForUser,
 } from "./asyncTaskQueueService";
 
@@ -185,7 +186,7 @@ export async function runWebAgentToolLoop(params: WebAgentLoopParams): Promise<W
     if (fnCall.name === "consultar_estado_tramite_asincrono") {
       const requestedId = fnArgs.jobId ? String(fnArgs.jobId).trim().toUpperCase() : "";
       const job = requestedId
-        ? await getAsyncTaskStatus(requestedId)
+        ? await getAsyncTaskStatus(requestedId, params.userId)
         : await getLatestAsyncTaskForUser(params.userId);
       toolExec = {
         toolType: "consulta_tramite_asincrono",
@@ -195,7 +196,7 @@ export async function runWebAgentToolLoop(params: WebAgentLoopParams): Promise<W
           estado: job?.status || "not_found",
           jobId: job?.jobId || requestedId || null,
           reporteOficial: formatAsyncTaskStatusReply(job, requestedId || undefined),
-          pdfUrl: job?.pdfUrl,
+          pdfUrl: getOwnedAsyncTaskPdfUrl(job),
         },
       };
     } else if (JANIA_WEB_TOOL_NAMES.has(fnCall.name)) {
@@ -206,6 +207,7 @@ export async function runWebAgentToolLoop(params: WebAgentLoopParams): Promise<W
         params.userName || "Visitante Web",
         params.userMessage,
         false,
+        { channel: "web", isAdmin: params.isAdmin === true },
       );
     } else {
       toolExec = {
@@ -221,7 +223,7 @@ export async function runWebAgentToolLoop(params: WebAgentLoopParams): Promise<W
     const latestPdf = popLatestDmPdf(effectiveUserId) || popLatestDmPdf(params.userId);
     if (latestPdf?.pdfBuffer) {
       pdfFileName = latestPdf.pdfFileName;
-      pdfUrl = persistWebGeneratedPdf(latestPdf.pdfBuffer, latestPdf.pdfFileName);
+      pdfUrl = persistWebGeneratedPdf(latestPdf.pdfBuffer, latestPdf.pdfFileName, params.userId);
     } else if (typeof toolExec.resultJson?.pdfUrl === "string" && toolExec.resultJson.pdfUrl) {
       pdfUrl = toolExec.resultJson.pdfUrl;
     }
@@ -259,7 +261,7 @@ export async function runWebAgentToolLoop(params: WebAgentLoopParams): Promise<W
           : baseReport;
       const withPdf =
         pdfUrl && !safeBaseReport.includes(pdfUrl)
-          ? `${safeBaseReport}\n\n📥 *Descargar documento PDF:* https://vecygroup.com${pdfUrl.startsWith("/") ? "" : "/"}${pdfUrl}`
+          ? `${safeBaseReport}\n\n📥 *Descargar documento PDF:* ${pdfUrl}`
           : safeBaseReport;
       return { replyText: withPdf, pdfUrl, pdfFileName, imageUrl, imageFileName, toolsUsed };
     }
@@ -319,7 +321,7 @@ export async function runWebAgentToolLoop(params: WebAgentLoopParams): Promise<W
       if (finalContent) {
         const withPdf =
           pdfUrl && !finalContent.includes(pdfUrl)
-            ? `${finalContent}\n\n📥 *Descargar documento PDF:* https://vecygroup.com${pdfUrl.startsWith("/") ? "" : "/"}${pdfUrl}`
+            ? `${finalContent}\n\n📥 *Descargar documento PDF:* ${pdfUrl}`
             : finalContent;
         return { replyText: withPdf, pdfUrl, pdfFileName, imageUrl, imageFileName, toolsUsed };
       }

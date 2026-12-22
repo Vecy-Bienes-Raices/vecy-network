@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "../_core/trpc";
 import { desc, ilike, or, sql, eq } from "drizzle-orm";
@@ -46,6 +47,7 @@ identityCache.set('POLICIA:cc:19872169', { fullName: 'Hector Eduardo Garcia Lope
 
 interface IdentityJob {
   id: string;
+  ownerUserId: number;
   status: 'processing' | 'completed' | 'error';
   tipoDocumento: string;
   numeroDocumento: string;
@@ -60,15 +62,29 @@ interface IdentityJob {
     alertaSeguridad?: boolean;
     advertenciaAntecedentes?: string;
     nameAutoCorrected?: boolean;
+    verificationPending?: boolean;
   };
   createdAt: number;
 }
 
 const identityJobs = new Map<string, IdentityJob>();
+const recentlyVerifiedAgendaDocuments = new Map<string, number>();
+
+function agendaDocumentKey(userId: number, type?: string | null, number?: string | null, name?: string | null) {
+  return JSON.stringify([
+    userId,
+    type?.trim().toLowerCase(),
+    number?.replace(/[^a-z0-9]/gi, "").toUpperCase(),
+    name?.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase().replace(/\s+/g, " "),
+  ]);
+}
 
 // Limpieza de jobs mayores a 10 minutos
 setInterval(() => {
   const now = Date.now();
+  for (const [key, verifiedAt] of recentlyVerifiedAgendaDocuments) {
+    if (now - verifiedAt > 10 * 60 * 1000) recentlyVerifiedAgendaDocuments.delete(key);
+  }
   for (const [id, job] of identityJobs.entries()) {
     if (now - job.createdAt > 10 * 60 * 1000) {
       identityJobs.delete(id);
@@ -547,6 +563,7 @@ export const AUTHORITATIVE_FAMILY_IDENTITIES: Record<string, {
 export interface IdentityVerificationResult {
   valid: boolean;
   match: boolean;
+  verificationPending?: boolean;
   officialName?: string;
   nameAutoCorrected?: boolean;
   hasAntecedentes?: boolean;
@@ -1005,14 +1022,11 @@ export async function executeIdentityVerification(
   }
 
   // 6. Fallback resiliente multiformato para agendamiento en sede
-  const cleanEntered = (nombreIngresado || '').trim();
-  const hasValidEnteredName = cleanEntered.length >= 3 && !/^\d+$/.test(cleanEntered.replace(/\s+/g, ''));
-
   if (isCedula && /^\d{6,10}$/.test(clean) && clean.length !== 9) {
     return {
       valid: true,
-      match: true,
-      officialName: hasValidEnteredName ? cleanEntered : undefined,
+      match: false,
+      verificationPending: true,
       message: '✓ Cédula de Ciudadanía en formato válido (pendiente de cotejo en sede)',
     };
   }
@@ -1020,8 +1034,8 @@ export async function executeIdentityVerification(
   if (isExtranjeria && /^\d{4,7}$/.test(clean)) {
     return {
       valid: true,
-      match: true,
-      officialName: hasValidEnteredName ? cleanEntered : undefined,
+      match: false,
+      verificationPending: true,
       message: '✓ Cédula de Extranjería en formato válido (requiere presentación de documento físico en sede)',
     };
   }
@@ -1029,8 +1043,8 @@ export async function executeIdentityVerification(
   if (isPasaporte && /^[a-zA-Z0-9]{5,15}$/.test(clean)) {
     return {
       valid: true,
-      match: true,
-      officialName: hasValidEnteredName ? cleanEntered : undefined,
+      match: false,
+      verificationPending: true,
       message: '✓ Pasaporte en formato válido (requiere presentación de documento físico en la cita)',
     };
   }
@@ -1038,8 +1052,8 @@ export async function executeIdentityVerification(
   if (isPpt && /^\d{5,10}$/.test(clean)) {
     return {
       valid: true,
-      match: true,
-      officialName: hasValidEnteredName ? cleanEntered : undefined,
+      match: false,
+      verificationPending: true,
       message: '✓ Permiso por Protección Temporal (PPT) en formato válido (pendiente de cotejo en sede)',
     };
   }
@@ -1047,8 +1061,8 @@ export async function executeIdentityVerification(
   if (isPep && /^[a-zA-Z0-9]{15}$/.test(clean)) {
     return {
       valid: true,
-      match: true,
-      officialName: hasValidEnteredName ? cleanEntered : undefined,
+      match: false,
+      verificationPending: true,
       message: '✓ Permiso Especial de Permanencia (PEP) en formato válido (pendiente de cotejo en sede)',
     };
   }
@@ -1059,6 +1073,35 @@ export async function executeIdentityVerification(
     error: 'No fue posible validar el documento en este momento. Por favor verifica los datos e intenta de nuevo.',
   };
 }
+
+async function verifyAgendaDocumentForUser(params: {
+  userId: number;
+  role: string;
+  tipoDocumento: string;
+  numeroDocumento: string;
+  nombreIngresado?: string;
+}) {
+  const result = await executeIdentityVerification(params.tipoDocumento, params.numeroDocumento, params.nombreIngresado);
+  const key = agendaDocumentKey(params.userId, params.tipoDocumento, params.numeroDocumento, result.officialName || params.nombreIngresado);
+  const verified = result.valid && result.match && result.officialName &&
+    checkIdentityTokens(params.nombreIngresado, result.officialName) && !result.hasAntecedentes;
+  if (verified) {
+    recentlyVerifiedAgendaDocuments.set(key, Date.now());
+  } else {
+    recentlyVerifiedAgendaDocuments.delete(key);
+  }
+  if (params.role === "admin" || !result.valid || result.verificationPending) return result;
+  if (!verified) {
+    return {
+      valid: true,
+      match: false,
+      verificationPending: true,
+      message: "Documento recibido. VECY revisará la identidad antes de confirmar la visita.",
+    };
+  }
+  return { valid: true, match: true, officialName: result.officialName, message: "Nombre cotejado con el documento." };
+}
+
 
 export const agendaRouter = router({
   getAll: adminProcedure
@@ -1176,15 +1219,15 @@ export const agendaRouter = router({
     };
   }),
 
-  startVerifyIdentity: publicProcedure
+  startVerifyIdentity: protectedProcedure
     .input(
       z.object({
-        tipoDocumento: z.string(),
-        numeroDocumento: z.string(),
-        nombreIngresado: z.string().optional(),
+        tipoDocumento: z.string().trim().max(60),
+        numeroDocumento: z.string().trim().max(40),
+        nombreIngresado: z.string().trim().max(160).optional(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const { tipoDocumento, numeroDocumento, nombreIngresado } = input;
       const cleanDoc = numeroDocumento.replace(/[^0-9a-zA-Z]/g, '');
 
@@ -1229,7 +1272,7 @@ export const agendaRouter = router({
         identityCache.has(cacheKey) ||
         identityCache.has(pgnCacheKey)
       ) {
-        const quickRes = await executeIdentityVerification(tipoDocumento, cleanDoc, nombreIngresado);
+        const quickRes = await verifyAgendaDocumentForUser({ ...input, numeroDocumento: cleanDoc, userId: ctx.user.id, role: ctx.user.role });
         return {
           status: 'completed' as const,
           result: quickRes,
@@ -1237,9 +1280,10 @@ export const agendaRouter = router({
       }
 
       // Crear Job asíncrono para evitar HTTP 504 en Vercel
-      const jobId = `job_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      const jobId = randomUUID();
       const job: IdentityJob = {
         id: jobId,
+        ownerUserId: ctx.user.id,
         status: 'processing',
         tipoDocumento,
         numeroDocumento: cleanDoc,
@@ -1249,7 +1293,7 @@ export const agendaRouter = router({
       identityJobs.set(jobId, job);
 
       // Disparar la verificación en background (sin await para responder en <100ms)
-      executeIdentityVerification(tipoDocumento, cleanDoc, nombreIngresado)
+      verifyAgendaDocumentForUser({ ...input, numeroDocumento: cleanDoc, userId: ctx.user.id, role: ctx.user.role })
         .then((result: any) => {
           const current = identityJobs.get(jobId);
           if (current) {
@@ -1276,11 +1320,11 @@ export const agendaRouter = router({
       };
     }),
 
-  checkVerifyIdentity: publicProcedure
+  checkVerifyIdentity: protectedProcedure
     .input(z.object({ jobId: z.string() }))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
       const job = identityJobs.get(input.jobId);
-      if (!job) {
+      if (!job || job.ownerUserId !== ctx.user.id) {
         return {
           status: 'error' as const,
           error: 'Consulta de identidad no encontrada o expirada. Por favor intente nuevamente.',
@@ -1292,16 +1336,16 @@ export const agendaRouter = router({
       };
     }),
 
-  verifyIdentity: publicProcedure
+  verifyIdentity: protectedProcedure
     .input(
       z.object({
-        tipoDocumento: z.string(),
-        numeroDocumento: z.string(),
-        nombreIngresado: z.string().optional(),
+        tipoDocumento: z.string().trim().max(60),
+        numeroDocumento: z.string().trim().max(40),
+        nombreIngresado: z.string().trim().max(160).optional(),
       })
     )
-    .mutation(async ({ input }) => {
-      return await executeIdentityVerification(input.tipoDocumento, input.numeroDocumento, input.nombreIngresado);
+    .mutation(async ({ input, ctx }) => {
+      return await verifyAgendaDocumentForUser({ ...input, userId: ctx.user.id, role: ctx.user.role });
     }),
 
   getMyRequests: protectedProcedure.query(({ ctx }) => {
@@ -1590,12 +1634,14 @@ export const agendaRouter = router({
           docNumber: input.solicitante_numero_documento,
           fullName: ctx.user.name || input.solicitante_nombre,
           deferVerification: input.bolsa_defer_requester_verification,
+          hasVerifiedIdentity: (recentlyVerifiedAgendaDocuments.get(agendaDocumentKey(ctx.user.id, input.solicitante_tipo_documento, input.solicitante_numero_documento, ctx.user.name || input.solicitante_nombre)) || 0) > Date.now() - 10 * 60 * 1000,
         });
         const cliDocEval = evaluateAgendaDocumentVerification({
           docType: input.interesado_tipo_documento,
           docNumber: input.interesado_documento,
           fullName: clientName,
           deferVerification: input.bolsa_defer_client_verification,
+          hasVerifiedIdentity: (recentlyVerifiedAgendaDocuments.get(agendaDocumentKey(ctx.user.id, input.interesado_tipo_documento, input.interesado_documento, clientName)) || 0) > Date.now() - 10 * 60 * 1000,
         });
 
         const preferredSchedules =

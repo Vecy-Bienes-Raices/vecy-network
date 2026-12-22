@@ -7,14 +7,17 @@
  *   3. Alertas consolidadas de MATCH (#M...) en tiempo real 24/7 con menciones azules y blindaje anti-bypass.
  *   4. Bienvenida automática por lotes cada 10 nuevos ingresos persistida en PostgreSQL.
  */
-import { and, desc, eq, or, sql } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { getDb } from "../../db";
 import { pendingSessions, properties, requirements } from "../../../drizzle/schema";
-import { VECY_OFFICIAL_GROUPS } from "../../../shared/const";
+import { resolveOfficialVecyGroupKey, VECY_OFFICIAL_GROUPS } from "../../../shared/const";
 import { buildBlueMentionTag, GroupParticipantLike } from "./groupModerationService";
 import { sanitizeMatchPublicText } from "./dmListingAndMatchService";
 import { hasStrongRealEstateListingSignals } from "./heuristics";
 import { getGreetingByTime } from "../whatsapp-utils";
+import { hasRecentGroup1Publication, recordGroup1MatchAudit, type Group1MatchStatus } from "./group1MatchAuditService";
+import { GROUP1_REQUIREMENT_GUIDE } from "./group1PublishingGuide";
 
 export const GROUP1_WELCOME_BATCH_SIZE = 10;
 export const GROUP1_WELCOME_SESSION_KEY = "group1_welcome_batch_v1";
@@ -59,12 +62,14 @@ export interface Group1MatchAlertPayload {
 export type Group1MatchAlertSender = (
   groupId: string,
   buildPayload: (groupParticipants?: GroupParticipantLike[]) => Group1MatchAlertPayload | null,
-) => Promise<void>;
+) => Promise<string | null>;
 
 let welcomeQueueState: string[] = [];
 let welcomeQueueHydrated = false;
 let matchAlertSender: Group1MatchAlertSender | null = null;
 const recentMatchAlertDispatchMap = new Map<string, number>();
+const group1AlertsInFlight = new Set<string>();
+const GROUP1_ALERT_STORAGE_PREFIX = "group1_match_alert:";
 
 function normalizeParticipantJid(raw: any): string {
   if (!raw) return "";
@@ -171,6 +176,10 @@ export function classifyGroup1DirectMentionIntent(text: string): Group1MentionIn
     return "MUTE_NOTIFICATIONS_HELP";
   }
 
+  if (/\bc[oó]mo\s+(?:publico|publicar|se\s+publica|subo|registro|registrar)\b/i.test(lower)) {
+    return "GROUP_RULES_AND_GUIDE";
+  }
+
   if (
     /\b(?:40\s*\/\s*20\s*\/\s*40|50\s*\/\s*50|80\s*\/\s*20|comisi[oó]n|comisiones|honorarios|colegaje|puntas?|porcentaje|alianza\s+con\s+vecy|inmuebles?\s+directos?\s+de\s+vecy|propiedad\s+directa)\b/i.test(
       lower,
@@ -188,7 +197,7 @@ export function classifyGroup1DirectMentionIntent(text: string): Group1MentionIn
   }
 
   if (
-    /\b(?:reglas|reglamento|c[oó]mo\s+funciona\s+(?:el\s+grupo|jania|esto)|c[oó]mo\s+publico|como\s+publico|c[oó]mo\s+subo|como\s+subo|qu[eé]\s+se\s+puede\s+publicar|15\s+d[ií]as|tiendas?\s+web|p[aá]gina\s+web|vecygroup|beneficios\s+del\s+grupo|permutas?|opci[oó]n\s+de\s+compra)\b/i.test(
+    /\b(?:reglas|reglamento|c[oó]mo\s+funciona\s+(?:el\s+grupo|jania|esto)|qu[eé]\s+se\s+puede\s+publicar|15\s+d[ií]as|tiendas?\s+web|p[aá]gina\s+web|vecygroup|beneficios\s+del\s+grupo|permutas?|opci[oó]n\s+de\s+compra)\b/i.test(
       lower,
     )
   ) {
@@ -269,7 +278,9 @@ export function buildGroup1DeterministicMentionReply(
       `📋 *GUÍA OFICIAL — ${VECY_OFFICIAL_GROUPS.grupo1.name}* 📋\n\n` +
       `Hola ${mentionText} 👋🏻, así funciona este grupo administrado *24/7 por JanIA*:\n\n` +
       `✅ *Qué sí puedes publicar:* Ofertas, Demandas, Permutas y Arriendos con opción de compra en Colombia (texto completo, flyers o videos acompañados de datos y condiciones).\n` +
-      `⏳ *Vigencia estricta de 15 días:* Todo sube automático a https://vecygroup.com/ofertas y https://vecygroup.com/demandas con stock real de máximo 15 días.\n` +
+      `⏳ Los avisos registrados pueden participar en el cotejo durante su vigencia. La publicación en las tiendas web depende de la ficha y de sus condiciones de publicación.\n` +
+      `\n${GROUP1_REQUIREMENT_GUIDE}\n\n` +
+      `Si hay un dato que no pude confirmar, podemos revisar la ficha paso a paso en mi chat privado o en la consola de VECY.\n\n` +
       `🎯 *Alertas de MATCH 24/7:* Si hay coincidencia ≥ 85%, te etiqueto con el código *#M...* para que escribas a *Eduardo o Jani (${OFFICIAL_BROKER_PHONE_DISPLAY})*.\n` +
       `🔎 *Buscador instantáneo:* Etiqueta a *@JanIA* y dime qué inmueble viste (zona, tipo o precio) para darte el código.\n` +
       `🤝 *Esquema:* *40/20/40* en alianzas y cruces colaborativos | *50/50* en propiedades directas propias de VECY.\n` +
@@ -524,7 +535,6 @@ export async function handleGroup1DirectMention(params: {
   };
 }
 
-const GROUP1_COUNTERPART_DEDUP_MS = 5 * 60 * 1000;
 const MAX_GROUP1_COUNTERPART_ALERTS_PER_INGEST = 3;
 
 function isPhoneTailMatch(a: string, b: string): boolean {
@@ -582,11 +592,133 @@ export function resolveGroupMemberMentionJid(
   return null;
 }
 
-function findCounterpartJidInGroup(
-  counterpartWhatsappId: string | null | undefined,
-  groupParticipants?: GroupParticipantLike[],
-): string | null {
-  return resolveGroupMemberMentionJid(counterpartWhatsappId, groupParticipants);
+function formatPropertyTypeLabelForGroup1(rawType?: string | null): string {
+  const key = String(rawType || "").toLowerCase().trim();
+  const map: Record<string, string> = {
+    apartment: "Apartamento",
+    house: "Casa",
+    warehouse: "Bodega",
+    office: "Oficina",
+    commercial: "Local comercial",
+    consultorio: "Consultorio",
+    land: "Lote / Terreno",
+    parking: "Parqueadero individual",
+    commercial_parking: "Parqueadero comercial",
+    farm: "Finca",
+    building: "Edificio",
+    hotel: "Hotel / Hostal",
+    loft: "Apartaestudio / Loft",
+    cabin: "Cabaña",
+    villa: "Villa",
+  };
+  return map[key] || "";
+}
+
+function formatTransactionLabelForGroup1(rawTx?: string | null): string {
+  const key = String(rawTx || "").toLowerCase().trim();
+  const map: Record<string, string> = {
+    venta: "Venta",
+    arriendo: "Arriendo",
+    venta_o_arriendo: "Venta o Arriendo",
+    venta_permuta: "Venta / Permuta",
+    permuta: "Permuta",
+    arriendo_con_opcion_de_compra: "Arriendo con opción de compra",
+    arriendo_temporal: "Arriendo temporal",
+    aporte: "Aporte",
+  };
+  return map[key] || "";
+}
+
+/**
+ * Construye los chips seguros de características coincidentes ("en verde" de la tabla de cotejo)
+ * para dar transparencia y confianza al miembro del Grupo 1 sin filtrar jamás teléfonos, nombres,
+ * inmobiliarias, edificios ni grupos externos (Doctrina Eduardo v34.92).
+ */
+export function buildGroup1MatchedCriteriaChips(params: {
+  offerLike?: any;
+  demandLike?: any;
+  positives?: string[];
+}): string[] {
+  const offer = params.offerLike || {};
+  const demand = params.demandLike || {};
+  const positives = Array.isArray(params.positives) ? params.positives : [];
+  const chips: string[] = [];
+  const seen = new Set<string>();
+
+  const pushChip = (label: string) => {
+    const clean = sanitizePublicSnippet(label, 42);
+    if (!clean) return;
+    if (/(?:\d{7,}|@|https?:\/\/|wa\.me|tel[eé]fono|contacto|whatsapp|inmobiliaria|asesor|grupo)/i.test(clean)) return;
+    const norm = clean.toLowerCase();
+    if (seen.has(norm)) return;
+    seen.add(norm);
+    chips.push(clean);
+  };
+
+  // 1. Tipo de inmueble y tipo de negocio
+  const propTypeLabel = formatPropertyTypeLabelForGroup1(
+    offer.propertyType || demand.tipoInmuebleDeseado || demand.propertyType,
+  );
+  if (propTypeLabel) pushChip(`Tipo: ${propTypeLabel}`);
+
+  const txLabel = formatTransactionLabelForGroup1(
+    demand.tipoNegocioDeseado || offer.transactionType || demand.transactionType,
+  );
+  if (txLabel) pushChip(`Negocio: ${txLabel}`);
+
+  // 2. Área, habitaciones, baños, parqueaderos y estrato coincidentes
+  const offerArea = Number(offer.areaTotal || offer.areaConstruida || 0);
+  const demandArea = Number(demand.areaMin || 0);
+  if (offerArea > 0 && (demandArea <= 0 || offerArea >= demandArea)) {
+    pushChip(`Área: ${Math.round(offerArea)} m²`);
+  } else if (demandArea > 0) {
+    pushChip(`Área ≥ ${Math.round(demandArea)} m²`);
+  }
+
+  const offerBeds = Number(offer.bedrooms || 0);
+  const demandBeds = Number(demand.habitacionesMin || 0);
+  if (offerBeds > 0 && (demandBeds <= 0 || offerBeds === demandBeds)) {
+    pushChip(`${offerBeds} ${offerBeds === 1 ? "habitación" : "habitaciones"}`);
+  } else if (demandBeds > 0) {
+    pushChip(`${demandBeds} ${demandBeds === 1 ? "habitación" : "habitaciones"}`);
+  }
+
+  const offerBaths = Number(offer.bathrooms || 0);
+  const demandBaths = Number(demand.banosMin || 0);
+  if (offerBaths > 0 && (demandBaths <= 0 || offerBaths >= demandBaths)) {
+    pushChip(`${offerBaths} ${offerBaths === 1 ? "baño" : "baños"}`);
+  } else if (demandBaths > 0) {
+    pushChip(`${demandBaths} ${demandBaths === 1 ? "baño" : "baños"}`);
+  }
+
+  const offerGarages = Number(offer.garages || 0);
+  const demandGarages = Number(demand.parqueaderosMin || demand.garajesMin || 0);
+  if (offerGarages > 0 && (demandGarages <= 0 || offerGarages >= demandGarages)) {
+    pushChip(`${offerGarages} ${offerGarages === 1 ? "garaje" : "garajes"}`);
+  } else if (demandGarages > 0) {
+    pushChip(`${demandGarages} ${demandGarages === 1 ? "garaje" : "garajes"}`);
+  }
+
+  const offerStratum = Number(offer.stratum || 0);
+  const demandStratum = Number(demand.estratoDeseado || demand.stratum || 0);
+  if (offerStratum > 0 && demandStratum > 0 && offerStratum === demandStratum) {
+    pushChip(`Estrato ${offerStratum}`);
+  }
+
+  // 3. Señales adicionales "en verde" reportadas por el motor de cotejo (sin texto crudo libre)
+  const joinedPos = positives.join(" | ").toLowerCase();
+  if (/\b(?:antig[uü]edad|estrenar|modern[oa])\b/.test(joinedPos)) pushChip("Antigüedad / Estado");
+  if (/\bvista\s+exterior\b/.test(joinedPos)) pushChip("Vista exterior");
+  if (/\b(?:balc[oó]n|terraza)\b/.test(joinedPos)) pushChip("Balcón / Terraza");
+  if (/\bcocina\s+(?:abierta|integral|isla|americana)\b/.test(joinedPos)) pushChip("Cocina");
+  if (/\bestudio\b/.test(joinedPos)) pushChip("Estudio");
+  if (/\bchimenea\b/.test(joinedPos)) pushChip("Chimenea");
+  if (/\blavander[ií]a\b/.test(joinedPos)) pushChip("Lavandería");
+  if (/\bascensor\b/.test(joinedPos)) pushChip("Ascensor");
+  if (/\bdep[oó]sito\b/.test(joinedPos)) pushChip("Depósito");
+  if (/\bpiso\b/.test(joinedPos)) pushChip("Piso / Nivel");
+
+  return chips.slice(0, 12);
 }
 
 /**
@@ -618,11 +750,10 @@ export function buildGroup1MatchAlertPayload(params: {
   }
 
   const mentions: string[] = [];
-  const resolvedPublisherJid =
-    resolveGroupMemberMentionJid(params.publisherJid, params.groupParticipants) ||
-    normalizeParticipantJid(params.publisherJid) ||
-    params.publisherJid;
-  const pubTag = buildBlueMentionTag(resolvedPublisherJid, params.publisherName);
+  const resolvedPublisherJid = resolveGroupMemberMentionJid(params.publisherJid, params.groupParticipants) ||
+    normalizeParticipantJid(params.publisherJid);
+  if (!resolvedPublisherJid || isBotCoreJid(resolvedPublisherJid)) return null;
+  const pubTag = buildBlueMentionTag(resolvedPublisherJid, sanitizePublicSnippet(params.publisherName, 45));
   if (pubTag.mentionJid) mentions.push(pubTag.mentionJid);
 
   const matchCodes: string[] = [];
@@ -635,21 +766,25 @@ export function buildGroup1MatchAlertPayload(params: {
     const zone = sanitizePublicSnippet(
       m.zonaDeseada || m.zone || m.ciudadDeseada || m.city || params.savedRecord?.zone || params.savedRecord?.zonaDeseada || "Colombia",
       45,
-    );
+    ) || "Colombia";
     const priceVal = params.isProperty ? m.presupuestoMax || m.price : m.price || m.rentPrice;
     const priceLabel = formatCopLabel(priceVal);
-    const itemTitle = sanitizePublicSnippet(m.name || m.rawText || m.description, 85) || "Cruce compatible";
 
-    const counterpartGroupJid = findCounterpartJidInGroup(m.idUsuarioWhatsapp, params.groupParticipants);
-    let counterpartMentionSuffix = "";
-    if (counterpartGroupJid && !sameMemberIdentity(counterpartGroupJid, pubTag.mentionJid)) {
-      // Doctrina anti-bypass: jamás exponer dígitos telefónicos ni @mención de la contraparte en texto visible del grupo.
-      counterpartMentionSuffix = " · 🔒 Contraparte verificada en Red VECY";
-    }
+    // Doctrina anti-bypass y privacidad (v34.82 + v34.92):
+    // En alertas públicas del Grupo 1 JAMÁS se expone el título/texto crudo, contacto, asesor ni origen
+    // (interno o externo) de la contraparte; únicamente código #M..., % afinidad, zona, precio y los
+    // campos técnicos coincidentes ("en verde" de la tabla de cotejo).
+    const chips = buildGroup1MatchedCriteriaChips({
+      offerLike: params.isProperty ? params.savedRecord : m,
+      demandLike: params.isProperty ? m : params.savedRecord,
+      positives: Array.isArray(m?.matchedPositives) ? m.matchedPositives : undefined,
+    });
+    const criteriaLine = chips.length > 0 ? `\n  ✅ *Coincide en:* ${chips.join(" · ")}` : "";
 
     matchLines.push(
-      `• *${code}* (${score}% afinidad) — ${itemTitle}\n` +
-      `  📍 ${zone} · 💰 ${priceLabel}${counterpartMentionSuffix}`,
+      `• *${code}* (${score}% afinidad)\n` +
+      `  📍 ${zone} · 💰 ${priceLabel} · 🔒 Contraparte verificada en Red VECY` +
+      criteriaLine,
     );
   }
 
@@ -681,6 +816,89 @@ function recordDedupKey(key: string): void {
   recentMatchAlertDispatchMap.set(key, Date.now());
 }
 
+async function getPendingAlertKeys(keys: string[]): Promise<Set<string>> {
+  const freshKeys = new Set(keys.filter(key => !recentMatchAlertDispatchMap.has(key)));
+  if (freshKeys.size === 0 || process.env.NODE_ENV === "test") return freshKeys;
+  const db = await getDb();
+  if (!db) throw new Error("No se pudo comprobar el historial de alertas del Grupo 1");
+  const rows = await db.select({ jid: pendingSessions.jid })
+    .from(pendingSessions)
+    .where(inArray(pendingSessions.jid, [...freshKeys].map(key => GROUP1_ALERT_STORAGE_PREFIX + key)));
+  for (const row of rows) freshKeys.delete(row.jid.slice(GROUP1_ALERT_STORAGE_PREFIX.length));
+  return freshKeys;
+}
+
+async function recordConfirmedAlert(keys: string[], messageId: string): Promise<void> {
+  for (const key of keys) recordDedupKey(key);
+  if (keys.length === 0 || process.env.NODE_ENV === "test") return;
+  try {
+    const db = await getDb();
+    if (!db) throw new Error("PostgreSQL no disponible");
+    const updatedAt = new Date();
+    for (const key of keys) {
+      const sessionData = { messageId };
+      await db.insert(pendingSessions).values({ jid: GROUP1_ALERT_STORAGE_PREFIX + key, sessionData, updatedAt })
+        .onConflictDoUpdate({ target: pendingSessions.jid, set: { sessionData, updatedAt } });
+    }
+  } catch (error) {
+    console.warn("[Grupo 1] Alerta confirmada, recibo pendiente de persistir:", error);
+  }
+}
+
+function getAlertMatchKeys(payload: Group1MatchAlertPayload) {
+  return payload.matchCodes.map(code => `counterpart:match:${code.slice(2)}`);
+}
+
+function eligibleAlertMatches(matches: any[]) {
+  const byId = new Map<number, any>();
+  for (const match of matches) {
+    const id = Number(match?.matchId);
+    if (!Number.isSafeInteger(id) || id <= 0 || !(Number(match?.score) >= 85)) continue;
+    if (!byId.has(id) || Number(match.score) > Number(byId.get(id)?.score)) byId.set(id, match);
+  }
+  return [...byId.values()].sort((a, b) => Number(b.score) - Number(a.score));
+}
+
+type MatchBatchResult = { status: Group1MatchStatus; matchIds: number[]; messageId?: string };
+
+async function sendGroup1MatchBatch(
+  groupId: string,
+  matches: any[],
+  build: (selected: any[], participants?: GroupParticipantLike[]) => Group1MatchAlertPayload | null,
+): Promise<MatchBatchResult> {
+  const sender = matchAlertSender;
+  const allIds = matches.map(match => Number(match.matchId));
+  if (allIds.length === 0) return { status: "no_match", matchIds: [] };
+  if (!sender) return { status: "unavailable", matchIds: allIds };
+  const pairKey = (match: any) => `counterpart:match:${match.matchId}`;
+  let reservedKeys: string[] = [];
+  try {
+    const unsent = await getPendingAlertKeys(matches.map(pairKey));
+    if (unsent.size === 0) return { status: "duplicate", matchIds: allIds };
+    const unconfirmed = matches.filter(match => unsent.has(pairKey(match)) && !recentMatchAlertDispatchMap.has(pairKey(match)));
+    if (unconfirmed.length === 0) return { status: "duplicate", matchIds: allIds };
+    const selected = unconfirmed.filter(match => !group1AlertsInFlight.has(pairKey(match))).slice(0, 5);
+    if (selected.length === 0) return { status: "in_progress", matchIds: allIds };
+    reservedKeys = selected.map(pairKey);
+    for (const key of reservedKeys) group1AlertsInFlight.add(key);
+    const decision: { payload: Group1MatchAlertPayload | null; built: boolean } = { payload: null, built: false };
+    const messageId = await sender(groupId, participants => {
+      decision.built = true;
+      decision.payload = build(selected, participants);
+      return decision.payload;
+    });
+    if (!decision.payload || !messageId) {
+      return { status: decision.built && !decision.payload ? "no_recipient" : "failed", matchIds: selected.map(match => Number(match.matchId)) };
+    }
+    await recordConfirmedAlert(getAlertMatchKeys(decision.payload), messageId);
+    return { status: "sent", matchIds: decision.payload.matchCodes.map(code => Number(code.slice(2))), messageId };
+  } catch {
+    return { status: "failed", matchIds: allIds };
+  } finally {
+    for (const key of reservedKeys) group1AlertsInFlight.delete(key);
+  }
+}
+
 export function registerGroup1MatchAlertSender(sender: Group1MatchAlertSender | null): void {
   matchAlertSender = sender;
 }
@@ -694,34 +912,14 @@ export async function dispatchGroup1MatchAlertIfEligible(params: {
   publisherName?: string;
   groupParticipants?: GroupParticipantLike[];
 }): Promise<boolean> {
-  if (!matchAlertSender) return false;
-  if (!params.savedRecord?.id || !Array.isArray(params.matches) || params.matches.length === 0) {
-    return false;
-  }
-
-  const dedupKey = `${params.isProperty ? "prop" : "req"}:${params.savedRecord.id}`;
-  const lastSent = recentMatchAlertDispatchMap.get(dedupKey) || 0;
-  if (lastSent > 0 && Date.now() - lastSent < 60_000) {
-    return false;
-  }
-
-  const preflight = buildGroup1MatchAlertPayload(params);
-  if (!preflight) return false;
-
-  recordDedupKey(dedupKey);
-  for (const m of params.matches) {
-    if (Number(m?.score || 0) >= 85 && m?.matchId) {
-      recordDedupKey(`counterpart:match:${m.matchId}`);
-    }
-  }
-
-  await matchAlertSender(params.groupId, (groupParticipants) =>
-    buildGroup1MatchAlertPayload({
-      ...params,
-      groupParticipants: groupParticipants ?? params.groupParticipants,
-    }),
-  );
-  return true;
+  if (!params.savedRecord?.id) return false;
+  const result = await sendGroup1MatchBatch(params.groupId, eligibleAlertMatches(params.matches), (matches, participants) =>
+    buildGroup1MatchAlertPayload({ ...params, matches, groupParticipants: participants ?? params.groupParticipants }));
+  await recordGroup1MatchAudit({
+    listingId: params.savedRecord.id, kind: params.isProperty ? "offer" : "requirement", source: "group1",
+    status: result.status, matchIds: result.matchIds, sentCount: result.status === "sent" ? 1 : 0,
+  });
+  return result.status === "sent";
 }
 
 /**
@@ -789,11 +987,6 @@ export function buildGroup1CounterpartMatchAlertPayload(params: {
     ? params.incomingRecord?.price || params.incomingRecord?.rentPrice
     : params.incomingRecord?.presupuestoMax || params.incomingRecord?.price;
   const incomingPriceLabel = formatCopLabel(incomingPriceVal);
-  const incomingTitle =
-    sanitizePublicSnippet(
-      params.incomingRecord?.name || params.incomingRecord?.rawText || params.incomingRecord?.description,
-      85,
-    ) || "Oportunidad compatible";
 
   const matchCodes: string[] = [];
   const matchLines: string[] = [];
@@ -801,9 +994,19 @@ export function buildGroup1CounterpartMatchAlertPayload(params: {
     const code = `#M${m.matchId}`;
     matchCodes.push(code);
     const score = Math.round(Number(m.score || 85));
+    // Plantilla unificada anti-bypass (v34.92): muestra código, %, zona, precio y campos en verde
+    // coincidentes del cotejo sin exponer nunca título crudo, contacto, edificio ni grupo de la contraparte.
+    const chips = buildGroup1MatchedCriteriaChips({
+      offerLike: params.isIncomingProperty ? params.incomingRecord : m,
+      demandLike: params.isIncomingProperty ? m : params.incomingRecord,
+      positives: Array.isArray(m?.matchedPositives) ? m.matchedPositives : undefined,
+    });
+    const criteriaLine = chips.length > 0 ? `\n  ✅ *Coincide en:* ${chips.join(" · ")}` : "";
+
     matchLines.push(
-      `• *${code}* (${score}% afinidad) — ${incomingTitle}\n` +
-      `  📍 ${incomingZone} · 💰 ${incomingPriceLabel} · 🔒 Contraparte verificada en Red VECY`,
+      `• *${code}* (${score}% afinidad)\n` +
+      `  📍 ${incomingZone} · 💰 ${incomingPriceLabel} · 🔒 Contraparte verificada en Red VECY` +
+      criteriaLine,
     );
   }
 
@@ -825,8 +1028,8 @@ export function buildGroup1CounterpartMatchAlertPayload(params: {
 }
 
 /**
- * Despacha alertas bidireccionales al Grupo 1 (máx. 3 por ingreso) cuando una publicación externa/DM/Web
- * cruza ≥ 85 % con ofertas/demandas vigentes de miembros del Grupo 1.
+ * Da prioridad al autor de una ficha antes publicada en el Grupo 1. Conserva el aviso
+ * a la contraparte cuando ella pertenece al grupo. Cada código se anuncia una vez.
  */
 export async function dispatchGroup1CounterpartMatchAlertsIfEligible(params: {
   isIncomingProperty: boolean;
@@ -834,19 +1037,65 @@ export async function dispatchGroup1CounterpartMatchAlertsIfEligible(params: {
   matches: any[];
   groupId?: string;
 }): Promise<number> {
-  if (!matchAlertSender) return 0;
-  if (!params.incomingRecord?.id || !Array.isArray(params.matches) || params.matches.length === 0) {
+  const { incomingRecord, isIncomingProperty } = params;
+  if (!incomingRecord?.id || resolveOfficialVecyGroupKey(incomingRecord.origenId) === "grupo1") return 0;
+  const matches = eligibleAlertMatches(params.matches);
+  if (matches.length === 0) {
+    if (Number(incomingRecord.republicacionesCount) > 0 && await hasRecentGroup1Publication(isIncomingProperty, incomingRecord)) {
+      await recordGroup1MatchAudit({
+        listingId: incomingRecord.id, kind: isIncomingProperty ? "offer" : "requirement", source: "external",
+        status: "no_match", matchIds: [], sentCount: 0,
+      });
+    }
     return 0;
   }
-  // Candado anti-bypass: las publicaciones del Grupo 1 usan exclusivamente la alerta única al publicador.
-  if (params.incomingRecord?.origenId === VECY_OFFICIAL_GROUPS.grupo1.id) {
-    return 0;
+  const matchIds = matches.map(match => Number(match.matchId));
+  const idHash = createHash("sha256").update([...matchIds].sort((a, b) => a - b).join(",")).digest("hex");
+  const eventKey = `event:${isIncomingProperty ? "offer" : "requirement"}:${incomingRecord.id}:${idHash}`;
+  if (group1AlertsInFlight.has(eventKey)) return 0;
+  group1AlertsInFlight.add(eventKey);
+  try {
+    if (!(await getPendingAlertKeys([eventKey])).has(eventKey)) {
+      await recordGroup1MatchAudit({
+        listingId: incomingRecord.id, kind: isIncomingProperty ? "offer" : "requirement", source: "external",
+        status: "duplicate", sentCount: 0, matchIds,
+      });
+      return 0;
+    }
+    return await dispatchExternalMatchBatches(params, matches, eventKey);
+  } finally {
+    group1AlertsInFlight.delete(eventKey);
   }
+}
 
-  const incomingDedupKey = `counterpart:incoming:${params.isIncomingProperty ? "prop" : "req"}:${params.incomingRecord.id}`;
-  const lastIncomingSent = recentMatchAlertDispatchMap.get(incomingDedupKey) || 0;
-  if (lastIncomingSent > 0 && Date.now() - lastIncomingSent < GROUP1_COUNTERPART_DEDUP_MS) {
-    return 0;
+async function dispatchExternalMatchBatches(
+  params: { isIncomingProperty: boolean; incomingRecord: any; groupId?: string },
+  matches: any[],
+  eventKey: string,
+): Promise<number> {
+  const { incomingRecord, isIncomingProperty } = params;
+  const targetGroupId = params.groupId || process.env.WHATSAPP_GROUP_ID || VECY_OFFICIAL_GROUPS.grupo1.id;
+  const outcomes: MatchBatchResult[] = [];
+  let sentCount = 0;
+
+  try {
+    if (incomingRecord.idUsuarioWhatsapp && await hasRecentGroup1Publication(isIncomingProperty, incomingRecord)) {
+      const ownerResult = await sendGroup1MatchBatch(targetGroupId, matches, (selected, participants) => {
+        const member = resolveGroupMemberMentionJid(incomingRecord.idUsuarioWhatsapp, participants);
+        if (!member) return null;
+        return buildGroup1MatchAlertPayload({
+          isProperty: isIncomingProperty,
+          savedRecord: incomingRecord,
+          matches: selected,
+          publisherJid: member,
+          groupParticipants: participants,
+        });
+      });
+      outcomes.push(ownerResult);
+      if (ownerResult.status === "sent") sentCount++;
+    }
+  } catch {
+    outcomes.push({ status: "failed", matchIds: matches.map(match => Number(match.matchId)) });
   }
 
   const groupedByMember = new Map<
@@ -854,9 +1103,9 @@ export async function dispatchGroup1CounterpartMatchAlertsIfEligible(params: {
     { memberWhatsappId: string; memberFallbackName?: string; maxScore: number; matches: any[] }
   >();
 
-  for (const m of params.matches) {
-    const score = Number(m?.score || 0);
-    if (score < 85 || !m?.matchId || !m?.idUsuarioWhatsapp) continue;
+  for (const m of matches) {
+    const score = Number(m.score);
+    if (!m.idUsuarioWhatsapp) continue;
     const rawWa = String(m.idUsuarioWhatsapp).trim();
     if (!rawWa || isBotCoreJid(rawWa)) continue;
     if (sameMemberIdentity(rawWa, params.incomingRecord?.idUsuarioWhatsapp)) continue;
@@ -878,50 +1127,29 @@ export async function dispatchGroup1CounterpartMatchAlertsIfEligible(params: {
     }
   }
 
-  if (groupedByMember.size === 0) return 0;
-
   const orderedGroups = Array.from(groupedByMember.values()).sort((a, b) => b.maxScore - a.maxScore);
-  const targetGroupId = params.groupId || VECY_OFFICIAL_GROUPS.grupo1.id;
-  const now = Date.now();
-  let sentCount = 0;
-
   for (const group of orderedGroups) {
     if (sentCount >= MAX_GROUP1_COUNTERPART_ALERTS_PER_INGEST) break;
-
-    const sortedMatches = [...group.matches].sort((a, b) => Number(b?.score || 0) - Number(a?.score || 0));
-    const freshMatches = sortedMatches.filter((m) => {
-      const last = recentMatchAlertDispatchMap.get(`counterpart:match:${m.matchId}`) || 0;
-      return last === 0 || now - last >= GROUP1_COUNTERPART_DEDUP_MS;
-    });
-    if (freshMatches.length === 0) continue;
-
-    let dispatchedForMember = false;
-    await matchAlertSender(targetGroupId, (groupParticipants) => {
-      const built = buildGroup1CounterpartMatchAlertPayload({
-        isIncomingProperty: params.isIncomingProperty,
-        incomingRecord: params.incomingRecord,
-        memberRecordMatches: freshMatches,
-        memberWhatsappId: group.memberWhatsappId,
-        memberFallbackName: group.memberFallbackName,
-        groupParticipants,
-      });
-      if (!built) return null;
-      dispatchedForMember = true;
-      for (const m of freshMatches) {
-        recordDedupKey(`counterpart:match:${m.matchId}`);
-      }
-      return built;
-    });
-
-    if (dispatchedForMember) {
-      sentCount++;
-    }
+    const result = await sendGroup1MatchBatch(targetGroupId, group.matches, (selected, groupParticipants) =>
+      buildGroup1CounterpartMatchAlertPayload({
+        isIncomingProperty, incomingRecord, memberRecordMatches: selected,
+        memberWhatsappId: group.memberWhatsappId, memberFallbackName: group.memberFallbackName, groupParticipants,
+      }));
+    outcomes.push(result);
+    if (result.status === "sent") sentCount++;
   }
-
-  if (sentCount > 0) {
-    recordDedupKey(incomingDedupKey);
+  const failure = outcomes.find(result => result.status === "failed" || result.status === "unavailable");
+  const confirmed = outcomes.find(result => result.messageId);
+  if (confirmed?.messageId && sentCount >= MAX_GROUP1_COUNTERPART_ALERTS_PER_INGEST && !failure) {
+    await recordConfirmedAlert([eventKey], confirmed.messageId);
   }
-
+  const status = sentCount > 0 ? (failure ? "partial" : "sent") : failure?.status ??
+    outcomes.find(result => result.status === "in_progress" || result.status === "duplicate")?.status ?? "no_recipient";
+  await recordGroup1MatchAudit({
+    listingId: incomingRecord.id, kind: isIncomingProperty ? "offer" : "requirement", source: "external",
+    status, sentCount, matchIds: outcomes.length ? outcomes.filter(result => result.status === status ||
+      result.status === "sent" || result === failure).flatMap(result => result.matchIds) : matches.map(match => Number(match.matchId)),
+  });
   return sentCount;
 }
 
@@ -1102,4 +1330,5 @@ export function resetGroup1CommunityStateForTests(): void {
   welcomeQueueHydrated = false;
   matchAlertSender = null;
   recentMatchAlertDispatchMap.clear();
+  group1AlertsInFlight.clear();
 }

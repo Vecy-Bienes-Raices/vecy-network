@@ -1,10 +1,12 @@
-import { getPropertyRefCityPrefix } from "./colombiaCatalog";
+import { COMMERCIAL_PARKING_LABEL, getParkingPropertyType, getPropertyRefCityPrefix, PARKING_PROPERTY_LABEL } from "./colombiaCatalog";
 
 export type FichaCategoryKey =
   | "apartment"
   | "house"
   | "warehouse"
   | "land"
+  | "parking"
+  | "commercial_parking"
   | "farm"
   | "office"
   | "commercial"
@@ -89,6 +91,8 @@ export function resolveFichaCategory(
   const base = normStr(propertyType);
   const combined = `${exact} ${base}`.trim();
 
+  const parkingType = getParkingPropertyType(base) || getParkingPropertyType(exact);
+  if (parkingType) return parkingType;
   if (/\b(lote|terreno|land)\b/.test(combined)) return "land";
   if (/\b(bodega|warehouse|galpon|nave)\b/.test(combined)) return "warehouse";
   if (/\b(oficina|office|consultorio)\b/.test(combined)) return "office";
@@ -148,6 +152,30 @@ const CATEGORY_CONFIGS: Record<FichaCategoryKey, FichaCategoryConfig> = {
     descriptionTitle: "Potencial Urbanístico y Descripción del Terreno",
     showAdminFee: false,
     accentGradient: "linear-gradient(135deg, #365314 0%, #14532d 60%, #052e16 100%)",
+  },
+  parking: {
+    key: "parking",
+    label: PARKING_PROPERTY_LABEL,
+    badgeText: PARKING_PROPERTY_LABEL,
+    badgeEmoji: "🚗",
+    specsTitle: "Datos del parqueadero",
+    internalTitle: "Medidas y condiciones del cupo",
+    externalTitle: "Acceso y seguridad",
+    descriptionTitle: "Descripción del parqueadero",
+    showAdminFee: true,
+    accentGradient: "linear-gradient(135deg, #334155 0%, #1e293b 60%, #0f172a 100%)",
+  },
+  commercial_parking: {
+    key: "commercial_parking",
+    label: COMMERCIAL_PARKING_LABEL,
+    badgeText: COMMERCIAL_PARKING_LABEL,
+    badgeEmoji: "🚛",
+    specsTitle: "Capacidad y condiciones del parqueadero",
+    internalTitle: "Espacios y tipos de vehículos",
+    externalTitle: "Accesos y seguridad",
+    descriptionTitle: "Descripción del activo comercial",
+    showAdminFee: true,
+    accentGradient: "linear-gradient(135deg, #334155 0%, #1e293b 60%, #0f172a 100%)",
   },
   farm: {
     key: "farm",
@@ -323,7 +351,8 @@ export function buildCategorySpecs(property: any): FichaSpecItem[] {
 
   // Área siempre primera
   if (areaTotal > 0) {
-    pushIf("areaTotal", category === "land" || category === "farm" ? "Área del Terreno" : "Área Construida", `${areaTotal.toLocaleString("es-CO")} m²`, "📐");
+    const areaLabel = category === "parking" ? "Área del cupo" : category === "land" || category === "farm" ? "Área del Terreno" : "Área Construida";
+    pushIf("areaTotal", areaLabel, `${areaTotal.toLocaleString("es-CO")} m²`, "📐");
   }
   if (areaPrivate > 0 && areaPrivate !== areaTotal && category !== "land") {
     pushIf("areaPrivate", "Área Privada", `${areaPrivate.toLocaleString("es-CO")} m²`, "📏");
@@ -366,6 +395,10 @@ export function buildCategorySpecs(property: any): FichaSpecItem[] {
     const usage = readDetail(property, "usage", "usoSuelo");
     if (usage) pushIf("usage", "Uso Permitido", String(usage), "🏭");
     if (hasPositiveNum(yearBuilt)) pushIf("yearBuilt", "Año Construcción", String(yearBuilt), "🏗️");
+    if (adminFee > 0) pushIf("adminFee", "Administración", `$${adminFee.toLocaleString("es-CO")} COP`, "💵");
+  } else if (getParkingPropertyType(category)) {
+    if (hasPositiveNum(garages)) pushIf("garages", "Cupos", String(garages), "🚗");
+    if (floorVal) pushIf("floor", "Nivel", String(floorVal), "🏢");
     if (adminFee > 0) pushIf("adminFee", "Administración", `$${adminFee.toLocaleString("es-CO")} COP`, "💵");
   } else if (category === "land") {
     const usage = readDetail(property, "usage", "usoSuelo");
@@ -455,6 +488,14 @@ export function buildCardSummaryMetrics(property: any): CardKpiMetric[] {
   const txLabel = formatTransactionLabel(property?.transactionType);
 
   switch (category) {
+    case "parking":
+    case "commercial_parking":
+      return [
+        { label: "Área", value: areaLabel },
+        { label: "Cupos", value: garages },
+        { label: "Nivel", value: String(floorVal || "-") },
+        { label: "Negocio", value: txLabel },
+      ];
     case "land": {
       const usage = readDetail(property, "usage", "usoSuelo");
       const stratum = property?.stratum ?? readDetail(property, "estrato");

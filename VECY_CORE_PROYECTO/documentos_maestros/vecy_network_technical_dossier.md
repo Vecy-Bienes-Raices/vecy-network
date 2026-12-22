@@ -330,6 +330,26 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
+### v34.92 — Despliegue Controlado a Producción: Piso Estricto `90 %`, Campos en Verde en Alertas Grupo 1 y Migraciones `0020` + `0021`
+
+- `shared/colombianRealEstateParser.ts` y `server/_core/matching.ts`: restablece el piso financiero estricto del `90 %` para todos los tipos de inmueble (incluido `parking`) por decisión expresa de Eduardo para el lanzamiento, conservando el mínimo comercial de `$5M` en `parking` y dejando recordatorio a ~15 días (enero 2027) para evaluar la regla futura de "Ganga / Oferta". Inyecta `matchedPositives` en `validMatches`.
+- `server/_core/jania/group1CommunityService.ts`: agrega `buildGroup1MatchedCriteriaChips()` y añade la línea `✅ *Coincide en:* ...` con los campos técnicos en verde del cotejo (Tipo, Negocio, Área, Hab, Baños, Garajes, Estrato, Vista/Antigüedad/etc.) en `buildGroup1MatchAlertPayload()` y `buildGroup1CounterpartMatchAlertPayload()`, con filtro anti-bypass que impide filtrar contactos, títulos crudos, edificios o grupos externos.
+- Producción Contabo + GitHub `main`: backup `pg_dump -Fc`, ejecución de `0020_parking_property_type.sql` y `0021_rls_public_tables_hardening.sql` en `vecy_network`, merge a `main` y despliegue verificado (`VECY_VERSION = "v34.92"`, `package.json = "34.92.0"`).
+
+### v34.91 — Prioridad 2 RLS (`0021`), Presupuesto en Parqueaderos, Privacidad Unificada Grupo 1 y Plan de Despliegue Controlado
+
+- `shared/colombianRealEstateParser.ts`, `server/_core/matching.ts`, `server/_core/jania/parsers.ts`, `client/src/components/admin/AdminMatches.tsx`: introduce `isIndividualParkingBudgetType()` y parámetro opcional `propertyType` en `checkFinancialSegmentCoherence()`; en cupos individuales `parking` sin `presupuestoMin` el presupuesto actúa como tope máximo (piso anti-error `50 %`, umbral de venta `$5M`, puntaje completo `15/15`), preservando el rango explícito y la Doctrina `v31.107` (piso `90 %`) para vivienda, comercial y `commercial_parking`.
+- `server/_core/jania/group1CommunityService.ts`: unifica `buildGroup1MatchAlertPayload()` y `buildGroup1CounterpartMatchAlertPayload()` retirando títulos/extractos crudos de la contraparte (`itemTitle`/`incomingTitle`) y aplicando sello uniforme `🔒 Contraparte verificada en Red VECY` en los 3 sentidos de cruce.
+- `drizzle/0021_rls_public_tables_hardening.sql` y `drizzle/meta/_journal.json`: habilita `ENABLE ROW LEVEL SECURITY` en las 48 tablas de aplicación de `public` (excluye tablas de sistema PostGIS), purga políticas legacy abiertas sobre `{public}` y define aislamiento para roles Supabase (`service_role` total, `profiles` propia con `id = auth.uid()`, deny-by-default en el resto); ensayada x2 junto con `0020` sobre clon aislado de PostgreSQL 17.11 (`48/48` tablas blindadas, `0` políticas legacy, `0` filas visibles para rol no-superusuario).
+- `server/__tests__/parkingBudgetGroup1PrivacyAndRlsV34_91.test.ts` y `VECY_CORE_PROYECTO/documentos_maestros/PLAN_DESPLIEGUE_CONTROLADO_V34_91.md`: cobertura automatizada `$0 COP` y runbook completo de despliegue y rollback (`VECY_VERSION = "v34.91"`, `package.json = "34.91.0"`).
+
+### v34.90 — Consolidación Local JanIA/Parqueaderos, 4 Fixes P0 y Reconciliación con `origin/main` (`fd34ff0d`)
+
+- `shared/colombiaCatalog.ts`: refuerza `detectParkingListingType()` para clasificar instalaciones multi-vehículo (`para 30 tractocamiones`, `para 25 carros`) como `commercial_parking` preservando cupos individuales como `parking`, y soportar encabezados (`En arriendo: parqueadero...`, `Se arrienda: garaje...`, salto de línea) sin falsos positivos cuando líneas previas anuncian otro inmueble; normaliza acentos y cláusulas de exclusión/operación en `commercialParkingScope()` (`Sólo el predio`, `se vende con la operación`, `vendo los derechos del negocio`, `no incluye el terreno`).
+- `server/_core/jania/parsers.ts`, `shared/colombianRealEstateParser.ts`, `server/routers/properties.ts` y `client/src/components/admin/AdminMatches.tsx`: soporta canon en cientos de miles (`$250.000`, `250 mil`), corrige `\b` en unidades de moneda y separa/enmascara cuotas exclusivas de administración (`$120.000 de administración`, `120 mil`) para que jamás se guarden como canon de arriendo.
+- `server/__tests__/parkingCatalog.test.ts`: añade 4 pruebas reproducibles para P0-1..P0-4 y casos borde en `extractFallbackDataFromText`, `parsePropertyDeterministically`, `normalizeImportedPropertyType`, `commercialParkingScope` y `explicarMatch`.
+- **Nota de despliegue:** rama local `codex/jania-cierre-lanzamiento` reconciliada con `origin/main` (`fd34ff0d`), `VECY_VERSION = "v34.90"`, `package.json = "34.90.0"`. Antes de pasar a producción en Contabo es obligatorio ejecutar `drizzle/0020_parking_property_type.sql` en PostgreSQL 17.11.
+
 ### v34.89 — Recuperación Signal Completa (`maxMsgRetryCount: 5`) y `assertSessions` en DMs `CIPHERTEXT`
 
 - `server/_core/whatsapp-match.ts`: restablece `maxMsgRetryCount: 5` y `retryRequestDelayMs: 400` (protegido contra PDOs al móvil por `placeholderResendCache` de `v34.79`), añade `resolveCiphertextAssertTarget()` para habilitar `assertSessions([target], true)` en DMs privados además de grupos bajo cooldown de 10 min, y expone `errMessage` real en `formatBaileysLogArgs` (`signalRetryAndDmCiphertextRecoveryV34_89.test.ts`, `VECY_VERSION = "v34.89"`).
@@ -363,7 +383,7 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 #### Actualización local del capítulo 10 (18 de diciembre de 2026)
 
 - La vista previa muestra `cap10-gran-cierre.jpg` junto con las descripciones del Canal y los Grupos 1, 2 y 3. Cada texto sale en el mismo mensaje que la imagen. Después se muestra `cap10-gran-cierre.mp4`, que se despacha por separado. Ambos archivos se versionan con el capítulo. La configuración de Git incluye una excepción específica para el MP4 nuevo.
-- El Canal Oficial y el Grupo 1 comparten la misma definición de encuesta. El despachador la prepara después de la imagen y el video de cada destino y registra por separado el resultado del envío. El Canal reutiliza `sendChannelPoll`, y el Grupo 1 conserva su cola de envío. La codificación nativa de Baileys se comprobó sin red. La recepción en WhatsApp y el despliegue quedan pendientes.
+- El Canal Oficial y el Grupo 1 comparten la misma definición de encuesta. El despachador la prepara después de la imagen y el video de cada destino y registra por separado el resultado del envío. El Canal reutiliza `sendChannelPoll`, y el Grupo 1 conserva su cola de envío. La codificación nativa de Baileys se comprobó sin red. El despliegue `fd34ff0d` completó el workflow `50398802464` y se verificaron el panel, los archivos y la conexión de JanIA en producción. La recepción en WhatsApp queda pendiente del envío programado.
 
 ### v34.82 — Menciones Azules Garantizadas (`@lid` + PN), Alertas Bidireccionales MATCH en Grupo 1 con Citado e Invalidación Inmediata de Mesa
 

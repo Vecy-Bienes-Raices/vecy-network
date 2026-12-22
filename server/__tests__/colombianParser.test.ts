@@ -61,6 +61,15 @@ describe("VECY NETWORK — SUITE DE VALIDACIÓN ARQUITECTURAL COLOMBIANA", () =>
       expect(res.isIncluded).toBe(false);
     });
 
+    it.each([
+      "Adm: $512.000 con descuento por pronto pago",
+      "Administración: 512 mil",
+      "$512.000 de administración",
+      "Administración mensual $512000",
+    ])("lee %s como 512.000 pesos mensuales", (text) => {
+      expect(parseAdminFee(text).fee).toBe(512_000);
+    });
+
     it("debe marcar 'incluida administración' como isIncluded: true", () => {
       const res = parseAdminFee("$8.300.000 incluida administración");
       expect(res.isIncluded).toBe(true);

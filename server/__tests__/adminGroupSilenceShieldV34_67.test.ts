@@ -1,13 +1,29 @@
 import { describe, expect, it } from "vitest";
 import {
+  evaluateGroupModerationPolicy,
   hasExplicitAdminInvocationForJanIA,
   isAdminBroadcastOrThirdPersonJanIAMessage,
+  isOfficialVecyNotice,
   shouldRespondToGroupAdminMessage,
 } from "../_core/jania/groupModerationService";
 import { processCirculoMessage } from "../_core/jania/handlers/circuloHandler";
 import { processConsultingMessage } from "../_core/jania/handlers/consultingHandler";
+import { MSG_COMUNICADO_MATCH_NETWORK, MSG_COMUNICADO_MATCH_CIRCULO } from "../_core/jania/prompts";
 
 describe("v34.67: Silencio Absoluto ante Publicaciones/Comunicados de Admins y Fundadores en Grupos ($0 COP)", () => {
+  it.each(["grupo1", "grupo2", "grupo3"] as const)("permite el comunicado de pruebas de un administrador en %s", groupKey => {
+    const text = groupKey === "grupo1" ? MSG_COMUNICADO_MATCH_NETWORK : MSG_COMUNICADO_MATCH_CIRCULO;
+    expect(evaluateGroupModerationPolicy({
+      groupKey, text, isFounder: true, hasVideo: false, hasImageOrDoc: false,
+      participantJid: "99000222@lid",
+    })).toMatchObject({ action: "ALLOW", shouldDelete: false });
+    expect(shouldRespondToGroupAdminMessage({ text })).toBe(false);
+    expect(isOfficialVecyNotice(text, true)).toBe(true);
+    expect(isOfficialVecyNotice(text, false)).toBe(false);
+    expect(isOfficialVecyNotice("Vendo apartamento en Cedritos", true)).toBe(false);
+    expect(text).not.toMatch(/te escribirá.*privado|contacto directo del otro/i);
+  });
+
   it("1. Caso exacto de las capturas (comunicado de Eduardo con @all hablando de JanIA en 3ra persona): silencio absoluto incluso si @all incluye a JanIA en mentionedJid", () => {
     const adminBroadcast = `@all Hola colega, ¿cómo vas? 👋
 Te comparto una invitación directa para cerrar negocios inmobiliarios sin perder tiempo.

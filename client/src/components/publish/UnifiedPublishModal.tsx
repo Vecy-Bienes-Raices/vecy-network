@@ -19,6 +19,10 @@ import {
   getSuggestedLocalitiesForCity,
   findDepartmentForCity,
   getPropertyCategoryGroup,
+  detectParkingListingType,
+  getParkingPropertyType,
+  PARKING_PROPERTY_LABELS,
+  PROPERTY_TYPES_EXACT,
 } from '../../../../shared/colombiaCatalog';
 import { formatCOP, formatCOPFromDb, cleanCOP } from '../../../../shared/currencyFormat';
 import { safeUnicodeSlice } from '../../../../shared/propertyFichaTemplates';
@@ -39,28 +43,7 @@ interface UnifiedPublishModalProps {
   editProperty?: any;
 }
 
-// 19 Tipos exactos de inmuebles tanto en OFERTAS como en DEMANDAS (Doctrina Eduardo A. Rivera)
-export const PROPERTY_TYPES_EXACT = [
-  'Apartaestudio',
-  'Apartamento',
-  'Apartamento Dúplex',
-  'Pent House',
-  'Pent House Dúplex',
-  'Bodega',
-  'Cabaña',
-  'Casa',
-  'Casa Campestre',
-  'Casa Quinta',
-  'Edificio',
-  'Finca',
-  'Hostal',
-  'Hotel',
-  'Aparta Hotel',
-  'Local',
-  'Lote / Terreno',
-  'Oficina',
-  'Villa'
-] as const;
+export { PROPERTY_TYPES_EXACT };
 
 // Subtipos especializados de inmuebles (v31.56)
 export const PROPERTY_SUBTYPES: Record<string, string[]> = {
@@ -201,6 +184,8 @@ export function NumericField({
 export function mapExactTypeToDbEnum(exact: string, subtype?: string): string {
   const low = exact.toLowerCase();
   const subLow = (subtype || '').toLowerCase();
+  const parkingType = getParkingPropertyType(exact);
+  if (parkingType) return parkingType;
   if (low.includes('consultorio') || subLow.includes('consultorio')) return 'consultorio';
   if (low.includes('apartaestudio') || low.includes('apartamento') || low.includes('pent house')) return 'apartment';
   if (low.includes('casa') || low.includes('quinta') || low.includes('villa')) return 'house';
@@ -218,6 +203,8 @@ export function mapExactTypeToDbEnum(exact: string, subtype?: string): string {
 export function mapDbEnumToExactType(dbEnum: string, hintText?: string): string {
   const low = (dbEnum || '').toLowerCase();
   const hint = (hintText || '').toLowerCase();
+  const parkingType = getParkingPropertyType(low);
+  if (parkingType) return PARKING_PROPERTY_LABELS[parkingType];
   if (hint.includes('pent house duplex') || hint.includes('pent house dúplex') || hint.includes('penthouse duplex')) return 'Pent House Dúplex';
   if (hint.includes('pent house') || hint.includes('penthouse')) return 'Pent House';
   if (hint.includes('apartamento duplex') || hint.includes('apartamento dúplex') || hint.includes('apto duplex')) return 'Apartamento Dúplex';
@@ -717,7 +704,10 @@ export default function UnifiedPublishModal({
     let isSubtipoComercial = false;
     let subtype: string | null = null;
 
-    if (lower.includes("casa comercial") || lower.includes("sede empresarial") || lower.includes("oficina en casa")) {
+    const parkingType = detectParkingListingType(text);
+    if (parkingType) {
+      propertyTypeExact = PARKING_PROPERTY_LABELS[parkingType];
+    } else if (lower.includes("casa comercial") || lower.includes("sede empresarial") || lower.includes("oficina en casa")) {
       propertyTypeExact = "Casa";
       isSubtipoComercial = true;
       subtype = lower.includes("sede") 
@@ -1921,7 +1911,7 @@ export default function UnifiedPublishModal({
     if (reqBalconTerraza !== 'Indiferente' && catGroup === 'residential') extraNotesList.push(reqBalconTerraza);
     if (reqPisoAscensor !== 'Indiferente' && (catGroup === 'residential' || catGroup === 'office_consultorio')) extraNotesList.push(reqPisoAscensor);
     if (reqFormaPago !== 'Indiferente') extraNotesList.push(`Forma de pago: ${reqFormaPago}`);
-    if (catGroup === 'land' || catGroup === 'rural_farm') {
+    if (reqType === 'land' || catGroup === 'rural_farm') {
       if (reqUsoSuelo !== 'Indiferente') extraNotesList.push(`Uso de suelo: ${reqUsoSuelo}`);
       if (reqTopografia !== 'Indiferente') extraNotesList.push(`Topografía: ${reqTopografia}`);
       if (reqServiciosLicencia !== 'Indiferente') extraNotesList.push(`Servicios/Licencia: ${reqServiciosLicencia}`);
@@ -3763,14 +3753,15 @@ export default function UnifiedPublishModal({
               {/* CAMPOS ESTRUCTURADOS DEL REQUERIMIENTO NACIONAL */}
               {(() => {
                 const reqCatGroup = getPropertyCategoryGroup(reqType);
-                const isLandReq = reqCatGroup === 'land';
+                const isLandReq = reqType === 'land';
+                const isParkingReq = Boolean(getParkingPropertyType(reqType));
                 const isOfficeConsultorioReq = reqCatGroup === 'office_consultorio';
                 const isCommercialWarehouseReq = reqCatGroup === 'commercial_warehouse';
                 const isRuralReq = reqCatGroup === 'rural_farm';
                 const isResidentialOrBuildingReq = reqCatGroup === 'residential' || reqCatGroup === 'building_hotel';
                 const showBedrooms = isResidentialOrBuildingReq || isRuralReq;
-                const showBathrooms = !isLandReq;
-                const showGarages = !isLandReq;
+                const showBathrooms = !isLandReq && !isParkingReq;
+                const showGarages = !isLandReq && !isParkingReq;
                 const showStratum = isResidentialOrBuildingReq || isOfficeConsultorioReq;
                 const reqDeptCities = COLOMBIA_DEPARTMENTS.find(d => d.departamento === reqDepartment)?.municipios || [];
                 const reqSuggestedLocalities = getSuggestedLocalitiesForCity(reqCity);
@@ -4000,7 +3991,7 @@ export default function UnifiedPublishModal({
                           3. Especificaciones Técnicas del Inmueble
                         </h3>
                         <span className="text-[10px] text-amber-300/90 font-semibold">
-                          {isLandReq
+                          {isParkingReq ? 'Campos para parqueaderos' : isLandReq
                             ? 'Campos para Lote / Terreno'
                             : isOfficeConsultorioReq
                               ? 'Campos para Oficina / Consultorio'

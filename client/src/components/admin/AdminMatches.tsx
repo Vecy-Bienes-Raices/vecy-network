@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { trpc } from '@/lib/trpc';
+import Group1MatchAudit from './Group1MatchAudit';
 import { motion, AnimatePresence } from 'framer-motion';
 import { formatColombiaDate } from '@/lib/dateUtils';
 import { supabase } from '@/lib/supabase';
@@ -33,6 +34,11 @@ import {
   parseOutdoorAreas,
   extractPureBarrio,
   isCityOrGenericZone,
+  hasConditionalParking,
+  hasBathroomPerBedroom,
+  hasExplicitHalfBath,
+  readGarageLayout,
+  requiresNewProperty,
   extractBuildingOrComplex
 } from '@shared/colombianRealEstateParser';
 
@@ -46,6 +52,18 @@ interface ScoreRow {
   weight: number;
   icon: React.ReactNode;
 }
+
+function scoreRowLabel(row: ScoreRow): string {
+  if (row.label === "Teléfono / Contacto WhatsApp") return "Informativo";
+  if (row.status === "neutral" && /^(?:sin (?:restricci[oó]n|m[ií]nimo|exigencia|l[ií]mite)|cualquier estrato|flexible)/i.test(row.reqVal)) return "Sin exigencia";
+  if (row.status === "exact" || row.status === "ok") return "Coincide";
+  if (row.status === "plus") return "Plus ofertado";
+  if (row.status === "warn") return "Aproximado";
+  if (row.status === "missing") return "No cumple";
+  return "Por confirmar";
+}
+
+const formatMatchPercent = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 2 });
 
 // Lógica de comparación de campos (Scoring) heredada del MatchesReport
 function getPropTypeLabel(type: string | null | undefined): string {
@@ -79,6 +97,8 @@ function getPropTypeLabel(type: string | null | undefined): string {
     commercial: "Local Comercial",
     local: "Local Comercial",
     land: "Lote / Terreno",
+    parking: "Parqueadero / Garaje individual",
+    commercial_parking: "Parqueadero comercial",
     lote: "Lote / Terreno",
     hotel: "Hotel",
     hostal: "Hostal",
@@ -1322,6 +1342,11 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
       const v = parseFloat(cleanStr.replace(",", "."));
       return Math.round(v * 1_000_000_000);
     }
+
+    if (cleanUnit === "mil" || cleanUnit === "k") {
+      const v = parseFloat(cleanStr.replace(",", "."));
+      return isNaN(v) ? 0 : Math.round(v * 1_000);
+    }
     
     // Formato con puntos completos ej: 540.000.000 ó 15.000.000
     if (/^\d{1,3}(?:\.\d{3}){2,4}$/.test(cleanStr)) {
@@ -1332,10 +1357,14 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
       return parsed;
     }
 
-    // Formato abreviado con un solo punto de miles ej: 3.500 (3.5M en arriendo o 3.500M en venta)
+    // Formato abreviado con un solo punto de miles ej: 3.500 (3.5M en arriendo),
+    // mientras que 3 dígitos antes del punto ("250.000") en arriendo sin unidad ya son pesos completos.
     if (/^\d{1,3}\.\d{3}$/.test(cleanStr)) {
       const n = parseInt(cleanStr.replace(".", ""), 10);
-      if (!isSale) return n * 1_000;
+      if (!isSale) {
+        if (n >= 100_000 && !cleanUnit) return n;
+        return n * 1_000;
+      }
       return n * 1_000_000;
     }
     
@@ -1551,12 +1580,16 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
 
   // Chequeo de Coherencia de Segmento Financiero y Metraje (Doctrina v31.105)
   const reqSaleMinBudget = parseSafePrice(req.presupuestoMin, req.rawText);
+  const segmentPropertyType = prop.propertyType || req.tipoInmuebleDeseado;
+  const minCommercialSale = segmentPropertyType === "parking" ? 5_000_000 : 30_000_000;
+
   const segmentSaleCheck = checkFinancialSegmentCoherence({
     budgetMax: reqSaleBudget,
     offeredPrice: propSalePrice,
     offeredArea: areaP,
     isSale: true,
-    budgetMin: reqSaleMinBudget
+    budgetMin: reqSaleMinBudget,
+    propertyType: segmentPropertyType,
   });
 
   const segmentRentCheck = checkFinancialSegmentCoherence({
@@ -1564,12 +1597,13 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
     offeredPrice: effectivePropRentForEval,
     offeredArea: areaP,
     isSale: false,
-    budgetMin: reqSaleMinBudget
+    budgetMin: reqSaleMinBudget,
+    propertyType: segmentPropertyType,
   });
 
   // Evaluación Fila 1: Precio de Venta
   let reqSaleLabel = (isReqRentMatch && !isDualBiz) ? "N/A (Búsqueda de Arriendo)" : (isReqOpenBudget ? "Presupuesto Abierto" : (reqSaleBudget > 0 ? formatCOP(reqSaleBudget) : "Flexible / Presupuesto Abierto"));
-  let propSaleLabel = propSalePrice >= 30_000_000 ? formatCOP(propSalePrice) : ((isPropPureRent && !isDualBiz) ? "N/A (Inmueble en Arriendo)" : "N/E (Consultar)");
+  let propSaleLabel = propSalePrice >= minCommercialSale ? formatCOP(propSalePrice) : ((isPropPureRent && !isDualBiz) ? "N/A (Inmueble en Arriendo)" : "N/E (Consultar)");
 
   let saleS: MatchStatus = "neutral";
   if (isReqRentMatch && !isDualBiz) {
@@ -1854,13 +1888,15 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
   } else if (bathR === 0 && bathP > 0) {
     bathS = "neutral";
   }
-  const reqBathLabel = reqDemandsSocialBath
+  const reqBathLabel = hasBathroomPerBedroom(reqTextLower) ? "Baño privado en cada habitación"
+    : reqDemandsSocialBath
     ? `${bathR} baños (${bathR - 1} + baño social)`
     : bathR > 0 ? `≥ ${bathR} baño${bathR > 1 ? "s" : ""}` : "Sin mínimo de baños";
 
   const propBathLabel = propHasHalfBath || bathP === 2.5
     ? "2.5 baños (2 completos + 1 social)"
-    : bathP > 0 ? `${bathP} baño${bathP > 1 ? "s" : ""}` : "N/E";
+    : bathP > 0 ? `${bathP} baño${bathP > 1 ? "s" : ""}${hasExplicitHalfBath(propTextLower) || prop.amenities?.halfBath === true ? " + medio baño" : ""}` : "N/E";
+  if (hasBathroomPerBedroom(reqTextLower) && !hasBathroomPerBedroom(propTextLower) && bathS !== "missing") bathS = "neutral";
 
   add("Baños", reqBathLabel, propBathLabel, bathS, 5, <Bath className="w-3.5 h-3.5" />);
 
@@ -1884,19 +1920,15 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
     }
   }
 
-  let effectiveGarType = (prop.garageType || "").toLowerCase();
-  if (!effectiveGarType && propTextLower) {
-    if (propTextLower.includes("independiente") || propTextLower.includes("no lineal") || propTextLower.includes("sin servidumbre")) {
-      effectiveGarType = "independiente";
-    } else if (propTextLower.includes("lineal") || propTextLower.includes("en linea") || propTextLower.includes("en línea") || propTextLower.includes("servidumbre")) {
-      effectiveGarType = "lineal";
-    }
-  }
+  const conditionalParking = hasConditionalParking(propTextLower);
+  if (conditionalParking) garP = 0;
+  const effectiveGarType = conditionalParking ? "" : (prop.garageType || readGarageLayout(propTextLower) || "").toLowerCase();
 
   const reqWantsIndep = reqTextLower.includes("independiente") || reqTextLower.includes("libre") || reqTextLower.includes("no lineal");
 
   let garS: MatchStatus = "neutral";
-  let garPropLabel = garP > 0 ? `${garP} garaje${garP > 1 ? "s" : ""}${effectiveGarType ? ` (${effectiveGarType})` : ""}` : "N/E";
+  let garPropLabel = garP > 0 ? `${garP} garaje${garP > 1 ? "s" : ""}${effectiveGarType ? ` (${effectiveGarType})` : ""}`
+    : conditionalParking ? "Comunal o por sorteo · cupo por confirmar" : "N/E";
 
   if (garR > 0 && garP > 0) {
     if (garP < garR) {
@@ -1971,11 +2003,14 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
     || /(?:desde\s+que|siempre\s+(?:y\s+cuando|que))\s+(?:est[eé]\s+)?(?:bien\s+cuidado|en\s+buen\s+estado|remodelad[oa]|renov[aáa]d[oa]|reformad[oa])/i.test(reqTextLower)
   );
 
-  const reqDemandsModern = /\b(?:moderno|modernos|para\s*estrenar|a\s*estrenar|estrenar|acabados\s*modernos|nuevo|pareja\s*joven|bonito,\s*moderno)\b/i.test(reqTextLower);
+  const reqRequiresNew = requiresNewProperty(reqTextLower);
+  const reqDemandsModern = /\b(?:moderno|modernos|acabados\s*modernos|bonito,\s*moderno)\b/i.test(reqTextLower);
   const propNeedsRemodel = /\b(?:para\s*remodelar|potencial\s*de\s*remodelaci[oó]n|remodelar|para\s*actualizar|original)\b/i.test(propTextLower);
 
   let ageS: MatchStatus = "neutral";
-  if (reqDemandsModern && (propNeedsRemodel || ageP >= 25)) {
+  if (reqRequiresNew) {
+    ageS = ageP > 0 || /\b(?:usad[oa]|remodelad[oa])\b/i.test(propTextLower) ? "missing" : requiresNewProperty(propTextLower) ? "exact" : "neutral";
+  } else if (reqDemandsModern && (propNeedsRemodel || ageP >= 25)) {
     ageS = "missing"; // 🔴 Incompatible: demanda exige moderno y oferta es antigua para remodelar -> Guillotina Doctrinal
   } else if (ageR > 0 && ageP >= 0) {
     if (ageP <= ageR) {
@@ -1986,23 +2021,24 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
   } else if (isAgeFlexible) {
     ageS = ageP >= 0 ? "plus" : "neutral";
   } else if (ageR <= 0 && ageP >= 0) {
-    ageS = reqDemandsModern && ageP > 15 ? "warn" : "exact";
+    ageS = reqDemandsModern && !/\b(?:modern[oa]|remodelad[oa]|renovad[oa])\b/i.test(propTextLower) ? "neutral" : "exact";
   } else if (ageR > 0 && ageP < 0) {
     ageS = "neutral";
   }
 
-  const reqAgeLabel = reqDemandsModern && (propNeedsRemodel || ageP >= 25)
+  const reqAgeLabel = reqRequiresNew ? "Exige para estrenar"
+    : reqDemandsModern && (propNeedsRemodel || ageP >= 25)
     ? "Exige Moderno / Reciente (En Duro)"
     : (ageR > 0
       ? `Máx ${ageR} años (En Duro)`
       : (isAgeFlexible
         ? "Flexible (Remodelado / Bien Cuidado)"
-        : (reqDemandsModern ? "Exige Moderno / Estrenar (En Duro)" : "Sin límite de antigüedad")));
+        : (reqDemandsModern ? "Exige estado o acabados modernos" : "Sin límite de antigüedad")));
 
   const propAgeLabel = ageP >= 0 
     ? (ageR > 0 && ageP > ageR
         ? `${ageP} años (${yearBuiltP ? yearBuiltP + ' - ' : ''}Supera tope de ${ageR}a)`
-        : (ageP === 0 ? "A estrenar / Sobre planos (0 años)" : (propNeedsRemodel ? `${yearBuiltP ? yearBuiltP + ' ' : ''}(${ageP} años - Para Remodelar)` : (yearBuiltP ? `${yearBuiltP} (${ageP} años)` : `${ageP} años`))))
+        : (ageP === 0 && requiresNewProperty(propTextLower) ? "Para estrenar según la ficha" : (propNeedsRemodel ? `${yearBuiltP ? yearBuiltP + ' ' : ''}(${ageP} años - Para Remodelar)` : (yearBuiltP ? `${yearBuiltP} (${ageP} años)` : `${ageP} años`))))
     : "N/E (Consultar antigüedad)";
   add("Antigüedad / Año", reqAgeLabel, propAgeLabel, ageS, 5, <Calendar className="w-3.5 h-3.5" />);
 
@@ -2871,7 +2907,7 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
     "Teléfono / Contacto WhatsApp",
     reqContactPhone.display || "N/E",
     propContactPhone.display || "N/E",
-    (reqContactPhone.cleanNumber && propContactPhone.cleanNumber) ? "exact" : "neutral",
+    "neutral",
     0,
     <Phone className="w-3.5 h-3.5" />
   );
@@ -3284,7 +3320,7 @@ export default function AdminMatches() {
           toast.info(`Sin matches ≥ 85%. Mostrando ${res.matches.length} alternativa(s) cercana(s) (< 85%) para revisión.`);
         }
       } else if (res.closestCandidate) {
-        toast.info(`Sin matches ≥ 85%. Opción más cercana: #${res.closestCandidate.id} (${res.closestCandidate.score.toFixed(0)}%)`);
+        toast.info(`Sin matches ≥ 85%. Opción más cercana: #${res.closestCandidate.id} (${res.closestCandidate.score.toFixed(2)}%)`);
       } else {
         toast.info("No se encontraron coincidencias en el catálogo de los últimos 15 días.");
       }
@@ -4590,15 +4626,8 @@ export default function AdminMatches() {
 
       // Cálculo de afinidad comercial y guillotina técnica
       const computed = scoreRows(requirement, property);
-      const exactScore = computed.autoScore;
-
-      // REGLA DOCTRINAL v28.9: Si la guillotina técnica (missing en barrio, tipo, negocio, ciudad o núcleo físico)
-      // condena el match a 0%, el dbScore de Supabase NUNCA puede rescatarlo. La guillotina es absoluta.
-      const dbScore = parseFloat(String(match.matchScore || "0"));
-      const effectiveScore = exactScore > 0 ? exactScore : 0; // Si autoScore=0 (guillotina activa) → 0%. Punto.
-
-      // Del 79% para abajo NO se mostrarán en nuestra página de coincidencias (Regla Doctrinal v26.8)
-      if (effectiveScore < 80) {
+      const effectiveScore = Number(match.matchScore);
+      if (!Number.isFinite(effectiveScore) || effectiveScore < 85) {
         continue;
       }
 
@@ -4798,14 +4827,14 @@ export default function AdminMatches() {
         };
       }
 
-      // En modo lectura: evaluar scoreRows directamente sobre los datos vigentes de m.property y m.requirement
+      // La tabla describe los campos. El porcentaje publicado viene del motor del servidor.
       const computed = scoreRows(m.requirement, m.property);
       return {
         ...m,
         _effectiveProp: m.property,
         _effectiveReq: m.requirement,
         _precomputedRows: computed.rows,
-        _precomputedScore: computed.autoScore,
+        _precomputedScore: Number(m.matchScore),
       };
     });
   }, [filteredMatches, currentPage, pageSize, editingMatchId, editForm, localUpdateTick]);
@@ -5047,6 +5076,8 @@ export default function AdminMatches() {
           </Button>
         </div>
       </div>
+
+      <Group1MatchAudit />
 
       {/* ===== ⚡ MATCH RÁPIDO / PEGAR REQUERIMIENTO (v33.02) ===== */}
       <div className="mb-6 bg-gradient-to-r from-[#181308] via-black to-[#131108] border border-[#bf953f]/40 rounded-2xl p-4 sm:p-5 shadow-[0_10px_30px_rgba(0,0,0,0.8)] relative overflow-hidden">
@@ -5684,7 +5715,8 @@ export default function AdminMatches() {
                     };
                   })
                 ];
-                const score = m._precomputedScore !== undefined ? m._precomputedScore : parseFloat(m.matchScore?.toString() || "0");
+                const score = Number(m.matchScore);
+                const publishedScore = formatMatchPercent.format(Number(m.matchScore));
                 const effPropDate = m._effectiveProp?.fechaUltimaPublicacion || m._effectiveProp?.createdAt || m.property?.fechaUltimaPublicacion || m.property?.createdAt;
                 const effReqDate = m._effectiveReq?.fechaUltimaPublicacion || m._effectiveReq?.createdAt || m._effectiveReq?.fechaExtraccion || m.requirement?.fechaUltimaPublicacion || m.requirement?.createdAt || m.requirement?.fechaExtraccion;
                 const mostRecentTs = Math.max(
@@ -5721,15 +5753,15 @@ export default function AdminMatches() {
                   <div className="bg-white/[0.01] px-3.5 sm:px-6 py-3 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/5">
                     <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
                       <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${dotColor}`} />
-                      <span className={`text-lg sm:text-xl font-extrabold tracking-tight ${scoreColor}`}>{score.toFixed(0)}% Match</span>
-                      <span className="text-zinc-500 text-[11px] sm:text-xs">Afinidad por IA</span>
+                      <span className={`text-lg sm:text-xl font-extrabold tracking-tight ${scoreColor}`}>{formatMatchPercent.format(score)}% Match</span>
+                      <span className="text-zinc-500 text-[11px] sm:text-xs">{isEditingThisCard ? "Afinidad registrada · cambios por guardar" : "Afinidad del motor VECY"}</span>
                       {score === 100 ? (
                         <span className="text-[9px] bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 px-2 py-0.5 rounded-full font-extrabold flex items-center gap-1 shadow-[0_0_12px_rgba(52,211,153,0.3)]">
                           🎯 100% MATCH PERFECTO
                         </span>
                       ) : score >= 95 ? (
                         <span className="text-[9px] bg-cyan-500/15 border border-cyan-500/40 text-cyan-300 px-2 py-0.5 rounded-full font-bold flex items-center gap-1 shadow-[0_0_12px_rgba(6,182,212,0.3)]">
-                          🎯 MATCH CASI PERFECTO (95% - 99%)
+                          🎯 MATCH CASI PERFECTO
                         </span>
                       ) : (
                         <span className="text-[9px] bg-[#bf953f]/15 border border-[#bf953f]/40 text-[#bf953f] px-2 py-0.5 rounded-full font-bold flex items-center gap-1">
@@ -5786,9 +5818,16 @@ export default function AdminMatches() {
                       </span>
                     )}
                     <span className="ml-auto text-[10px] text-zinc-500">
-                      Score VECY: <strong className="text-zinc-300">{score.toFixed(0)}%</strong>
+                      Score VECY <strong className="text-zinc-300">{formatMatchPercent.format(score)}%</strong>
                     </span>
                   </div>
+
+                  {!isEditingThisCard && m.matchExplanation?.reviewQuestion?.question && (
+                    <p className="px-4 sm:px-6 py-2 text-xs text-amber-200/90 border-b border-white/5">
+                      <strong>Por confirmar en la {m.matchExplanation.reviewQuestion.side === "offer" ? "oferta" : "demanda"}.</strong>{" "}
+                      {m.matchExplanation.reviewQuestion.question}
+                    </p>
+                  )}
 
                   {/* Parties Split View */}
                   <div className="p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6 border-b border-white/5 bg-zinc-950/20">
@@ -6113,7 +6152,7 @@ export default function AdminMatches() {
                             </div>
                             {clean10 ? (
                               <a 
-                                href={`https://wa.me/57${clean10}?text=${safeEncodeURIComponent(`Hola! Te contacto por el inmueble "${m.property?.name || 'de la red'}" publicado en ${isPropDirect ? 'VECY Bienes Raíces' : (m.property?.origenNombre || 'VECY Bienes Raíces')}. Tienes un Match del ${score.toFixed(0)}% con un requerimiento activo.`)}`} 
+                                href={`https://wa.me/57${clean10}?text=${safeEncodeURIComponent(`Hola! Te contacto por el inmueble "${m.property?.name || 'de la red'}" publicado en ${isPropDirect ? 'VECY Bienes Raíces' : (m.property?.origenNombre || 'VECY Bienes Raíces')}. Tienes un Match del ${publishedScore}% con un requerimiento activo.`)}`}
                                 target="_blank" 
                                 rel="noopener noreferrer"
                                 className="group bg-[#25D366] hover:bg-[#20ba5a] text-black text-xs font-extrabold px-4 py-2.5 rounded-xl flex items-center justify-center gap-2 transition-all duration-300 shadow-md hover:shadow-[0_0_20px_rgba(37,211,102,0.4)] hover:scale-105 active:scale-95 min-h-[38px] w-full sm:w-auto shrink-0"
@@ -6460,7 +6499,7 @@ export default function AdminMatches() {
                             {clean10 ? (
                               <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap w-full sm:w-auto">
                                 <a 
-                                  href={`https://wa.me/57${clean10}?text=${safeEncodeURIComponent(`Hola! Te contacto por tu requerimiento de inmueble en ${m.requirement?.zonaDeseada || m.requirement?.ciudadDeseada || 'VECY Bienes Raíces'}. Encontramos una propiedad con un Match del ${score.toFixed(0)}%.`)}`} 
+                                  href={`https://wa.me/57${clean10}?text=${safeEncodeURIComponent(`Hola! Te contacto por tu requerimiento de inmueble en ${m.requirement?.zonaDeseada || m.requirement?.ciudadDeseada || 'VECY Bienes Raíces'}. Encontramos una propiedad con un Match del ${publishedScore}%.`)}`}
                                   target="_blank" 
                                   rel="noopener noreferrer"
                                   className="group bg-[#25D366] hover:bg-[#20ba5a] text-black text-xs font-extrabold px-3 sm:px-4 py-2.5 rounded-xl flex items-center justify-center gap-2 transition-all duration-300 shadow-md hover:shadow-[0_0_20px_rgba(37,211,102,0.4)] hover:scale-105 active:scale-95 min-h-[38px] w-full sm:w-auto shrink-0"
@@ -6583,7 +6622,7 @@ export default function AdminMatches() {
                                 </button>
                                 {isEditingThisCard && (
                                   <span className="text-[10px] text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 rounded font-bold animate-pulse">
-                                    ⚡ Recálculo en tiempo real activo
+                                    Vista previa de campos
                                   </span>
                                 )}
                               </div>
@@ -6618,7 +6657,7 @@ export default function AdminMatches() {
                                     ? "bg-rose-500/10 text-rose-400 border border-rose-500/20"
                                     : "bg-zinc-800 text-zinc-400 border border-zinc-700/50";
                             
-                            const badgeText = isExact ? "Coincide" : isPlus ? "Plus Ofertado" : isWarn ? "Aproximado" : isMissing ? "No Cumple" : "Dato Pendiente";
+                            const badgeText = scoreRowLabel(row);
 
                             const renderRowInput = (label: string, isOffer: boolean, defaultVal: string) => {
                               if (!isEditingThisCard) {
@@ -7386,7 +7425,7 @@ export default function AdminMatches() {
                                 ? "bg-rose-500/10 text-rose-400 border border-rose-500/20"
                                 : "bg-zinc-800 text-zinc-400 border border-zinc-700/50";
                         
-                        const badgeText = isExact ? "Coincide" : isPlus ? "Plus Ofertado" : isWarn ? "Aproximado" : isMissing ? "No Cumple" : "Dato Pendiente";
+                        const badgeText = scoreRowLabel(row);
 
                         const renderMobileInput = (label: string, isOffer: boolean, defaultVal: string) => {
                           if (!isEditingThisCard) {
