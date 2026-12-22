@@ -6,6 +6,15 @@
 
 **Dictamen inicial.** El informe identificó cuatro casos de parqueaderos, el contenido de las alertas públicas y la necesidad de probar el recorrido completo con fichas autorizadas. El seguimiento registra las correcciones posteriores y los hallazgos que permanecen. Las pruebas locales acreditan comportamientos específicos. La tasa de captura, la precisión comercial y la conversión a pago requieren medición con agentes.
 
+## Cierre de continuación en Antigravity (`v34.97.0`) — 22 de diciembre de 2026
+
+Se consolida `v34.96.0` (`8974b982`) junto con las correcciones pendientes identificadas en el informe y las capturas de Codex:
+
+- **Suite completa desbloqueada:** Se alinearon las 2 pruebas obsoletas de emojis (`paso5PrivateJaniaAndLegalSuite.test.ts` y `regression.test.ts` `Suite v33.49`) con la leyenda vigente (`🏷️`, `🗝️`, `🔀`, `🔎`, `📋`, `🔁`).
+- **Cuatro correcciones del informe/capturas cerradas:** (1) `group1CommunityService.ts` bloquea alertas en Grupo 1 para cruces Externo↔Externo aunque un autor sea miembro; (2) `propertiesHandler.ts`, `colombianRealEstateParser.ts` y `matching.ts` preservan el canon total cuando la administración ya está incluida en `venta_o_arriendo`, leen `"Hasta $2.500M"` y descartan celulares/montos `> $50.000M` en `budgetMax`; (3) `listingReactions.ts` usa `🏷️`/`🔎` para duales `venta_o_arriendo`; (4) `adresProviderAdapter.ts` usa `/\bactiv[oa]\b/i` y `identityVerificationService.ts` entrega el mensaje limpio acordado con `https://www.adres.gov.co/consulte-su-eps` sin alterar `cleanAdresErrorMessage()`.
+- **Anomalías empíricas 15d corregidas:** Desambiguación `building` → `apartment` en servidor (`matching.ts`) y Mesa (`AdminMatches.tsx`) para apartamentos de Qrador/Wasi mal etiquetados en BD (preservando edificios completos reales), y precompilación de regex geográficas en `deducirLocalidadesDesdeTexto()`.
+- **Causa exacta de los 14 códigos desaparecidos (auditoría de solo lectura):** 3 por piso `95 %` (`#M16476`, `#M16467`, `#M16460`), 3 por tope `+5 %` de área (`#M16486`, `#M16485`, `#M16461`), 4 por `CBS`/`Terraza` sin acreditar (`#M16484`, `#M16482`, `#M16481`, `#M16477`), 2 por superar presupuesto (`#M16488` `$920M` vs `$900M`, `#M16459` `$1.600M` vs `$1.500M`) y 2 por vencer > 15 días (`#M16487`, `#M16455`). **No se ejecutó recálculo ni borrado en PostgreSQL productivo** a la espera de autorización de Eduardo.
+
 ## Corrección del 22 de diciembre en la versión 34.96
 
 ### Diagnóstico comprobado en producción

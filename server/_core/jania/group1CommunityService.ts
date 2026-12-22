@@ -1108,6 +1108,17 @@ async function dispatchExternalMatchBatches(
     if (!rawWa || isBotCoreJid(rawWa)) continue;
     if (sameMemberIdentity(rawWa, params.incomingRecord?.idUsuarioWhatsapp)) continue;
 
+    // Regla estricta Grupo 1: un cruce Externo <-> Externo jamás se anuncia en el Grupo 1,
+    // aunque uno de los autores también sea miembro. Al menos una de las dos fichas debe
+    // haberse publicado efectivamente en el Grupo 1 oficial dentro de los últimos 15 días.
+    const counterpartInGroup1 = await hasRecentGroup1Publication(!isIncomingProperty, {
+      id: Number(m.id),
+      origenId: m.origenId ?? null,
+      fechaUltimaPublicacion: m.fechaUltimaPublicacion ?? null,
+      createdAt: m.createdAt ?? null,
+    });
+    if (!counterpartInGroup1) continue;
+
     const identityKey = getMemberIdentityKey(rawWa);
     if (!identityKey) continue;
 

@@ -878,6 +878,7 @@ async function saveProperty(
   }
 
   const listingDetails = normalizeListingDetails(data.detalles);
+  const parsedAdminForAmenities = parseAdminFee(rawTextContent);
   const amenitiesObj = {
     halfBath: hasExplicitHalfBath(rawTextContent) ? true : data.amenities?.halfBath,
     gives: data.gives || data.amenities?.gives,
@@ -891,6 +892,7 @@ async function saveProperty(
     depositos: data.depositos || data.amenities?.depositos,
     comisiones: data.comisiones || data.amenities?.comisiones,
     antiguedad: data.antiguedad || data.amenities?.antiguedad,
+    ...(parsedAdminForAmenities.isIncluded ? { adminFeeIncluded: true } : {}),
     ...(listingDetails.length ? { detalles: listingDetails } : {}),
     ...(privateFlyerUrls.length > 0 ? { privateFlyerUrls } : {}),
   };
@@ -933,8 +935,11 @@ async function saveProperty(
     let finalSalePrice = currentPrice > 100_000_000 ? currentPrice : priceSaleField;
     let finalRentPrice = currentRentP > 0 ? currentRentP : priceRentField;
 
-    // Buscar canon explícito en rawText si no está poblado
-    if (finalRentPrice <= 0) {
+    // Buscar canon explícito en rawText priorizando el lector publicado compartido (sin perder decimales ni "7 MILLONES")
+    const publishedRentSplit = readPublishedMatchPrice(data.rawText || "", "rent");
+    if (publishedRentSplit && publishedRentSplit > 0) {
+      finalRentPrice = publishedRentSplit;
+    } else if (finalRentPrice <= 0) {
       const rentMatch = rawLowerTx.match(/(?:valor\s*arriendo|arriendo|canon|renta)\s*:?\s*\$?([\d.,]+)\s*(mil\s*millones?|millones?|m|M)?/i);
       if (rentMatch) {
         let rawRNum = parseFloat(rentMatch[1].replace(/[.,]/g, ""));
@@ -958,8 +963,14 @@ async function saveProperty(
 
     if (finalSalePrice > 0) data.price = finalSalePrice;
     if (finalRentPrice > 0) {
-      const adminFeeVal = data.adminFee ? parseFloat(String(data.adminFee)) : 0;
-      if (adminFeeVal > 0 && finalRentPrice >= adminFeeVal && finalRentPrice < 100_000_000) {
+      const parsedAdminSplit = parseAdminFee(data.rawText || "");
+      const adminFeeVal = parsedAdminSplit.fee ?? (data.adminFee ? parseFloat(String(data.adminFee)) : 0);
+      // Si el anuncio indica "administración incluida" (ej. "ARRIENDO: 7 MILLONES (incluida admon)"),
+      // el valor publicado YA ES el canon total: jamás restar la cuota informativa de administración.
+      if (parsedAdminSplit.isIncluded) {
+        data.rentPrice = finalRentPrice;
+        amenitiesObj.adminFeeIncluded = true;
+      } else if (adminFeeVal > 0 && finalRentPrice >= adminFeeVal && finalRentPrice < 100_000_000 && !publishedRentSplit) {
         data.rentPrice = finalRentPrice - adminFeeVal; // Canon neto
       } else {
         data.rentPrice = finalRentPrice;

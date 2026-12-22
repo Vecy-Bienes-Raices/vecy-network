@@ -21,7 +21,11 @@ export function getCapturedListingReaction(result: JanIAResult): string | undefi
   const type = String(result.extractedData?.transactionType || result.extractedData?.tipoNegocioDeseado || "").toLowerCase();
   const legacy = result.reactionEmoji;
   if (/permuta|aporte/.test(type) || (!type && (legacy === "🔀" || legacy === "🔄"))) return LISTING_REACTIONS[kind].exchange;
-  if (/arriend|alquil|renta/.test(type) || (!type && (legacy === "👌" || legacy === "✏️"))) return LISTING_REACTIONS[kind].rent;
-  if (/vent|compra/.test(type) || (!type && (legacy === "👍" || legacy === "📝"))) return LISTING_REACTIONS[kind].sale;
+  // Para ofertas/demandas duales (venta_o_arriendo), priorizar venta (🏷️ / 🔎) en lugar de etiquetarlas solo como arriendo.
+  const hasSale = /vent|compra/.test(type);
+  const hasRent = /arriend|alquil|renta/.test(type);
+  if (hasSale) return LISTING_REACTIONS[kind].sale;
+  if (hasRent || (!type && (legacy === "👌" || legacy === "✏️"))) return LISTING_REACTIONS[kind].rent;
+  if (!type && (legacy === "👍" || legacy === "📝")) return LISTING_REACTIONS[kind].sale;
   return undefined;
 }

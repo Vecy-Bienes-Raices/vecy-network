@@ -7813,13 +7813,13 @@ Ana Morales Castillo
       const teachings = getAllActiveFounderTeachings();
       const emojiTeaching = teachings.find(t => t.id === "seed-fuente-inventario-emojis");
       expect(emojiTeaching).toBeDefined();
-      expect(emojiTeaching?.directive).toContain("Matriz Doctrinal Oficial de 6 Emojis");
-      expect(emojiTeaching?.directive).toContain("👍 (Venta pura)");
-      expect(emojiTeaching?.directive).toContain("👌 (Arriendo o canon mensual)");
-      expect(emojiTeaching?.directive).toContain("🔀 (Permuta o venta-permuta)");
-      expect(emojiTeaching?.directive).toContain("📝 (Demanda de Compra)");
-      expect(emojiTeaching?.directive).toContain("✏️ (Demanda de Arriendo)");
-      expect(emojiTeaching?.directive).toContain("🔄 o 🔁 (Demanda con Permuta)");
+      expect(emojiTeaching?.directive).toContain("🏷️ Inmueble en venta.");
+      expect(emojiTeaching?.directive).toContain("🗝️ Inmueble en arriendo.");
+      expect(emojiTeaching?.directive).toContain("🔀 Inmueble que se ofrece en permuta");
+      expect(emojiTeaching?.directive).toContain("🔎 Búsqueda para comprar.");
+      expect(emojiTeaching?.directive).toContain("📋 Búsqueda para arrendar.");
+      expect(emojiTeaching?.directive).toContain("🔁 Búsqueda con permuta");
+      expect(emojiTeaching?.directive).toContain("Grupo 1 oficial");
 
       const secretTeaching = teachings.find(t => t.id === "seed-secreto-industrial-ciberseguridad");
       expect(secretTeaching).toBeDefined();

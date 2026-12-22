@@ -1423,6 +1423,92 @@ export function parseLocalitiesList(localityStr: string | null | undefined): str
   return result;
 }
 
+// Índices precompilados a nivel de módulo para evitar recompilar >150 RegExp en cada cotejo de matching
+interface CompiledGeoEntry {
+  norm: string;
+  locality: string;
+  rx: RegExp;
+}
+
+const AMBIGUOUS_BOGOTA_BARRIOS = new Set(["norte", "sur", "centro", "bosque", "prado", "rincon"]);
+const EXTRA_NON_BOGOTA_AMBIGUOUS = new Set(["granada", "castilla", "bolivia"]);
+
+const COMPILED_BOGOTA_GEO_ENTRIES: CompiledGeoEntry[] = (() => {
+  const rawEntries: Array<{ norm: string; locality: string }> = [
+    { norm: "chico navarra", locality: "Usaquén" },
+    { norm: "chico norte", locality: "Chapinero" },
+    { norm: "chico reservado", locality: "Chapinero" },
+    { norm: "rincon del chico", locality: "Chapinero" },
+    { norm: "antiguo country", locality: "Chapinero" },
+    { norm: "nuevo country", locality: "Usaquén" },
+    { norm: "country club", locality: "Usaquén" },
+    { norm: "colina campestre", locality: "Suba" },
+    { norm: "la colina", locality: "Suba" },
+    { norm: "san jose de bavaria", locality: "Suba" },
+    { norm: "prado veraniego", locality: "Suba" },
+    { norm: "bella suiza", locality: "Usaquén" },
+    { norm: "bosque medina", locality: "Usaquén" },
+    { norm: "bosque de pinos", locality: "Usaquén" },
+    { norm: "las santas", locality: "Usaquén" },
+  ];
+
+  for (const [, info] of Object.entries(DICCIONARIO_BOGOTA)) {
+    for (const barrio of info.barrios) {
+      const nb = normalizarTextoGeografico(barrio);
+      if (nb.length >= 4 && !AMBIGUOUS_BOGOTA_BARRIOS.has(nb)) {
+        rawEntries.push({ norm: nb, locality: info.localidad });
+      }
+    }
+    const nl = normalizarTextoGeografico(info.localidad);
+    if (nl.length >= 4) {
+      rawEntries.push({ norm: nl, locality: info.localidad });
+    }
+  }
+
+  const unique: CompiledGeoEntry[] = [];
+  const seen = new Set<string>();
+  for (const entry of rawEntries) {
+    if (!seen.has(entry.norm)) {
+      seen.add(entry.norm);
+      unique.push({
+        norm: entry.norm,
+        locality: entry.locality,
+        rx: new RegExp(`\\b${escapeGeoRegex(entry.norm)}\\b`, "g"),
+      });
+    }
+  }
+  unique.sort((a, b) => b.norm.length - a.norm.length);
+  return unique;
+})();
+
+const COMPILED_OTHER_CITIES_GEO_ENTRIES: CompiledGeoEntry[] = (() => {
+  const other: Array<{ norm: string; locality: string }> = [];
+  for (const [, info] of Object.entries(DICCIONARIO_MEDELLIN)) {
+    for (const b of info.barrios) {
+      const nb = normalizarTextoGeografico(b);
+      if (nb.length > 4) other.push({ norm: nb, locality: info.comuna });
+    }
+  }
+  for (const [, info] of Object.entries(DICCIONARIO_CALI)) {
+    for (const b of info.barrios) {
+      const nb = normalizarTextoGeografico(b);
+      if (nb.length > 4) other.push({ norm: nb, locality: info.comuna });
+    }
+  }
+  for (const [, info] of Object.entries(DICCIONARIO_BARRANQUILLA)) {
+    for (const b of info.barrios) {
+      const nb = normalizarTextoGeografico(b);
+      if (nb.length > 4) other.push({ norm: nb, locality: info.localidad });
+    }
+  }
+  other.sort((a, b) => b.norm.length - a.norm.length);
+  return other.map(e => ({
+    norm: e.norm,
+    locality: e.locality,
+    rx: new RegExp(`\\b${escapeGeoRegex(e.norm)}\\b`, "g"),
+  }));
+})();
+
 /**
  * Deduce TODAS las localidades / comunas presentes en una lista de barrios o texto
  * (soporte multi-localidad para requerimientos como "Mazurén, Colina, Cedritos" -> ["Suba", "Usaquén"]).
@@ -1460,62 +1546,12 @@ export function deducirLocalidadesDesdeTexto(
   const hits: Array<{ locality: string; index: number }> = [];
 
   if (searchSource && !isExplicitOtherCity) {
-    // 1. Construir índice completo de barrios de Bogotá ordenado de mayor a menor longitud
-    //    y enmascarar coincidencias consumidas para que "chico navarra" (Usaquén) no dispare "chico" (Chapinero).
-    const bogotaEntries: Array<{ norm: string; locality: string }> = [
-      { norm: "chico navarra", locality: "Usaquén" },
-      { norm: "chico norte", locality: "Chapinero" },
-      { norm: "chico reservado", locality: "Chapinero" },
-      { norm: "rincon del chico", locality: "Chapinero" },
-      { norm: "antiguo country", locality: "Chapinero" },
-      { norm: "nuevo country", locality: "Usaquén" },
-      { norm: "country club", locality: "Usaquén" },
-      { norm: "colina campestre", locality: "Suba" },
-      { norm: "la colina", locality: "Suba" },
-      { norm: "san jose de bavaria", locality: "Suba" },
-      { norm: "prado veraniego", locality: "Suba" },
-      { norm: "bella suiza", locality: "Usaquén" },
-      { norm: "bosque medina", locality: "Usaquén" },
-      { norm: "bosque de pinos", locality: "Usaquén" },
-      { norm: "las santas", locality: "Usaquén" },
-    ];
-
-    const ambigExclude = new Set(["norte", "sur", "centro", "bosque", "prado", "rincon"]);
-    if (!isBogotaContext) {
-      ambigExclude.add("granada");
-      ambigExclude.add("castilla");
-      ambigExclude.add("bolivia");
-    }
-
-    for (const [, info] of Object.entries(DICCIONARIO_BOGOTA)) {
-      for (const barrio of info.barrios) {
-        const nb = normalizarTextoGeografico(barrio);
-        if (nb.length >= 4 && !ambigExclude.has(nb)) {
-          bogotaEntries.push({ norm: nb, locality: info.localidad });
-        }
-      }
-      const nl = normalizarTextoGeografico(info.localidad);
-      if (nl.length >= 4) {
-        bogotaEntries.push({ norm: nl, locality: info.localidad });
-      }
-    }
-
-    // Deduplicar conservando prioridad de alias explícitos y ordenar por longitud descendente
-    const uniqueEntries: Array<{ norm: string; locality: string }> = [];
-    const seenTerm = new Set<string>();
-    for (const entry of bogotaEntries) {
-      if (!seenTerm.has(entry.norm)) {
-        seenTerm.add(entry.norm);
-        uniqueEntries.push(entry);
-      }
-    }
-    uniqueEntries.sort((a, b) => b.norm.length - a.norm.length);
-
     let masked = searchSource;
-    for (const entry of uniqueEntries) {
-      const rx = new RegExp(`\\b${escapeGeoRegex(entry.norm)}\\b`, "g");
+    for (const entry of COMPILED_BOGOTA_GEO_ENTRIES) {
+      if (!isBogotaContext && EXTRA_NON_BOGOTA_AMBIGUOUS.has(entry.norm)) continue;
+      entry.rx.lastIndex = 0;
       let m: RegExpExecArray | null;
-      while ((m = rx.exec(masked)) !== null) {
+      while ((m = entry.rx.exec(masked)) !== null) {
         let resolvedLoc = entry.locality;
         if (entry.norm === "rincon del chico") {
           const streetMatch = searchSource.match(/(?:calle|cll|cl)\s*(\d{1,3})\b/);
@@ -1534,30 +1570,10 @@ export function deducirLocalidadesDesdeTexto(
 
   // 2. Si no es Bogotá (o no hubo hits en Bogotá y no hay contexto Bogotá), buscar comunas/localidades de Medellín, Cali y Barranquilla
   if (searchSource && hits.length === 0 && !isBogotaContext) {
-    const otherCities: Array<{ norm: string; locality: string }> = [];
-    for (const [, info] of Object.entries(DICCIONARIO_MEDELLIN)) {
-      for (const b of info.barrios) {
-        const nb = normalizarTextoGeografico(b);
-        if (nb.length > 4) otherCities.push({ norm: nb, locality: info.comuna });
-      }
-    }
-    for (const [, info] of Object.entries(DICCIONARIO_CALI)) {
-      for (const b of info.barrios) {
-        const nb = normalizarTextoGeografico(b);
-        if (nb.length > 4) otherCities.push({ norm: nb, locality: info.comuna });
-      }
-    }
-    for (const [, info] of Object.entries(DICCIONARIO_BARRANQUILLA)) {
-      for (const b of info.barrios) {
-        const nb = normalizarTextoGeografico(b);
-        if (nb.length > 4) otherCities.push({ norm: nb, locality: info.localidad });
-      }
-    }
-    otherCities.sort((a, b) => b.norm.length - a.norm.length);
     let maskedOther = searchSource;
-    for (const entry of otherCities) {
-      const rx = new RegExp(`\\b${escapeGeoRegex(entry.norm)}\\b`, "g");
-      const m = rx.exec(maskedOther);
+    for (const entry of COMPILED_OTHER_CITIES_GEO_ENTRIES) {
+      entry.rx.lastIndex = 0;
+      const m = entry.rx.exec(maskedOther);
       if (m) {
         hits.push({ locality: entry.locality, index: m.index });
         maskedOther =

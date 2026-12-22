@@ -6,6 +6,13 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 22 de diciembre de 2026 — Continuación del informe de Codex y anomalías empíricas 15d (`v34.97.0`)
+
+- `group1CommunityService.ts`: exige publicación efectiva en Grupo 1 en la ficha contraparte para impedir avisos de cruces Externo↔Externo aunque el autor sea miembro.
+- `propertiesHandler.ts`, `colombianRealEstateParser.ts`, `matching.ts`, `listingReactions.ts`: protege el canon total cuando la administración está incluida en `venta_o_arriendo`, soporta `"Hasta $2.500M"` y descarta teléfonos/montos astronómicos en `budgetMax`, y prioriza `🏷️`/`🔎` para ofertas/demandas duales.
+- `adresProviderAdapter.ts`, `identityVerificationService.ts`: selecciona únicamente `\bactiv[oa]\b` en afiliaciones ADRES y emite mensaje limpio con `https://www.adres.gov.co/consulte-su-eps` cuando la consulta queda pendiente.
+- `matching.ts`, `AdminMatches.tsx`, `geography.ts`: desambigua apartamentos mal etiquetados como `building` (paridad servidor/Mesa) y precompila regex geográficas en `deducirLocalidadesDesdeTexto()`. Validado con `server/__tests__/codexContinuationFixesV34_97.test.ts` (**5/5**), `npm run check` y `npm run build` (`VECY_VERSION = "v34.97"`, `package.json = "34.97.0"`).
+
 ### 22 de diciembre de 2026 — Terminología de las respuestas de JanIA (`v34.96.0`)
 
 - `trustedContacts.ts` simplifica la respuesta de protección de datos personales. `promptRagService.ts` comparte una pauta de terminología entre las instrucciones de WhatsApp privado y el chat web.

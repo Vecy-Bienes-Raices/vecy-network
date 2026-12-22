@@ -2261,13 +2261,12 @@ export function formatCompactIdentityVerificationReport(params: {
 
   let epsLine = '';
   if (adresStatus) {
-    epsLine = adresStatus;
-    if (
-      /intermitencia|diferida|error|no disponible|bloqueo|timeout|captcha|inaccesible/i.test(adresStatus) &&
-      !epsLine.includes('adres.gov.co')
-    ) {
+    const isUnconfirmedAdres = /intermitencia|diferida|error|no disponible|bloqueo|timeout|captcha|inaccesible|pendiente/i.test(adresStatus);
+    if (isUnconfirmedAdres) {
       recordAdresFallbackLinkDelivery();
-      epsLine += ` — Consulta directa oficial (10 seg): 👉 ${ADRES_OFFICIAL_SELF_CHECK_URL}`;
+      epsLine = `En este intento quedó pendiente verificar la afiliación correspondiente al número de documento consultado. Puedes consultarlo directamente en ADRES: ${ADRES_OFFICIAL_SELF_CHECK_URL}`;
+    } else {
+      epsLine = adresStatus;
     }
   } else if (adresEps) {
     const cleanEps = formatCleanEpsName(adresEps);

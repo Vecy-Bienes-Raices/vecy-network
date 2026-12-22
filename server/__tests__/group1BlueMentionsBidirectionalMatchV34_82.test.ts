@@ -143,12 +143,12 @@ describe("v34.82: Menciones azules @lid/PN, alertas bidireccionales Grupo 1 con 
       // Miembro G1 #1 (@lid) con 2 matches consolidados en 1 tarjeta
       { id: 3, matchId: 9003, score: 96, idUsuarioWhatsapp: "573101110001", origenId: VECY_OFFICIAL_GROUPS.grupo1.id },
       { id: 4, matchId: 9004, score: 90, idUsuarioWhatsapp: "573101110001", origenId: VECY_OFFICIAL_GROUPS.grupo1.id },
-      // Miembro G1 #2
-      { id: 5, matchId: 9005, score: 93, idUsuarioWhatsapp: "573101110002" },
-      // Miembro G1 #3
-      { id: 6, matchId: 9006, score: 91, idUsuarioWhatsapp: "573101110003" },
+      // Miembro G1 #2 (ficha publicada efectivamente en Grupo 1)
+      { id: 5, matchId: 9005, score: 93, idUsuarioWhatsapp: "573101110002", origenId: VECY_OFFICIAL_GROUPS.grupo1.id },
+      // Miembro G1 #3 (ficha publicada efectivamente en Grupo 1)
+      { id: 6, matchId: 9006, score: 91, idUsuarioWhatsapp: "573101110003", origenId: VECY_OFFICIAL_GROUPS.grupo1.id },
       // Miembro G1 #4 -> excede el tope de 3 alertas por ingreso
-      { id: 7, matchId: 9007, score: 89, idUsuarioWhatsapp: "573101110004" },
+      { id: 7, matchId: 9007, score: 89, idUsuarioWhatsapp: "573101110004", origenId: VECY_OFFICIAL_GROUPS.grupo1.id },
     ];
 
     const dispatchedCount = await dispatchGroup1CounterpartMatchAlertsIfEligible({

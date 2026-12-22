@@ -230,7 +230,7 @@ export function parseVerifikAdresResponse(
   const affiliations = Array.isArray(data.affiliations) ? data.affiliations : [];
   if (affiliations.length > 0) {
     const activeAff =
-      affiliations.find((a: any) => /activ[oa]/i.test(String(a?.status || a?.estado || ""))) || affiliations[0];
+      affiliations.find((a: any) => /\bactiv[oa]\b/i.test(String(a?.status || a?.estado || ""))) || affiliations[0];
     const eps = String(activeAff?.entity || activeAff?.eps || activeAff?.entidad || "").trim();
     const estado = String(activeAff?.status || activeAff?.estado || "").trim() || undefined;
     const regimen = String(activeAff?.regime || activeAff?.regimen || "").trim() || undefined;
@@ -304,7 +304,7 @@ export function parseGenericExternalAdresResponse(
 
   const affiliations = Array.isArray(root?.affiliations) ? root.affiliations : [];
   const chosenAff =
-    affiliations.find((a: any) => /activ[oa]/i.test(String(a?.status || a?.estado || ""))) || affiliations[0];
+    affiliations.find((a: any) => /\bactiv[oa]\b/i.test(String(a?.status || a?.estado || ""))) || affiliations[0];
 
   const eps = String(
     chosenAff?.entity ||

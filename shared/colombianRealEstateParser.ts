@@ -692,29 +692,58 @@ export function checkFinancialSegmentCoherence({
 
 /** Valores publicados con etiqueta comercial y unidades inequívocas. */
 export function readPublishedMatchPrice(text: string, kind: "sale" | "rent" | "budget"): number | undefined {
+  const cleaned = text.replace(/[*_~]/g, "");
   const label = kind === "sale"
     ? "(?:precio(?:[ \\t]+de[ \\t]+venta)?|valor[ \\t]+de[ \\t]+venta|ventas?(?=[ \\t]*[:$]))"
     : kind === "rent"
-      ? "(?:canon(?:[ \\t]+de[ \\t]+arriendo)?|(?:valor|precio)[ \\t]+(?:de[ \\t]+)?arriendo|(?:arriendo|renta|alquiler)(?=[ \\t]*[:$]))"
+      ? "(?:canon(?:[ \\t]+de[ \\t]+arriendo)?|(?:valor|precio)[ \\t]+(?:de[ \\t]+)?arriendo|(?:arriendo|renta|alquiler)(?=[ \\t]*[:$]|[ \\t]+(?:COP[ \\t]*)?\\$?\\d+(?:[.,]\\d+)?[ \\t]*(?:mil[ \\t]+millones?|millones?|mill[oó]n|mm|mil|k|m)(?![\\p{L}\\d²])))"
       : "(?:presupuesto|ppto\\.?)(?:[ \\t]+(?:m[aá]ximo|total|para[ \\t]+(?:compra|arriendo|alquiler)))?";
-  const cleaned = text.replace(/[*_~]/g, "");
   const price = cleaned.match(new RegExp(
     `(?<![\\p{L}])${label}[ \\t]*[:=]?[ \\t]*(?:(?:hasta|m[aá]ximo|tope)[ \\t]*)?(?:COP[ \\t]*)?\\$?[ \\t]*(\\d{1,3}(?:[.'’ ]\\d{3})+|\\d+(?:[.,]\\d+)?)(?:[ \\t]*(mil[ \\t]+millones?|millones?|mill[oó]n|mm|mil|k|m)(?![\\p{L}\\d²]))?(?!\\d|[.,]\\d)`,
     "iu",
   ));
-  if (!price) return undefined;
-  const [, amount, unit] = price;
-  const remainder = cleaned.slice((price.index ?? 0) + price[0].length);
-  // Un extremo de un rango publicado no representa el máximo.
-  if (/^[ \t]*(?:[-–—]|a\b|hasta\b|y\b)[ \t]*\$?[ \t]*\d/i.test(remainder)) return undefined;
-  if (unit) {
-    if (/^[\d]{1,3}(?:[.'’ ]\d{3}){2,}$/.test(amount)) return undefined;
-    return parseColombianCurrency(`${amount} ${unit}`) ?? undefined;
+  if (price) {
+    const [, amount, unit] = price;
+    const remainder = cleaned.slice((price.index ?? 0) + price[0].length);
+    // Un extremo de un rango publicado no representa el máximo.
+    if (!/^[ \t]*(?:[-–—]|a\b|hasta\b|y\b)[ \t]*\$?[ \t]*\d/i.test(remainder)) {
+      if (unit) {
+        if (!/^[\d]{1,3}(?:[.'’ ]\d{3}){2,}$/.test(amount)) {
+          return parseColombianCurrency(`${amount} ${unit}`) ?? undefined;
+        }
+      } else {
+        const pesos = Number(amount.replace(/[.'’ ]/g, ""));
+        if ((/^\d{6,}$/.test(amount) || /^[\d]{1,3}(?:[.'’ ]\d{3})+$/.test(amount)) && pesos >= 100_000) {
+          return pesos;
+        }
+      }
+    }
   }
-  const pesos = Number(amount.replace(/[.'’ ]/g, ""));
-  return (/^\d{6,}$/.test(amount) || /^[\d]{1,3}(?:[.'’ ]\d{3})+$/.test(amount)) && pesos >= 100_000
-    ? pesos
-    : undefined;
+
+  // En presupuestos, aceptar también "Hasta $2.500M", "Máximo $900 millones" o "Tope $4.200.000"
+  // sin la palabra explícita "presupuesto", evitando confundir calles/áreas/años ("hasta 120 m2").
+  if (kind === "budget") {
+    const capMatches = cleaned.matchAll(
+      /(?<![\p{L}])(?:hasta|m[aá]ximo|tope)[ \t]*:?[ \t]*(?:COP[ \t]*)?(\$)?[ \t]*(\d{1,3}(?:[.'’ ]\d{3})+|\d+(?:[.,]\d+)?)(?:[ \t]*(mil[ \t]+millones?|millones?|mill[oó]n|mm|mil|k|m)(?![\p{L}\d²]))?(?!\d|[.,]\d)/giu,
+    );
+    for (const cap of capMatches) {
+      const [, hasDollar, amount, unit] = cap;
+      const remainder = cleaned.slice((cap.index ?? 0) + cap[0].length);
+      if (/^[ \t]*(?:m2|m²|mts?|metros?|a[ñn]os?|pisos?|hab|alcobas?|ba[ñn]os?|garajes?|parqueaderos?|calles?|cll|cra)\b/i.test(remainder)) {
+        continue;
+      }
+      if (/^[ \t]*(?:[-–—]|a\b|hasta\b|y\b)[ \t]*\$?[ \t]*\d/i.test(remainder)) continue;
+      if (unit) {
+        if (/^[\d]{1,3}(?:[.'’ ]\d{3}){2,}$/.test(amount)) continue;
+        const parsed = parseColombianCurrency(`${amount} ${unit}`);
+        if (parsed && parsed >= 100_000 && parsed <= 50_000_000_000) return parsed;
+      } else if (hasDollar || /^\d{6,}$/.test(amount) || /^[\d]{1,3}(?:[.'’ ]\d{3})+$/.test(amount)) {
+        const pesos = Number(amount.replace(/[.'’ ]/g, ""));
+        if (pesos >= 100_000 && pesos <= 50_000_000_000) return pesos;
+      }
+    }
+  }
+  return undefined;
 }
 
 function parseMatchArea(text: string): number | null {

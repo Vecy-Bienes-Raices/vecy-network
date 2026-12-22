@@ -746,7 +746,16 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
     if (t === "commercial" || t === "local") return "commercial";
     if (t === "office" || t === "oficina") return "office";
     if (t === "land" || t === "lote") return "land";
-    if (t === "building" || t === "edificio") return "building";
+    if (t === "building" || t === "edificio") {
+      // Paridad con server/_core/matching.ts: desambiguar apartamentos de portales (Qrador/Wasi)
+      // guardados erróneamente como "building", preservando edificios completos reales.
+      const isClearlyApartment = /\b(?:apartamento|apto|apartaestudio|apartasuite|penthouse)\b/i.test(clean);
+      const isWholeBuilding = /\b(?:edificio\s+completo|vendo\s+edificio|se\s+vende\s+edificio|edificio\s+en\s+(?:venta|arriendo|bloque)|edificio\s+(?:comercial|corporativo|de\s+oficinas|residencial\s+completo|de\s+renta|para\s+inversi[oó]n))\b/i.test(clean);
+      if (isClearlyApartment && !isWholeBuilding) {
+        return /\b(?:apartaestudio|apartasuite)\b/i.test(clean) ? "apartaestudio" : "apartamento_estandar";
+      }
+      return "building";
+    }
     if (t === "house" || t === "casa") return "house";
     if (t === "apartment" || t === "apartamento" || t === "apartamento_estandar") return "apartamento_estandar";
 

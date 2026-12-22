@@ -19,6 +19,10 @@
 
 ---
 
+### 22 de diciembre de 2026 — Continuación del informe de Codex y anomalías empíricas 15d (`v34.97.0`)
+
+- Consolida `v34.96.0` + `v34.97.0` sobre `main`: actualiza 2 pruebas obsoletas de emojis a la leyenda vigente (`🏷️`/`🗝️`/`🔀`/`🔎`/`📋`/`🔁`), bloquea alertas en Grupo 1 para cruces Externo↔Externo aunque un autor sea miembro (`group1CommunityService.ts`), evita restar administración cuando ya está incluida en duales `venta_o_arriendo` (`propertiesHandler.ts`), reconoce `"Hasta $2.500M"` y descarta teléfonos/montos astronómicos en presupuestos (`colombianRealEstateParser.ts`, `matching.ts`), prioriza `🏷️`/`🔎` en duales (`listingReactions.ts`), prioriza `\bactiv[oa]\b` y mensaje limpio en ADRES (`adresProviderAdapter.ts`, `identityVerificationService.ts`), desambigua apartamentos guardados como `building` en motor y Mesa (`matching.ts`, `AdminMatches.tsx`) y precompila regex de `deducirLocalidadesDesdeTexto()` (`geography.ts`).
+
 ### 22 de diciembre de 2026 — Terminología de las respuestas de JanIA (`v34.96.0`)
 
 - JanIA usa una sola denominación por idea en las respuestas privadas de WhatsApp y del chat web. La respuesta de protección de datos personales presenta la marca VECY BIENES RAÍCES una vez.

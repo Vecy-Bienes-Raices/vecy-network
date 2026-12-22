@@ -1858,6 +1858,7 @@ export function explicarMatch(
 
   // 2. Presupuesto Máximo Demanda (extracción desde columna o rawText)
   let budgetMaxCheck = parseFloat(String(requirement.presupuestoMax || "0"));
+  if (!Number.isFinite(budgetMaxCheck) || budgetMaxCheck > 50_000_000_000) budgetMaxCheck = 0;
   if (budgetMaxCheck <= 0) {
     const mP = reqTextLow.match(/(?:ppto|presupuesto|busco|hasta|canon|valor)\s*:?\s*\$?([\d.]+)\s*(millones|millón|mll|mlls|mm|m|M)?/i)
       || reqTextLow.match(/\$?\s*([\d.]+)\s*(millones|millón|mll|mlls|mm|m|M)\b/i)
@@ -1872,6 +1873,7 @@ export function explicarMatch(
   }
   const isReqOpenBudget = /(?:ppto|presupuesto|canon|precio|valor)\s*(?:es\s*)?:?\s*(?:abierto|sin\s*l[ií]mite|ilimitado|negociable\s*sin\s*tope)\b/i.test(reqTextLow);
   budgetMaxCheck = readPublishedMatchPrice(reqRawString, "budget") ?? budgetMaxCheck;
+  if (budgetMaxCheck > 50_000_000_000) budgetMaxCheck = 0;
   const hasReqBudget = budgetMaxCheck > 0 || isReqOpenBudget;
 
   if (isReqOpenBudget) {
@@ -2191,6 +2193,14 @@ export function explicarMatch(
       if (rawLower.includes(numStr) && numStr.length >= 8) {
         if (/wa|whatsapp|cel|celular|tel|telefono|teléfono|contacto|llamar/i.test(rawLower)) return true;
       }
+      // Detectar prefijos de 6 dígitos de celulares colombianos guardados por error como millones (ej. 321343000 desde "321 343 7683")
+      if (numStr.length === 9 && /^3\d{5}000$/.test(numStr)) {
+        const prefix6 = numStr.slice(0, 6);
+        const phonesInText = rawText.match(/(?:\+?57[\s.-]?)?3\d{2}[\s.-]?\d{3}[\s.-]?\d{4}/g) || [];
+        if (phonesInText.some(ph => ph.replace(/\D/g, "").replace(/^57/, "").startsWith(prefix6))) {
+          return true;
+        }
+      }
     }
     return false;
   }
@@ -2198,6 +2208,10 @@ export function explicarMatch(
   let price = parseFloat(String(property.price || "0"));
   let budgetMax = parseFloat(String(requirement.presupuestoMax || "0"));
   const budgetMin = parseFloat(String(requirement.presupuestoMin || "0"));
+
+  // Descartar valores astronómicos imposibles en BD (ej. 900.000.000.000 por coma/ceros extra en ingesta previa)
+  if (!Number.isFinite(price) || price > 50_000_000_000) price = 0;
+  if (!Number.isFinite(budgetMax) || budgetMax > 50_000_000_000) budgetMax = 0;
 
   if (isPhoneNumberNotPrice(price, property.rawText)) price = 0;
   if (isPhoneNumberNotPrice(budgetMax, requirement.rawText)) budgetMax = 0;
@@ -2407,7 +2421,17 @@ export function explicarMatch(
     if (t === "commercial" || t === "local") return "commercial";
     if (t === "farm" || t === "finca") return "farm";
     if (t === "land" || t === "lote" || t === "terreno" || t === "predio") return "land";
-    if (t === "building" || t === "edificio") return "building";
+    if (t === "building" || t === "edificio") {
+      // Desambiguación defensiva: varios anuncios de portales (Qrador/Wasi) quedaron guardados
+      // como "building" por mencionar "edificio" como amenidad, aunque el texto es claramente un apartamento.
+      const cleanBuildingText = (text || "").toLowerCase().trim().replace(/[\s\-_,.]+/g, " ");
+      const isClearlyApartment = /\b(?:apartamento|apto|apartaestudio|apartasuite|penthouse)\b/i.test(cleanBuildingText);
+      const isWholeBuilding = /\b(?:edificio\s+completo|vendo\s+edificio|se\s+vende\s+edificio|edificio\s+en\s+(?:venta|arriendo|bloque)|edificio\s+(?:comercial|corporativo|de\s+oficinas|residencial\s+completo|de\s+renta|para\s+inversi[oó]n))\b/i.test(cleanBuildingText);
+      if (isClearlyApartment && !isWholeBuilding) {
+        return /\b(?:apartaestudio|apartasuite)\b/i.test(cleanBuildingText) ? "loft" : "apartment";
+      }
+      return "building";
+    }
     if (t === "hotel" || t === "hostal" || t === "aparta_hotel" || t === "motel" || t === "aparta_suit") return "hotel";
     if (t === "cabin" || t === "cabaña") return "cabin";
     if (t === "loft" || t === "apartaestudio" || t === "apartasuite" || t === "aparta_suite") return "loft";
@@ -2740,8 +2764,8 @@ export function explicarMatch(
     "edificio_oficinas": ["edificio", "edificio_comercial", "edificio_oficinas", "oficina"],
   };
 
-  const reqSubtype = getHorizontalPropertySubtype(reqType, reqRawText);
-  const propSubtype = getHorizontalPropertySubtype(propType, propRawText);
+  const reqSubtype = getHorizontalPropertySubtype(reqType === "building" ? effectiveReqType : reqType, reqRawText);
+  const propSubtype = getHorizontalPropertySubtype(propType === "building" ? effectivePropType : propType, propRawText);
 
   if (reqSubtype && propSubtype && reqSubtype !== propSubtype) {
     // Verificar grupo de compatibilidad antes de bloquear

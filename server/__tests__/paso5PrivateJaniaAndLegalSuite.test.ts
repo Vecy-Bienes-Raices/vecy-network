@@ -446,8 +446,12 @@ describe("PASO 5 (v34.41) — Agente JanIA Privado, Suite Legal SaaS y WhatsApp 
       const block = buildDailyRoutineGuidanceBlock(5);
       expect(block).toContain("https://vecygroup.com");
       expect(block).toContain("@JanIA");
-      expect(block).toContain("👍");
-      expect(block).toContain("📝");
+      expect(block).toContain("🏷️");
+      expect(block).toContain("🗝️");
+      expect(block).toContain("🔀");
+      expect(block).toContain("🔎");
+      expect(block).toContain("📋");
+      expect(block).toContain("🔁");
       expect(block).toContain("85%");
     });
 

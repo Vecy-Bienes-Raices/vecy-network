@@ -7,6 +7,20 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 22 de diciembre de 2026 — Continuación del informe de Codex, privacidad Externo↔Externo y desambiguación `building`→`apartment` (`v34.97.0`)
+
+- **Solicitud de Eduardo:** Leer el informe de Codex ([INFORME_REVISION_JANIA_MATCHING_Y_PARQUEADEROS.md](INFORME_REVISION_JANIA_MATCHING_Y_PARQUEADEROS.md)) y las capturas de las conversaciones previas para continuar con los ajustes necesarios tras el cierre local de `v34.96.0` (`8974b982`).
+- **Hallazgos auditados y acciones ejecutadas (`v34.97.0`):**
+  1. **Tests obsoletos de emojis que frenaron la suite de Codex:** Actualizados `paso5PrivateJaniaAndLegalSuite.test.ts` y `regression.test.ts` (`Suite v33.49 > 1.`) a la leyenda vigente de 6 reacciones (`🏷️`, `🗝️`, `🔀`, `🔎`, `📋`, `🔁`).
+  2. **Alertas Grupo 1 (`server/_core/jania/group1CommunityService.ts`):** Exige `hasRecentGroup1Publication` también sobre la ficha contraparte para que un cruce **Externo ↔ Externo** jamás se anuncie en Grupo 1 aunque uno de los autores sea miembro; se conserva en la Mesa (`80–100 %`).
+  3. **Canon con administración incluida y presupuestos `"Hasta $2.500M"` (`propertiesHandler.ts`, `colombianRealEstateParser.ts`, `matching.ts`):** En `venta_o_arriendo` no resta `adminFee` cuando `parseAdminFee().isIncluded` es verdadero; `readPublishedMatchPrice` soporta `ARRIENDO 7 MILLONES` y `Hasta $2.500M` sin la palabra `"presupuesto"`; `matching.ts` protege `budgetMax` contra valores `> $50.000M` (ej. `req #3151`) y prefijos celulares multiplicados por `1000` (ej. `req #4713`).
+  4. **Reacción para duales (`listingReactions.ts`):** `venta_o_arriendo` usa `🏷️` (oferta) / `🔎` (demanda) en lugar de etiquetarse solo como arriendo.
+  5. **ADRES (`adresProviderAdapter.ts`, `identityVerificationService.ts`):** Usa `/\bactiv[oa]\b/i` para no elegir estados `INACTIVO`/`INACTIVA`; `formatCompactIdentityVerificationReport` muestra el mensaje limpio acordado con enlace oficial (`https://www.adres.gov.co/consulte-su-eps`) sin alterar `cleanAdresErrorMessage()`.
+  6. **Anomalías empíricas 15d (`matching.ts`, `AdminMatches.tsx`, `geography.ts`):** Desambiguación `building` → `apartment` para apartamentos de Qrador/Wasi mal guardados como `building` en BD (preservando edificios completos reales), y precompilación a nivel de módulo de las `RegExp` geográficas en `deducirLocalidadesDesdeTexto()`.
+- **Auditoría de los 14 códigos desaparecidos (solo lectura en Contabo, sin tocar `propertyMatches` en producción):**
+  - 3 se cayeron por el nuevo piso del `95 %` (`#M16476`, `#M16467`, `#M16460`), 3 por el tope `+5 %` de área (`#M16486`, `#M16485`, `#M16461`), 4 por `CBS`/`Terraza` sin acreditar (`#M16484`, `#M16482`, `#M16481`, `#M16477`), 2 por superar presupuesto (`#M16488` a `$920M` vs `$900M`, `#M16459` a `$1.600M` vs `$1.500M`) y 2 por vencer > 15 días (`#M16487`, `#M16455`).
+  - Queda pendiente autorización explícita de Eduardo antes de ejecutar cualquier recálculo masivo sobre `propertyMatches` en producción.
+
 ### 22 de diciembre de 2026 — Terminología de las respuestas de JanIA (`v34.96.0`)
 
 - Eduardo pidió evitar la repetición de «finca raíz» y «bienes raíces». Se actualizó la respuesta ante solicitudes de datos personales y se añadió la misma pauta de lenguaje a las instrucciones de WhatsApp privado y del chat web.
