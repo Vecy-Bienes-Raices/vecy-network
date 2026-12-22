@@ -2845,11 +2845,9 @@ export function explicarMatch(
         return buildExplanationResult(0, blockers, positives, negatives);
       }
 
-      // 🛡️ REGLA DOCTRINAL v31.107 + v34.91:
-      // - Inmuebles generales y parqueaderos comerciales: piso del 90% para proteger segmento/gama.
-      // - Cupo individual de parqueadero sin mínimo explícito: el presupuesto actúa como tope máximo (piso anti-error 50%).
-      const isIndividualParking = effectivePropType === "parking" || effectiveReqType === "parking";
-      const rentFloorRatio = budgetMin > 0 ? 0.90 : (isIndividualParking ? 0.50 : 0.90);
+      // 🛡️ REGLA DOCTRINAL v31.107 / confirmada para lanzamiento v34.92:
+      // Guillotina estricta de Piso Financiero del 90% en Arriendo para TODOS los tipos de inmueble (incluido parking).
+      const rentFloorRatio = 0.90;
       const lowerRentLimit = budgetMin > 0 ? (budgetMin * rentFloorRatio) : (budgetMax * rentFloorRatio);
       if (totalRent < lowerRentLimit) {
         blockers.push(`Guillotina de Segmento Financiero (Piso Financiero): Canon de arriendo total ($${totalRent.toLocaleString()}) está por debajo del segmento solicitado (piso mínimo admisible $${lowerRentLimit.toLocaleString()} COP, ${Math.round(rentFloorRatio * 100)}% del canon). Match inviable (0%).`);
@@ -2892,10 +2890,9 @@ export function explicarMatch(
         return buildExplanationResult(0, blockers, positives, negatives);
       }
 
-      // 🛡️ REGLA DOCTRINAL v31.107 + v34.91:
-      // - Inmuebles generales y parqueaderos comerciales: piso del 90% del presupuesto (protección de gama/segmento).
-      // - Cupo individual de parqueadero sin mínimo explícito: tope máximo con piso anti-error del 50%.
-      const saleFloorRatio = budgetMin > 0 ? 0.90 : (isIndividualParking ? 0.50 : 0.90);
+      // 🛡️ REGLA DOCTRINAL v31.107 / confirmada para lanzamiento v34.92:
+      // Guillotina estricta de Piso Financiero del 90% en Venta para TODOS los tipos de inmueble (incluido parking).
+      const saleFloorRatio = 0.90;
       const lowerSaleLimit = budgetMin > 0 ? (budgetMin * saleFloorRatio) : (budgetMax * saleFloorRatio);
       if (salePrice < lowerSaleLimit) {
         blockers.push(`Guillotina de Segmento Financiero (Piso Financiero): El precio del inmueble ($${salePrice.toLocaleString()} COP) está por debajo del segmento solicitado (piso mínimo admisible $${lowerSaleLimit.toLocaleString()} COP, ${Math.round(saleFloorRatio * 100)}% del presupuesto). Match inviable (0%).`);
@@ -3618,10 +3615,7 @@ export function explicarMatch(
         }
       } else {
         const ratio = effectivePrice / budgetMax;
-        if (isIndividualParkingScore && ratio >= 0.50 && ratio <= 1.0) {
-          earnedPoints += 15;
-          positives.push(`💰 Oportunidad dentro del tope máximo (${Math.round(ratio * 100)}%): precio $${effectivePrice.toLocaleString()} ≤ $${budgetMax.toLocaleString()}`);
-        } else if (ratio >= 0.95 && ratio <= 1.0) {
+        if (ratio >= 0.95 && ratio <= 1.0) {
           earnedPoints += 15;
           positives.push(`💰 Presupuesto óptimo (95-100%): precio $${effectivePrice.toLocaleString()} coincide plenamente con el segmento buscado ($${budgetMax.toLocaleString()})`);
         } else if (ratio >= 0.90 && ratio < 0.95) {
@@ -4092,6 +4086,7 @@ export async function findMatchesForProperty(propertyId: number, options?: FindM
           score: score,
           matchId: matchId,
           idUsuarioWhatsapp: req.idUsuarioWhatsapp,
+          matchedPositives: explanation.positives || [],
         });
       } else if (existingMatchesMap.has(req.id)) {
         // Si el score bajó de 80 o es inviable, purgar SOLO si existía previamente
@@ -4249,6 +4244,7 @@ export async function findMatchesForRequirement(requirementId: number, options?:
           score: score,
           matchId: matchId,
           idUsuarioWhatsapp: prop.idUsuarioWhatsapp,
+          matchedPositives: explanation.positives || [],
         });
       } else if (existingMatchesMap.has(prop.id)) {
         // Si el score bajó de 80 o es inviable, purgar SOLO si existía previamente

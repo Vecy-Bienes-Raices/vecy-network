@@ -330,6 +330,12 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
+### v34.92 — Despliegue Controlado a Producción: Piso Estricto `90 %`, Campos en Verde en Alertas Grupo 1 y Migraciones `0020` + `0021`
+
+- `shared/colombianRealEstateParser.ts` y `server/_core/matching.ts`: restablece el piso financiero estricto del `90 %` para todos los tipos de inmueble (incluido `parking`) por decisión expresa de Eduardo para el lanzamiento, conservando el mínimo comercial de `$5M` en `parking` y dejando recordatorio a ~15 días (enero 2027) para evaluar la regla futura de "Ganga / Oferta". Inyecta `matchedPositives` en `validMatches`.
+- `server/_core/jania/group1CommunityService.ts`: agrega `buildGroup1MatchedCriteriaChips()` y añade la línea `✅ *Coincide en:* ...` con los campos técnicos en verde del cotejo (Tipo, Negocio, Área, Hab, Baños, Garajes, Estrato, Vista/Antigüedad/etc.) en `buildGroup1MatchAlertPayload()` y `buildGroup1CounterpartMatchAlertPayload()`, con filtro anti-bypass que impide filtrar contactos, títulos crudos, edificios o grupos externos.
+- Producción Contabo + GitHub `main`: backup `pg_dump -Fc`, ejecución de `0020_parking_property_type.sql` y `0021_rls_public_tables_hardening.sql` en `vecy_network`, merge a `main` y despliegue verificado (`VECY_VERSION = "v34.92"`, `package.json = "34.92.0"`).
+
 ### v34.91 — Prioridad 2 RLS (`0021`), Presupuesto en Parqueaderos, Privacidad Unificada Grupo 1 y Plan de Despliegue Controlado
 
 - `shared/colombianRealEstateParser.ts`, `server/_core/matching.ts`, `server/_core/jania/parsers.ts`, `client/src/components/admin/AdminMatches.tsx`: introduce `isIndividualParkingBudgetType()` y parámetro opcional `propertyType` en `checkFinancialSegmentCoherence()`; en cupos individuales `parking` sin `presupuestoMin` el presupuesto actúa como tope máximo (piso anti-error `50 %`, umbral de venta `$5M`, puntaje completo `15/15`), preservando el rango explícito y la Doctrina `v31.107` (piso `90 %`) para vivienda, comercial y `commercial_parking`.

@@ -592,6 +592,135 @@ export function resolveGroupMemberMentionJid(
   return null;
 }
 
+function formatPropertyTypeLabelForGroup1(rawType?: string | null): string {
+  const key = String(rawType || "").toLowerCase().trim();
+  const map: Record<string, string> = {
+    apartment: "Apartamento",
+    house: "Casa",
+    warehouse: "Bodega",
+    office: "Oficina",
+    commercial: "Local comercial",
+    consultorio: "Consultorio",
+    land: "Lote / Terreno",
+    parking: "Parqueadero individual",
+    commercial_parking: "Parqueadero comercial",
+    farm: "Finca",
+    building: "Edificio",
+    hotel: "Hotel / Hostal",
+    loft: "Apartaestudio / Loft",
+    cabin: "Cabaña",
+    villa: "Villa",
+  };
+  return map[key] || "";
+}
+
+function formatTransactionLabelForGroup1(rawTx?: string | null): string {
+  const key = String(rawTx || "").toLowerCase().trim();
+  const map: Record<string, string> = {
+    venta: "Venta",
+    arriendo: "Arriendo",
+    venta_o_arriendo: "Venta o Arriendo",
+    venta_permuta: "Venta / Permuta",
+    permuta: "Permuta",
+    arriendo_con_opcion_de_compra: "Arriendo con opción de compra",
+    arriendo_temporal: "Arriendo temporal",
+    aporte: "Aporte",
+  };
+  return map[key] || "";
+}
+
+/**
+ * Construye los chips seguros de características coincidentes ("en verde" de la tabla de cotejo)
+ * para dar transparencia y confianza al miembro del Grupo 1 sin filtrar jamás teléfonos, nombres,
+ * inmobiliarias, edificios ni grupos externos (Doctrina Eduardo v34.92).
+ */
+export function buildGroup1MatchedCriteriaChips(params: {
+  offerLike?: any;
+  demandLike?: any;
+  positives?: string[];
+}): string[] {
+  const offer = params.offerLike || {};
+  const demand = params.demandLike || {};
+  const positives = Array.isArray(params.positives) ? params.positives : [];
+  const chips: string[] = [];
+  const seen = new Set<string>();
+
+  const pushChip = (label: string) => {
+    const clean = sanitizePublicSnippet(label, 42);
+    if (!clean) return;
+    if (/(?:\d{7,}|@|https?:\/\/|wa\.me|tel[eé]fono|contacto|whatsapp|inmobiliaria|asesor|grupo)/i.test(clean)) return;
+    const norm = clean.toLowerCase();
+    if (seen.has(norm)) return;
+    seen.add(norm);
+    chips.push(clean);
+  };
+
+  // 1. Tipo de inmueble y tipo de negocio
+  const propTypeLabel = formatPropertyTypeLabelForGroup1(
+    offer.propertyType || demand.tipoInmuebleDeseado || demand.propertyType,
+  );
+  if (propTypeLabel) pushChip(`Tipo: ${propTypeLabel}`);
+
+  const txLabel = formatTransactionLabelForGroup1(
+    demand.tipoNegocioDeseado || offer.transactionType || demand.transactionType,
+  );
+  if (txLabel) pushChip(`Negocio: ${txLabel}`);
+
+  // 2. Área, habitaciones, baños, parqueaderos y estrato coincidentes
+  const offerArea = Number(offer.areaTotal || offer.areaConstruida || 0);
+  const demandArea = Number(demand.areaMin || 0);
+  if (offerArea > 0 && (demandArea <= 0 || offerArea >= demandArea)) {
+    pushChip(`Área: ${Math.round(offerArea)} m²`);
+  } else if (demandArea > 0) {
+    pushChip(`Área ≥ ${Math.round(demandArea)} m²`);
+  }
+
+  const offerBeds = Number(offer.bedrooms || 0);
+  const demandBeds = Number(demand.habitacionesMin || 0);
+  if (offerBeds > 0 && (demandBeds <= 0 || offerBeds === demandBeds)) {
+    pushChip(`${offerBeds} ${offerBeds === 1 ? "habitación" : "habitaciones"}`);
+  } else if (demandBeds > 0) {
+    pushChip(`${demandBeds} ${demandBeds === 1 ? "habitación" : "habitaciones"}`);
+  }
+
+  const offerBaths = Number(offer.bathrooms || 0);
+  const demandBaths = Number(demand.banosMin || 0);
+  if (offerBaths > 0 && (demandBaths <= 0 || offerBaths >= demandBaths)) {
+    pushChip(`${offerBaths} ${offerBaths === 1 ? "baño" : "baños"}`);
+  } else if (demandBaths > 0) {
+    pushChip(`${demandBaths} ${demandBaths === 1 ? "baño" : "baños"}`);
+  }
+
+  const offerGarages = Number(offer.garages || 0);
+  const demandGarages = Number(demand.parqueaderosMin || demand.garajesMin || 0);
+  if (offerGarages > 0 && (demandGarages <= 0 || offerGarages >= demandGarages)) {
+    pushChip(`${offerGarages} ${offerGarages === 1 ? "garaje" : "garajes"}`);
+  } else if (demandGarages > 0) {
+    pushChip(`${demandGarages} ${demandGarages === 1 ? "garaje" : "garajes"}`);
+  }
+
+  const offerStratum = Number(offer.stratum || 0);
+  const demandStratum = Number(demand.estratoDeseado || demand.stratum || 0);
+  if (offerStratum > 0 && demandStratum > 0 && offerStratum === demandStratum) {
+    pushChip(`Estrato ${offerStratum}`);
+  }
+
+  // 3. Señales adicionales "en verde" reportadas por el motor de cotejo (sin texto crudo libre)
+  const joinedPos = positives.join(" | ").toLowerCase();
+  if (/\b(?:antig[uü]edad|estrenar|modern[oa])\b/.test(joinedPos)) pushChip("Antigüedad / Estado");
+  if (/\bvista\s+exterior\b/.test(joinedPos)) pushChip("Vista exterior");
+  if (/\b(?:balc[oó]n|terraza)\b/.test(joinedPos)) pushChip("Balcón / Terraza");
+  if (/\bcocina\s+(?:abierta|integral|isla|americana)\b/.test(joinedPos)) pushChip("Cocina");
+  if (/\bestudio\b/.test(joinedPos)) pushChip("Estudio");
+  if (/\bchimenea\b/.test(joinedPos)) pushChip("Chimenea");
+  if (/\blavander[ií]a\b/.test(joinedPos)) pushChip("Lavandería");
+  if (/\bascensor\b/.test(joinedPos)) pushChip("Ascensor");
+  if (/\bdep[oó]sito\b/.test(joinedPos)) pushChip("Depósito");
+  if (/\bpiso\b/.test(joinedPos)) pushChip("Piso / Nivel");
+
+  return chips.slice(0, 12);
+}
+
 /**
  * Construye una sola tarjeta consolidada de alerta MATCH (#M...) para Grupo 1 (≥ 85%),
  * con menciones azules seguras (@lid + PN), saludo horario Colombia y cero contactos externos expuestos.
@@ -641,12 +770,21 @@ export function buildGroup1MatchAlertPayload(params: {
     const priceVal = params.isProperty ? m.presupuestoMax || m.price : m.price || m.rentPrice;
     const priceLabel = formatCopLabel(priceVal);
 
-    // Doctrina anti-bypass y privacidad (v34.82 + v34.91):
+    // Doctrina anti-bypass y privacidad (v34.82 + v34.92):
     // En alertas públicas del Grupo 1 JAMÁS se expone el título/texto crudo, contacto, asesor ni origen
-    // (interno o externo) de la contraparte; únicamente código #M..., % afinidad, zona y precio.
+    // (interno o externo) de la contraparte; únicamente código #M..., % afinidad, zona, precio y los
+    // campos técnicos coincidentes ("en verde" de la tabla de cotejo).
+    const chips = buildGroup1MatchedCriteriaChips({
+      offerLike: params.isProperty ? params.savedRecord : m,
+      demandLike: params.isProperty ? m : params.savedRecord,
+      positives: Array.isArray(m?.matchedPositives) ? m.matchedPositives : undefined,
+    });
+    const criteriaLine = chips.length > 0 ? `\n  ✅ *Coincide en:* ${chips.join(" · ")}` : "";
+
     matchLines.push(
       `• *${code}* (${score}% afinidad)\n` +
-      `  📍 ${zone} · 💰 ${priceLabel} · 🔒 Contraparte verificada en Red VECY`,
+      `  📍 ${zone} · 💰 ${priceLabel} · 🔒 Contraparte verificada en Red VECY` +
+      criteriaLine,
     );
   }
 
@@ -856,10 +994,19 @@ export function buildGroup1CounterpartMatchAlertPayload(params: {
     const code = `#M${m.matchId}`;
     matchCodes.push(code);
     const score = Math.round(Number(m.score || 85));
-    // Plantilla unificada anti-bypass (v34.91): nunca exponer título/texto crudo, contacto ni grupo de la contraparte.
+    // Plantilla unificada anti-bypass (v34.92): muestra código, %, zona, precio y campos en verde
+    // coincidentes del cotejo sin exponer nunca título crudo, contacto, edificio ni grupo de la contraparte.
+    const chips = buildGroup1MatchedCriteriaChips({
+      offerLike: params.isIncomingProperty ? params.incomingRecord : m,
+      demandLike: params.isIncomingProperty ? m : params.incomingRecord,
+      positives: Array.isArray(m?.matchedPositives) ? m.matchedPositives : undefined,
+    });
+    const criteriaLine = chips.length > 0 ? `\n  ✅ *Coincide en:* ${chips.join(" · ")}` : "";
+
     matchLines.push(
       `• *${code}* (${score}% afinidad)\n` +
-      `  📍 ${incomingZone} · 💰 ${incomingPriceLabel} · 🔒 Contraparte verificada en Red VECY`,
+      `  📍 ${incomingZone} · 💰 ${incomingPriceLabel} · 🔒 Contraparte verificada en Red VECY` +
+      criteriaLine,
     );
   }
 

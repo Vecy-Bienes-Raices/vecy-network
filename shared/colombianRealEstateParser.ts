@@ -697,11 +697,11 @@ export function checkFinancialSegmentCoherence(params: {
   }
 
   // 2. Si la demanda especificó presupuesto techo único (ej: "1700 millones", "hasta 1300MM", "Presupuesto máximo $45M"):
-  // - En inmuebles regulares y parqueaderos comerciales: Doctrina Eduardo v31.107 (piso del 90% para proteger segmento/gama).
-  // - En cupo individual de parqueadero/garaje sin rango mínimo explícito: el presupuesto opera como tope máximo
-  //   (una oferta más económica en el mismo sector/área es mejor negocio; solo se aplica piso anti-error del 50%).
-  const isIndividualParking = isIndividualParkingBudgetType(propertyType);
-  const floorRatio = isIndividualParking ? 0.50 : 0.90;
+  // Doctrina Eduardo v31.107 / confirmada en lanzamiento v34.92:
+  // Piso infranqueable del 90% para TODOS los tipos de inmueble (incluido parking) para garantizar afinidad real de segmento.
+  // (Posible excepción futura para "Ganga/Oferta" queda diferida a evaluación post-lanzamiento en ~15 días.)
+  void isIndividualParkingBudgetType(propertyType);
+  const floorRatio = 0.90;
   const minAllowedPrice = budgetMax * floorRatio;
 
   if (offeredPrice < minAllowedPrice) {
