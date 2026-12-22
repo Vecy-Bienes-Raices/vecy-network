@@ -869,7 +869,12 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
       return "venta_permuta";
     }
 
-    if (cleanRaw.includes("venta o arriendo") || cleanRaw.includes("vendo o arriendo") || cleanRaw.includes("venta/arriendo")) return "venta_o_arriendo";
+    if (
+      cleanVal === "venta_o_arriendo" ||
+      /\b(?:venta|vendo)\s*(?:o|y|\/|\-)\s*arriendo\b|\barriendo\s*(?:o|y|\/|\-)\s*(?:venta|vendo)\b/i.test(cleanRaw)
+    ) {
+      return "venta_o_arriendo";
+    }
     
     // Señales explícitas de arriendo en el texto original (Ground Truth del texto)
     const hasAdminIncludedRentCue =
@@ -1144,28 +1149,52 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
 
     // Única excepción clásica del grupo Chicó que es Usaquén siempre:
     if (norm.includes("chico navarra") || norm.includes("navarra")) return "Usaquén";
-    // TODOS los demás Chicó tradicionales (Norte, Reservado, base) + clásicos Chapinero:
-    if (norm.includes("rosales") || norm.includes("refugio") || norm.includes("chico") || norm.includes("nogal") || norm.includes("cabrera") || norm.includes("virrey") || norm.includes("quinta camacho") || norm.includes("chapinero")) return "Chapinero";
-    // Barrios Usaquén (Calles 100-127 oriente Autopista Norte + norte de la ciudad):
+    // TODOS los demás Chicó tradicionales (Norte, Reservado, base) + clásicos Chapinero (incl. Antiguo Country Cll 84-88 Cra 15-20):
+    if (norm.includes("rosales") || norm.includes("refugio") || norm.includes("chico") || norm.includes("nogal") || norm.includes("cabrera") || norm.includes("virrey") || norm.includes("quinta camacho") || norm.includes("antiguo country") || norm.includes("chapinero") || norm.includes("emaus")) return "Chapinero";
+    // Barrios Usaquén (Calles 100-190 oriente Autopista Norte):
     if (norm.includes("santas") || norm.includes("las santas") ||
-        norm.includes("alameda") || norm.includes("san antonio") || norm.includes("cedritos") ||
+        norm.includes("alameda") || norm.includes("san antonio") || norm.includes("cedritos") || norm.includes("los cedros") ||
         norm.includes("santa barbara") || norm.includes("santa paula") || norm.includes("bella suiza") ||
         norm.includes("contador") || norm.includes("san patricio") || norm.includes("toberin") ||
         norm.includes("usaquen") || norm.includes("belmira") || norm.includes("portales del norte") ||
         norm.includes("alcala") || norm.includes("santa bibiana") || norm.includes("molinos norte") ||
         norm.includes("santa ana") || norm.includes("multicentro") || norm.includes("la calleja") ||
-        norm.includes("calleja") || norm.includes("la carolina") || norm.includes("mazuren") ||
-        norm.includes("country club") || norm.includes("antiguo country") || norm.includes("nuevo country") ||
+        norm.includes("calleja") || norm.includes("la carolina") || norm.includes("bosque medina") ||
+        norm.includes("bosque de pinos") || norm.includes("villa magdala") || norm.includes("la uribe") ||
+        norm.includes("verbenal") || norm.includes("barrancas") || norm.includes("north point") ||
+        norm.includes("country club") || norm.includes("nuevo country") ||
         norm.includes("santa teresa")) return "Usaquén";
     if (norm.includes("castellana") || norm.includes("polo") || norm.includes("san felipe")) return "Barrios Unidos";
-    // SUBA: Prado Veraniego está al OESTE de la Autopista Norte, NO Usaquén:
-    if (norm.includes("prado veraniego") || norm.includes("niza") || norm.includes("pasadena") ||
-        norm.includes("colina") || norm.includes("suba") || norm.includes("pontevedra") ||
+    // SUBA (Localidad 11 — al occidente de la Autopista Norte: Colina Campestre, Mazurén, Gratamira, Prado Veraniego, Niza, etc.):
+    if (norm.includes("mazuren") || norm.includes("colina") || norm.includes("gratamira") ||
+        norm.includes("san jose de bavaria") || norm.includes("mirandela") || norm.includes("carmel club") ||
+        norm.includes("alejandria") || norm.includes("cantalejo") || norm.includes("sotavento") ||
+        norm.includes("victoria norte") || norm.includes("britalia") || norm.includes("iberia") ||
+        norm.includes("gilmar") || norm.includes("spring") || norm.includes("sotileza") ||
+        norm.includes("portales del monte") || norm.includes("cerros de suba") || norm.includes("guaymaral") ||
+        norm.includes("lagos de torca") ||
+        norm.includes("prado veraniego") || norm.includes("niza") || norm.includes("pasadena") ||
+        norm.includes("suba") || norm.includes("pontevedra") ||
         norm.includes("morato") || norm.includes("floresta") || norm.includes("batan") ||
         norm.includes("alhambra")) return "Suba";
     if (norm.includes("modelia") || norm.includes("fontibon") || norm.includes("hayuelos")) return "Fontibón";
     if (norm.includes("teusaquillo") || norm.includes("palermo") || norm.includes("salitre") || norm.includes("federmann") || norm.includes("esmeralda") || norm.includes("quinta paredes")) return "Teusaquillo";
     return "N/E";
+  };
+
+  const splitLocalityTokens = (locStr: string | null | undefined): string[] => {
+    if (!locStr) return [];
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const part of String(locStr).split(/\s*(?:\/|\||,|;|\by\b|\bo\b)\s*/i)) {
+      const clean = part.trim();
+      if (!clean || clean === "N/E" || isGenericZone(clean)) continue;
+      const key = normalizeBarrio(clean);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      out.push(clean);
+    }
+    return out;
   };
 
   let barrioMatchStatus: MatchStatus = "missing";
@@ -1197,25 +1226,99 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
     ? matchedReqBarrio 
     : (reqTrueBarriosList.length > 0 ? (reqTrueBarriosList.length > 2 ? `${reqTrueBarriosList.slice(0, 2).join(", ")} (+${reqTrueBarriosList.length - 2})` : reqTrueBarriosList.join(", ")) : "N/E (No especificado)");
 
-  let reqLocalityDisplay = (req.addressLocality && req.addressLocality !== "N/E" && !isGenericZone(req.addressLocality)) ? req.addressLocality : inferLocalityFromBarrio(matchedReqBarrio || reqBarriosInText[0], req.rawText || req.name);
-  let propLocalityDisplay = (prop.addressLocality && prop.addressLocality !== "N/E" && !isGenericZone(prop.addressLocality)) ? prop.addressLocality : inferLocalityFromBarrio(propTrueBarrio, prop.rawText || prop.description || prop.name);
+  // ── SOPORTE MULTI-LOCALIDAD (Doctrina Eduardo v34.93) ──
+  // Si la demanda menciona barrios pertenecientes a 2 o más localidades (ej. Mazurén/Colina -> Suba y Cedritos -> Usaquén),
+  // mostramos todas las localidades válidas ("Suba / Usaquén") y marcamos "Coincide" si la oferta pertenece a cualquiera de ellas.
+  const reqRawForLoc = req.rawText || req.name || "";
+  const reqRawForLocNorm = normalizeBarrio(reqRawForLoc);
+  const reqLocalitiesOrdered: string[] = [];
+  const reqLocalitiesSeen = new Set<string>();
+  const reqLocalityFirstPos = new Map<string, number>();
+  let hasUnresolvedReqBarrio = false;
+
+  const pushReqLocality = (loc: string, posHint?: number) => {
+    if (!loc || loc === "N/E" || isGenericZone(loc)) return;
+    const key = normalizeBarrio(loc);
+    if (!key) return;
+    if (posHint !== undefined && posHint >= 0) {
+      const prev = reqLocalityFirstPos.get(key);
+      if (prev === undefined || posHint < prev) reqLocalityFirstPos.set(key, posHint);
+    }
+    if (reqLocalitiesSeen.has(key)) return;
+    reqLocalitiesSeen.add(key);
+    reqLocalitiesOrdered.push(loc);
+  };
+
+  for (const demandedBarrio of reqTrueBarriosList) {
+    const inferredLoc = inferLocalityFromBarrio(demandedBarrio, reqRawForLoc);
+    if (inferredLoc !== "N/E") {
+      const pos = reqRawForLocNorm.indexOf(normalizeBarrio(demandedBarrio));
+      pushReqLocality(inferredLoc, pos >= 0 ? pos : undefined);
+    } else {
+      hasUnresolvedReqBarrio = true;
+    }
+  }
+
+  // Detectar localidades de Bogotá mencionadas explícitamente en el texto de la demanda (ej. "en Suba o Usaquén")
+  const explicitBogotaLocalities: Array<[RegExp, string]> = [
+    [/\busaqu[eé]n\b/i, "Usaquén"],
+    [/\bchapinero\b/i, "Chapinero"],
+    [/\bsuba\b/i, "Suba"],
+    [/\bbarrios\s+unidos\b/i, "Barrios Unidos"],
+    [/\bteusaquillo\b/i, "Teusaquillo"],
+    [/\bengativ[aá]\b/i, "Engativá"],
+    [/\bfontib[oó]n\b/i, "Fontibón"],
+    [/\bkennedy\b/i, "Kennedy"],
+  ];
+  for (const [rx, locName] of explicitBogotaLocalities) {
+    const m = reqRawForLoc.match(rx);
+    if (m) pushReqLocality(locName, m.index);
+  }
+
+  // Ordenar las localidades según el orden real en que aparecen en la solicitud del cliente (ej. "Mazurén, Colina, Cedritos" -> "Suba / Usaquén")
+  if (reqLocalitiesOrdered.length > 1) {
+    reqLocalitiesOrdered.sort((a, b) => {
+      const pa = reqLocalityFirstPos.get(normalizeBarrio(a)) ?? Number.MAX_SAFE_INTEGER;
+      const pb = reqLocalityFirstPos.get(normalizeBarrio(b)) ?? Number.MAX_SAFE_INTEGER;
+      return pa - pb;
+    });
+  }
+
+  // Solo recurrir a req.addressLocality de BD si hubo barrios fuera del diccionario rápido o si no se dedujo ninguna localidad
+  // (evita que un valor legado erróneo de BD como "Usaquén" para "Colina Campestre" contamine el cotejo).
+  if (reqLocalitiesOrdered.length === 0 || hasUnresolvedReqBarrio) {
+    for (const tok of splitLocalityTokens(req.addressLocality)) {
+      pushReqLocality(tok);
+    }
+  }
+
+  const inferredPropLoc = inferLocalityFromBarrio(propTrueBarrio, prop.rawText || prop.description || prop.name);
+  let propLocalityDisplay =
+    inferredPropLoc !== "N/E"
+      ? inferredPropLoc
+      : ((prop.addressLocality && prop.addressLocality !== "N/E" && !isGenericZone(prop.addressLocality))
+          ? prop.addressLocality
+          : "N/E");
 
   const isSantasInvolved = (matchedReqBarrio || "").toLowerCase().includes("santas") ||
     (propTrueBarrio || "").toLowerCase().includes("santas");
 
   if (isSantasInvolved) {
-    if (reqLocalityDisplay === "N/E" || !reqLocalityDisplay) reqLocalityDisplay = "Usaquén";
+    pushReqLocality("Usaquén");
     if (propLocalityDisplay === "N/E" || !propLocalityDisplay) propLocalityDisplay = "Usaquén";
   }
 
-  // REGLA DOCTRINAL: Si el barrio coincidió exactamente y es legítimo, homologar localidad
+  // REGLA DOCTRINAL: Si el barrio coincidió exactamente y es legítimo, homologar localidad faltante
   if (barrioMatchStatus === "exact" && propTrueBarrio && matchedReqBarrio) {
-    if ((reqLocalityDisplay === "N/E" || !reqLocalityDisplay) && propLocalityDisplay && propLocalityDisplay !== "N/E") {
-      reqLocalityDisplay = propLocalityDisplay;
-    } else if ((propLocalityDisplay === "N/E" || !propLocalityDisplay) && reqLocalityDisplay && reqLocalityDisplay !== "N/E") {
-      propLocalityDisplay = reqLocalityDisplay;
+    if (reqLocalitiesOrdered.length === 0 && propLocalityDisplay && propLocalityDisplay !== "N/E") {
+      pushReqLocality(propLocalityDisplay);
+    } else if ((propLocalityDisplay === "N/E" || !propLocalityDisplay) && reqLocalitiesOrdered.length > 0) {
+      const matchedBarrioLoc = inferLocalityFromBarrio(matchedReqBarrio, reqRawForLoc);
+      propLocalityDisplay = matchedBarrioLoc !== "N/E" ? matchedBarrioLoc : reqLocalitiesOrdered[0];
     }
   }
+
+  const reqLocalityDisplay = reqLocalitiesOrdered.length > 0 ? reqLocalitiesOrdered.join(" / ") : "N/E";
 
   const reqTrueCity = extractTrueCityFromText(req.rawText || req.name, req.addressCity || req.ciudadDeseada || "");
   const propTrueCity = extractTrueCityFromText(prop.rawText || prop.name, prop.addressCity || prop.city || "");
@@ -1230,17 +1333,17 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
     normalizeBarrio(reqCityDisplay).includes(normalizeBarrio(propCityDisplay)) ||
     normalizeBarrio(propCityDisplay).includes(normalizeBarrio(reqCityDisplay)));
 
-  // REGLA DOCTRINAL SAGRADA (Eduardo A. Rivera): Casilla 4 (Localidad / Comuna)
+  // REGLA DOCTRINAL SAGRADA (Eduardo A. Rivera): Casilla 4/5 (Localidad / Comuna)
   // SOLO puede ser "exact" ("Coincide" 🟢) si AMBAS partes están 100% llenas (distintas de "N/E")
-  // y coinciden en un 100%. N/E vs N/E jamás es Coincide.
+  // y la localidad de la oferta coincide con AL MENOS UNA de las localidades válidas de la demanda (soporte multi-localidad).
   let localityMatchStatus: MatchStatus = "missing";
   if (!isNonRealEstateReq && !isNonRealEstateProp) {
+    const normPropLoc = normalizeBarrio(propLocalityDisplay);
     if (
-      reqLocalityDisplay &&
+      reqLocalitiesOrdered.length > 0 &&
       propLocalityDisplay &&
-      reqLocalityDisplay !== "N/E" &&
       propLocalityDisplay !== "N/E" &&
-      normalizeBarrio(reqLocalityDisplay) === normalizeBarrio(propLocalityDisplay)
+      reqLocalitiesOrdered.some(loc => normalizeBarrio(loc) === normPropLoc)
     ) {
       localityMatchStatus = "exact";
     } else {
@@ -2919,16 +3022,15 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
   // Casillas evaluables (todas excepto la fila puramente informativa de Teléfono)
   const evaluableRows = rows.filter(r => !r.label.includes("Teléfono"));
 
-  // ── REGLA DOCTRINAL SAGRADA (Eduardo A. Rivera - Casillas 1 a 5 Núcleo Duro Innegociable) ──
-  // Las primeras cinco casillas del cotejo técnico:
-  // 1. Tipo de Inmueble
-  // 2. Tipo de Negocio
-  // 3. Barrio / Vereda / Caserío
-  // 4. Localidad / Comuna
-  // 5. Ciudad / Municipio
-  // DEBEN estar 100% llenas con sus respectivos nombres legítimos (tanto en Oferta como en Demanda)
-  // y coincidir al 100% (status === "exact" / "Coincide" 🟢).
-  // Si CUALQUIERA de las 5 no está llena, tiene N/E, o su status no es "exact" -> 0% MATCH IMPOSIBLE.
+  // ── REGLA DOCTRINAL SAGRADA (Eduardo A. Rivera - Primeros 5/6 Campos: Guillotina Estricta) ──
+  // 1. Tipo de Inmueble -> obligatorio "Coincide" (exact/ok)
+  // 2. Tipo de Negocio  -> obligatorio "Coincide" (exact/ok)
+  // 3. Barrio / Vereda / Caserío -> obligatorio "Coincide" (exact/ok)
+  // 4. (Opcional) Condominio / Conjunto / Edificio -> SOLO "Coincide" (exact/ok), "Plus ofertado" (plus) o "Sin exigencia" (neutral);
+  //    si el demandante exige un edificio específico y la oferta es de otro o no acredita ser ese edificio -> Guillotina 0%.
+  // 5. Localidad / Comuna -> obligatorio "Coincide" (exact/ok; soporta multi-localidad "Suba / Usaquén")
+  // 6. Ciudad / Municipio -> obligatorio "Coincide" (exact/ok)
+  // Si CUALQUIERA de estos campos falla -> 0% MATCH IMPOSIBLE.
   const CORE_FIVE_LABELS = [
     "Tipo de Inmueble",
     "Tipo de Negocio",
@@ -2943,13 +3045,24 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
     return (r.status === "exact" || r.status === "ok") && isReqFilled && isPropFilled;
   });
 
-  if (!areCoreFivePerfect) {
+  const complexRow = rows.find(r => r.label === "Condominio / Conjunto / Edificio");
+  const isComplexCoreValid =
+    !complexRow ||
+    complexRow.status === "exact" ||
+    complexRow.status === "ok" ||
+    complexRow.status === "plus" ||
+    complexRow.status === "neutral";
+
+  if (!areCoreFivePerfect || !isComplexCoreValid) {
     for (const r of coreFiveRows) {
       const isReqFilled = r.reqVal && r.reqVal.trim() !== "" && !r.reqVal.includes("N/E");
       const isPropFilled = r.propVal && r.propVal.trim() !== "" && !r.propVal.includes("N/E");
       if ((r.status !== "exact" && r.status !== "ok") || !isReqFilled || !isPropFilled) {
         r.status = "missing";
       }
+    }
+    if (complexRow && !isComplexCoreValid) {
+      complexRow.status = "missing";
     }
     const result = { rows, autoScore: 0, pts: 0, max };
     if (scoreRowsCache.size > 2000) scoreRowsCache.clear();
@@ -3046,6 +3159,59 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
   if (scoreRowsCache.size > 2000) scoreRowsCache.clear();
   scoreRowsCache.set(cacheKey, result);
   return result;
+}
+
+const ADMIN_CORE_FIVE_LABELS = [
+  "Tipo de Inmueble",
+  "Tipo de Negocio",
+  "Barrio / Vereda / Caserío",
+  "Localidad / Comuna",
+  "Ciudad / Municipio",
+];
+
+/**
+ * Guillotina estricta de visibilidad para la Mesa de Coincidencias (Doctrina Eduardo v28.9 / v34.93).
+ * - Los primeros 5 campos nucleares deben estar llenos y en verde ("exact"/"ok").
+ * - Si existe la casilla 4 dinámica ("Condominio / Conjunto / Edificio"), solo admite "exact", "ok", "plus" o "neutral".
+ * - Ninguna fila evaluable del cotejo puede quedar en "missing" (autoScore === 0).
+ * - Si pasa la guillotina, conserva el puntaje oficial publicado por el servidor (dbScore >= 85).
+ */
+export function evaluateAdminMatchVisibility(
+  matchScoreRaw: unknown,
+  computed: { rows: ScoreRow[]; autoScore: number }
+): { visible: boolean; effectiveScore: number; coreSixOk: boolean } {
+  const coreFive = computed.rows.filter(r => ADMIN_CORE_FIVE_LABELS.includes(r.label));
+  const coreFiveOk =
+    coreFive.length === 5 &&
+    coreFive.every(r => {
+      const reqFilled = Boolean(r.reqVal && r.reqVal.trim() !== "" && !r.reqVal.includes("N/E"));
+      const propFilled = Boolean(r.propVal && r.propVal.trim() !== "" && !r.propVal.includes("N/E"));
+      return (r.status === "exact" || r.status === "ok") && reqFilled && propFilled;
+    });
+
+  const complexRow = computed.rows.find(r => r.label === "Condominio / Conjunto / Edificio");
+  const complexOk =
+    !complexRow ||
+    complexRow.status === "exact" ||
+    complexRow.status === "ok" ||
+    complexRow.status === "plus" ||
+    complexRow.status === "neutral";
+
+  const coreSixOk = coreFiveOk && complexOk;
+  const hasAnyMissing = computed.rows
+    .filter(r => !r.label.includes("Teléfono"))
+    .some(r => r.status === "missing");
+
+  if (!coreSixOk || hasAnyMissing || computed.autoScore <= 0) {
+    return { visible: false, effectiveScore: 0, coreSixOk };
+  }
+
+  const dbScore = Number(matchScoreRaw);
+  if (!Number.isFinite(dbScore) || dbScore < 85) {
+    return { visible: false, effectiveScore: 0, coreSixOk };
+  }
+
+  return { visible: true, effectiveScore: dbScore, coreSixOk: true };
 }
 
 function formatCOP(val: string | number) {
@@ -4624,12 +4790,15 @@ export default function AdminMatches() {
         continue;
       }
 
-      // Cálculo de afinidad comercial y guillotina técnica
+      // Cálculo de afinidad comercial y guillotina técnica estricta (Doctrina Eduardo v28.9 / v34.93)
+      // Si falla cualquiera de los primeros 5/6 campos o existe una fila roja "No cumple",
+      // el matchScore guardado en PostgreSQL JAMÁS rescata la ficha.
       const computed = scoreRows(requirement, property);
-      const effectiveScore = Number(match.matchScore);
-      if (!Number.isFinite(effectiveScore) || effectiveScore < 85) {
+      const visibility = evaluateAdminMatchVisibility(match.matchScore, computed);
+      if (!visibility.visible) {
         continue;
       }
+      const effectiveScore = visibility.effectiveScore;
 
       if (seenMatchIds.has(match.id)) continue;
       

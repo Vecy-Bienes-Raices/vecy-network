@@ -1086,9 +1086,19 @@ export function extractBuildingOrComplex(rawText?: string | null, title?: string
       .join(" ");
   };
 
+  // Nombres en FAMOUS_EXCLUSIVE_COMPLEXES que también son barrios o sectores catastrales:
+  // solo se toman como condominio/edificio si van acompañados de un prefijo arquitectónico explícito.
+  const NEIGHBORHOOD_HOMONYM_COMPLEXES = new Set([
+    "el refugio", "bosque medina", "la floresta", "los alpes",
+    "santa helena", "castillo grande", "castillogrande", "guaymaral", "ruitoque"
+  ]);
+
   // 1. Búsqueda por edificios/condominios insignes o exclusivos
   for (const famous of FAMOUS_EXCLUSIVE_COMPLEXES) {
-    const rx = new RegExp(`\\b${famous.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&')}\\b`, 'i');
+    const escaped = famous.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&');
+    const rx = NEIGHBORHOOD_HOMONYM_COMPLEXES.has(famous)
+      ? new RegExp(`\\b(?:condominio|conjunto(?:\\s*residencial|\\s*cerrado)?|edificio|ed\\.|urbanizaci[oó]n|residencias?|torre[s]?|club)\\s+(?:de\\s+|del\\s+)?${escaped}\\b`, 'i')
+      : new RegExp(`\\b${escaped}\\b`, 'i');
     if (rx.test(combined)) {
       if (famous.includes("peñas") || famous.includes("penas")) return "Edificio Peñas Blancas";
       if (famous.includes("sierras del este")) return "Sierras del Este";
@@ -1114,9 +1124,17 @@ export function extractBuildingOrComplex(rawText?: string | null, title?: string
   const prefixMatch = combined.match(/\b(?:edificio|ed\.|conjunto(?:\s*residencial|\s*cerrado)?|condominio(?:\s*campestre)?|torre[s]?(?:\s*(?:de|del|las|los))?|urbanizaci[oó]n|residencias?|complejo(?:\s*residencial)?)\s+([A-Za-z0-9ÁÉÍÓÚáéíóúñÑ'’\-]+(?:\s+(?:de\s+|del\s+|la\s+|las\s+|el\s+|los\s+|y\s+)?[A-Za-z0-9ÁÉÍÓÚáéíóúñÑ'’\-]+){0,3})/i);
   if (prefixMatch) {
     let captured = prefixMatch[1].trim();
+    // Si arranca con preposición/artículo descriptivo ("edificio con buena seguridad", "edificio de administración baja"), no es nombre propio
+    if (/^(?:con|sin|de|del|en|para|por|que|y|o|a)\b/i.test(captured)) {
+      captured = "";
+    }
     // Limpiar palabras cortadas o sufijos que no pertenecen al nombre (números, metrajes, precios, habs)
     captured = captured.replace(/\s+(?:con|\d+|en|para|piso|área|area|precio|valor|canon|apto|casa|venta|arriendo|hab|alcobas?).*$/i, '').trim();
-    if (captured.length >= 3 && !/^(?:inteligente|nuevo|antiguo|esquinero|campestre|residencial|comercial)$/i.test(captured) && !isCityOrGenericZone(captured)) {
+    if (
+      captured.length >= 3 &&
+      !/^(?:inteligente|nuevo|nueva|antiguo|antigua|esquinero|esquinera|campestre|residencial|comercial|clasico|cl[aá]sico|clasica|cl[aá]sica|moderno|moderna|tradicional|automatizado|familiar|pequeno|peque[ñn]o|grande|bonito|lindo|hermoso|exclusivo|privado|cerrado|abierto|normal|sencillo|remodelado|actualizado|reciente|tranquilo|seguro|iluminado|completo)(?:\b|$)/i.test(captured) &&
+      !isCityOrGenericZone(captured)
+    ) {
       return formatTitleCase(captured);
     }
   }

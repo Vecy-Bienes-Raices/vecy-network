@@ -66,8 +66,7 @@ export const DICCIONARIO_BOGOTA: Record<string, { localidad: string, barrios: st
       "Verbenal", "Barrancas", "Horizontes", "La Cita", "Tibabita", "El Contador", "Molinos Norte", "Multicentro",
       "La Cerámica", "La Unión", "Los Arrayanes", "Bosque Medina",
       "La Calleja", "Calleja Baja", "Calleja Alta", "Bosque De Pinos",
-      "Bella Suiza", "Colina Campestre", "Los Alcaparros", "La Carolina", "Mazurén",
-      "Gratamira Mónica"
+      "Bella Suiza", "Los Alcaparros", "La Carolina"
     ]
   },
   "chapinero": {
@@ -83,7 +82,8 @@ export const DICCIONARIO_BOGOTA: Record<string, { localidad: string, barrios: st
   "suba": {
     localidad: "Suba",
     barrios: [
-      // Suba tradicional y occidental
+      // Suba tradicional, Colina, Mazurén y occidental (Localidad 11 - al occidente de la Autopista Norte)
+      "Colina Campestre", "La Colina", "Colina", "Mazurén", "Iberia", "Gilmar", "Spring", "Sotileza", "Portales del Monte",
       "Niza", "Niza Norte", "Alhambra", "La Alhambra", "Floresta", "La Floresta", "Pontevedra", "Morato", "Lisboa", "Prado Veraniego", "Santa Cecilia",
       "Batán", "El Batán", "Pasadena", "La Campiña", "Suba Centro", "Tibabuyes", "Rincón", "La Gaitana",
       "Bilbao", "Casablanca", "El Rinconcito", "Britalia",
@@ -95,8 +95,8 @@ export const DICCIONARIO_BOGOTA: Record<string, { localidad: string, barrios: st
       "Hacienda San Sebastián", "Club Los Lagartos", "Mirandela",
       "San José del Prado", "El Cerezo", "La Isabela",
       // Suba estrato alto - Niza / Gratamira
-      "Gratamira", "Gratamira Mónica", "Bella Suiza", "Cerros de Suba",
-      "Niza Suba", "Reservado de Niza", "El Country"
+      "Gratamira", "Gratamira Mónica", "Cerros de Suba",
+      "Niza Suba", "Reservado de Niza"
     ]
   },
   "barrios unidos": {
@@ -1386,9 +1386,203 @@ export async function resolverCuadranteVial(texto: string): Promise<{ resuelto: 
 export interface DeduccionGeograficaResult {
   neighborhood: string | null;   // Barrio / Vereda / Caserío (null si no se resolvió)
   locality: string | null;       // Localidad / Comuna (null si no se resolvió)
+  localities?: string[];         // Múltiples localidades cuando un requerimiento abarca barrios de 2+ localidades (ej. ["Suba", "Usaquén"])
   city: string;                  // Ciudad / Municipio
   department: string;            // Departamento
   confidence: string;
+}
+
+const escapeGeoRegex = (value: string): string =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Divide una cadena de localidades (ej. "Suba / Usaquén", "Suba, Usaquén y Chapinero")
+ * en un arreglo deduplicado de localidades válidas.
+ */
+export function parseLocalitiesList(localityStr: string | null | undefined): string[] {
+  if (!localityStr) return [];
+  const rawParts = String(localityStr)
+    .split(/\s*(?:\/|\||,|;|\by\b|\bo\b)\s*/i)
+    .map(p => p.trim())
+    .filter(Boolean);
+
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const part of rawParts) {
+    const norm = normalizarTextoGeografico(part);
+    if (!norm || norm === "n e" || norm === "ne" || norm === "na" || norm === "n a" || norm === "bogota" || norm === "bogota d c" || norm === "bogota dc") {
+      continue;
+    }
+    const canonical = MAPA_LOCALIDADES[norm] || part;
+    const canonNorm = normalizarTextoGeografico(canonical);
+    if (!seen.has(canonNorm)) {
+      seen.add(canonNorm);
+      result.push(canonical);
+    }
+  }
+  return result;
+}
+
+/**
+ * Deduce TODAS las localidades / comunas presentes en una lista de barrios o texto
+ * (soporte multi-localidad para requerimientos como "Mazurén, Colina, Cedritos" -> ["Suba", "Usaquén"]).
+ * Mantiene el orden de aparición de las localidades en el texto.
+ */
+export function deducirLocalidadesDesdeTexto(
+  inputZone: string | null | undefined,
+  rawText: string | null | undefined,
+  fallbackLocality?: string | null | undefined,
+  cityHint?: string | null | undefined
+): string[] {
+  const normZone = inputZone ? normalizarTextoGeografico(inputZone) : "";
+  const normRaw = rawText ? normalizarTextoGeografico(rawText) : "";
+  const normCityHint = cityHint ? normalizarTextoGeografico(cityHint) : "";
+  const cleanRaw = normRaw
+    .replace(/\b(?:a\s+minutos\s+de|a\s+pocos\s+minutos\s+de|cerca\s+de|cerca\s+a|proximo\s+a|frente\s+a|diagonal\s+a|al\s+lado\s+de|hacia)\s+[^,\.\n]+/gi, " ")
+    .replace(/\bhacienda\s+santa\s+barbara\b/gi, "centro_comercial")
+    .replace(/\bcentro\s+andino\b/gi, "centro_comercial")
+    .replace(/\bunilago\b/gi, "centro_comercial")
+    .replace(/\bunicentro\b/gi, "centro_comercial")
+    .replace(/\bparque\s+(?:del\s+|el\s+)?virrey\b/gi, "parque")
+    .replace(/\bparque\s+93\b/gi, "parque")
+    .replace(/\bparque\s+de\s+la\s+93\b/gi, "parque");
+
+  // Priorizar el texto del requerimiento (donde viene la lista completa de barrios) y complementar con inputZone
+  const searchSource = `${cleanRaw} ${normZone}`.trim();
+  const isBogotaContext =
+    normCityHint.includes("bogota") ||
+    /\bbogota\b/.test(searchSource);
+  const isExplicitOtherCity =
+    !isBogotaContext &&
+    /\b(?:medellin|envigado|sabaneta|itagui|bello|cali|jamundi|barranquilla|soledad|puerto colombia|cartagena|bucaramanga|floridablanca|pereira|manizales|armenia)\b/.test(
+      `${normCityHint} ${searchSource}`
+    );
+  const hits: Array<{ locality: string; index: number }> = [];
+
+  if (searchSource && !isExplicitOtherCity) {
+    // 1. Construir índice completo de barrios de Bogotá ordenado de mayor a menor longitud
+    //    y enmascarar coincidencias consumidas para que "chico navarra" (Usaquén) no dispare "chico" (Chapinero).
+    const bogotaEntries: Array<{ norm: string; locality: string }> = [
+      { norm: "chico navarra", locality: "Usaquén" },
+      { norm: "chico norte", locality: "Chapinero" },
+      { norm: "chico reservado", locality: "Chapinero" },
+      { norm: "rincon del chico", locality: "Chapinero" },
+      { norm: "antiguo country", locality: "Chapinero" },
+      { norm: "nuevo country", locality: "Usaquén" },
+      { norm: "country club", locality: "Usaquén" },
+      { norm: "colina campestre", locality: "Suba" },
+      { norm: "la colina", locality: "Suba" },
+      { norm: "san jose de bavaria", locality: "Suba" },
+      { norm: "prado veraniego", locality: "Suba" },
+      { norm: "bella suiza", locality: "Usaquén" },
+      { norm: "bosque medina", locality: "Usaquén" },
+      { norm: "bosque de pinos", locality: "Usaquén" },
+      { norm: "las santas", locality: "Usaquén" },
+    ];
+
+    const ambigExclude = new Set(["norte", "sur", "centro", "bosque", "prado", "rincon"]);
+    if (!isBogotaContext) {
+      ambigExclude.add("granada");
+      ambigExclude.add("castilla");
+      ambigExclude.add("bolivia");
+    }
+
+    for (const [, info] of Object.entries(DICCIONARIO_BOGOTA)) {
+      for (const barrio of info.barrios) {
+        const nb = normalizarTextoGeografico(barrio);
+        if (nb.length >= 4 && !ambigExclude.has(nb)) {
+          bogotaEntries.push({ norm: nb, locality: info.localidad });
+        }
+      }
+      const nl = normalizarTextoGeografico(info.localidad);
+      if (nl.length >= 4) {
+        bogotaEntries.push({ norm: nl, locality: info.localidad });
+      }
+    }
+
+    // Deduplicar conservando prioridad de alias explícitos y ordenar por longitud descendente
+    const uniqueEntries: Array<{ norm: string; locality: string }> = [];
+    const seenTerm = new Set<string>();
+    for (const entry of bogotaEntries) {
+      if (!seenTerm.has(entry.norm)) {
+        seenTerm.add(entry.norm);
+        uniqueEntries.push(entry);
+      }
+    }
+    uniqueEntries.sort((a, b) => b.norm.length - a.norm.length);
+
+    let masked = searchSource;
+    for (const entry of uniqueEntries) {
+      const rx = new RegExp(`\\b${escapeGeoRegex(entry.norm)}\\b`, "g");
+      let m: RegExpExecArray | null;
+      while ((m = rx.exec(masked)) !== null) {
+        let resolvedLoc = entry.locality;
+        if (entry.norm === "rincon del chico") {
+          const streetMatch = searchSource.match(/(?:calle|cll|cl)\s*(\d{1,3})\b/);
+          if (streetMatch && parseInt(streetMatch[1], 10) >= 100) {
+            resolvedLoc = "Usaquén";
+          }
+        }
+        hits.push({ locality: resolvedLoc, index: m.index });
+        masked =
+          masked.slice(0, m.index) +
+          " ".repeat(m[0].length) +
+          masked.slice(m.index + m[0].length);
+      }
+    }
+  }
+
+  // 2. Si no es Bogotá (o no hubo hits en Bogotá y no hay contexto Bogotá), buscar comunas/localidades de Medellín, Cali y Barranquilla
+  if (searchSource && hits.length === 0 && !isBogotaContext) {
+    const otherCities: Array<{ norm: string; locality: string }> = [];
+    for (const [, info] of Object.entries(DICCIONARIO_MEDELLIN)) {
+      for (const b of info.barrios) {
+        const nb = normalizarTextoGeografico(b);
+        if (nb.length > 4) otherCities.push({ norm: nb, locality: info.comuna });
+      }
+    }
+    for (const [, info] of Object.entries(DICCIONARIO_CALI)) {
+      for (const b of info.barrios) {
+        const nb = normalizarTextoGeografico(b);
+        if (nb.length > 4) otherCities.push({ norm: nb, locality: info.comuna });
+      }
+    }
+    for (const [, info] of Object.entries(DICCIONARIO_BARRANQUILLA)) {
+      for (const b of info.barrios) {
+        const nb = normalizarTextoGeografico(b);
+        if (nb.length > 4) otherCities.push({ norm: nb, locality: info.localidad });
+      }
+    }
+    otherCities.sort((a, b) => b.norm.length - a.norm.length);
+    let maskedOther = searchSource;
+    for (const entry of otherCities) {
+      const rx = new RegExp(`\\b${escapeGeoRegex(entry.norm)}\\b`, "g");
+      const m = rx.exec(maskedOther);
+      if (m) {
+        hits.push({ locality: entry.locality, index: m.index });
+        maskedOther =
+          maskedOther.slice(0, m.index) +
+          " ".repeat(m[0].length) +
+          maskedOther.slice(m.index + m[0].length);
+      }
+    }
+  }
+
+  if (hits.length > 0) {
+    hits.sort((a, b) => a.index - b.index);
+    const ordered: string[] = [];
+    const seen = new Set<string>();
+    for (const h of hits) {
+      const nl = normalizarTextoGeografico(h.locality);
+      if (!seen.has(nl)) {
+        seen.add(nl);
+        ordered.push(h.locality);
+      }
+    }
+    return ordered;
+  }
+
+  return parseLocalitiesList(fallbackLocality);
 }
 
 
@@ -2030,9 +2224,18 @@ export function deducirGeografiaTripartita(
     };
   }
 
+  const detectedLocalities = deducirLocalidadesDesdeTexto(inputZone, rawText, locality);
+  if (locality) {
+    const locNorm = normalizarTextoGeografico(locality);
+    if (!detectedLocalities.some(l => normalizarTextoGeografico(l) === locNorm)) {
+      detectedLocalities.unshift(locality);
+    }
+  }
+
   return {
     neighborhood,
     locality,
+    localities: detectedLocalities.length > 0 ? detectedLocalities : (locality ? [locality] : undefined),
     city: "Bogotá, D.C.",
     department: "Cundinamarca / D.C.",
     confidence: foundBarrio ? "alta_deduccion_bogota" : "pendiente_revision_ubicacion"

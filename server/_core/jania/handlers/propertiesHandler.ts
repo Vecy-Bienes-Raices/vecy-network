@@ -3252,7 +3252,10 @@ Por lo tanto, DEBES hacer lo siguiente:
       } else {
         extracted.zonaDeseada = triGeo.neighborhood;
         extracted.addressNeighborhood = triGeo.neighborhood;
-        extracted.addressLocality = triGeo.locality;
+        extracted.addressLocality =
+          Array.isArray(triGeo.localities) && triGeo.localities.length > 1
+            ? triGeo.localities.join(" / ").slice(0, 95)
+            : triGeo.locality;
         extracted.addressCity = triGeo.city;
         extracted.ciudadDeseada = triGeo.city;
       }

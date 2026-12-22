@@ -330,6 +330,12 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
+### v34.93 — Soporte Multi-Localidad (`Suba / Usaquén`), Corrección Catastral Suba/Usaquén y Restauración de Guillotina Estricta de Primeros 6 Campos
+
+- `server/_core/geography.ts` y `server/_core/jania/handlers/propertiesHandler.ts`: corrige `DICCIONARIO_BOGOTA` / `MAPA_BARRIOS` moviendo `Colina Campestre`, `La Colina`, `Colina`, `Mazurén` y `Gratamira` a `Suba` (retirándolos de `Usaquén` y depurando duplicados `Bella Suiza`/`El Country`); incorpora `parseLocalitiesList()` y `deducirLocalidadesDesdeTexto(..., cityHint)` y persiste `addressLocality` multi-localidad (`"Suba / Usaquén"`) en requerimientos multi-barrio.
+- `server/_core/matching.ts` y `shared/colombianRealEstateParser.ts`: amplía el bloqueador duro del Campo 4 (`Localidad / Comuna`) y `matchesGeography()` a pertenencia multi-localidad (acepta cualquier localidad solicitada, bloquea `0 %` si la oferta no pertenece a ninguna), alinea la casilla 4 (`Condominio / Conjunto / Edificio`) a bloqueo `0 %` cuando el edificio exigido no está acreditado en la oferta, y elimina falsos positivos en `extractBuildingOrComplex()`.
+- `client/src/components/admin/AdminMatches.tsx`: corrige `inferLocalityFromBarrio()` y `normalizeNegocio()` (`venta_o_arriendo`), renderiza múltiples localidades en orden real (`Suba / Usaquén`) marcando `Coincide` en verde si la oferta pertenece a alguna de ellas, y restaura la guillotina estricta de los primeros 5/6 campos (`scoreRows()` + `evaluateAdminMatchVisibility()`) impidiendo que `match.matchScore` de BD muestre matches con cualquier `No cumple` rojo mientras preserva el puntaje oficial del servidor (`>= 85 %`) cuando la guillotina aprueba (`server/__tests__/multiLocalityAndCoreSixGuillotineV34_93.test.ts`, `VECY_VERSION = "v34.93"`, `package.json = "34.93.0"`).
+
 ### v34.92 — Despliegue Controlado a Producción: Piso Estricto `90 %`, Campos en Verde en Alertas Grupo 1 y Migraciones `0020` + `0021`
 
 - `shared/colombianRealEstateParser.ts` y `server/_core/matching.ts`: restablece el piso financiero estricto del `90 %` para todos los tipos de inmueble (incluido `parking`) por decisión expresa de Eduardo para el lanzamiento, conservando el mínimo comercial de `$5M` en `parking` y dejando recordatorio a ~15 días (enero 2027) para evaluar la regla futura de "Ganga / Oferta". Inyecta `matchedPositives` en `validMatches`.

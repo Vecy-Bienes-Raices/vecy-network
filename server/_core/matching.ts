@@ -1,7 +1,15 @@
 import { getDb } from "../db";
 import { and, eq, sql } from "drizzle-orm";
 import { propertyMatches, properties, requirements, matchFeedback } from "../../drizzle/schema";
-import { normalizarTextoGeografico, isLasSantasZone, isBarrioInLasSantas, BARRIOS_LAS_SANTAS, isCityOrGenericZone } from "./geography";
+import {
+  normalizarTextoGeografico,
+  isLasSantasZone,
+  isBarrioInLasSantas,
+  BARRIOS_LAS_SANTAS,
+  isCityOrGenericZone,
+  deducirLocalidadesDesdeTexto,
+  parseLocalitiesList
+} from "./geography";
 import { buscarLugarColombia } from "./colombia-geography";
 import { findVeredaInText } from "./veredas-lookup";
 import { lookupBarriosByPerimeter } from "./geo-lookup";
@@ -1148,9 +1156,18 @@ export function matchesGeography(
   }
 
   // 5. CASO 4: El requerimiento incluye "aledaños", "cercanos", "u otros":
-  // Aceptamos propiedades en barrios contiguos del mismo municipio y la misma localidad/comuna (en TODO Bogotá y TODO el país).
-  if (tieneAledanos && reqLoc && propLoc && reqLoc !== "bogota" && propLoc !== "bogota" && (reqLoc === propLoc || reqLoc.includes(propLoc) || propLoc.includes(reqLoc))) {
-    return { matches: true, score: 15 };
+  // Aceptamos propiedades en barrios contiguos del mismo municipio y cualquiera de las localidades/comunas válidas de la demanda.
+  if (tieneAledanos && reqLoc && propLoc && reqLoc !== "bogota" && propLoc !== "bogota") {
+    const reqLocTokens = parseLocalitiesList(reqLocRaw).map(normalizarTextoGeografico);
+    const propLocTokens = parseLocalitiesList(propLocRaw).map(normalizarTextoGeografico);
+    const matchesMultiLoc =
+      reqLoc === propLoc ||
+      reqLoc.includes(propLoc) ||
+      propLoc.includes(reqLoc) ||
+      reqLocTokens.some(rl => propLocTokens.some(pl => rl === pl || rl.includes(pl) || pl.includes(rl)));
+    if (matchesMultiLoc) {
+      return { matches: true, score: 15 };
+    }
   }
 
   // 6. Si no hay match nominal ni por localidad aledaña, y ambos especifican algo concreto, es mismatch.
@@ -1693,7 +1710,8 @@ export function explicarMatch(
       positives.push(`Condominio/Edificio idéntico: ${reqComplex} — Coincidencia 100%`);
     }
   } else if (reqComplex && !propComplex) {
-    positives.push(`Demanda solicita edificio ${reqComplex} — Oferta en el sector (${propBarrioHard}) sujeta a confirmación`);
+    blockers.push(`⛔ Exigencia de Edificio/Condominio (Guillotina Casilla 4): La demanda exige '${reqComplex}' y la oferta no acredita pertenecer a ese conjunto/edificio. Match Inviable (0%).`);
+    return buildExplanationResult(0, blockers, positives, negatives);
   } else if (!reqComplex && propComplex) {
     positives.push(`Plus Ofertado: Edificio/Condominio ${propComplex}`);
   }
@@ -1733,18 +1751,52 @@ export function explicarMatch(
     return buildExplanationResult(0, blockers, positives, negatives);
   }
 
-  // ── CAMPO 4: Localidad / Comuna — BLOQUEADOR DURO (Doctrinal v22.1) ──
-  // Si AMBOS tienen Localidad/Comuna y son distintas → 0% ABSOLUTO. No se almacena ni muestra.
-  // Nota: La localidad se deduce del barrio via deducirGeografiaTripartita en janIA.ts.
-  // Si el barrio coincide, la localidad siempre coincide. Este filtro atrapa inconsistencias.
-  const propLocalidadHard = property.addressLocality || "";
-  const reqLocalidadHard = requirement.addressLocality || "";
-  const bothLocalidadKnown = !isNA(propLocalidadHard) && !isNA(reqLocalidadHard);
-  if (bothLocalidadKnown) {
-    const normPropLoc = normalizarTextoGeografico(propLocalidadHard);
-    const normReqLoc = normalizarTextoGeografico(reqLocalidadHard);
-    if (normPropLoc !== normReqLoc && !normPropLoc.includes(normReqLoc) && !normReqLoc.includes(normPropLoc)) {
-      blockers.push(`⛔ Localidad/Comuna Incompatible: buscada "${reqLocalidadHard}", ofrecida "${propLocalidadHard}". MATCH IMPOSIBLE.`);
+  // ── CAMPO 4: Localidad / Comuna — BLOQUEADOR DURO MULTI-LOCALIDAD (Doctrinal v22.1 / v34.93) ──
+  // Si un requerimiento solicita barrios que abarcan varias localidades (ej. Mazurén/Colina=Suba y Cedritos=Usaquén),
+  // se aceptan TODAS las localidades válidas derivadas de los barrios buscados ("Suba / Usaquén").
+  // Si la oferta tiene localidad conocida y NO coincide con ninguna de las localidades buscadas -> 0% ABSOLUTO.
+  const propBarrioForLoc =
+    extractPureBarrio(property.addressNeighborhood) ||
+    extractPureBarrio(property.zone) ||
+    "";
+  const propRawForLoc = (property as any).rawText || (property as any).description || property.name || "";
+  const propCityHintForLoc = property.addressCity || property.city || "";
+  const propLocalidadCol = property.addressLocality || (property as any).locality || "";
+  const propLocFromBarrio = propBarrioForLoc
+    ? deducirLocalidadesDesdeTexto(propBarrioForLoc, "", undefined, propCityHintForLoc)
+    : [];
+  const propLocFromRaw = propLocFromBarrio.length === 0 && isNA(propLocalidadCol)
+    ? deducirLocalidadesDesdeTexto("", propRawForLoc, undefined, propCityHintForLoc).slice(0, 1)
+    : [];
+  const propLocalitiesResolved =
+    propLocFromBarrio.length > 0
+      ? [propLocFromBarrio[0]]
+      : !isNA(propLocalidadCol)
+        ? parseLocalitiesList(propLocalidadCol)
+        : propLocFromRaw;
+
+  const reqBarrioForLoc = requirement.zonaDeseada || requirement.addressNeighborhood || "";
+  const reqRawForLoc = (requirement as any).rawText || requirement.name || "";
+  const reqCityHintForLoc = requirement.addressCity || requirement.ciudadDeseada || requirement.city || "";
+  const reqLocalidadCol = requirement.addressLocality || (requirement as any).localidadDeseada || "";
+  const reqLocFromText = deducirLocalidadesDesdeTexto(reqBarrioForLoc, reqRawForLoc, undefined, reqCityHintForLoc);
+  const reqLocalitiesResolved =
+    reqLocFromText.length > 0
+      ? reqLocFromText
+      : !isNA(reqLocalidadCol)
+        ? parseLocalitiesList(reqLocalidadCol)
+        : [];
+
+  if (propLocalitiesResolved.length > 0 && reqLocalitiesResolved.length > 0) {
+    const normPropLocs = propLocalitiesResolved.map(normalizarTextoGeografico);
+    const normReqLocs = reqLocalitiesResolved.map(normalizarTextoGeografico);
+    const hasLocalityMatch = normPropLocs.some(pl =>
+      normReqLocs.some(rl => pl === rl || pl.includes(rl) || rl.includes(pl))
+    );
+    if (!hasLocalityMatch) {
+      blockers.push(
+        `⛔ Localidad/Comuna Incompatible: buscada "${reqLocalitiesResolved.join(" / ")}", ofrecida "${propLocalitiesResolved[0]}". MATCH IMPOSIBLE.`
+      );
       return buildExplanationResult(0, blockers, positives, negatives);
     }
   }
