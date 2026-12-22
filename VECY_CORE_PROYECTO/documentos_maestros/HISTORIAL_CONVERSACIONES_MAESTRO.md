@@ -7,6 +7,16 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 22 de diciembre de 2026 — Fase 3 Bolsa de Activos Colaborativa `40/10/10/40`, tope atómico de 7 promotores, Vecy Scoring Engine y Ley 527 (`v35.04.0`)
+
+- **Solicitud de Eduardo:** luz verde para ejecutar la Fase 3 del Pliego Unificado (Bolsa Colaborativa `40/10/10/40`).
+- **Implementación:** migración idempotente `0024` con RLS, bloqueo atómico transaccional al intentar entrar un 8.º agente (`7/7`), protección total del captador original en `/property/:id?ref=VP-...`, Vecy Scoring Engine con deduplicación y filtro anti-bots (`+1` clic válido, `+3` interacción, `+10` visita agendada), acuerdo electrónico Ley 527 en modal nativo `<dialog>`, switch de Bolsa por inmueble en el panel del agente, tablero de puntos y simulador `40/10/10/40` vs `40/20/40` en `/bolsa`.
+- **Compatibilidad:** actualizadas 3 llamadas legadas de prueba en `bolsaAgendaAndAuthorizedImportV34_68.test.ts` para enviar `autorizacion: true` (requisito Ley 1581 de Fase 2); 34/34 pruebas en verde.
+
+### 22 de diciembre de 2026 — Precisión en la captura de rangos de una demanda de arriendo
+
+- Eduardo pidió asegurar que los datos que lee JanIA coincidan con lo publicado. El aviso de prueba recupera los rangos de 80 a 150 m² y de $5 a $10 millones desde el texto original. Se contrastaron la captura directa, el respaldo, el guardado, Match Rápido y la Mesa. La Bandeja mantiene el vínculo con la ficha incompleta cuando falta aclarar la administración. La corrección se verificó en local y queda pendiente de despliegue. [Diagnóstico y pruebas](INFORME_REVISION_JANIA_MATCHING_Y_PARQUEADEROS.md#incidente-de-captura-de-rangos-en-grupo-1--22-de-diciembre-de-2026)
+
 ### 22 de diciembre de 2026 — Fase 2 Identidad Propia, Portada/Open Graph, Agente IA Propio y Vecy Agenda Pro Ley 1581 (`v35.03.0`)
 
 - **Aclaración a Eduardo:** explicado en castellano sencillo que las coincidencias entre `80 %` y `84,99 %` sí se guardan y se muestran en pantalla para revisión manual, pero no disparan alertas automáticas para evitar saturar a los colegas; desde `85 %` en adelante sí timbran automáticamente según el plan.

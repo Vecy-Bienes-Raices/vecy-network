@@ -59,7 +59,9 @@ export default function Agenda() {
   const [matchAgenda, paramsAgenda] = useRoute("/agenda/:propertyId");
   const propertyId = paramsAgenda?.propertyId;
   const search = new URLSearchParams(window.location.search);
-  const agentIdFromUrl = search.get('ref') || search.get('agentId'); // Support both tracking and direct ref
+  const rawRefParam = search.get('ref') || '';
+  const bolsaRefCode = rawRefParam.toUpperCase().startsWith('VP-') ? rawRefParam : '';
+  const agentIdFromUrl = bolsaRefCode ? '' : (search.get('ref') || search.get('agentId')); // Support both tracking and direct ref
   const isFromBolsa = search.get('from') === 'bolsa';
   const enrollmentIdFromUrl = search.get('enrollmentId') || '';
 
@@ -83,10 +85,18 @@ export default function Agenda() {
     },
   );
 
+  const { data: resolvedBolsaRef } = trpc.affiliates.resolveToken.useQuery(
+    { token: bolsaRefCode },
+    { enabled: Boolean(bolsaRefCode) }
+  );
+
   // Fetch Agent Branding (if applicable)
+  const resolvedAgentProfileId = !isNaN(Number(agentIdFromUrl)) && Number(agentIdFromUrl) > 0
+    ? Number(agentIdFromUrl)
+    : resolvedBolsaRef?.agent?.id;
   const { data: agent } = trpc.agent.getProfile.useQuery(
-    { id: Number(agentIdFromUrl) },
-    { enabled: !!agentIdFromUrl && !isNaN(Number(agentIdFromUrl)) }
+    { id: Number(resolvedAgentProfileId) },
+    { enabled: Boolean(resolvedAgentProfileId) }
   );
 
   useEffect(() => {
@@ -368,6 +378,7 @@ export default function Agenda() {
             propertyAddress={isFromBolsa ? '' : (property?.address || search.get('direccion') || '')}
             isLocked={Boolean(bolsaCtx) || !!property || !!search.get('nombre')} 
             bolsaContext={bolsaCtx}
+            bolsaRefCode={bolsaRefCode}
             agentId={agent?.id}
             customLogo={agent?.customLogoUrl}
             authUser={user}

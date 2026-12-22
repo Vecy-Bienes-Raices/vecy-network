@@ -467,6 +467,7 @@ describe("VECY Agenda protegida, conexión Bolsa ↔ Agenda e importador ampliad
       bolsa_property_id: 7101,
       bolsa_client_needs: "Compra de apartamento 3 alcobas en Cedritos",
       bolsa_client_phone: "3157778899",
+      autorizacion: true,
     });
 
     expect(created.status).toBe("recibida_por_vecy");
@@ -594,6 +595,7 @@ describe("VECY Agenda protegida, conexión Bolsa ↔ Agenda e importador ampliad
       hora_cita: "11:00 AM",
       bolsa_enrollment_id: resolvedCtx.enrollmentId,
       bolsa_property_id: 7101,
+      autorizacion: true,
     });
     expect(created.status).toBe("recibida_por_vecy");
     expect(memState.solicitudes).toHaveLength(1);
@@ -651,6 +653,7 @@ describe("VECY Agenda protegida, conexión Bolsa ↔ Agenda e importador ampliad
       hora_cita: "02:00 PM",
       bolsa_enrollment_id: enrollment.enrollmentId,
       bolsa_property_id: 7101,
+      autorizacion: true,
     });
 
     expect((created as any).requesterDocVerificationStatus).toBe("pending");

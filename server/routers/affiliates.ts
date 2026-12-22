@@ -6,6 +6,8 @@ import { eq, and, sql, desc } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { isPropertyPubliclyVisibleInDb } from "../_core/publicVisibilityPolicy";
 import { isOfferBlockedOrRevokedByCleanGate } from "../_core/cleanListingPilotService";
+import { isBolsaRefCode } from "../../shared/bolsaAgreement";
+import { resolveBolsaPromoterByRefCode } from "../_core/bolsaPromoterService";
 
 // Control anti-fraude en memoria para evitar auto-clics repetidos en la misma ventana de 10 min
 const recentTelemetryDedup = new Map<string, number>();
@@ -87,7 +89,32 @@ export const affiliatesRouter = router({
         .where(eq(referralLinks.token, input.token))
         .limit(1);
 
-      if (linkRows.length === 0) return null;
+      if (linkRows.length === 0) {
+        if (isBolsaRefCode(input.token)) {
+          const bolsa = await resolveBolsaPromoterByRefCode(input.token);
+          if (bolsa) {
+            return {
+              link: {
+                id: bolsa.enrollmentId,
+                propertyId: bolsa.propertyId,
+                agentId: bolsa.promoterUserId,
+                token: bolsa.refCode,
+                clicks: 0,
+              },
+              agent: {
+                id: bolsa.promoterUserId,
+                name: bolsa.promoterName,
+                customLogoUrl: bolsa.promoterLogoUrl,
+                themeConfig: bolsa.promoterThemeConfig,
+                subdomain: bolsa.promoterSubdomain,
+                activeTools: bolsa.promoterActiveTools,
+              },
+              source: "bolsa_promoter" as const,
+            };
+          }
+        }
+        return null;
+      }
       const link = linkRows[0];
       const [prop] = await db.select().from(properties).where(eq(properties.id, link.propertyId)).limit(1);
       if (!prop) return null;

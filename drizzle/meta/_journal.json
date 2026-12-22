@@ -127,6 +127,13 @@
       "when": 1797970800000,
       "tag": "0023_phase2_branding_ai_agent_agenda_ley1581",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797978000000,
+      "tag": "0024_phase3_bolsa_promoters_scoring_ley527",
+      "breakpoints": true
     }
   ]
 }

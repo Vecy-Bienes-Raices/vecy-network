@@ -27,7 +27,15 @@ import { getPropertyRefCityPrefix, findDepartmentForCity, BOGOTA_LOCALITIES, cat
 import { parseArea } from "../../shared/colombianRealEstateParser";
 import { buscarLugarColombia } from "../_core/colombia-geography";
 import { extractFallbackDataFromText } from "../_core/janIA";
-import { sanitizePropertyForPublicResponse } from "../../shared/antiBypassSanitizer";
+import {
+  sanitizePropertyForPublicResponse,
+  stripExternalBrokerContactsFromText,
+} from "../../shared/antiBypassSanitizer";
+import { isBolsaRefCode } from "../../shared/bolsaAgreement";
+import {
+  getBolsaSlotsSummaryForProperties,
+  resolveBolsaPromoterByRefCode,
+} from "../_core/bolsaPromoterService";
 import {
   isGroupOrWhatsAppExtractedRecord,
   isStorePublicationCurrent,
@@ -130,6 +138,7 @@ type AdminPropertyListItem = {
   videoUrl: string | null;
   republishToVecyStore: boolean | null;
   visibilityScope: string | null;
+  bolsaEnabled?: boolean | null;
   sourcePortal: string | null;
   agentId: number | null;
   agencyId: number | null;
@@ -170,6 +179,7 @@ const propertyFields = {
   videoUrl: properties.videoUrl,
   republishToVecyStore: properties.republishToVecyStore,
   visibilityScope: properties.visibilityScope,
+  bolsaEnabled: properties.bolsaEnabled,
   sourcePortal: properties.sourcePortal,
   agentId: properties.agentId,
   agencyId: properties.agencyId,
@@ -937,7 +947,7 @@ export const propertiesRouter = router({
   // --- PUBLIC ---
   list: publicProcedure
     .input(storeListInputSchema.optional())
-    .query(async ({ input }) => {
+    .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
 
@@ -971,7 +981,15 @@ export const propertiesRouter = router({
         ...extraApprovedClean,
       ];
 
-      return combinedVisible.slice(offset, offset + limit);
+      const pagedItems = combinedVisible.slice(offset, offset + limit);
+      const bolsaMap = await getBolsaSlotsSummaryForProperties(
+        pagedItems.map((p: any) => Number(p.id)),
+        ctx.user?.id,
+      );
+      return pagedItems.map((p: any) => ({
+        ...p,
+        bolsaStatus: bolsaMap[Number(p.id)] ?? null,
+      }));
     }),
 
   listCatalog: publicProcedure
@@ -984,7 +1002,7 @@ export const propertiesRouter = router({
         })
         .optional()
     )
-    .query(async ({ input }) => {
+    .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
 
@@ -1025,9 +1043,16 @@ export const propertiesRouter = router({
       const total = allCombined.length;
       const totalPages = Math.max(1, Math.ceil(total / pageSize));
       const pagedItems = allCombined.slice(offset, offset + pageSize);
+      const bolsaMap = await getBolsaSlotsSummaryForProperties(
+        pagedItems.map((p: any) => Number(p.id)),
+        ctx.user?.id,
+      );
 
       return {
-        items: pagedItems,
+        items: pagedItems.map((p: any) => ({
+          ...p,
+          bolsaStatus: bolsaMap[Number(p.id)] ?? null,
+        })),
         total,
         page,
         pageSize,
@@ -1035,7 +1060,7 @@ export const propertiesRouter = router({
       };
     }),
   getById: publicProcedure
-    .input(z.object({ id: z.number() }))
+    .input(z.object({ id: z.number(), refCode: z.string().max(64).optional() }))
     .query(async ({ ctx, input }) => {
       const isAdmin = ctx.user?.role === "admin";
       const db = await getDb();
@@ -1108,7 +1133,43 @@ export const propertiesRouter = router({
       }
 
       const sanitized = sanitizePropertyForPublicResponse(result, { isAdmin });
-      return isAdmin ? sanitized : applyApprovedCleanOfferProjection(stripInternalVisibilityFields(sanitized));
+      const baseResponse = isAdmin
+        ? sanitized
+        : applyApprovedCleanOfferProjection(stripInternalVisibilityFields(sanitized));
+
+      const bolsaMap = await getBolsaSlotsSummaryForProperties([Number(result.id)], ctx.user?.id);
+      const bolsaStatus = bolsaMap[Number(result.id)] ?? null;
+
+      if (input.refCode && isBolsaRefCode(input.refCode)) {
+        const bolsaRef = await resolveBolsaPromoterByRefCode(input.refCode, Number(result.id));
+        if (bolsaRef) {
+          const protectedCopy: any = stripInternalVisibilityFields({
+            ...baseResponse,
+            name: stripExternalBrokerContactsFromText(baseResponse.name) || baseResponse.name,
+            description: stripExternalBrokerContactsFromText(baseResponse.description) || baseResponse.description,
+            agentId: null,
+            agencyId: null,
+            externalUrl: null,
+            sourceUrl: null,
+            location: baseResponse.addressNeighborhood || baseResponse.zone || baseResponse.city || null,
+            matriculaInmobiliaria: null,
+            bolsaStatus,
+            bolsaAttribution: {
+              active: true,
+              refCode: bolsaRef.refCode,
+              promoterUserId: bolsaRef.promoterUserId,
+              promoterName: bolsaRef.promoterName,
+              supervisedByPlatform: true,
+            },
+          });
+          return protectedCopy;
+        }
+      }
+
+      return {
+        ...baseResponse,
+        bolsaStatus,
+      };
     }),
 
   // --- IMPORTADOR INTELIGENTE POR URL (2 PASOS — SIN COPIA DE MEDIOS EXTERNOS) ---
@@ -1215,6 +1276,7 @@ export const propertiesRouter = router({
         agencyId: input.agencyId ?? entitlements.defaultAgencyId ?? null,
         republishToVecyStore: input.republishToVecyStore ?? entitlements.plan.autoRepublishStore ?? true,
         visibilityScope: input.visibilityScope ?? "public_and_agent",
+        bolsaEnabled: entitlements.isAdmin || entitlements.plan.bolsaOwnPropertiesLimit > 0,
         sourcePortal: input.sourcePortal ?? null,
         sourceUrl: input.sourceUrl ?? null,
         rawImportPayload: input.rawImportPayload ?? null,

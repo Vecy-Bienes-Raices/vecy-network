@@ -72,7 +72,7 @@ function AuthorizationCheckbox({ formData, handleChange, isAgentView, error }) {
   );
 }
 
-function AgendaForm({ propertyName, propertyCode, propertyAddress, isLocked, bolsaContext, agentId, customLogo, authUser, onSuccess }) {
+function AgendaForm({ propertyName, propertyCode, propertyAddress, isLocked, bolsaContext, bolsaRefCode, agentId, customLogo, authUser, onSuccess }) {
   const [, navigate] = useLocation();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -999,6 +999,7 @@ function AgendaForm({ propertyName, propertyCode, propertyAddress, isLocked, bol
           bolsa_property_id: bolsaContext.propertyId,
           bolsa_client_needs: `${formData.opcion_negocio || bolsaContext.transactionType || 'Visita'} — ${bolsaContext.propertyTitle}`,
         } : {}),
+        ...(bolsaRefCode ? { bolsa_ref_code: bolsaRefCode } : {}),
       };
       delete payload.fecha_cita_bogota;
       delete payload.firma_digital_archivo;

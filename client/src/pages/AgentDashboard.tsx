@@ -3,7 +3,7 @@ import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  Copy, Check, Shield, Plus, Search, BarChart3, Zap, Sparkles,
+  Copy, Check, Shield, ShieldCheck, Plus, Search, BarChart3, Zap, Sparkles,
   Loader2, Globe, FileText, Palette, Bot, CalendarCheck, EyeOff,
   Download, Share2, ExternalLink, TrendingUp, QrCode, Calculator, Wand2, FileSignature,
   Users, Mail, FileCheck2, Upload, Trash2
@@ -326,6 +326,20 @@ export default function AgentDashboard() {
     },
     onError: (err) => {
       toast.error("No se pudo eliminar el inmueble", { description: err.message });
+    }
+  });
+
+  const toggleBolsaMutation = trpc.bolsaPilot.toggleMyPropertyBolsa.useMutation({
+    onSuccess: (res) => {
+      toast.success(
+        res.bolsaEnabled
+          ? "Bolsa Colaborativa activada en este inmueble (hasta 7 promotores)"
+          : "Bolsa Colaborativa pausada en este inmueble",
+      );
+      refetchProps();
+    },
+    onError: (err) => {
+      toast.error("No se pudo actualizar Bolsa Colaborativa", { description: err.message });
     }
   });
 
@@ -733,6 +747,27 @@ export default function AgentDashboard() {
                           <span>Crear Link Sensor</span>
                         </button>
                       </div>
+
+                      <button
+                        type="button"
+                        disabled={toggleBolsaMutation.isPending}
+                        onClick={() =>
+                          toggleBolsaMutation.mutate({
+                            propertyId: prop.id,
+                            enabled: !(prop as any).bolsaEnabled,
+                          })
+                        }
+                        className={`w-full py-2 px-3 rounded-xl border text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 ${
+                          (prop as any).bolsaEnabled !== false
+                            ? "bg-emerald-500/10 hover:bg-emerald-500/20 border-emerald-500/35 text-emerald-300"
+                            : "bg-zinc-800 hover:bg-zinc-700 border-white/15 text-zinc-300"
+                        }`}
+                      >
+                        <ShieldCheck className="w-3.5 h-3.5" />
+                        <span>
+                          Bolsa 40/10/10/40: {(prop as any).bolsaEnabled !== false ? "Activa" : "Pausada"}
+                        </span>
+                      </button>
 
                       <button
                         type="button"

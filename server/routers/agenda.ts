@@ -18,6 +18,11 @@ import {
   LEY_1581_CONSENT_VERSION,
   OFFICIAL_VERIFICATION_LINKS,
 } from "../../shared/legalConsent";
+import { isBolsaRefCode } from "../../shared/bolsaAgreement";
+import {
+  recordBolsaScoringEvent,
+  resolveBolsaPromoterByRefCode,
+} from "../_core/bolsaPromoterService";
 import {
   allocateLocalAgendaSolicitudId,
   evaluateAgendaDocumentVerification,
@@ -1716,6 +1721,7 @@ export const agendaRouter = router({
         bolsa_client_phone: z.string().max(40).nullable().optional(),
         bolsa_defer_client_verification: z.boolean().optional(),
         bolsa_defer_requester_verification: z.boolean().optional(),
+        bolsa_ref_code: z.string().max(64).nullable().optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -1899,11 +1905,41 @@ export const agendaRouter = router({
         }
       }
 
-      return await processAndSaveSolicitud({
+      let resolvedBolsaPromo: Awaited<ReturnType<typeof resolveBolsaPromoterByRefCode>> = null;
+      if (input.bolsa_ref_code && isBolsaRefCode(input.bolsa_ref_code)) {
+        resolvedBolsaPromo = await resolveBolsaPromoterByRefCode(input.bolsa_ref_code);
+      }
+
+      const saved = await processAndSaveSolicitud({
         ...input,
+        ...(resolvedBolsaPromo
+          ? {
+              agent_id: String(resolvedBolsaPromo.promoterUserId),
+              bolsa_ref_code: resolvedBolsaPromo.refCode,
+              bolsa_promoter_user_id: resolvedBolsaPromo.promoterUserId,
+              direccion_inmueble: null,
+            }
+          : {}),
         consent_ip: consentIp,
         consent_user_agent: consentUserAgent,
       });
+
+      if (resolvedBolsaPromo) {
+        try {
+          await recordBolsaScoringEvent({
+            refCode: resolvedBolsaPromo.refCode,
+            eventType: "scheduled_visit",
+            ip: consentIp,
+            userAgent: consentUserAgent,
+            solicitudId: Number(saved.solicitudId || saved.id),
+            metadata: { propertyId: resolvedBolsaPromo.propertyId },
+          });
+        } catch (scoreErr: any) {
+          console.warn("[AGENDA-BOLSA-SCORE] No bloqueante:", scoreErr?.message);
+        }
+      }
+
+      return saved;
     }),
 });
 
@@ -2088,6 +2124,8 @@ export async function processAndSaveSolicitud(input: any) {
       consentTextVersion: input.consent_text_version || LEY_1581_CONSENT_VERSION,
       verificationStatus: hasAntecedentesFlag ? "flagged" : (input.verification_status || "pending_validation"),
       verificationSources: input.verification_sources ?? null,
+      bolsaRefCode: input.bolsa_ref_code || null,
+      bolsaPromoterUserId: input.bolsa_promoter_user_id || null,
       agentId: input.agent_id || null,
       hasAlertaAntecedentes: hasAntecedentesFlag,
       alertaMotivo: antecedentesMotivo || null,

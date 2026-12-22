@@ -452,6 +452,7 @@ export default function Properties() {
                         agentId={prop.agentId || undefined}
                         currentUserId={user?.id}
                         agentName={user?.name || undefined}
+                        bolsaStatus={(prop as any).bolsaStatus || null}
                       />
                     </ScrollReveal>
                   );

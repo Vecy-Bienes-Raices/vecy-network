@@ -19,6 +19,10 @@
 
 ---
 
+### 22 de diciembre de 2026 — Fase 3 Bolsa Colaborativa `40/10/10/40` (`v35.04.0`)
+
+- Implementa migración `0024` (`bolsa_property_promoters`, `bolsa_scoring_events` + RLS), tope atómico de 7 promotores por inmueble (`pg_advisory_xact_lock`, bloqueo estricto al 8.º), enlaces `?ref=VP-...` sin datos del captador, Vecy Scoring Engine antifraude (`+1/+3/+10`), liquidación `40/20/40` y `40/10/10/40` (acumulando `40% + cuota 10%` si trae al comprador), modal `<dialog>` nativo Ley 527, switch en `AgentDashboard` y tablero + simulador en `/bolsa`.
+
 ### 22 de diciembre de 2026 — Fase 2 Identidad Propia, Portada/OG, Agente IA y Agenda Pro Ley 1581 (`v35.03.0`)
 
 - Implementa migración `0023`, rutas limpias `/@tu-marca` e `/inmobiliaria/tu-marca`, `ogMetaService.ts` con `coverImageUrl` pública, contraste WCAG (`shared/brandContrast.ts`), recorte circular PNG / avatar IA por cuota (`aiAvatarGeneratorService.ts`), aislamiento de inventario y rate limiter anti-bots (`aiWidgetRateLimiter.ts`), y consentimiento obligatorio Ley 1581/527 con tolerancia a caídas estatales (`agenda.ts` + `AgendaForm.jsx`).

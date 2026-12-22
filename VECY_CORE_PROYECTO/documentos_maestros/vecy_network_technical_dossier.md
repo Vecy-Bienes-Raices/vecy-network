@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 22 de diciembre de 2026 — Fase 3 Bolsa de Activos Colaborativa `40/10/10/40` (`v35.04.0`)
+
+- `drizzle/0024_phase3_bolsa_promoters_scoring_ley527.sql`, `drizzle/schema.ts`, `shared/bolsaAgreement.ts`, `server/_core/bolsaPromoterService.ts`, `server/routers/properties.ts`, `server/routers/affiliates.ts`, `server/routers/agenda.ts`, `server/routers/bolsaPilot.ts`, `client/src/components/bolsa/BolsaJoinModal.tsx`, `client/src/components/PropertyCard.tsx`, `client/src/pages/Properties.tsx`, `client/src/pages/PropertyDetail.tsx`, `client/src/pages/Agenda.tsx`, `client/src/components/agenda-pro/AgendaForm.jsx`, `client/src/pages/BolsaPilot.tsx`, `client/src/pages/AgentDashboard.tsx`, `server/__tests__/phase3BolsaAtomicSevenScoringLey527V35_04.test.ts`.
+
 ### 22 de diciembre de 2026 — Fase 2 Identidad Propia, Portada/OG, Agente IA y Agenda Pro Ley 1581 (`v35.03.0`)
 
 - `drizzle/0023_phase2_branding_ai_agent_agenda_ley1581.sql`, `shared/brandContrast.ts`, `shared/legalConsent.ts`, `client/src/lib/imageOptimizer.ts`, `server/_core/aiAvatarGeneratorService.ts`, `server/_core/aiWidgetRateLimiter.ts`, `server/_core/ogMetaService.ts`, `server/_core/index.ts`, `server/_core/privateJaniaService.ts`, `server/routers/agent.ts`, `server/routers/agenda.ts`, `server/routers/properties.ts`, `client/src/App.tsx`, `client/src/pages/AgentMicrosite.tsx`, `client/src/pages/AgentDashboard.tsx`, `client/src/components/AgentProToolsWidget.tsx`, `client/src/components/agenda-pro/AgendaForm.jsx`, `client/src/components/publish/UnifiedPublishModal.tsx`.

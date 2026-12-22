@@ -36,10 +36,12 @@ import {
 } from 'lucide-react';
 import ShareModal from '@/components/ShareModal';
 import PropertyShareSheetModal from '@/components/PropertyShareSheetModal';
+import BolsaJoinModal from '@/components/bolsa/BolsaJoinModal';
 import UnbrandedFicha from '@/pages/UnbrandedFicha';
 import UnifiedPublishModal from '@/components/publish/UnifiedPublishModal';
 import { ScrollReveal } from '@/components/ScrollReveal';
 import { useAuth } from '@/_core/hooks/useAuth';
+import { toast } from 'sonner';
 import { buildCategorySpecs, safeEncodeURIComponent } from '../../../shared/propertyFichaTemplates';
 import {
   filterPublicSafePropertyImages,
@@ -55,16 +57,18 @@ export default function PropertyDetail() {
   const [shareSheetOpen, setShareSheetOpen] = useState(false);
   const [shareModalConfig, setShareModalConfig] = useState({ text: "", url: "", modalTitle: "" });
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isBolsaJoinOpen, setIsBolsaJoinOpen] = useState(false);
 
   const propertyId = params?.id ? parseInt(params.id) : null;
   const searchParams = useMemo(() => new URLSearchParams(window.location.search), []);
   const modeParam = (searchParams.get('mode') || '').toLowerCase();
   const isStealth = modeParam === 'stealth' || modeParam === 'neutral' || modeParam === 'unbranded';
   const refToken = searchParams.get('ref') || '';
+  const isBolsaPromoRef = refToken.toUpperCase().startsWith('VP-');
   const agentIdParam = searchParams.get('agentId') ? Number(searchParams.get('agentId')) : undefined;
 
   const { data: property, isLoading, error } = trpc.properties.getById.useQuery(
-    { id: propertyId || 0 },
+    { id: propertyId || 0, refCode: refToken || undefined },
     { enabled: !!propertyId }
   );
 
@@ -80,6 +84,7 @@ export default function PropertyDetail() {
   );
 
   const telemetryMutation = trpc.affiliates.trackTelemetryEvent.useMutation();
+  const bolsaScoringMutation = trpc.bolsaPilot.trackBolsaScoringEvent.useMutation();
 
   useEffect(() => {
     if (!propertyId || isStealth) return;
@@ -87,6 +92,36 @@ export default function PropertyDetail() {
     const utm = (searchParams.get('utm_source') || '').toLowerCase();
     const platform = utm || (ref.includes('whatsapp') ? 'whatsapp' : ref.includes('facebook') ? 'facebook' : ref.includes('instagram') ? 'instagram' : ref.includes('google') ? 'google_seo' : 'direct');
     const brandMode = effectiveAgentId ? 'branded' : 'vecy';
+
+    if (isBolsaPromoRef) {
+      let visitorSessionId = 'anon';
+      try {
+        const key = 'vecy_bolsa_visitor_sid';
+        const existing = sessionStorage.getItem(key);
+        if (existing) {
+          visitorSessionId = existing;
+        } else {
+          visitorSessionId = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+          sessionStorage.setItem(key, visitorSessionId);
+        }
+      } catch (_) {}
+
+      bolsaScoringMutation.mutate({
+        refCode: refToken,
+        eventType: 'valid_click',
+        visitorSessionId,
+      });
+
+      const deepTimer = setTimeout(() => {
+        bolsaScoringMutation.mutate({
+          refCode: refToken,
+          eventType: 'deep_interaction',
+          visitorSessionId,
+        });
+      }, 15000);
+
+      return () => clearTimeout(deepTimer);
+    }
 
     telemetryMutation.mutate({
       token: refToken || undefined,
@@ -109,7 +144,7 @@ export default function PropertyDetail() {
     }, 15000);
 
     return () => clearTimeout(timer);
-  }, [propertyId, refToken, effectiveAgentId, isStealth]);
+  }, [propertyId, refToken, isBolsaPromoRef, effectiveAgentId, isStealth]);
 
   // Cero rastro: enlaces legados ?mode=stealth|neutral|unbranded delegan a la ficha marca blanca pura sin Navbar ni Footer
   if (isStealth && propertyId) {
@@ -319,11 +354,29 @@ export default function PropertyDetail() {
               </div>
             </div>
 
+            {isBolsaPromoRef && (anyProp.bolsaAttribution?.active || resolvedRef?.agent) && (
+              <div
+                data-testid="bolsa-protected-banner"
+                className="mb-4 rounded-2xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200 flex flex-wrap items-center justify-between gap-2"
+              >
+                <span className="font-bold">
+                  Enlace verificado de Bolsa Colaborativa · Atendido por{' '}
+                  <strong className="text-white">
+                    {anyProp.bolsaAttribution?.promoterName || resolvedRef?.agent?.name || 'Agente promotor VECY'}
+                  </strong>{' '}
+                  · Supervisado por VECY
+                </span>
+                <span className="text-[10px] font-black uppercase tracking-wider text-emerald-300">
+                  Contacto del captador protegido
+                </span>
+              </div>
+            )}
+
             {/* Botonera de Acción Rápida */}
             <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-2.5 sm:gap-3 mt-5 sm:mt-6">
               <button
                 onClick={() => {
-                  navigate(`/agenda/${property.id}?nombre=${safeEncodeURIComponent(property.name)}&codigo=${safeEncodeURIComponent(refCode)}`);
+                  navigate(`/agenda/${property.id}?nombre=${safeEncodeURIComponent(stripExternalBrokerContactsFromText(property.name) || property.name)}&codigo=${safeEncodeURIComponent(refCode)}${refToken ? `&ref=${safeEncodeURIComponent(refToken)}` : ''}`);
                 }}
                 className="btn-gold w-full sm:w-auto justify-center px-8 py-3.5 shadow-[0_0_25px_rgba(191,149,63,0.4)] hover:scale-105 transition-all font-black tracking-widest text-xs uppercase text-black inline-flex items-center gap-2 cursor-pointer"
                 title="Agendar visita oficial con Vecy Agenda"
@@ -332,14 +385,42 @@ export default function PropertyDetail() {
                 <span>AGENDAR VISITA OFICIAL</span>
               </button>
 
-              <button
-                onClick={() => setIsEditModalOpen(true)}
-                className="w-full sm:w-auto justify-center py-3.5 px-6 bg-white/10 hover:bg-white/20 border border-white/20 text-white rounded-xl transition-all inline-flex items-center gap-2 font-black tracking-widest text-xs uppercase cursor-pointer"
-                title="Editar datos, fotos o precios del inmueble"
-              >
-                <Edit2 className="w-4 h-4 text-primary" />
-                <span>EDITAR INMUEBLE</span>
-              </button>
+              {(!isBolsaPromoRef || user?.role === 'admin') && (
+                <button
+                  onClick={() => setIsEditModalOpen(true)}
+                  className="w-full sm:w-auto justify-center py-3.5 px-6 bg-white/10 hover:bg-white/20 border border-white/20 text-white rounded-xl transition-all inline-flex items-center gap-2 font-black tracking-widest text-xs uppercase cursor-pointer"
+                  title="Editar datos, fotos o precios del inmueble"
+                >
+                  <Edit2 className="w-4 h-4 text-primary" />
+                  <span>EDITAR INMUEBLE</span>
+                </button>
+              )}
+
+              {!isBolsaPromoRef && anyProp.bolsaStatus?.bolsaEnabled && !anyProp.bolsaStatus?.isOwner && (
+                <button
+                  type="button"
+                  data-testid="detail-bolsa-join-btn"
+                  disabled={anyProp.bolsaStatus.isFull && !anyProp.bolsaStatus.myEnrollment}
+                  onClick={() => {
+                    if (!user) {
+                      toast.info('Inicia sesión o regístrate gratis para unirte a la Bolsa Colaborativa.');
+                      navigate(`/login?redirect=/property/${property.id}`);
+                      return;
+                    }
+                    setIsBolsaJoinOpen(true);
+                  }}
+                  className="w-full sm:w-auto justify-center py-3.5 px-6 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/45 text-amber-300 rounded-xl transition-all inline-flex items-center gap-2 font-black tracking-widest text-xs uppercase cursor-pointer disabled:opacity-50"
+                >
+                  <Sparkles className="w-4 h-4 text-amber-400" />
+                  <span>
+                    {anyProp.bolsaStatus.myEnrollment
+                      ? `Mi enlace Bolsa (${anyProp.bolsaStatus.myEnrollment.pointsTotal} pts)`
+                      : anyProp.bolsaStatus.isFull
+                        ? 'Bolsa llena (7/7)'
+                        : `Unirme a la bolsa (${anyProp.bolsaStatus.slotsRemaining}/7 cupos)`}
+                  </span>
+                </button>
+              )}
 
               <button
                 onClick={() => setShareSheetOpen(true)}
@@ -426,7 +507,7 @@ export default function PropertyDetail() {
                 price={Number(property.price || 0)}
                 refCode={refCode}
                 onRequestVisit={() => {
-                  navigate(`/agenda/${property.id}?nombre=${safeEncodeURIComponent(stripExternalBrokerContactsFromText(property.name) || property.name)}&codigo=${safeEncodeURIComponent(refCode)}${effectiveAgentId ? `&agentId=${effectiveAgentId}` : ''}`);
+                  navigate(`/agenda/${property.id}?nombre=${safeEncodeURIComponent(stripExternalBrokerContactsFromText(property.name) || property.name)}&codigo=${safeEncodeURIComponent(refCode)}${effectiveAgentId ? `&agentId=${effectiveAgentId}` : ''}${refToken ? `&ref=${safeEncodeURIComponent(refToken)}` : ''}`);
                 }}
               />
             </ScrollReveal>
@@ -610,7 +691,7 @@ export default function PropertyDetail() {
                     type="button"
                     data-testid="ficha-agendar-visita"
                     onClick={() => {
-                      navigate(`/agenda/${property.id}?nombre=${safeEncodeURIComponent(property.name)}&codigo=${safeEncodeURIComponent(refCode)}${effectiveAgentId ? `&agentId=${effectiveAgentId}` : ''}`);
+                      navigate(`/agenda/${property.id}?nombre=${safeEncodeURIComponent(stripExternalBrokerContactsFromText(property.name) || property.name)}&codigo=${safeEncodeURIComponent(refCode)}${effectiveAgentId ? `&agentId=${effectiveAgentId}` : ''}${refToken ? `&ref=${safeEncodeURIComponent(refToken)}` : ''}`);
                     }}
                     className="w-full btn-gold py-4 text-xs font-black uppercase tracking-widest flex items-center justify-center gap-2 shadow-[0_0_25px_rgba(191,149,63,0.4)] cursor-pointer"
                   >
@@ -670,6 +751,16 @@ export default function PropertyDetail() {
             trpcContext.properties.getById.invalidate({ id: propertyId || 0 });
             trpcContext.properties.list.invalidate();
           }}
+        />
+      )}
+
+      {property && isBolsaJoinOpen && (
+        <BolsaJoinModal
+          isOpen={isBolsaJoinOpen}
+          onClose={() => setIsBolsaJoinOpen(false)}
+          propertyId={property.id}
+          propertyTitle={stripExternalBrokerContactsFromText(property.name) || property.name}
+          initialStatus={anyProp.bolsaStatus || null}
         />
       )}
 

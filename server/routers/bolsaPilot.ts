@@ -36,6 +36,15 @@ import {
   submitPublicInquiryFromShareLink,
 } from "../_core/bolsaPilotService";
 import { completeOfferDraftPhotos, prepareAuthorizedOfferDraft } from "../_core/authorizedDraftImportService";
+import {
+  getBolsaSlotsSummaryForProperties,
+  getPromoterBolsaDashboard,
+  joinPropertyBolsaAtomic,
+  recordBolsaScoringEvent,
+  toggleOwnPropertyBolsaEnabled,
+} from "../_core/bolsaPromoterService";
+import { calculateBolsaLiquidation } from "../../shared/bolsaAgreement";
+import { invalidatePropertiesListCache, invalidatePropertyGetByIdCache } from "./properties";
 
 export const bolsaPilotRouter = router({
   listCleanOffers: publicProcedure.query(async () => {
@@ -627,5 +636,110 @@ export const bolsaPilotRouter = router({
         totalCommissionCollectedCop: input.totalCommissionCollectedCop,
         createdByName: ctx.user.name || "Jani Alves / Eduardo Rivera",
       });
+    }),
+
+  // --- FASE 3 (v35.04): Bolsa Colaborativa atómica (máx. 7), Vecy Scoring Engine y Ley 527 ---
+  getPropertyBolsaStatus: publicProcedure
+    .input(z.object({ propertyId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const map = await getBolsaSlotsSummaryForProperties([input.propertyId], ctx.user?.id);
+      return map[input.propertyId] ?? null;
+    }),
+
+  joinPropertyBolsa: protectedProcedure
+    .input(
+      z.object({
+        propertyId: z.number().int().positive(),
+        termsAccepted: z.boolean(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const ip =
+        String(ctx.req?.headers?.["x-forwarded-for"] || ctx.req?.socket?.remoteAddress || "")
+          .split(",")[0]
+          .trim()
+          .slice(0, 64) || null;
+      const userAgent = String(ctx.req?.headers?.["user-agent"] || "").slice(0, 500) || null;
+
+      return await joinPropertyBolsaAtomic({
+        propertyId: input.propertyId,
+        userId: ctx.user.id,
+        userRole: ctx.user.role,
+        termsAccepted: input.termsAccepted,
+        ip,
+        userAgent,
+      });
+    }),
+
+  trackBolsaScoringEvent: publicProcedure
+    .input(
+      z.object({
+        refCode: z.string().min(4).max(64),
+        eventType: z.enum(["valid_click", "deep_interaction"]),
+        visitorSessionId: z.string().max(120).optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const ip =
+        String(ctx.req?.headers?.["x-forwarded-for"] || ctx.req?.socket?.remoteAddress || "")
+          .split(",")[0]
+          .trim()
+          .slice(0, 64) || null;
+      const userAgent = String(ctx.req?.headers?.["user-agent"] || "").slice(0, 500) || null;
+
+      return await recordBolsaScoringEvent({
+        refCode: input.refCode,
+        eventType: input.eventType,
+        ip,
+        userAgent,
+        visitorSessionId: input.visitorSessionId ?? null,
+        viewerUserId: ctx.user?.id ?? null,
+      });
+    }),
+
+  getMyPromoterDashboard: protectedProcedure.query(async ({ ctx }) => {
+    return await getPromoterBolsaDashboard(ctx.user.id, ctx.user.role);
+  }),
+
+  toggleMyPropertyBolsa: protectedProcedure
+    .input(
+      z.object({
+        propertyId: z.number().int().positive(),
+        enabled: z.boolean(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const res = await toggleOwnPropertyBolsaEnabled({
+        userId: ctx.user.id,
+        userRole: ctx.user.role,
+        propertyId: input.propertyId,
+        enabled: input.enabled,
+      });
+      invalidatePropertiesListCache();
+      invalidatePropertyGetByIdCache(input.propertyId);
+      return res;
+    }),
+
+  simulateLiquidation40101040: protectedProcedure
+    .input(
+      z.object({
+        salePriceCop: z.number().positive(),
+        commissionPct: z.number().positive().max(20).optional().default(3),
+        isBolsaOperation: z.boolean(),
+        promoters: z
+          .array(
+            z.object({
+              promoterUserId: z.number().int().positive(),
+              promoterName: z.string().optional(),
+              points: z.number().nonnegative(),
+            }),
+          )
+          .max(7)
+          .optional(),
+        buyerBroughtByPromoterId: z.number().int().positive().nullable().optional(),
+      }),
+    )
+    .query(({ input }) => {
+      return calculateBolsaLiquidation(input);
     }),
 });

@@ -17,10 +17,13 @@ import {
   ChevronLeft, 
   ChevronRight,
   Building2,
-  ShieldCheck
+  ShieldCheck,
+  Users
 } from 'lucide-react';
 import { useLocation } from 'wouter';
+import { toast } from 'sonner';
 import PropertyShareSheetModal from '@/components/PropertyShareSheetModal';
+import BolsaJoinModal, { type BolsaStatusSummary } from '@/components/bolsa/BolsaJoinModal';
 import { buildCardSummaryMetrics, safeEncodeURIComponent } from '../../../shared/propertyFichaTemplates';
 import { filterPublicSafePropertyImages } from '../../../shared/antiBypassSanitizer';
 
@@ -67,6 +70,7 @@ interface PropertyCardProps {
   amenities?: any;
   stratum?: number | null;
   description?: string;
+  bolsaStatus?: BolsaStatusSummary | null;
   onViewDetails?: () => void;
 }
 
@@ -145,6 +149,7 @@ export default function PropertyCard({
   amenities,
   stratum,
   description,
+  bolsaStatus,
   onViewDetails,
 }: PropertyCardProps) {
   const [isFavorite, setIsFavorite] = useState(false);
@@ -152,6 +157,7 @@ export default function PropertyCard({
   const [imgError, setImgError] = useState(false);
   const [failedImages, setFailedImages] = useState<Record<number, boolean>>({});
   const [shareSheetOpen, setShareSheetOpen] = useState(false);
+  const [bolsaModalOpen, setBolsaModalOpen] = useState(false);
   const [, navigate] = useLocation();
 
   // 📱 Referencias para Detección de Gestos Táctiles (Swipe en Celulares)
@@ -480,8 +486,58 @@ export default function PropertyCard({
             <Share2 className="w-3.5 h-3.5 shrink-0" />
             <span>Compartir Ficha</span>
           </button>
+
+          {bolsaStatus?.bolsaEnabled && !bolsaStatus.isOwner && (
+            <div className="pt-1 space-y-1.5">
+              <div className="flex items-center justify-between text-[10px] font-bold px-1">
+                <span className="inline-flex items-center gap-1 text-zinc-400">
+                  <Users className="w-3 h-3 text-amber-400" />
+                  Bolsa 40/10/10/40
+                </span>
+                <span className={bolsaStatus.isFull && !bolsaStatus.myEnrollment ? "text-red-300" : "text-emerald-400"}>
+                  {bolsaStatus.isFull && !bolsaStatus.myEnrollment
+                    ? `Cupos completos (${bolsaStatus.maxPromoters}/${bolsaStatus.maxPromoters})`
+                    : `${bolsaStatus.slotsRemaining} de ${bolsaStatus.maxPromoters} cupos disponibles`}
+                </span>
+              </div>
+              <button
+                type="button"
+                data-testid={`card-bolsa-join-${id}`}
+                disabled={bolsaStatus.isFull && !bolsaStatus.myEnrollment}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (!currentUserId) {
+                    toast.info('Inicia sesión o regístrate gratis para unirte a la Bolsa Colaborativa.');
+                    navigate('/login?redirect=/ofertas');
+                    return;
+                  }
+                  setBolsaModalOpen(true);
+                }}
+                className="w-full min-h-[38px] py-2 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 hover:text-amber-200 text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 disabled:pointer-events-none"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {bolsaStatus.myEnrollment
+                    ? `Mi enlace Bolsa (${bolsaStatus.myEnrollment.pointsTotal} pts)`
+                    : bolsaStatus.isFull
+                      ? 'Bolsa llena (7/7)'
+                      : 'Promocionar y ganar puntos'}
+                </span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
+
+      {bolsaModalOpen && (
+        <BolsaJoinModal
+          isOpen={bolsaModalOpen}
+          onClose={() => setBolsaModalOpen(false)}
+          propertyId={Number(id)}
+          propertyTitle={formattedTitle || name}
+          initialStatus={bolsaStatus}
+        />
+      )}
 
       <PropertyShareSheetModal
         isOpen={shareSheetOpen}

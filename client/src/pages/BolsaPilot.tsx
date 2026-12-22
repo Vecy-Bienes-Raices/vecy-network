@@ -11,6 +11,7 @@ import {
   buildBolsaAgendaPath,
   savePendingBolsaAgendaContext,
 } from "../../../shared/bolsaAgendaReturn";
+import { calculateBolsaLiquidation } from "../../../shared/bolsaAgreement";
 
 type PilotTab = "fichas" | "participaciones" | "demandas";
 
@@ -55,6 +56,12 @@ export default function BolsaPilot() {
   const participationsQuery = trpc.bolsaPilot.getMyParticipations.useQuery(undefined, {
     enabled: Boolean(user),
   });
+  const promoterDashQuery = trpc.bolsaPilot.getMyPromoterDashboard.useQuery(undefined, {
+    enabled: Boolean(user),
+  });
+  const [simPrice, setSimPrice] = useState("500000000");
+  const [simUseBolsa, setSimUseBolsa] = useState(true);
+  const [simBroughtBuyer, setSimBroughtBuyer] = useState(false);
 
   const enrollMutation = trpc.bolsaPilot.enrollAsDiffuser.useMutation({
     onSuccess: () => {
@@ -97,6 +104,18 @@ export default function BolsaPilot() {
   const offers = offersQuery.data || [];
   const demands = demandsQuery.data || [];
   const participations = participationsQuery.data || [];
+  const promoterDash = promoterDashQuery.data;
+  const simResult = calculateBolsaLiquidation({
+    salePriceCop: Number(simPrice || 0),
+    commissionPct: 3,
+    isBolsaOperation: simUseBolsa,
+    promoters: [
+      { promoterUserId: 1, promoterName: "Tú (Promotor)", points: 20 },
+      { promoterUserId: 2, promoterName: "Colega B", points: 10 },
+      { promoterUserId: 3, promoterName: "Colega C", points: 10 },
+    ],
+    buyerBroughtByPromoterId: simBroughtBuyer ? 1 : null,
+  });
 
   const handleCopyShareLink = async (sharePath: string) => {
     const fullUrl =
@@ -240,6 +259,159 @@ export default function BolsaPilot() {
 
         {activeTab === "participaciones" && (
           <section className="space-y-4">
+            {user && promoterDash && (
+              <div
+                data-testid="bolsa-scoring-dashboard"
+                className="rounded-2xl border border-amber-500/35 bg-zinc-900/90 p-4 sm:p-5 space-y-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-base font-black text-white">Vecy Scoring Engine · Bolsa 40/10/10/40</h2>
+                    <p className="text-xs text-zinc-400">
+                      Plan {promoterDash.quotas.planName} · Seguimiento transparente de enlaces, puntos y cupos (máx. 7/inmueble).
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2 text-[11px] font-bold">
+                    <span className="px-2.5 py-1 rounded-full bg-zinc-950 border border-amber-500/30 text-amber-300">
+                      Promotor: {promoterDash.quotas.promoterUsed} / {promoterDash.quotas.promoterLimit < 0 ? "∞" : promoterDash.quotas.promoterLimit}
+                    </span>
+                    <span className="px-2.5 py-1 rounded-full bg-zinc-950 border border-emerald-500/30 text-emerald-300">
+                      Propios en Bolsa: {promoterDash.quotas.ownPropertiesUsed} / {promoterDash.quotas.ownPropertiesLimit < 0 ? "∞" : promoterDash.quotas.ownPropertiesLimit}
+                    </span>
+                  </div>
+                </div>
+
+                {promoterDash.items.length === 0 ? (
+                  <p className="text-xs text-zinc-400 bg-zinc-950/70 border border-zinc-800 rounded-xl p-3">
+                    Aún no has generado enlaces con acuerdo Ley 527 desde la Tienda de Ofertas. Entra a <a href="/ofertas" className="text-amber-400 underline font-bold">/ofertas</a> y pulsa «Promocionar y ganar puntos».
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {promoterDash.items.map((item) => (
+                      <div key={item.enrollmentId} className="rounded-xl border border-zinc-800 bg-zinc-950/90 p-3.5 space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <p className="text-sm font-bold text-white">{item.propertyTitle}</p>
+                            <p className="text-[11px] text-zinc-400">
+                              {item.propertyZone}, {item.propertyCity} · {item.activePromotersCount}/{item.maxPromoters} promotores ({item.slotsRemaining} cupos libres)
+                            </p>
+                          </div>
+                          <span className="text-xs font-mono px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                            {item.refCode}
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
+                          <div className="rounded-lg bg-zinc-900 border border-zinc-800 p-2">
+                            <div className="font-black text-amber-400">{item.pointsTotal} pts</div>
+                            <div className="text-[10px] text-zinc-400">Total</div>
+                          </div>
+                          <div className="rounded-lg bg-zinc-900 border border-zinc-800 p-2">
+                            <div className="font-black text-white">{item.validClicksCount}</div>
+                            <div className="text-[10px] text-zinc-400">Clics (+1)</div>
+                          </div>
+                          <div className="rounded-lg bg-zinc-900 border border-zinc-800 p-2">
+                            <div className="font-black text-white">{item.deepInteractionsCount}</div>
+                            <div className="text-[10px] text-zinc-400">Lectura (+3)</div>
+                          </div>
+                          <div className="rounded-lg bg-zinc-900 border border-zinc-800 p-2">
+                            <div className="font-black text-emerald-400">{item.scheduledVisitsCount}</div>
+                            <div className="text-[10px] text-zinc-400">Visitas (+10)</div>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400">
+                          <span>
+                            Cuota estimada del 10 % Bolsa: <strong className="text-emerald-300">{item.estimatedShareOfTenPct} %</strong>
+                          </span>
+                          <span className="font-mono text-[10px] text-zinc-500">
+                            Ley 527 · {item.termsVersion}
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleCopyShareLink(item.sharePath)}
+                            className="min-h-[38px] rounded-lg border border-amber-500/40 bg-zinc-900 text-amber-300 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>Copiar enlace</span>
+                          </button>
+                          <a
+                            href={item.sharePath}
+                            className="min-h-[38px] rounded-lg border border-zinc-700 bg-zinc-900 text-zinc-200 text-xs font-bold flex items-center justify-center gap-1.5"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                            <span>Abrir ficha limpia</span>
+                          </a>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="rounded-xl border border-white/10 bg-black/40 p-3.5 space-y-2.5">
+                  <p className="text-xs font-black uppercase tracking-wider text-amber-300">
+                    Simulador transparente de liquidación (comisión estándar 3 %)
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                    <label className="space-y-1">
+                      <span className="text-zinc-400 block">Precio de venta (COP)</span>
+                      <input
+                        type="number"
+                        value={simPrice}
+                        onChange={(e) => setSimPrice(e.target.value)}
+                        className="w-full min-h-[38px] rounded-lg bg-zinc-900 border border-zinc-700 px-2.5 text-white"
+                      />
+                    </label>
+                    <label className="flex items-center gap-2 pt-5 text-zinc-200 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={simUseBolsa}
+                        onChange={(e) => setSimUseBolsa(e.target.checked)}
+                        className="accent-amber-500"
+                      />
+                      <span>Con Bolsa (40/10/10/40)</span>
+                    </label>
+                    <label className="flex items-center gap-2 pt-5 text-zinc-200 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={simBroughtBuyer}
+                        disabled={!simUseBolsa}
+                        onChange={(e) => setSimBroughtBuyer(e.target.checked)}
+                        className="accent-emerald-500"
+                      />
+                      <span>También traje al comprador</span>
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] pt-1">
+                    <div className="rounded-lg bg-zinc-900/90 p-2 border border-zinc-800">
+                      <div className="text-zinc-400">Captador (40%)</div>
+                      <div className="font-bold text-white">${simResult.captadorCop.toLocaleString("es-CO")}</div>
+                    </div>
+                    <div className="rounded-lg bg-zinc-900/90 p-2 border border-zinc-800">
+                      <div className="text-zinc-400">VECY ({simUseBolsa ? "10%" : "20%"})</div>
+                      <div className="font-bold text-white">${simResult.vecyCop.toLocaleString("es-CO")}</div>
+                    </div>
+                    <div className="rounded-lg bg-zinc-900/90 p-2 border border-zinc-800">
+                      <div className="text-zinc-400">Bolsa ({simUseBolsa ? "10%" : "0%"})</div>
+                      <div className="font-bold text-amber-300">${simResult.bolsaCop.toLocaleString("es-CO")}</div>
+                    </div>
+                    <div className="rounded-lg bg-zinc-900/90 p-2 border border-zinc-800">
+                      <div className="text-zinc-400">Colocador (40%)</div>
+                      <div className="font-bold text-emerald-300">${simResult.colocadorCop.toLocaleString("es-CO")}</div>
+                    </div>
+                  </div>
+                  {simUseBolsa && simResult.promotersBreakdown[0] && (
+                    <p className="text-[11px] text-emerald-300">
+                      Tu pago estimado (20 de 40 pts = 50 % de la Bolsa{simBroughtBuyer ? " + 40 % colocador" : ""}):{" "}
+                      <strong>${simResult.promotersBreakdown[0].totalPayoutCop.toLocaleString("es-CO")} COP</strong>
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
             {!user ? (
               <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-6 text-center text-sm text-zinc-300">
                 Inicia sesión para consultar «Mis participaciones», enlaces y solicitudes de visita.

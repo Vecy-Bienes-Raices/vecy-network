@@ -137,6 +137,7 @@ export const properties = pgTable("properties", {
   agencyId: integer("agency_id"),
   republishToVecyStore: boolean("republish_to_vecy_store").default(true).notNull(),
   visibilityScope: varchar("visibility_scope", { length: 30 }).default("public_and_agent").notNull(),
+  bolsaEnabled: boolean("bolsa_enabled").default(true).notNull(),
   sourcePortal: varchar("source_portal", { length: 80 }),
   sourceUrl: text("source_url"),
   rawImportPayload: jsonb("raw_import_payload"),
@@ -481,6 +482,8 @@ export const solicitudes = pgTable("solicitudes", {
   consentTextVersion: varchar("consent_text_version", { length: 40 }),
   verificationStatus: varchar("verification_status", { length: 30 }).default("pending_validation").notNull(),
   verificationSources: jsonb("verification_sources"),
+  bolsaRefCode: varchar("bolsa_ref_code", { length: 48 }),
+  bolsaPromoterUserId: integer("bolsa_promoter_user_id").references(() => users.id, { onDelete: "set null" }),
 });
 
 export const securityFlaggedIdentities = pgTable("security_flagged_identities", {
@@ -1296,3 +1299,56 @@ export const whatsappVerificationOtps = pgTable("whatsapp_verification_otps", {
 ]);
 
 export type WhatsappVerificationOtpRow = typeof whatsappVerificationOtps.$inferSelect;
+
+/**
+ * Fase 3 (v35.04) — Promotores inscritos en Bolsa Colaborativa (máximo 7 atómico por inmueble)
+ */
+export const bolsaPropertyPromoters = pgTable("bolsa_property_promoters", {
+  id: serial("id").primaryKey(),
+  propertyId: integer("property_id").notNull().references(() => properties.id, { onDelete: "cascade" }),
+  promoterUserId: integer("promoter_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  refCode: varchar("ref_code", { length: 48 }).notNull().unique(),
+  status: varchar("status", { length: 24 }).default("active").notNull(),
+  pointsTotal: integer("points_total").default(0).notNull(),
+  validClicksCount: integer("valid_clicks_count").default(0).notNull(),
+  deepInteractionsCount: integer("deep_interactions_count").default(0).notNull(),
+  scheduledVisitsCount: integer("scheduled_visits_count").default(0).notNull(),
+  termsAcceptedAt: timestamp("terms_accepted_at", { withTimezone: true }).notNull(),
+  termsIp: varchar("terms_ip", { length: 64 }),
+  termsUserAgent: text("terms_user_agent"),
+  termsVersion: varchar("terms_version", { length: 48 }).notNull(),
+  termsHashSha256: varchar("terms_hash_sha256", { length: 64 }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex("uq_bolsa_promoters_property_user").on(table.propertyId, table.promoterUserId),
+  index("idx_bolsa_promoters_property_status").on(table.propertyId, table.status),
+  index("idx_bolsa_promoters_user_status").on(table.promoterUserId, table.status),
+  index("idx_bolsa_promoters_ref_code").on(table.refCode),
+]);
+
+export type BolsaPropertyPromoterRow = typeof bolsaPropertyPromoters.$inferSelect;
+
+/**
+ * Fase 3 (v35.04) — Eventos verificados del Vecy Scoring Engine con deduplicación antifraude
+ */
+export const bolsaScoringEvents = pgTable("bolsa_scoring_events", {
+  id: serial("id").primaryKey(),
+  enrollmentId: integer("enrollment_id").notNull().references(() => bolsaPropertyPromoters.id, { onDelete: "cascade" }),
+  propertyId: integer("property_id").notNull().references(() => properties.id, { onDelete: "cascade" }),
+  promoterUserId: integer("promoter_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  eventType: varchar("event_type", { length: 32 }).notNull(),
+  points: integer("points").notNull(),
+  dedupKey: varchar("dedup_key", { length: 128 }).notNull().unique(),
+  visitorFingerprintHash: varchar("visitor_fingerprint_hash", { length: 64 }),
+  visitorIp: varchar("visitor_ip", { length: 64 }),
+  visitorUserAgent: text("visitor_user_agent"),
+  solicitudId: bigint("solicitud_id", { mode: "number" }),
+  metadata: jsonb("metadata").default({}).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("idx_bolsa_events_enrollment_created").on(table.enrollmentId, table.createdAt),
+  index("idx_bolsa_events_property").on(table.propertyId, table.createdAt),
+]);
+
+export type BolsaScoringEventRow = typeof bolsaScoringEvents.$inferSelect;
