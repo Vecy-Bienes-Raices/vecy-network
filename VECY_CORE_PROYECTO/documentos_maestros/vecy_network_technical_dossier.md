@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 22 de diciembre de 2026 — Fix sombra de ruta `/:handle` en `App.tsx` (`v35.05.0`)
+
+- `client/src/App.tsx`, `server/__tests__/phase2BrandingAiAgentAndAgendaLey1581V35_03.test.ts`: mueve `<Route path={"/:handle"}>` al final de `<Switch>` (después de `/404`) y verifica orden estricto sobre `/agenda`, `/agendar`, `/bolsa`, `/planes`, `/historia`, `/jania`, `/red-colaboracion`, `/terminos-y-condiciones` y `/politica-privacidad`.
+
 ### 22 de diciembre de 2026 — Fase 3 Bolsa de Activos Colaborativa `40/10/10/40` (`v35.04.0`)
 
 - `drizzle/0024_phase3_bolsa_promoters_scoring_ley527.sql`, `drizzle/schema.ts`, `shared/bolsaAgreement.ts`, `server/_core/bolsaPromoterService.ts`, `server/routers/properties.ts`, `server/routers/affiliates.ts`, `server/routers/agenda.ts`, `server/routers/bolsaPilot.ts`, `client/src/components/bolsa/BolsaJoinModal.tsx`, `client/src/components/PropertyCard.tsx`, `client/src/pages/Properties.tsx`, `client/src/pages/PropertyDetail.tsx`, `client/src/pages/Agenda.tsx`, `client/src/components/agenda-pro/AgendaForm.jsx`, `client/src/pages/BolsaPilot.tsx`, `client/src/pages/AgentDashboard.tsx`, `server/__tests__/phase3BolsaAtomicSevenScoringLey527V35_04.test.ts`.

@@ -87,15 +87,6 @@ function Router() {
         <Route path={"/s/:slug"} component={AgentMicrosite} />
         <Route path={"/agencia/:slug"} component={AgentMicrosite} />
         <Route path={"/inmobiliaria/:slug"} component={AgentMicrosite} />
-        <Route path={"/:handle"}>
-          {(params) =>
-            params.handle && params.handle.startsWith("@") && params.handle.length >= 3 ? (
-              <AgentMicrosite hostSlug={params.handle.slice(1)} />
-            ) : (
-              <NotFound />
-            )
-          }
-        </Route>
         <Route path={"/p/:token"} component={StealthPropertyView} />
         <Route path={"/ficha/:id"} component={UnbrandedFicha} />
         <Route path={"/agenda"} component={Agenda} />
@@ -116,6 +107,15 @@ function Router() {
         <Route path={"/planes"} component={Planes} />
         <Route path={"/pricing"} component={Planes} />
         <Route path={"/404"} component={NotFound} />
+        <Route path={"/:handle"}>
+          {(params) =>
+            params.handle && params.handle.startsWith("@") && params.handle.length >= 3 ? (
+              <AgentMicrosite hostSlug={params.handle.slice(1)} />
+            ) : (
+              <NotFound />
+            )
+          }
+        </Route>
         {/* Final fallback route */}
         <Route component={NotFound} />
       </Switch>

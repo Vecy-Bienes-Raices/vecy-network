@@ -1,3 +1,8 @@
+### 22 de diciembre de 2026 — Corrección urgente de sombra de ruta `/:handle` sobre `/agenda`, `/planes`, `/bolsa`, `/historia` y `/jania` (`v35.05.0`)
+
+- **Causa raíz (`client/src/App.tsx`):** `<Route path={"/:handle"}>` (introducida en Fase 2 para `/@tu-marca`) quedó antes de las rutas estáticas de 1 segmento en `<Switch>`, por lo que `wouter` interceptaba `/agenda` (y `/agendar`, `/bolsa`, `/planes`, `/historia`, `/jania`, `/red-colaboracion`, `/terminos*`, `/politica*`, `/404`) devolviendo 404.
+- **Solución:** se movió `<Route path={"/:handle"}>` al final del `<Switch>` (después de `/404` y antes del fallback `<Route component={NotFound} />`) y se agregó prueba de regresión anti-sombra en `phase2BrandingAiAgentAndAgendaLey1581V35_03.test.ts`.
+
 ### 22 de diciembre de 2026 — Fase 3 Bolsa de Activos Colaborativa `40/10/10/40`, tope atómico 7, Scoring Engine y Ley 527 (`v35.04.0`)
 
 - **Migración `0024_phase3_bolsa_promoters_scoring_ley527.sql` + `drizzle/schema.ts`:** crea `bolsa_property_promoters` (tope atómico de 7 promotores por inmueble, `UNIQUE(property_id, promoter_user_id)`, `ref_code` único `VP-...`, trazabilidad Ley 527) y `bolsa_scoring_events` (deduplicación antifraude `dedup_key` único) con RLS compatible PostgreSQL 17.11/Supabase; añade `properties.bolsa_enabled`, `solicitudes.bolsa_ref_code` y `solicitudes.bolsa_promoter_user_id`.

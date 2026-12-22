@@ -103,4 +103,27 @@ describe("Fase 2 (v35.03.0) — Identidad Propia, Portada/OG, Agente IA y Vecy A
     const planes = fs.readFileSync("client/src/pages/Planes.tsx", "utf-8");
     expect(planes.toLowerCase()).not.toContain("wompi");
   });
+
+  it("7. Ruta comodín /:handle está al final del Switch y no sombrea /agenda ni otras rutas estáticas (v35.05)", () => {
+    const appCode = fs.readFileSync("client/src/App.tsx", "utf-8");
+    const handleIdx = appCode.indexOf('path={"/:handle"}');
+    expect(handleIdx).toBeGreaterThan(-1);
+    const protectedRoutes = [
+      'path={"/agenda"}',
+      'path={"/agendar"}',
+      'path={"/bolsa"}',
+      'path={"/planes"}',
+      'path={"/historia"}',
+      'path={"/jania"}',
+      'path={"/red-colaboracion"}',
+      'path={"/terminos-y-condiciones"}',
+      'path={"/politica-privacidad"}',
+      'path={"/404"}',
+    ];
+    for (const r of protectedRoutes) {
+      const idx = appCode.indexOf(r);
+      expect(idx, `Debe existir ${r} en App.tsx`).toBeGreaterThan(-1);
+      expect(handleIdx, `${r} debe declararse ANTES de /:handle`).toBeGreaterThan(idx);
+    }
+  });
 });

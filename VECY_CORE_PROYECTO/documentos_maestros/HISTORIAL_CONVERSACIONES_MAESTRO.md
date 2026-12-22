@@ -7,6 +7,11 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 22 de diciembre de 2026 — Fix urgente: restauración de `/agenda`, `/planes`, `/bolsa`, `/historia` y `/jania` (`v35.05.0`)
+
+- **Reporte de Eduardo:** `www.vecygroup.com/agenda` devolvía pantalla `404 PÁGINA NO ENCONTRADA`.
+- **Causa raíz y fix:** en `client/src/App.tsx`, la ruta comodín `/:handle` para `/@tu-marca` estaba declarada antes de las rutas estáticas de 1 segmento. Se movió al final del `<Switch>` (después de `/404`) y se añadió prueba automática anti-sombra en `phase2BrandingAiAgentAndAgendaLey1581V35_03.test.ts`.
+
 ### 22 de diciembre de 2026 — Fase 3 Bolsa de Activos Colaborativa `40/10/10/40`, tope atómico de 7 promotores, Vecy Scoring Engine y Ley 527 (`v35.04.0`)
 
 - **Solicitud de Eduardo:** luz verde para ejecutar la Fase 3 del Pliego Unificado (Bolsa Colaborativa `40/10/10/40`).
