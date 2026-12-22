@@ -19,6 +19,10 @@
 
 ---
 
+### 22 de diciembre de 2026 — Optimización `O(1)` de `nightlyRematch.ts` (`v34.99.0`)
+
+- Filtra ofertas y demandas por 15 días directamente en SQL (`7.498` → `~1.111` ofertas), precarga `propertyMatches` en `Map` y elimina ~1,48M de `DELETE` secuenciales innecesarios en el bucle interno (`CHUNK_SIZE = 25`, `0` alertas WhatsApp).
+
 ### 22 de diciembre de 2026 — Corredor `90–100 %`, excepción `Ganga` sin límite, área `+30 %`/sin techo, `No primer piso`, `U+2060` y desglose Arriendo+Admin (`v34.98.0`)
 
 - Implementa las reglas definitivas confirmadas por Eduardo: corredor **`90–100 %`** + excepción **`Ganga / Precio de Oportunidad`** sin límite porcentual hacia abajo (cumpliendo tope máximo, rango explícito y filtros duros) + columna `BUSCADO (DEMANDA)` mostrando únicamente el presupuesto real declarado; área **`+30 %`** con presupuesto definido y **sin techo** con presupuesto abierto (rango explícito literal, guardia `$700M` → `700 m²`, etiqueta `≥ X m²`); comprensión exacta de **`"No primer piso"`** (`excludesFirstFloor`, bloquea Piso 1 y aprueba Piso 2+ en verde); `stripInvisibleWhatsAppChars()` (limpia `U+2060` de WhatsApp); `parseAdminFee()` sin cruzar saltos de línea (tope `$30M`); y `formatRentAdminBreakdown()` para desglosar arriendos con administración incluida (`total = canon neto + admin incluida`). `MATCH_POLICY_VERSION = "VRIF-2.1-90-bargain-area30-floor-admin"`. `nightlyRematch.ts` persiste `matchExplanation` e `ipc` sin alertas WhatsApp.

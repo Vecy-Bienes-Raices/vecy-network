@@ -41,10 +41,58 @@ export async function runNightlyRematch() {
     await db.execute(sql`UPDATE requirements SET status = 'expired' WHERE status = 'active' AND COALESCE(fecha_ultima_publicacion, "createdAt") < NOW() - INTERVAL '15 days'`);
     await db.execute(sql`DELETE FROM "propertyMatches" WHERE "requirementId" IN (SELECT id FROM requirements WHERE COALESCE(fecha_ultima_publicacion, "createdAt") < NOW() - INTERVAL '15 days') OR "propertyId" IN (SELECT id FROM properties WHERE COALESCE(fecha_ultima_publicacion, "createdAt") < NOW() - INTERVAL '15 days')`);
 
-    const [activeReqs, availProps] = await Promise.all([
-      db.select().from(requirements).where(eq(requirements.status, "active")),
-      db.select().from(properties).where(eq(properties.available, true)),
+    const [activeReqs, availProps, existingMatchesRows] = await Promise.all([
+      db
+        .select()
+        .from(requirements)
+        .where(
+          and(
+            eq(requirements.status, "active"),
+            sql`COALESCE(fecha_ultima_publicacion, "createdAt") >= NOW() - INTERVAL '15 days'`
+          )
+        ),
+      db
+        .select()
+        .from(properties)
+        .where(
+          and(
+            eq(properties.available, true),
+            sql`COALESCE(fecha_ultima_publicacion, "createdAt") >= NOW() - INTERVAL '15 days'`
+          )
+        ),
+      db
+        .select({
+          id: propertyMatches.id,
+          requirementId: propertyMatches.requirementId,
+          propertyId: propertyMatches.propertyId,
+          matchScore: propertyMatches.matchScore,
+          matchExplanation: propertyMatches.matchExplanation,
+        })
+        .from(propertyMatches),
     ]);
+
+    const existingMatchesMap = new Map<
+      string,
+      { id: number; matchScore: string | null; matchExplanation: unknown }
+    >();
+    for (const row of existingMatchesRows) {
+      existingMatchesMap.set(`${row.requirementId}-${row.propertyId}`, {
+        id: row.id,
+        matchScore: row.matchScore != null ? String(row.matchScore) : null,
+        matchExplanation: row.matchExplanation,
+      });
+    }
+
+    let deletedCount = 0;
+    const deleteExistingMatchIfPresent = async (pairKey: string) => {
+      const existing = existingMatchesMap.get(pairKey);
+      if (!existing) return;
+      try {
+        await db.delete(propertyMatches).where(eq(propertyMatches.id, existing.id));
+        existingMatchesMap.delete(pairKey);
+        deletedCount++;
+      } catch {}
+    };
 
     console.log(
       `[NIGHTLY-REMATCH] ${activeReqs.length} reqs × ${availProps.length} props = ${
@@ -98,7 +146,7 @@ export async function runNightlyRematch() {
     const rejectedPairsSet = await getRejectedPairsSet();
     console.log(`[NIGHTLY-REMATCH v31.4] Pares vetados por feedback humano cargados: ${rejectedPairsSet.size}`);
 
-    const CHUNK_SIZE = 50;
+    const CHUNK_SIZE = 25;
     for (let i = 0; i < enrichedReqs.length; i += CHUNK_SIZE) {
       const chunk = enrichedReqs.slice(i, i + CHUNK_SIZE);
 
@@ -115,14 +163,7 @@ export async function runNightlyRematch() {
           const reqAgeDays = reqEffectiveDate ? Math.max(0, Math.floor((Date.now() - new Date(reqEffectiveDate).getTime()) / (1000 * 60 * 60 * 24))) : 0;
           if (reqAgeDays > 15) {
             skippedCount++;
-            try {
-              await db.delete(propertyMatches).where(
-                and(
-                  eq(propertyMatches.requirementId, req.id),
-                  eq(propertyMatches.propertyId, prop.id)
-                )
-              );
-            } catch {}
+            await deleteExistingMatchIfPresent(pairKey);
             continue;
           }
 
@@ -133,14 +174,7 @@ export async function runNightlyRematch() {
           const propAgeDays = propEffectiveDate ? Math.max(0, Math.floor((Date.now() - new Date(propEffectiveDate).getTime()) / (1000 * 60 * 60 * 24))) : 0;
           if (propAgeDays > 15) {
             skippedCount++;
-            try {
-              await db.delete(propertyMatches).where(
-                and(
-                  eq(propertyMatches.requirementId, req.id),
-                  eq(propertyMatches.propertyId, prop.id)
-                )
-              );
-            } catch {}
+            await deleteExistingMatchIfPresent(pairKey);
             continue;
           }
 
@@ -150,42 +184,21 @@ export async function runNightlyRematch() {
             !/\b(?:vendo|se\s*vende|ofrezco\s*(?:en\s*venta|en\s*arriendo)|se\s*arrienda|arriendo)\b/i.test(propLower);
           if (isPropActuallyDemand) {
             skippedCount++;
-            try {
-              await db.delete(propertyMatches).where(
-                and(
-                  eq(propertyMatches.requirementId, req.id),
-                  eq(propertyMatches.propertyId, prop.id)
-                )
-              );
-            } catch {}
+            await deleteExistingMatchIfPresent(pairKey);
             continue;
           }
 
           // Veto Doctrinal Humano (Tolerancia Cero): si fue descartado previamente, nunca reinsertar
           if (rejectedPairsSet.has(`${prop.id}_${req.id}`)) {
             skippedCount++;
-            try {
-              await db.delete(propertyMatches).where(
-                and(
-                  eq(propertyMatches.requirementId, req.id),
-                  eq(propertyMatches.propertyId, prop.id)
-                )
-              );
-            } catch {}
+            await deleteExistingMatchIfPresent(pairKey);
             continue;
           }
 
           // Filtro Doctrinal Anti-Publicaciones Huecas / Frases Sueltas (Doctrina v31.5)
           if (isHollowListing(prop.rawText, prop.name, prop.externalUrl).isHollow || isHollowListing(req.rawText, req.name, req.enlaceOrigen).isHollow) {
             skippedCount++;
-            try {
-              await db.delete(propertyMatches).where(
-                and(
-                  eq(propertyMatches.requirementId, req.id),
-                  eq(propertyMatches.propertyId, prop.id)
-                )
-              );
-            } catch {}
+            await deleteExistingMatchIfPresent(pairKey);
             continue;
           }
 
@@ -225,51 +238,39 @@ export async function runNightlyRematch() {
           if (!exp || exp.score < VECY_MIN_MATCH_SCORE || exp.blockers.length > 0) {
             skippedCount++;
             // Si el match existía previamente pero ahora es inviable o tiene blockers, purgarlo
-            try {
-              await db.delete(propertyMatches).where(
-                and(
-                  eq(propertyMatches.requirementId, req.id),
-                  eq(propertyMatches.propertyId, prop.id)
-                )
-              );
-            } catch {}
+            await deleteExistingMatchIfPresent(pairKey);
             continue;
           }
 
           seenPairs.add(pairKey);
 
-          // UPSERT — inserta o actualiza score + explicación + ipc (preservando historial y cero alertas WhatsApp)
-          const existing = await db
-            .select({
-              id: propertyMatches.id,
-              matchScore: propertyMatches.matchScore,
-              matchExplanation: propertyMatches.matchExplanation,
-            })
-            .from(propertyMatches)
-            .where(
-              and(
-                eq(propertyMatches.requirementId, req.id),
-                eq(propertyMatches.propertyId, prop.id)
-              )
-            )
-            .limit(1);
+          // UPSERT — inserta o actualiza score + explicación + ipc en O(1) usando existingMatchesMap (cero alertas WhatsApp)
+          const existing = existingMatchesMap.get(pairKey);
 
-          if (existing.length === 0) {
-            await db.insert(propertyMatches).values({
-              requirementId: req.id,
-              propertyId: prop.id,
+          if (!existing) {
+            const [inserted] = await db
+              .insert(propertyMatches)
+              .values({
+                requirementId: req.id,
+                propertyId: prop.id,
+                matchScore: exp.score.toFixed(2),
+                matchReason: `VECY CORE TS Scoring: ${exp.score.toFixed(2)}/100`,
+                matchExplanation: exp,
+                ipc: exp.ipc,
+                status: "suggested",
+                ownerConfirmed: false,
+                seekerConfirmed: false,
+              })
+              .returning({ id: propertyMatches.id });
+            existingMatchesMap.set(pairKey, {
+              id: inserted.id,
               matchScore: exp.score.toFixed(2),
-              matchReason: `VECY CORE TS Scoring: ${exp.score.toFixed(2)}/100`,
               matchExplanation: exp,
-              ipc: exp.ipc,
-              status: "suggested",
-              ownerConfirmed: false,
-              seekerConfirmed: false,
             });
             insertedCount++;
           } else {
-            const storedScore = parseFloat(String(existing[0].matchScore));
-            const storedEngineVersion = (existing[0].matchExplanation as any)?.engineVersion;
+            const storedScore = parseFloat(String(existing.matchScore));
+            const storedEngineVersion = (existing.matchExplanation as any)?.engineVersion;
             if (Math.abs(storedScore - exp.score) > 0.01 || storedEngineVersion !== MATCH_POLICY_VERSION) {
               await db
                 .update(propertyMatches)
@@ -279,7 +280,12 @@ export async function runNightlyRematch() {
                   matchExplanation: exp,
                   ipc: exp.ipc,
                 })
-                .where(eq(propertyMatches.id, existing[0].id));
+                .where(eq(propertyMatches.id, existing.id));
+              existingMatchesMap.set(pairKey, {
+                id: existing.id,
+                matchScore: exp.score.toFixed(2),
+                matchExplanation: exp,
+              });
               updatedCount++;
             }
           }
@@ -291,14 +297,14 @@ export async function runNightlyRematch() {
         Math.round(((i + chunk.length) / enrichedReqs.length) * 100)
       );
       console.log(
-        `[NIGHTLY-REMATCH ${pct}%] Procesados ${i + chunk.length}/${enrichedReqs.length} reqs | Nuevos: ${insertedCount} | Actualizados: ${updatedCount}`
+        `[NIGHTLY-REMATCH ${pct}%] Procesados ${i + chunk.length}/${enrichedReqs.length} reqs | Nuevos: ${insertedCount} | Actualizados: ${updatedCount} | Depurados: ${deletedCount}`
       );
       // 🛡️ Pausa no bloqueante de 50ms para ceder el Event Loop a Express / tRPC y evitar congelamientos de la web
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
 
     console.log(
-      `[NIGHTLY-REMATCH] ✅ Finalizado. Nuevos: ${insertedCount} | Actualizados: ${updatedCount} | Descartados: ${skippedCount}`
+      `[NIGHTLY-REMATCH] ✅ Finalizado. Nuevos: ${insertedCount} | Actualizados: ${updatedCount} | Depurados: ${deletedCount} | Descartados: ${skippedCount}`
     );
   } catch (error: any) {
     console.error(

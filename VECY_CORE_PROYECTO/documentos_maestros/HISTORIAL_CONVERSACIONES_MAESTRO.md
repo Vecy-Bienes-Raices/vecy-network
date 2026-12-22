@@ -7,6 +7,11 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 22 de diciembre de 2026 — Optimización `O(1)` de `nightlyRematch.ts` (`v34.99.0`)
+
+- Durante el recálculo silencioso de `v34.98.0` en Contabo se detectó un cuello de botella heredado en `server/jobs/nightlyRematch.ts`: consultaba las `7.498` propiedades históricas (vs `1.111` vigentes de 15d) y disparaba `~1,48 millones` de `DELETE` secuenciales sobre pares inexistentes (~25 min).
+- Se filtra la ventana de 15 días directamente en SQL, se precarga `propertyMatches` en un `Map` (`existingMatchesMap`) para upserts y depuraciones `O(1)` mediante `deleteExistingMatchIfPresent()`, manteniendo `CHUNK_SIZE = 25`, pausa de `50 ms` y `0` alertas WhatsApp.
+
 ### 22 de diciembre de 2026 — Corredor `90–100 %`, excepción `Ganga` sin límite, área `+30 %`/sin techo, `No primer piso`, `U+2060` y desglose Arriendo+Admin (`v34.98.0`)
 
 - **Solicitud y confirmación de Eduardo:** Tras revisar la simulación empírica sobre los últimos 15 días (`1.107` ofertas × `219` demandas), Eduardo confirmó: (1) corredor general **`90–100 %`** + excepción controlada **`Ganga / Precio de oportunidad`** sin límite porcentual hacia abajo + columna `BUSCADO` mostrando solo el presupuesto real (sin rango calculado); (2) área **`+30 %`** cuando hay presupuesto máximo y **sin techo** cuando es presupuesto abierto (respetando rangos explícitos); (3) agudizar la comprensión de **`"No primer piso"`** (evitar confundirlo con exigencia de primer piso) y desglosar correctamente los arriendos con administración incluida cuando también informan el valor mensual; y (4) desplegar `v34.98.0` y ejecutar el recálculo silencioso autorizado (`0` alertas WhatsApp).

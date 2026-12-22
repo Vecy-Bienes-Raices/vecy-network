@@ -1,3 +1,7 @@
+### 22 de diciembre de 2026 — Optimización `O(1)` de `nightlyRematch.ts` (ventana 15d SQL + eliminación de 1,48M `DELETE` redundantes) (`v34.99.0`)
+
+- `server/jobs/nightlyRematch.ts`: filtra `requirements` y `properties` en SQL por la ventana vigente de 15 días (`7.498` → `~1.111` propiedades), precarga `propertyMatches` en un `Map` (`existingMatchesMap`), reemplaza los `DELETE` secuenciales dentro del bucle por `deleteExistingMatchIfPresent()` y usa el mapa para upserts `O(1)` (con `CHUNK_SIZE = 25` y pausa no bloqueante de `50 ms`, cero alertas WhatsApp). Reduce el recálculo silencioso de ~25 minutos a segundos.
+
 ### 22 de diciembre de 2026 — Corredor `90–100 %`, excepción `Ganga` sin límite, área `+30 %`/sin techo, `No primer piso`, `U+2060` y desglose Arriendo+Admin (`v34.98.0`)
 
 - **Decisiones confirmadas por Eduardo:**

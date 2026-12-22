@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 22 de diciembre de 2026 — Optimización `O(1)` de `nightlyRematch.ts` (`v34.99.0`)
+
+- `server/jobs/nightlyRematch.ts`: filtro SQL de 15 días en `requirements` y `properties`, precarga de `propertyMatches` en `Map` y `deleteExistingMatchIfPresent()` para erradicar ~1,48M de `DELETE` redundantes (`CHUNK_SIZE = 25`, `0` alertas WhatsApp).
+
 ### 22 de diciembre de 2026 — Corredor `90–100 %`, excepción `Ganga` sin límite, área `+30 %`/sin techo, `No primer piso`, `U+2060` y desglose Arriendo+Admin (`v34.98.0`)
 
 - `shared/colombianRealEstateParser.ts`: `stripInvisibleWhatsAppChars()`, `hasOpportunityPriceSignal()`, `excludesFirstFloor()`, `excludesLastFloor()`, `formatRentAdminBreakdown()`; `checkFinancialSegmentCoherence()` (`90–100 %` + ganga sin límite inferior cuando no hay `budgetMin`); `getMatchAreaBounds()` (`+30 %` con presupuesto, sin techo con presupuesto abierto, guardia `$700M` → `700 m²`); `parseAdminFee()` en la misma línea con rango `10.000–30.000.000`; `readMatchFloor()` inmune a negaciones.
