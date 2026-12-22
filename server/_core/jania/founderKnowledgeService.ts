@@ -16,6 +16,7 @@ export interface FounderTeaching {
 const TEACHINGS_FILE = path.resolve(process.cwd(), "data/jania_founder_teachings.json");
 // Refrescar el contenido vigente de las enseñanzas existentes sin cambiar su estado activo.
 const UPDATED_GROUP_GUIDE_SEEDS = new Set([
+  "seed-fuente-inventario-emojis",
   "seed-guia-participacion-jania-emojis-match-85-v34-41",
   "seed-rutina-diaria-comunidad-grupos-oficiales-externos-v34-41",
   "seed-actuacion-grupos-externos-solo-mencion-directa-silencio",
@@ -245,6 +246,16 @@ export const SEED_TEACHINGS: FounderTeaching[] = [
     rawText: "Trabaja más arduamente en el pulido y refinamiento del pensamiento lógico, razocinio, coherencia y astucia de JanIA para que resuelva cualquier situación de la mejor manera siempre y no siga teniendo esos vacios y desvíos de perdida en lógica conversacional y de pensamiento que la hacen parecer o seguir siendo un simple BOT OBSOLETO y MEDIOCRE.",
     createdAt: "2026-10-27T19:00:00.000Z",
     active: true
+  },
+  {
+    id: "seed-requisitos-indispensables-cotejo",
+    founderName: "Eduardo Rivera",
+    phoneOrJid: "573192919978@s.whatsapp.net",
+    topic: "Requisitos indispensables para reportar una coincidencia",
+    directive: "Usa el cotejo del motor y la última publicación confirmada de cada ficha. Son obligatorios el tipo de inmueble, la operación, el barrio o sector, la localidad correspondiente y la ciudad. Si la demanda exige un conjunto o edificio concreto, verifica ese nombre. Respeta la cifra o rango de habitaciones, el estrato solicitado y cada característica indispensable. Una piscina no acredita Club House. Una terraza de uso común no cumple una exigencia de terraza privada. Verifica el balcón en cada espacio solicitado. CBS requiere cuarto de servicio con su propio baño. Si falta evidencia, la coincidencia no se reporta y JanIA puede pedir una aclaración puntual por un canal habilitado. El presupuesto admite del 95 % al 100 % del tope y el metraje único admite hasta 5 % adicional. Baños y garajes cumplen desde la cantidad mínima. Las preferencias expresas siguen siendo opcionales.",
+    rawText: "Reglas confirmadas por Eduardo para el cotejo de ofertas y demandas, incluido el respaldo de Club House, terraza privada, balcones por espacio y cuarto con baño de servicio.",
+    createdAt: "2026-12-22T00:00:00.000Z",
+    active: true,
   },
   {
     id: "seed-fuente-inventario-emojis",

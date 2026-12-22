@@ -19,6 +19,10 @@
 
 ---
 
+### 22 de diciembre de 2026 — Memoria vigente de JanIA (`v34.95.0`)
+
+- Se actualiza la leyenda ya guardada en instalaciones anteriores y se conserva una enseñanza activa sobre los requisitos del cotejo confirmados por Eduardo.
+
 ### 22 de diciembre de 2026 — Requisitos indispensables y reacciones de registro (`v34.94.0`)
 
 - Eduardo ratificó los cinco campos base del cotejo y el sexto cuando se exige un edificio o conjunto específico. Las habitaciones solicitadas deben coincidir con la cifra o el rango explícito. El estrato exigido debe estar acreditado y ser uno de los aceptados. El corredor financiero del 95 % al 100 %, el metraje solicitado con hasta 5 % adicional y el mínimo de baños se aplican junto con estas condiciones.

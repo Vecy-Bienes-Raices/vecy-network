@@ -78,10 +78,12 @@ describe("La guía de publicaciones del Grupo 1", () => {
     const file = path.resolve(process.cwd(), "data/jania_founder_teachings.json");
     const guide = SEED_TEACHINGS.find(seed => seed.id === "seed-guia-participacion-jania-emojis-match-85-v34-41")!;
     const routine = SEED_TEACHINGS.find(seed => seed.id === "seed-rutina-diaria-comunidad-grupos-oficiales-externos-v34-41")!;
+    const inventory = SEED_TEACHINGS.find(seed => seed.id === "seed-fuente-inventario-emojis")!;
     const custom = { ...guide, id: "prueba-directiva-personal", directive: "Una directiva personal de prueba" };
     const existing = SEED_TEACHINGS.map(seed => {
       if (seed.id === guide.id) return { ...seed, directive: "Guía anterior: 👍 o 📝" };
       if (seed.id === routine.id) return { ...seed, directive: "Rutina anterior", active: false };
+      if (seed.id === inventory.id) return { ...seed, directive: "Leyenda guardada antes del cambio" };
       return seed;
     });
     const { existsSync, readFileSync, writeFileSync } = fs;
@@ -95,6 +97,8 @@ describe("La guía de publicaciones del Grupo 1", () => {
 
     const active = getAllActiveFounderTeachings();
     expect(active.find(seed => seed.id === guide.id)?.directive).toContain(GROUP1_REACTION_LEGEND);
+    expect(active.find(seed => seed.id === inventory.id)?.directive).toContain(GROUP1_REACTION_LEGEND);
+    expect(active.find(seed => seed.id === "seed-requisitos-indispensables-cotejo")?.directive).toContain("CBS requiere cuarto de servicio con su propio baño");
     expect(active.find(seed => seed.id === custom.id)).toEqual(custom);
     expect(active.some(seed => seed.id === routine.id)).toBe(false);
     const saved = persist.mock.calls.find(([filePath]) => filePath === file)?.[1];
