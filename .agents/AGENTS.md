@@ -19,6 +19,10 @@
 
 ---
 
+### 22 de diciembre de 2026 — Paridad 1:1 estricta en filtro anti-anuncios huecos de matching (`v35.01.0`)
+
+- `isHollowListing(..., { strictForMatching: true })` limpia `__is_sub_message__` y exige al menos 2 datos técnicos dentro de `rawText` cuando `< 15` palabras sin URL (igual que `AdminMatches.tsx`), cerrando `#16511` (`prop=4235` con `description` mezclada de Envigado) sin afectar el rescate de ingesta (`propertiesHandler.ts`).
+
 ### 22 de diciembre de 2026 — Paridad exacta BD↔Mesa, botones sin doble conteo y JanIA Maestra de Publicación (`v35.00.0`)
 
 - Regla `.99` → `.00` (`v34.99` → `v35.00`). Unifica `PV: $850 MM`, `"Presupuesto maaximo 10 con adm incluida"`, `isPhoneNumberLikePrice` (incluye prefijos celulares truncados `315835000`), bloqueo de `terraza comunal` frente a `TERRAZA SÍ O SÍ!`, desambiguación `land` → `apartment` (paridad servidor/Mesa), `resolveMatchBusinessBucket()` sin doble conteo en los botones de negocio, y `nightlyRematch.ts` con `CHUNK_SIZE = 5` + purga de huérfanos (`MATCH_POLICY_VERSION = "VRIF-2.2-parity-clean-buckets"`). Incorpora `listingPublishingGuide.ts`, `seed-pedagogia-publicacion-matches-v35-00` y pautas claras de publicación en `base.md`, Grupo 2, Grupo 1 (solo si preguntan cómo publicar), chat web y aclaraciones.

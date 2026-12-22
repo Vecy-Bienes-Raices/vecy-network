@@ -4,7 +4,7 @@ import {
   readPublishedMatchPrice,
 } from "../../shared/colombianRealEstateParser";
 import { checkRequiredFeatures } from "../../shared/matchRequiredFeatures";
-import { explicarMatch } from "../_core/matching";
+import { explicarMatch, isHollowListing } from "../_core/matching";
 import {
   evaluateAdminMatchVisibility,
   resolveMatchBusinessBucket,
@@ -163,5 +163,33 @@ describe("v35.00.0 — Paridad exacta BD↔Pantalla, botones sin doble conteo y 
     const seed = SEED_TEACHINGS.find((k) => k.id === "seed-pedagogia-publicacion-matches-v35-00");
     expect(seed?.active).toBe(true);
     expect(seed?.directive).toContain("6 hábitos");
+  });
+
+  it("8. v35.01.0: filtro anti-huecas estricto solo para matching (preserva ingesta y bloquea #16511)", () => {
+    expect(isHollowListing("En Renta, magnifica casa en conjunto Cerrado").isHollow).toBe(false);
+    const shortSubMsg = "Venta Lote con Casa en Cedritos\nAPTO PARA CONSTRUCCIÓN\n__is_sub_message__";
+    expect(isHollowListing(shortSubMsg, null, null, { strictForMatching: true }).isHollow).toBe(true);
+
+    const req = {
+      id: 4944,
+      tipoInmuebleDeseado: "land",
+      tipoNegocioDeseado: "venta",
+      ciudadDeseada: "Bogotá, D.C.",
+      zonaDeseada: "Cedritos",
+      rawText: "Busco lote comercial en Cedritos Bogotá con uso de suelo retail sobre vía principal con alto flujo peatonal y vehicular.",
+    };
+    const propCorrupt = {
+      id: 4235,
+      propertyType: "land",
+      transactionType: "venta",
+      city: "Bogotá, D.C.",
+      zone: "N/E",
+      price: 490_000_000,
+      areaTotal: 76,
+      bathrooms: 2,
+      rawText: shortSubMsg,
+      description: "Venta Lote Campestre Pavas al Amanecer - Envigado. Área: 2.688 m2. Valor venta: $490 millones.",
+    };
+    expect(explicarMatch(req, propCorrupt).score).toBe(0);
   });
 });

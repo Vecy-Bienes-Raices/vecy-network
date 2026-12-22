@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 22 de diciembre de 2026 — Paridad 1:1 estricta en filtro anti-anuncios huecos de matching (`v35.01.0`)
+
+- `server/_core/matching.ts` (`isHollowListing` con `{ strictForMatching?: boolean }` y limpieza de `__is_sub_message__`) + `server/jobs/nightlyRematch.ts`: alinea el filtro anti-huecas de matching con `AdminMatches.tsx` sin alterar la ingesta (`propertiesHandler.ts`), eliminando `#16511` y logrando paridad exacta 1:1 (`16 === 16 === 14 + 2`).
+
 ### 22 de diciembre de 2026 — Paridad exacta BD↔Mesa, botones sin doble conteo y JanIA Maestra de Publicación (`v35.00.0`)
 
 - `shared/colombianRealEstateParser.ts`, `shared/matchRequiredFeatures.ts`, `server/_core/matching.ts` (`VRIF-2.2-parity-clean-buckets`), `server/jobs/nightlyRematch.ts` (`CHUNK_SIZE = 5` + purga de huérfanos) y `client/src/components/admin/AdminMatches.tsx` (`resolveMatchBusinessBucket()` sin doble conteo): paridad exacta 1:1 entre PostgreSQL, Mesa y botones.

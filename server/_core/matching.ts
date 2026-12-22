@@ -1471,11 +1471,19 @@ export function extractTrueCityFromText(rawText: string | null | undefined, fall
  * Doctrina v31.5: Detección estricta de publicaciones huecas, frases sueltas, teasers o comentarios de chat
  * que carecen de ficha técnica o especificaciones mínimas en su texto original.
  */
-export function isHollowListing(rawText: string | null | undefined, name?: string | null, externalUrl?: string | null): { isHollow: boolean; reason: string } {
+export function isHollowListing(
+  rawText: string | null | undefined,
+  name?: string | null,
+  externalUrl?: string | null,
+  options?: { strictForMatching?: boolean }
+): { isHollow: boolean; reason: string } {
   if (!rawText || rawText.trim() === '') {
     return { isHollow: true, reason: 'Texto original vacío o nulo' };
   }
-  const clean = rawText.trim();
+  const clean = rawText.replace(/__is_sub_message__/gi, ' ').trim();
+  if (!clean) {
+    return { isHollow: true, reason: 'Texto original vacío o nulo' };
+  }
 
   // Si contiene un enlace web externo verificado, cuenta con ficha técnica en la web
   if (/https?:\/\/[^\s]+/i.test(clean) || (externalUrl && /https?:\/\/[^\s]+/i.test(externalUrl))) {
@@ -1518,10 +1526,12 @@ export function isHollowListing(rawText: string | null | undefined, name?: strin
     const hasRooms = /(?:\b(?:alcobas?|hab(?:itaciones)?|cuartos?|dormitorios?|baños?)\b)/i.test(clean);
     const hasLocation = /(?:\b(?:calle|carrera|cll|cra|diagonal|transversal|clle|cr|vereda|corregimiento|municipio|localidad|comuna|sector|barrio|chico|rosales|cabrera|nogal|cedritos|santa barbara|usaquen|suba|chapinero|salitre|kennedy|bosa|engativa|fontibon|poblado|laureles|pance|bocagrande|cabecera)\b)/i.test(clean);
 
-    const hasPropertyType = /(?:\b(?:casa|casas|apto|aptos|apartamento|apartamentos|bodega|bodegas|oficina|oficinas|consultorio|consultorios|lote|lotes|finca|fincas|local|locales|edificio|edificios|terreno|terrenos|hotel|hostal|cabaña|cabana)\b)/i.test(clean);
-    const hasOperation = /(?:\b(?:renta|arriendo|alquilo|alquiler|canon|venta|vendo|se vende|se arrienda|se renta|se alquila|compro|comprar|busco)\b)/i.test(clean);
-    if (hasPropertyType && hasOperation) {
-      return { isHollow: false, reason: 'Oferta o requerimiento con tipología y operación explícita' };
+    if (!options?.strictForMatching) {
+      const hasPropertyType = /(?:\b(?:casa|casas|apto|aptos|apartamento|apartamentos|bodega|bodegas|oficina|oficinas|consultorio|consultorios|lote|lotes|finca|fincas|local|locales|edificio|edificios|terreno|terrenos|hotel|hostal|cabaña|cabana)\b)/i.test(clean);
+      const hasOperation = /(?:\b(?:renta|arriendo|alquilo|alquiler|canon|venta|vendo|se vende|se arrienda|se renta|se alquila|compro|comprar|busco)\b)/i.test(clean);
+      if (hasPropertyType && hasOperation) {
+        return { isHollow: false, reason: 'Oferta o requerimiento con tipología y operación explícita' };
+      }
     }
 
     let technicalSignals = 0;
@@ -1558,14 +1568,14 @@ export function explicarMatch(
   const fbProp = precomputedFbProp || (property.rawText ? extractFallbackDataFromText(property.rawText) : {});
   const fbReq = precomputedFbReq || (requirement.rawText ? extractFallbackDataFromText(requirement.rawText) : {});
 
-  // ── FILTRO DURO 00-HOLLOW: ANTI-PUBLICACIONES HUECAS O FRASES SUELTAS (Doctrinal v31.5) ──
-  const propHollow = isHollowListing(property.rawText, property.name, property.externalUrl || property.enlace_origen);
+  // ── FILTRO DURO 00-HOLLOW: ANTI-PUBLICACIONES HUECAS O FRASES SUELTAS (Doctrinal v31.5 / v35.01) ──
+  const propHollow = isHollowListing(property.rawText, property.name, property.externalUrl || property.enlace_origen, { strictForMatching: true });
   if (propHollow.isHollow) {
     blockers.push(`⛔ Oferta Inviable (Publicación Hueca / Frase Suelta): ${propHollow.reason}. MATCH IMPOSIBLE 0%.`);
     return buildExplanationResult(0, blockers, positives, negatives);
   }
 
-  const reqHollow = isHollowListing(requirement.rawText, requirement.name, requirement.externalUrl || requirement.enlace_origen);
+  const reqHollow = isHollowListing(requirement.rawText, requirement.name, requirement.externalUrl || requirement.enlace_origen, { strictForMatching: true });
   if (reqHollow.isHollow) {
     blockers.push(`⛔ Demanda Inviable (Requerimiento Hueco / Frase Suelta): ${reqHollow.reason}. MATCH IMPOSIBLE 0%.`);
     return buildExplanationResult(0, blockers, positives, negatives);
@@ -3810,7 +3820,7 @@ export async function findMatchesForProperty(propertyId: number, options?: FindM
   try {
     const [property] = await db.select().from(properties).where(eq(properties.id, propertyId));
     if (!property) return [];
-    if (isHollowListing(property.rawText, property.name, property.externalUrl).isHollow) {
+    if (isHollowListing(property.rawText, property.name, property.externalUrl, { strictForMatching: true }).isHollow) {
       console.log(`[MATCHING-FILTER] ⛔ Propiedad #${propertyId} omitida por ser publicación hueca o frase suelta sin ficha técnica.`);
       return [];
     }
@@ -3865,7 +3875,7 @@ export async function findMatchesForProperty(propertyId: number, options?: FindM
           continue;
         }
       }
-      if (isHollowListing(req.rawText, req.name, req.enlaceOrigen).isHollow) {
+      if (isHollowListing(req.rawText, req.name, req.enlaceOrigen, { strictForMatching: true }).isHollow) {
         continue;
       }
       const reqRepCount = Number((req as any).republicacionesCount || 0);
@@ -3971,7 +3981,7 @@ export async function findMatchesForRequirement(requirementId: number, options?:
   try {
     const [req] = await db.select().from(requirements).where(eq(requirements.id, requirementId));
     if (!req) return [];
-    if (isHollowListing(req.rawText, req.name, req.enlaceOrigen).isHollow) {
+    if (isHollowListing(req.rawText, req.name, req.enlaceOrigen, { strictForMatching: true }).isHollow) {
       console.log(`[MATCHING-FILTER] ⛔ Requerimiento #${requirementId} omitido por ser frase suelta sin criterios de búsqueda.`);
       return [];
     }

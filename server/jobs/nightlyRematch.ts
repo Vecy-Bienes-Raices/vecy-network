@@ -195,16 +195,10 @@ export async function runNightlyRematch() {
             continue;
           }
 
-          // Filtro Doctrinal Anti-Publicaciones Huecas / Frases Sueltas (Doctrina v31.5 / v35.00)
-          const propTextWords = String(prop.rawText || "").replace(/__is_sub_message__/gi, "").trim().split(/\s+/).filter(Boolean).length;
-          const propCoreSpecs = (Number(prop.price || 0) > 0 || Number((prop as any).rentPrice || 0) > 0 ? 1 : 0)
-            + (Number(prop.areaTotal || 0) > 0 ? 1 : 0)
-            + (Number(prop.bedrooms || 0) > 0 ? 1 : 0)
-            + (Number(prop.bathrooms || 0) > 0 ? 1 : 0);
+          // Filtro Doctrinal Anti-Publicaciones Huecas / Frases Sueltas (Doctrina v31.5 / v35.01 — paridad exacta con Mesa)
           if (
-            isHollowListing(prop.rawText, prop.name, prop.externalUrl).isHollow ||
-            isHollowListing(req.rawText, req.name, req.enlaceOrigen).isHollow ||
-            (propTextWords < 12 && propCoreSpecs < 2 && !/https?:\/\/[^\s]+/i.test(`${prop.rawText || ""} ${prop.externalUrl || ""}`))
+            isHollowListing(prop.rawText, prop.name, prop.externalUrl, { strictForMatching: true }).isHollow ||
+            isHollowListing(req.rawText, req.name, req.enlaceOrigen, { strictForMatching: true }).isHollow
           ) {
             skippedCount++;
             await deleteExistingMatchIfPresent(pairKey);

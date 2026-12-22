@@ -1,3 +1,7 @@
+### 22 de diciembre de 2026 — Paridad 1:1 estricta en filtro anti-anuncios huecos de matching (`v35.01.0`)
+
+- **Cierre de discrepancia `#16511` (`server/_core/matching.ts`, `server/jobs/nightlyRematch.ts`):** `isHollowListing()` acepta `{ strictForMatching?: boolean }` y limpia `__is_sub_message__` antes de contar palabras. En matching (`explicarMatch`, `findMatchesForProperty`, `findMatchesForRequirement`, `nightlyRematch.ts`) exige `technicalSignals >= 2` dentro de `rawText` cuando tiene `< 15` palabras sin URL (idéntico a `AdminMatches.tsx`, sin confiar en columnas BD contaminadas), preservando intacto el rescate en ingesta (`propertiesHandler.ts` y `regression.test.ts:116`).
+
 ### 22 de diciembre de 2026 — Paridad exacta BD↔Mesa, botones sin doble conteo y JanIA Maestra de Publicación (`v35.00.0`)
 
 - **Salto doctrinal `.99` → `.00` (`v34.99` → `v35.00`).**

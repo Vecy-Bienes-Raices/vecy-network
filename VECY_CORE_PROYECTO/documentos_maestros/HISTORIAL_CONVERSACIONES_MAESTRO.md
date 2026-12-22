@@ -7,6 +7,11 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 22 de diciembre de 2026 — Paridad 1:1 estricta en filtro anti-anuncios huecos de matching (`v35.01.0`)
+
+- **Hallazgo tras recálculo `v35.00` en Contabo (`17` en BD vs `16` visibles en Mesa):** `#16511` (`prop=4235` vs `req=4944`) tenía `rawText` de 10 palabras (`"Venta Lote con Casa en Cedritos\nAPTO PARA CONSTRUCCIÓN\n__is_sub_message__"`) con `description` corruptamente mezclada de otro lote en Envigado. La pantalla ya lo ocultaba (`16 = 14 Compraventa + 2 Arriendo`), pero el servidor lo dejaba pasar por el atajo `hasPropertyType && hasOperation` en `isHollowListing()` y por leer columnas BD contaminadas en `nightlyRematch.ts`.
+- **Solución (`v35.01.0`):** `isHollowListing()` limpia `__is_sub_message__` y añade `{ strictForMatching?: boolean }` para exigir `technicalSignals >= 2` en `rawText` solo en matching (`explicarMatch`, `findMatchesForProperty`, `findMatchesForRequirement`, `nightlyRematch.ts`), preservando intacta la ingesta (`propertiesHandler.ts` / `regression.test.ts:116`). Limpiado `#16511` en producción para paridad exacta `16 === 16 === 14 + 2`.
+
 ### 22 de diciembre de 2026 — Paridad exacta BD↔Mesa, botones sin doble conteo y JanIA Maestra de Publicación (`v35.00.0`)
 
 - **Solicitud de Eduardo:** (1) Emparejar los números entre el sistema interno, la pantalla de Coincidencias y los botones de Compraventa/Arriendo (eliminando el doble conteo de ofertas duales); (2) Que JanIA enseñe a los colegas cómo publicar de forma clara para conseguir muchos más matches reales.
