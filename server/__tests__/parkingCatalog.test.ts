@@ -8,7 +8,7 @@ import { normalizeImportedPropertyType } from "../_core/urlImportService";
 import { parsePropertyDeterministically } from "../routers/properties";
 
 describe("Parqueaderos independientes en Ofertas y Demandas", () => {
-  const sale = "Vendo garaje cubierto en Cedritos, Bogotá. Precio de venta $42.000.000. Área construida 15 m².";
+  const sale = "Vendo garaje cubierto en Cedritos, Bogotá. Precio de venta $43.000.000. Área construida 15 m².";
   const search = "Busco un parqueadero para compra en Cedritos, Bogotá. Presupuesto máximo $45.000.000. Mínimo 15 m².";
   const home = "Vendo apartamento en Cedritos, Bogotá.\nGaraje cubierto y depósito. Precio $450.000.000.";
 
@@ -52,7 +52,7 @@ describe("Parqueaderos independientes en Ofertas y Demandas", () => {
 
   it("permite un cruce de parqueaderos y bloquea una demanda de terreno con los mismos valores", () => {
     const offer = { propertyType: "parking", transactionType: "venta", rawText: sale, city: "Bogotá", zone: "Cedritos",
-      price: "42000000", areaTotal: "15", idUsuarioWhatsapp: "573000000101" };
+      price: "43000000", areaTotal: "15", idUsuarioWhatsapp: "573000000101" };
     const demand = { tipoInmuebleDeseado: "parking", tipoNegocioDeseado: "venta", rawText: search, ciudadDeseada: "Bogotá",
       zonaDeseada: "Cedritos", presupuestoMax: "45000000", areaMin: "15", idUsuarioWhatsapp: "573000000102" };
     expect(explicarMatch(demand, offer).score).toBeGreaterThanOrEqual(85);
@@ -209,11 +209,11 @@ describe("Parqueaderos independientes en Ofertas y Demandas", () => {
     const commercialOfferWithAccent = {
       propertyType: "commercial_parking",
       transactionType: "venta",
-      rawText: "Ofrezco parqueadero comercial en Cedritos, Bogotá. Sólo el predio. Área 450 m². Precio $920.000.000.",
+      rawText: "Ofrezco parqueadero comercial en Cedritos, Bogotá. Sólo el predio. Área 414 m². Precio $920.000.000.",
       city: "Bogotá",
       zone: "Cedritos",
       price: "920000000",
-      areaTotal: "450",
+      areaTotal: "414",
       idUsuarioWhatsapp: "573000000202",
     };
     const matched = explicarMatch(commercialDemand, commercialOfferWithAccent);
@@ -222,7 +222,7 @@ describe("Parqueaderos independientes en Ofertas y Demandas", () => {
 
     const incompleteOffer = {
       ...commercialOfferWithAccent,
-      rawText: "Ofrezco parqueadero comercial en Cedritos, Bogotá. Área 450 m². Precio $920.000.000.",
+      rawText: "Ofrezco parqueadero comercial en Cedritos, Bogotá. Área 414 m². Precio $920.000.000.",
     };
     const needsScope = explicarMatch(commercialDemand, incompleteOffer);
     expect(needsScope.score).toBe(0);

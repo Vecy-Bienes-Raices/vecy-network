@@ -35,6 +35,7 @@ import { esDominioPermitido, scrapePropertyLink } from './scraper';
 import QRCode from 'qrcode';
 import { extractFirstName, getGreetingByTime, startContinuousPresence } from './whatsapp-utils';
 import { transcribeAudioBuffer } from './voiceTranscription';
+import { getCapturedListingReaction, isListingCaptureEmoji } from './jania/listingReactions';
 import { isNonRealEstateText } from './matching';
 import { VECY_OFFICIAL_GROUPS, VECY_BRAND, resolveOfficialVecyGroupKey } from '../../shared/const';
 import { sanitizeResponseMarkdown } from './jania/parsers';
@@ -433,7 +434,7 @@ export function createNoopPlaceholderResendCache() {
 /**
  * 🛡️ DOCTRINA v34.78 — Política Oficial de Reacciones y Stickers 3D:
  * Permite reacciones con emojis y stickers 3D únicamente en los 3 Grupos Oficiales VECY
- * y en DMs privados (+573192919978). Los grupos externos operan en captura 100 % silenciosa.
+ * y en DMs privados. Las confirmaciones de registro externo usan su propia lista de emojis.
  */
 export function shouldAllowGroupReactionOrSticker(
   chatId: string,
@@ -5165,7 +5166,7 @@ export class JaniaMatchBot {
         }
       }
 
-      if (isOfficialGroup && fastEmoji && chatId !== this.buzonGroupId) {
+      if (isOfficialGroup && fastEmoji && chatId !== this.buzonGroupId && !this.isGroup1ListingChat(chatId)) {
         this.safeReact(chatId, msg.key, fastEmoji, 'FAST-REACT');
       }
     }
@@ -5237,9 +5238,26 @@ export class JaniaMatchBot {
     }
   }
 
-  private async safeReact(chatId: string, msgKey: proto.IMessageKey, emoji: string, reason: string = 'REACT') {
+  private isGroup1ListingChat(chatId: string): boolean {
+    return chatId === this.targetGroupId || resolveOfficialVecyGroupKey(chatId) === "grupo1";
+  }
+
+  private async reactToGroupListing(chatId: string, key: proto.IMessageKey, result: JanIAResult, reason: string) {
+    const official = this.isOfficialGroupJid(chatId);
+    if (!official || this.isGroup1ListingChat(chatId)) {
+      const emoji = getCapturedListingReaction(result);
+      if (emoji) return this.safeReact(chatId, key, emoji, reason, true);
+      if (!official || (result.classification !== "DATOS_INCOMPLETOS" && result.classification !== "VIOLACION_DE_NORMAS")) return;
+    }
+
+    const emoji = this.getReactionEmoji(result, official);
+    if (emoji) await this.safeReact(chatId, key, emoji, reason);
+  }
+
+  private async safeReact(chatId: string, msgKey: proto.IMessageKey, emoji: string, reason: string = 'REACT', confirmedCapture = false) {
     if (!msgKey || !msgKey.id || !emoji || !this.sock) return;
-    if (chatId.endsWith('@g.us') && !this.isOfficialGroupJid(chatId)) {
+    if (chatId.endsWith('@g.us') && !this.isOfficialGroupJid(chatId) &&
+        !(confirmedCapture && isListingCaptureEmoji(emoji) && cleanJid(msgKey.remoteJid || '') === cleanJid(chatId))) {
       return;
     }
 
@@ -5618,12 +5636,8 @@ export class JaniaMatchBot {
             observe,
           ));
 
-          const isOfficialGroupSingle = this.isOfficialGroupJid(chatId);
-          if (isOfficialGroupSingle && result) {
-            const emoji = this.getReactionEmoji(result, isOfficialGroupSingle);
-            if (emoji && bufferedMsg.originalMsg?.key && bufferedMsg.originalMsg.key.id) {
-              this.safeReact(chatId, bufferedMsg.originalMsg.key, emoji, 'MULTI-REACT');
-            }
+          if (result && bufferedMsg.originalMsg?.key) {
+            void this.reactToGroupListing(chatId, bufferedMsg.originalMsg.key, result, 'MULTI-REACT');
           }
         }
         return;
@@ -5759,16 +5773,10 @@ export class JaniaMatchBot {
         ));
       }
 
-      // --- REACCIONAR A LA PUBLICACIÓN EN GRUPOS OFICIALES (CAPTURA SILENCIOSA EN EXTERNOS) ---
       const isOfficialGroup = this.isOfficialGroupJid(chatId);
-      if (isOfficialGroup && result) {
-        const emoji = this.getReactionEmoji(result, isOfficialGroup);
-        if (emoji) {
-          const lastMsg = buffer.messages[buffer.messages.length - 1]?.originalMsg;
-          if (lastMsg && lastMsg.key && lastMsg.key.id) {
-            this.safeReact(chatId, lastMsg.key, emoji, 'BUFFER-REACT');
-          }
-        }
+      const original = (imageMsg || pdfMsg || buffer.messages[buffer.messages.length - 1])?.originalMsg;
+      if (result && original?.key) {
+        void this.reactToGroupListing(chatId, original.key, result, 'BUFFER-REACT');
       }
 
       // --- MODO SILENCIOSO TOTAL GRUPAL BAILEYS ---

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { extractFallbackDataFromText } from "../_core/jania/parsers";
+import { scoreRows } from "../../client/src/components/admin/AdminMatches";
 import { explicarMatch } from "../_core/matching";
 import { buildConsolidatedRequirementText, previewRequirementQuestion } from "../_core/jania/requirementDraftService";
 import { hasExplicitHalfBath, parseLabeledPropertyAreas, readGarageLayout } from "../../shared/colombianRealEstateParser";
@@ -46,8 +47,8 @@ describe("Compatibilidad con condiciones indispensables", () => {
   };
   const offer = {
     city: "Bogotá", zone: "Cedritos", propertyType: "apartment", transactionType: "venta",
-    price: "870000000", areaTotal: "105", bedrooms: 3, bathrooms: 3, garages: 1, antiguedadAnos: 10,
-    idUsuarioWhatsapp: "573000000003", rawText: "Vendo apartamento en Cedritos Bogotá. Área 105 m². Precio $870.000.000. Tres habitaciones y tres baños. Parqueadero comunal.",
+    price: "870000000", areaTotal: "94", bedrooms: 3, bathrooms: 3, garages: 1, antiguedadAnos: 10,
+    idUsuarioWhatsapp: "573000000003", rawText: "Vendo apartamento en Cedritos Bogotá. Área 94 m². Precio $870.000.000. Tres habitaciones y tres baños. Parqueadero comunal.",
   };
 
   it("bloquea un MATCH que necesita parqueadero cuando sólo se conoce el régimen comunal y señala lo que falta", () => {
@@ -86,5 +87,69 @@ describe("Compatibilidad con condiciones indispensables", () => {
     expect(flexible.reviewQuestion).toBeUndefined();
     expect(flexible.missingFields).not.toContain("Área Total (Demanda)");
     expect(flexible.score).toBeGreaterThan(pending.score);
+  });
+});
+
+
+describe("Cotejo con el presupuesto, metraje y baños publicados", () => {
+  const req = {
+    id: 106, tipoInmuebleDeseado: "apartment", tipoNegocioDeseado: "venta",
+    ciudadDeseada: "Bogotá", zonaDeseada: "Cedritos", presupuestoMax: "950000000", areaMin: "90",
+    habitacionesMin: 3, banosMin: 2,
+    rawText: "Busco apartamento en compra en Cedritos Bogotá. Presupuesto: $900.000.000. Área 100 m². 3 alcobas, 3 baños.",
+  };
+  const offer = (price: number, area: number, baths = 3) => ({
+    id: 295, propertyType: "apartment", transactionType: "venta", city: "Bogotá", zone: "Cedritos",
+    price: "880000000", areaTotal: "101", bedrooms: 3, bathrooms: 4,
+    rawText: `Vendo apartamento en Cedritos Bogotá. VENTA $ ${price.toLocaleString("es-CO")}. Área construida: ${area} m². 3 alcobas, ${baths} baños.`,
+  });
+  const row = (demand: typeof req, property: ReturnType<typeof offer>, label: string) =>
+    scoreRows(demand, property).rows.find(r => r.label === label);
+
+  it.each([
+    [854_999_999, false], [855_000_000, true], [900_000_000, true], [900_000_001, false],
+  ])("verifica el precio publicado %i en ambos motores", (price, allowed) => {
+    const property = offer(price, 100);
+    const result = explicarMatch(req, property);
+    expect(result.score >= 85, result.blockers.join(" | ") || String(result.score)).toBe(allowed);
+    expect(row(req, property, "Precio de Venta")?.status).toBe(allowed ? "exact" : "missing");
+  });
+
+  it.each([[99.99, false], [100, true], [105, true], [105.01, false]])(
+    "verifica el área publicada %d en ambos motores", (area, allowed) => {
+      const property = offer(880_000_000, area);
+      const result = explicarMatch(req, property);
+      expect(result.score >= 85, result.blockers.join(" | ") || String(result.score)).toBe(allowed);
+      expect(row(req, property, "Área Total")?.status).toBe(allowed ? "exact" : "missing");
+    }
+  );
+
+  it.each([[2, "missing"], [3, "exact"], [4, "plus"]] as const)(
+    "exige el mínimo de baños publicado, con %d ofrecidos", (count, status) => {
+      const property = offer(880_000_000, 100, count);
+      const result = explicarMatch(req, property);
+      expect(result.score >= 85, result.blockers.join(" | ") || String(result.score)).toBe(status !== "missing");
+      expect(row(req, property, "Baños")?.status).toBe(status);
+    }
+  );
+
+  it("acepta un rango de metraje explícito y rechaza valores superiores", () => {
+    const demand = { ...req, rawText: req.rawText.replace("Área 100 m²", "Área de 100 a 120 m²") };
+    expect(explicarMatch(demand, offer(880_000_000, 120)).score).toBeGreaterThanOrEqual(85);
+    expect(explicarMatch(demand, offer(880_000_000, 120.01)).score).toBe(0);
+    expect(row(demand, offer(880_000_000, 120), "Área Total")?.reqVal).toBe("100 – 120 m²");
+  });
+
+  it("revisa el canon total y bloquea por monto cuando la nueva administración rebasa el tope", () => {
+    const rentReq = { ...req, tipoNegocioDeseado: "arriendo",
+      rawText: "Busco apartamento en arriendo en Cedritos Bogotá. Presupuesto máximo: $4.000.000 con administración. Área 100 m². 3 alcobas, 3 baños." };
+    const rental = { ...offer(880_000_000, 100), transactionType: "arriendo", rentPrice: "3000000", adminFee: "100000",
+      rawText: "Arriendo apartamento en Cedritos Bogotá. Canon $3.800.000 + administración. Administración: $200.000. Área 100 m². 3 alcobas, 3 baños." };
+    expect(explicarMatch(rentReq, rental).score).toBeGreaterThanOrEqual(85);
+    expect(row(rentReq, rental, "Precio de Arriendo / Canon")?.status).toBe("exact");
+    const aboveCap = { ...rental, rawText: rental.rawText.replace("200.000", "200.001") };
+    expect(explicarMatch(rentReq, aboveCap).score).toBe(0);
+    expect(row(rentReq, aboveCap, "Precio de Arriendo / Canon")?.status).toBe("missing");
+    expect(row(rentReq, aboveCap, "Área Total")?.status).toBe("exact");
   });
 });

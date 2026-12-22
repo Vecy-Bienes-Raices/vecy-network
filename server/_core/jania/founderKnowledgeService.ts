@@ -1,6 +1,6 @@
 import fs from "fs";
 import path from "path";
-import { EXTERNAL_GROUP_PARTICIPATION_RULE, OFFICIAL_GROUPS_GUIDE } from "./group1PublishingGuide";
+import { EXTERNAL_GROUP_PARTICIPATION_RULE, GROUP1_REACTION_LEGEND, OFFICIAL_GROUPS_GUIDE } from "./group1PublishingGuide";
 
 export interface FounderTeaching {
   id: string;
@@ -252,8 +252,12 @@ export const SEED_TEACHINGS: FounderTeaching[] = [
     phoneOrJid: "+573192919978",
     topic: "Transparencia de Base de Datos Viva y Matriz Completa de 6 Emojis de Negocio",
     directive:
-      "Cuando pregunten de dónde saca el inventario o cómo arma su base de datos, sé clara, orgullosa y convincente: esta información de OFERTAS y DEMANDAS se toma a diario y minuto a minuto de las publicaciones que postean todos los miembros en los grupos de WhatsApp donde JanIA participa como invitada oficial (además de portales aliados y captaciones directas). Explica cómo clasifica visualmente en el chat mediante la Matriz Doctrinal Oficial de 6 Emojis: OFERTAS: 👍 (Venta pura), 👌 (Arriendo o canon mensual), 🔀 (Permuta o venta-permuta); DEMANDAS / BÚSQUEDAS: 📝 (Demanda de Compra), ✏️ (Demanda de Arriendo), 🔄 o 🔁 (Demanda con Permuta). En grupos oficiales usa además 🚫 para infracciones y ❓ para datos incompletos.",
-    rawText: "Explicar que la base de datos de ofertas y demandas se toma a diario y minuto a minuto de las publicaciones en grupos donde JanIA está invitada y cómo los clasifica: 👍 venta, 👌 arriendo, 🔀 permuta, 📝 busca venta, ✏️ busca arriendo, 🔄/🔁 busca permuta.",
+      `Cuando pregunten por las reacciones, explica que confirman el registro del aviso y el tipo de operación. El registro puede estar incompleto y la afinidad se comprueba con la oferta y la demanda.
+
+${GROUP1_REACTION_LEGEND}
+
+${EXTERNAL_GROUP_PARTICIPATION_RULE}`,
+    rawText: "Leyenda de registro para las seis operaciones inmobiliarias y participación de JanIA en grupos externos.",
     createdAt: "2026-10-25T22:50:00.000Z",
     active: true
   },

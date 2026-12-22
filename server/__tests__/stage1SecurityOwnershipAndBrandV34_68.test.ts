@@ -204,13 +204,13 @@ describe("Etapa 1 — Seguridad, Protección de Contactos, Titularidad, Grupo 1,
       zone: "Cedritos",
       addressNeighborhood: "Cedritos",
       price: "480000000",
-      areaTotal: "85",
+      areaTotal: "83",
       bedrooms: 3,
       bathrooms: 2,
       garages: 1,
       stratum: 4,
       available: true,
-      rawText: "Vendo apartamento en Cedritos Bogotá 85 m2 3 habitaciones 2 baños 1 parqueadero estrato 4 $480.000.000",
+      rawText: "Vendo apartamento en Cedritos Bogotá 83 m2 3 habitaciones 2 baños 1 parqueadero estrato 4 $480.000.000",
     };
 
     const incompatibleRentProp = {
@@ -219,7 +219,7 @@ describe("Etapa 1 — Seguridad, Protección de Contactos, Titularidad, Grupo 1,
       transactionType: "arriendo",
       price: "0",
       rentPrice: "3200000",
-      rawText: "Arriendo apartamento en Cedritos Bogotá 85 m2 3 habitaciones 2 baños $3.200.000",
+      rawText: "Arriendo apartamento en Cedritos Bogotá 83 m2 3 habitaciones 2 baños $3.200.000",
     };
 
     expect(evaluarMatch(req, perfectProp)).toBe(true);

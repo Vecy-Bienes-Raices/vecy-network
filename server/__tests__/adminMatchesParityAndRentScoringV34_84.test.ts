@@ -40,10 +40,10 @@ describe("v34.84: Paridad Mesa de Coincidencias ↔ WhatsApp (Arriendos, 50/50, 
       zonaDeseada: "La Cabrera",
       addressNeighborhood: "La Cabrera",
       presupuestoMax: "16000000",
-      areaMin: "220",
+      areaMin: "260",
       habitacionesMin: 3,
       rawText:
-        "*REQUERIMIENTO ARRIENDO*\n*Solo aqui:* Calles 76 a 92 Carreras 7 a 13\nAprox. 220 mt2\n3 alcobas\n*50/50 - MACLAG*\n$16 millones\nAdministración incluida",
+        "*REQUERIMIENTO ARRIENDO*\n*Solo aqui:* Calles 76 a 92 Carreras 7 a 13\nAprox. 260 mt2\n3 alcobas\n*50/50 - MACLAG*\n$16 millones\nAdministración incluida",
     };
 
     const res = scoreRows(req16454, diegoCabreraProp);
@@ -64,7 +64,7 @@ describe("v34.84: Paridad Mesa de Coincidencias ↔ WhatsApp (Arriendos, 50/50, 
     expect(negPermutaRow?.reqVal).toContain("Permuta");
   });
 
-  it("2. Caso real #M16453: suma canon + administración ($13.45M + $2.55M = $16M) frente a presupuesto con admin y bloquea si excede >10%", () => {
+  it("2. Caso real #M16453: suma canon + administración ($13.45M + $2.55M = $16M) frente a presupuesto con admin y bloquea si excede el tope", () => {
     const req16453 = {
       id: 4293,
       name: "Requerimiento en Bogotá, D.C.",
@@ -93,12 +93,13 @@ describe("v34.84: Paridad Mesa de Coincidencias ↔ WhatsApp (Arriendos, 50/50, 
     expect(adminRow?.status).toBe("exact");
     expect(res.autoScore).toBeGreaterThanOrEqual(85);
 
-    // Si canon + administración excede en >10% el presupuesto ($19.3M vs $16M), SÍ debe bloquear
+    // Si canon + administración excede el presupuesto ($16.01M vs $16M), SÍ debe bloquear
     const propOverBudget = {
       ...diegoCabreraProp,
       id: 6085,
-      rentPrice: "16000000",
-      adminFee: "3300000",
+      rentPrice: "13450000",
+      adminFee: "2560000",
+      rawText: diegoCabreraProp.rawText.replace("2.550.000", "2.560.000"),
     };
     const resOver = scoreRows(req16453, propOverBudget);
     const rentOverRow = resOver.rows.find((r) => r.label === "Precio de Arriendo / Canon");
@@ -120,10 +121,10 @@ describe("v34.84: Paridad Mesa de Coincidencias ↔ WhatsApp (Arriendos, 50/50, 
       zonaDeseada: "La Cabrera",
       addressNeighborhood: "La Cabrera",
       presupuestoMax: "16000000",
-      areaMin: "200",
+      areaMin: "260",
       habitacionesMin: 3,
       rawText:
-        "Busco apartamento en La Cabrera o Rosales, 3 alcobas, estudio, 200mts mínimo, Presupuesto máximo 16Millones incluida admón",
+        "Busco apartamento en La Cabrera o Rosales, 3 alcobas, estudio, 260mts mínimo, Presupuesto máximo 16Millones incluida admón",
     };
 
     const res = scoreRows(req16455, diegoCabreraProp);

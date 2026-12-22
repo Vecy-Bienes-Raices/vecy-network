@@ -42,7 +42,7 @@ describe("v34.93 — Multi-localidad (Suba / Usaquén) y Guillotina Estricta de 
     expect(parseLocalitiesList("Suba / Usaquén")).toEqual(["Suba", "Usaquén"]);
   });
 
-  it("2. Caso real #M16488: demanda en 'Mazuren, colina, cedritos' vs oferta en Colina (Suba) muestra 'Suba / Usaquén' y 'Coincide' en verde", () => {
+  it("2. Geografía de #M16488 con oferta dentro de presupuesto y metraje: demanda en 'Mazuren, colina, cedritos' vs oferta en Colina (Suba) muestra 'Suba / Usaquén' y 'Coincide' en verde", () => {
     const req16488 = {
       id: 4952,
       tipoInmuebleDeseado: "apartment",
@@ -78,9 +78,9 @@ describe("v34.93 — Multi-localidad (Suba / Usaquén) y Guillotina Estricta de 
       zone: "Colina",
       addressNeighborhood: "",
       addressLocality: "",
-      price: 830_000_000,
+      price: 880_000_000,
       adminFee: 670_000,
-      areaTotal: 116,
+      areaTotal: 104,
       bedrooms: 3,
       bathrooms: 3,
       garages: 2,
@@ -90,14 +90,14 @@ describe("v34.93 — Multi-localidad (Suba / Usaquén) y Guillotina Estricta de 
       rawText: [
         "Colina Xiomara",
         "OFREZCO VENTA APARTAMENTO MODERNO CONJUNTO CLUB HOUSE",
-        "116 METROS",
+        "104 METROS",
         "3 HABITACIONES",
         "3 BAÑOS",
         "SALA Y COMEDOR CON BALCÓN",
         "1 ESTUDIO",
         "2 GARAJES INDEPENDIENTES",
         "1 DEPÓSITO",
-        "VENTA $ 830.000.000",
+        "VENTA $ 880.000.000",
         "Administración $ 670.000",
       ].join("\n"),
     };
@@ -178,13 +178,13 @@ describe("v34.93 — Multi-localidad (Suba / Usaquén) y Guillotina Estricta de 
       addressNeighborhood: "Cedritos",
       addressLocality: "Usaquén",
       price: 680_000_000,
-      areaTotal: 95,
+      areaTotal: 94,
       bedrooms: 3,
       bathrooms: 2,
       garages: 2,
       brokerName: "Asesor Vendedor",
       brokerPhone: "+573114445566",
-      rawText: "Vendo apartamento en Cedritos, 95 m2, 3 habitaciones, 2 baños, 2 garajes, valor $680.000.000",
+      rawText: "Vendo apartamento en Cedritos, 94 m2, 3 habitaciones, 2 baños, 2 garajes, valor $680.000.000",
     };
 
     // Caso A: Falla Tipo de Negocio (Arriendo vs Venta) -> bloqueado aunque BD trajera 88.75
@@ -194,7 +194,7 @@ describe("v34.93 — Multi-localidad (Suba / Usaquén) y Guillotina Estricta de 
       transactionType: "arriendo",
       price: 0,
       rentPrice: 4_500_000,
-      rawText: "Arriendo apartamento en Cedritos, 95 m2, 3 habitaciones, canon $4.500.000",
+      rawText: "Arriendo apartamento en Cedritos, 94 m2, 3 habitaciones, canon $4.500.000",
     });
     expect(uiBadBiz.autoScore).toBe(0);
     expect(evaluateAdminMatchVisibility(88.75, uiBadBiz).visible).toBe(false);
@@ -206,7 +206,7 @@ describe("v34.93 — Multi-localidad (Suba / Usaquén) y Guillotina Estricta de 
       zone: "Colina Campestre",
       addressNeighborhood: "Colina Campestre",
       addressLocality: "Suba",
-      rawText: "Vendo apartamento en Colina Campestre, 95 m2, 3 habitaciones, $680.000.000",
+      rawText: "Vendo apartamento en Colina Campestre, 94 m2, 3 habitaciones, $680.000.000",
     });
     expect(uiBadLoc.autoScore).toBe(0);
     expect(evaluateAdminMatchVisibility(90, uiBadLoc).visible).toBe(false);
@@ -226,7 +226,7 @@ describe("v34.93 — Multi-localidad (Suba / Usaquén) y Guillotina Estricta de 
     const propConConjunto = {
       ...baseProp,
       id: 8004,
-      rawText: "Vendo apartamento en Cedritos en el conjunto Club House, 95 m2, 3 habitaciones, 2 baños, 2 garajes, $680.000.000",
+      rawText: "Vendo apartamento en Cedritos en el conjunto Club House, 94 m2, 3 habitaciones, 2 baños, 2 garajes, $680.000.000",
     };
     const uiPlusComplex = scoreRows(baseReq, propConConjunto);
     expect(uiPlusComplex.rows.find(r => r.label === "Condominio / Conjunto / Edificio")?.status).toBe("plus");

@@ -23,7 +23,6 @@ import { safeEncodeURIComponent } from '../../../../shared/propertyFichaTemplate
 import { detectSameBrokerOrAgencySelfMatch } from '../../../../shared/antiSelfMatch';
 import {
   parseColombianCurrency,
-  parseArea,
   parseAdminFee,
   parseMaxAge,
   parseKitchenType,
@@ -31,6 +30,12 @@ import {
   parseSecurityType,
   demands24hSecurity,
   checkFinancialSegmentCoherence,
+  checkMatchArea,
+  getMatchAreaBounds,
+  getOfferedMatchArea,
+  getMatchRentTotal,
+  readPublishedMatchPrice,
+  readPublishedBaths,
   parseOutdoorAreas,
   extractPureBarrio,
   isCityOrGenericZone,
@@ -41,6 +46,8 @@ import {
   requiresNewProperty,
   extractBuildingOrComplex
 } from '@shared/colombianRealEstateParser';
+
+import { checkRequiredFeatures, readMatchStrata } from "@shared/matchRequiredFeatures";
 
 type MatchStatus = "exact" | "warn" | "missing" | "ok" | "neutral" | "plus";
 
@@ -59,7 +66,7 @@ function scoreRowLabel(row: ScoreRow): string {
   if (row.status === "exact" || row.status === "ok") return "Coincide";
   if (row.status === "plus") return "Plus ofertado";
   if (row.status === "warn") return "Aproximado";
-  if (row.status === "missing") return "No cumple";
+  if (row.status === "missing") return "No coincide";
   return "Por confirmar";
 }
 
@@ -614,17 +621,29 @@ const scoreRowsCache = new Map<string, { rows: ScoreRow[]; autoScore: number; pt
 export function scoreRows(req: any, prop: any, editFormData?: any) {
   if (!req || !prop) return { rows: [], autoScore: 0, pts: 0, max: 0 };
 
-  const cacheKey = editFormData ? '' : `${req.id || 'r'}_${req.presupuestoMax || ''}_${req.areaMin || ''}_${req.habitacionesMin || ''}_${req.banosMin || ''}_${req.parqueaderosMin || ''}_${req.zonaDeseada || ''}_${req.addressNeighborhood || ''}_${req.ciudadDeseada || ''}_${req.tipoInmuebleDeseado || ''}_${req.tipoNegocioDeseado || ''}_${req.idUsuarioWhatsapp || ''}_${req.antiguedadMax || ''}_${JSON.stringify(req.caracteristicasDeseadas || {})}__${prop.id || 'p'}_${prop.price || ''}_${prop.rentPrice || ''}_${prop.adminFee || ''}_${prop.areaTotal || ''}_${prop.bedrooms || ''}_${prop.bathrooms || ''}_${prop.garages || ''}_${prop.stratum || ''}_${prop.zone || ''}_${prop.addressNeighborhood || ''}_${prop.city || ''}_${prop.propertyType || ''}_${prop.transactionType || ''}_${prop.idUsuarioWhatsapp || ''}_${prop.yearBuilt || ''}_${prop.antiguedadAnos || ''}_${JSON.stringify(prop.amenities || {})}`;
+  const cacheKey = editFormData ? '' : `${req.id || 'r'}_${req.updatedAt || ''}_${req.presupuestoMax || ''}_${req.presupuestoMin || ''}_${req.rawText || ''}_${req.areaMin || ''}_${req.habitacionesMin || ''}_${req.banosMin || ''}_${req.parqueaderosMin || ''}_${req.zonaDeseada || ''}_${req.addressNeighborhood || ''}_${req.ciudadDeseada || ''}_${req.tipoInmuebleDeseado || ''}_${req.tipoNegocioDeseado || ''}_${req.idUsuarioWhatsapp || ''}_${req.antiguedadMax || ''}_${JSON.stringify(req.caracteristicasDeseadas || {})}__${prop.id || 'p'}_${prop.updatedAt || ''}_${prop.price || ''}_${prop.rawText || prop.description || ''}_${prop.rentPrice || ''}_${prop.adminFee || ''}_${prop.areaTotal || ''}_${prop.bedrooms || ''}_${prop.bathrooms || ''}_${prop.garages || ''}_${prop.stratum || ''}_${prop.zone || ''}_${prop.addressNeighborhood || ''}_${prop.city || ''}_${prop.propertyType || ''}_${prop.transactionType || ''}_${prop.idUsuarioWhatsapp || ''}_${prop.yearBuilt || ''}_${prop.antiguedadAnos || ''}_${JSON.stringify(prop.amenities || {})}`;
 
   if (cacheKey && scoreRowsCache.has(cacheKey)) {
     return scoreRowsCache.get(cacheKey)!;
   }
+
+  const features = new Map(checkRequiredFeatures(req, prop).map(feature => [feature.label, feature]));
 
   const rows: ScoreRow[] = [];
   let pts = 0;
   let max = 0;
 
   const add = (label: string, reqVal: string, propVal: string, status: MatchStatus, weight: number, icon: React.ReactNode) => {
+    const canonical = label === "Depósito / Cuarto Útil" ? "Depósito"
+      : label === "Estudio / Estar de TV" || label === "Estudio / Star de TV" ? "Estudio"
+      : label;
+    const required = features.get(canonical);
+    if (required) {
+      reqVal = required.demanded;
+      propVal = required.offered;
+      status = required.matches ? "exact" : "missing";
+      features.delete(canonical);
+    }
     rows.push({ label, reqVal, propVal, status, weight, icon });
     max += weight;
     if (status === "exact" || status === "ok") {
@@ -1504,40 +1523,21 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
     return Math.round(val);
   }
 
-  // 1. Extracción de Precio de Venta en Oferta
-  // 🛡️ DOCTRINA v31.62 / v31.74: Precio oficial de BD y extracción robusta de jerga
-  let propSalePrice = !isPropPureRent ? parseSafePrice(prop.price, prop.rawText) : 0;
-  
-  if (propTextLower && !isPropPureRent) {
-    const saleExplicitMatch = propTextLower.match(/(?:precio\s*(?:de\s*)?venta|valor\s*(?:de\s*)?venta|venta\s*:|vr\s*[\.\/]?\s*venta|valor\s*un\s*poco\s*negociable|valor\s*negociable|precio\s*negociable)\s*:?\s*\*?\$?\s*([^\n,•]+)/i);
-    if (saleExplicitMatch) {
-      const parsedText = parseColombianCurrency(saleExplicitMatch[0]);
-      if (parsedText && parsedText >= 30_000_000 && !isPhoneNumberNotPrice(parsedText, prop.rawText)) {
-        propSalePrice = parsedText;
-      }
-    }
-    if (propSalePrice === 0) {
-      const colombianSaleMatch = propTextLower.match(/(?:(?:precio|valor|venta)[^\d\n]*\$?\s*)?(\d{1,3}(?:[\s.'’]\d{3}){2,3})/i)
-        || propTextLower.match(/(?:precio|valor)\s*:\s*\*?\$?\s*([\d][\d.\s'’]*)\s*(mil\s*millones?|millones?|millon|millón|mll|mlls|mill|mills|mm|m)?/i);
-      if (colombianSaleMatch) {
-        const parsed = parseColombianCurrency(colombianSaleMatch[0]);
-        if (parsed && parsed >= 30_000_000 && !isPhoneNumberNotPrice(parsed, prop.rawText)) {
-          propSalePrice = parsed;
-        } else if (colombianSaleMatch[2]) {
-          const computed = parseColombianPriceOrBudget(colombianSaleMatch[1].replace(/[\s'’]/g, ""), colombianSaleMatch[2] || "", true);
-          if (computed >= 30_000_000 && !isPhoneNumberNotPrice(computed, prop.rawText)) {
-            propSalePrice = computed;
-          }
-        }
-      }
-    }
+  const isIndividualParking = prop.propertyType === "parking" || req.tipoInmuebleDeseado === "parking";
+  const minCommercialSale = isIndividualParking ? 5_000_000 : 30_000_000;
+  const publishedSalePrice = editFormData ? undefined : readPublishedMatchPrice(propTextLower, "sale");
+  let propSalePrice = !isPropPureRent ? publishedSalePrice ?? parseSafePrice(prop.price, prop.rawText) : 0;
+  if (!isPropPureRent && !propSalePrice && propTextLower) {
+    const saleText = propTextLower.match(/(?:precio|valor)[ \t]*(?::|de[ \t]+venta)\s*([^\n•]+)/i);
+    propSalePrice = saleText ? parseColombianCurrency(saleText[1]) || 0 : 0;
   }
+  if (propSalePrice < minCommercialSale) propSalePrice = 0;
 
   // 2. Extracción de Presupuesto de Venta en Demanda
   // 🛡️ DOCTRINA v31.62 / v31.74 / v32.57: Presupuesto oficial de BD primero y extracción robusta
   let reqSaleBudget = (!isReqRentMatch && !isPropPureRent) ? parseSafePrice(req.presupuestoMax, req.rawText) : 0;
 
-  if (reqTextLower && !isReqRentMatch && !isPropPureRent && !isReqOpenBudget) {
+  if (reqTextLower && reqSaleBudget <= 0 && !isReqRentMatch && !isPropPureRent && !isReqOpenBudget) {
     const buyMatch = reqTextLower.match(/(?:presupuesto\s*(?:para\s*)?compra|ppto\s*(?:para\s*)?compra|compra\s*:|inversi[oó]n|presupuesto(?:\s*m[aá]ximo)?)\s*:?\s*\*?\$?\s*([^\n•]+)/i);
     if (buyMatch) {
       const parsed = parseColombianCurrency(buyMatch[0]);
@@ -1574,25 +1574,18 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
     }
   }
 
-  if (propSalePrice < 30_000_000) propSalePrice = 0;
-
-  // 3. Canon de Arriendo en Oferta
-  // 🛡️ DOCTRINA v31.62 / v31.74: Canon oficial de BD primero y jerga colombiana
-  let propRentPrice = !isPropPureVenta ? parseSafePrice(prop.rentPrice || prop.priceRent, prop.rawText) : 0;
-  
-  if (propTextLower && !isPropPureVenta) {
-    const rentExplicitMatch = propTextLower.match(/(?:canon(?:\s*de\s*arriendo)?|valor\s*(?:de\s*)?arriendo|precio\s*(?:de\s*)?arriendo|arrendamiento\s*:|arriendo\s*:|vr\s*[\.\/]?\s*renta|renta\s*:)\s*:?\s*\*?\$?\s*([^\n•]+)/i);
-    if (rentExplicitMatch) {
-      const parsed = parseColombianCurrency(rentExplicitMatch[0]);
-      if (parsed && parsed >= 300_000 && parsed <= 100_000_000 && !isPhoneNumberNotPrice(parsed, prop.rawText)) {
-        propRentPrice = parsed;
-      }
-    }
+  if (!isReqRentMatch && !editFormData) {
+    reqSaleBudget = readPublishedMatchPrice(reqTextLower, "budget") ?? reqSaleBudget;
   }
+
+  const publishedRent = editFormData ? undefined : readPublishedMatchPrice(propTextLower, "rent");
+  const propRentPrice = isPropPureVenta ? 0 : publishedRent
+    ?? (parseSafePrice(prop.rentPrice || prop.priceRent, prop.rawText)
+      || (isPropPureRent ? parseSafePrice(prop.price, prop.rawText) : 0));
 
   // 4. Presupuesto de Arriendo en Demanda
   let reqRentBudget = isReqRentMatch ? parseSafePrice(req.presupuestoMax, req.rawText) : 0;
-  if (reqTextLower && !isReqOpenBudget) {
+  if (reqTextLower && reqRentBudget <= 0 && !isReqOpenBudget) {
     const rentMatch = reqTextLower.match(/(?:presupuesto\s*(?:para\s*)?(?:alquiler|arriendo|renta)|ppto\s*(?:para\s*)?(?:alquiler|arriendo)|alquiler\s*:|canon\s*:)\s*:?\s*\*?\$?\s*([^\n•]+)/i);
     if (rentMatch) {
       const parsed = parseColombianCurrency(rentMatch[0]);
@@ -1609,6 +1602,10 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
     }
   }
 
+  if (isReqRentMatch && !editFormData) {
+    reqRentBudget = readPublishedMatchPrice(reqTextLower, "budget") ?? reqRentBudget;
+  }
+
   // DETECCIÓN INTELIGENTE DE NEGOCIO DUAL (VENTA Y ARRIENDO SIMULTÁNEOS)
   const hasSaleSignals = propSalePrice > 0 || reqSaleBudget > 0 || /\b(?:venta|ventas|vende|compra|comprar)\b/i.test(propTextLower) || /\b(?:compra|comprar)\b/i.test(reqTextLower);
   const hasRentSignals = propRentPrice > 0 || reqRentBudget > 0 || /\b(?:arriendo|arrendamiento|alquiler|renta)\b/i.test(propTextLower) || /\b(?:arriendo|arrendamiento|alquiler|renta)\b/i.test(reqTextLower);
@@ -1620,154 +1617,47 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
 
   const showSalePrice = propSalePrice > 0 || reqSaleBudget > 0 || !isReqRentMatch || isDualBiz;
   const showRentPrice = propRentPrice > 0 || reqRentBudget > 0 || isReqRentMatch || isPropPureRent || isDualBiz;
-  const propAdminInfo = parseAdminFee(prop.rawText || "");
-  const isPropAdminIncluded = propAdminInfo.isIncluded || propTextLower.includes("incluida la administraci") || propTextLower.includes("incluida administraci") || propTextLower.includes("admon incluida") || propTextLower.includes("administracion incluida") || propTextLower.includes("con admon") || propTextLower.includes("con administración");
-  let propAdminFee = parseSafePrice(prop.adminFee, prop.rawText) || propAdminInfo.fee || 0;
-
+  const propAdminInfo = parseAdminFee(prop.rawText || prop.description || "");
+  const isPropAdminIncluded = propAdminInfo.isIncluded;
+  const recordedAdminFee = prop.adminFee == null || prop.adminFee === "" ? -1 : Number(prop.adminFee);
+  const propAdminFee = (editFormData ? null : propAdminInfo.fee) ?? recordedAdminFee;
   const reqAdminInfoEarly = parseAdminFee(req.rawText || "");
-  const isReqAdminIncludedEarly =
-    reqAdminInfoEarly.isIncluded ||
-    reqTextLower.includes("incluida la administraci") ||
-    reqTextLower.includes("incluida administraci") ||
-    reqTextLower.includes("incluida admon") ||
-    reqTextLower.includes("incluida admón") ||
-    reqTextLower.includes("admon incluida") ||
-    reqTextLower.includes("admón incluida") ||
-    reqTextLower.includes("con admon") ||
-    reqTextLower.includes("con admón") ||
-    reqTextLower.includes("con admin") ||
-    reqTextLower.includes("administracion incluida") ||
-    reqTextLower.includes("administración incluida");
+  const isReqAdminIncludedEarly = reqAdminInfoEarly.isIncluded;
+  const effectivePropRentForEval = getMatchRentTotal(propRentPrice, propAdminFee, isPropAdminIncluded);
+  const rentAdminPending = !isPropAdminIncluded && propAdminFee < 0
+    && (propAdminInfo.requiresInquiry || isReqAdminIncludedEarly);
 
-  const effectivePropRentForEval =
-    isReqAdminIncludedEarly && !isPropAdminIncluded && propAdminFee > 0 && propRentPrice > 0
-      ? propRentPrice + propAdminFee
-      : propRentPrice;
+  const areaR = getMatchAreaBounds(editFormData?.reqArea ? "" : reqTextLower, Number(req.areaMin || req.areaMinimaM2));
+  const areaP = getOfferedMatchArea(editFormData?.propArea ? "" : propTextLower, Number(prop.areaTotal || prop.area));
+  const budgetMin = parseSafePrice(req.presupuestoMin, req.rawText);
+  const segmentSaleCheck = checkFinancialSegmentCoherence({ budgetMax: reqSaleBudget, budgetMin, offeredPrice: propSalePrice });
+  const segmentRentCheck = checkFinancialSegmentCoherence({ budgetMax: reqRentBudget, budgetMin, offeredPrice: effectivePropRentForEval });
 
-  // Extracción temprana de metraje de oferta y requerimiento para evaluar coherencia de segmento financiero (Doctrina v31.90)
-  let areaR = parseFloat(req.areaMin || req.areaMinimaM2 || "0");
-  let areaRMax = 0;
-  if (reqTextLower) {
-    const normReqAreaText = reqTextLower.replace(/[\u2013\u2014]/g, "-");
-    const areaRangeR = normReqAreaText.match(/(?:📐|area|área|superficie|m2|mts2|mts|mt2|metros(?:\s+cuadrados)?|m²)?\s*:?\s*(?:de\s+)?(\d+(?:[.,]\d+)?)\s*(?:m2|mts2|mts|mt2|metros(?:\s+cuadrados)?|m²)?\s*(?:a|-|hasta)\s*(\d+(?:[.,]\d+)?)\s*(?:m2|mts2|mts|mt2|metros(?:\s+cuadrados)?|m²)?/i);
-    if (areaRangeR && (areaRangeR[1] || areaRangeR[2])) {
-      const hasCtx = /(?:📐|area|área|superficie|m2|mts2|mts|mt2|metros|m²)/i.test(areaRangeR[0]);
-      const n1 = parseFloat(areaRangeR[1].replace(",", "."));
-      const n2 = parseFloat(areaRangeR[2].replace(",", "."));
-      if (hasCtx && !isNaN(n1) && !isNaN(n2) && n1 >= 15 && n1 <= 15000 && n2 >= 15 && n2 <= 15000) {
-        areaR = Math.min(n1, n2);
-        areaRMax = Math.max(n1, n2);
-      }
-    } else if (areaR <= 0) {
-      const mRA = normReqAreaText.match(/(?:📐|area|área|superficie|m2|mts2|mts|mt2|m[ií]nimo|min|de)?\s*:?\s*([\d.,]+)\s*(?:m2|mts2?|m²|metros)/i);
-      if (mRA) {
-        let valRA = parseFloat(mRA[1].replace(/\./g, "").replace(",", "."));
-        if (!isNaN(valRA) && valRA > 10 && valRA < 10000) areaR = valRA;
-      }
-    }
-  }
-
-  let areaP = parseFloat(prop.areaTotal || prop.areaPrivate || "0");
-  if (areaP <= 0 && propTextLower) {
-    const m2Match = propTextLower.match(/(?:área|area|superficie)\s*:?\s*(\d{1,4}(?:[.,]\d{1,2})?)\s*(?:m2|mts2|mts|mt2|metros|m²)?/i)
-      || propTextLower.match(/(\d{1,4}(?:[.,]\d{1,2})?)\s*(?:m2|mts2|mts|mt2|metros(?:\s+cuadrados)?|m²)/i);
-    if (m2Match) {
-      const rawDec = parseFloat(m2Match[1].replace(",", "."));
-      if (!isNaN(rawDec) && rawDec > 10 && rawDec < 2000 && rawDec !== propAdminFee && rawDec !== propSalePrice) {
-        areaP = rawDec;
-      }
-    }
-  } else if (areaP > 1000 && areaP < 100000 && !prop.propertyType?.includes("lote") && !prop.propertyType?.includes("land") && !prop.propertyType?.includes("finca") && !prop.propertyType?.includes("farm")) {
-    areaP = areaP / 100;
-  }
-
-  // Chequeo de Coherencia de Segmento Financiero y Metraje (Doctrina v31.105)
-  const reqSaleMinBudget = parseSafePrice(req.presupuestoMin, req.rawText);
-  const segmentPropertyType = prop.propertyType || req.tipoInmuebleDeseado;
-  const minCommercialSale = segmentPropertyType === "parking" ? 5_000_000 : 30_000_000;
-
-  const segmentSaleCheck = checkFinancialSegmentCoherence({
-    budgetMax: reqSaleBudget,
-    offeredPrice: propSalePrice,
-    offeredArea: areaP,
-    isSale: true,
-    budgetMin: reqSaleMinBudget,
-    propertyType: segmentPropertyType,
-  });
-
-  const segmentRentCheck = checkFinancialSegmentCoherence({
-    budgetMax: reqRentBudget,
-    offeredPrice: effectivePropRentForEval,
-    offeredArea: areaP,
-    isSale: false,
-    budgetMin: reqSaleMinBudget,
-    propertyType: segmentPropertyType,
-  });
-
-  // Evaluación Fila 1: Precio de Venta
-  let reqSaleLabel = (isReqRentMatch && !isDualBiz) ? "N/A (Búsqueda de Arriendo)" : (isReqOpenBudget ? "Presupuesto Abierto" : (reqSaleBudget > 0 ? formatCOP(reqSaleBudget) : "Flexible / Presupuesto Abierto"));
-  let propSaleLabel = propSalePrice >= minCommercialSale ? formatCOP(propSalePrice) : ((isPropPureRent && !isDualBiz) ? "N/A (Inmueble en Arriendo)" : "N/E (Consultar)");
-
-  let saleS: MatchStatus = "neutral";
-  if (isReqRentMatch && !isDualBiz) {
-    saleS = "exact";
-  } else if (isReqOpenBudget) {
-    saleS = propSalePrice > 0 ? "plus" : "neutral";
-  } else if (reqSaleBudget > 0 && propSalePrice > 0) {
-    if (!segmentSaleCheck.isCompatible) {
-      saleS = "missing"; // Guillotina Inflexible por desproporción de segmento financiero (Doctrina v31.105)
-      propSaleLabel = `${formatCOP(propSalePrice)} (Inferior al piso financiero: ${Math.round((propSalePrice / reqSaleBudget) * 100)}% del ppto)`;
-    } else if (propSalePrice <= reqSaleBudget) {
-      saleS = "exact"; // Coincide idéntico o está dentro de presupuesto
-    } else if (propSalePrice <= reqSaleBudget * 1.10) {
-      saleS = "warn";  // Negociable (+10% margen)
-    } else {
-      saleS = isDualBiz && propRentPrice > 0 && reqRentBudget > 0 ? "warn" : "missing"; // Si es dual y arriendo cumple, no aplicar guillotina total
-    }
-  } else {
-    saleS = "neutral";
-  }
-
+  const priceLabel = (maximum: number, minimum?: number) => {
+    if (isReqOpenBudget) return "Presupuesto abierto";
+    if (maximum <= 0) return "Presupuesto sin confirmar";
+    return minimum && minimum !== maximum ? `${formatCOP(minimum)} – ${formatCOP(maximum)}` : formatCOP(maximum);
+  };
   if (showSalePrice) {
-    add("Precio de Venta", reqSaleLabel, propSaleLabel, saleS, (isReqRentMatch && !isDualBiz) ? 0 : 15, <DollarSign className="w-3.5 h-3.5" />);
-  }
-
-  // Evaluación Fila 2: Canon de Arriendo
-  const propRentSuffix = propAdminInfo.requiresInquiry ? " + Admin" : (isPropAdminIncluded ? " (Inc. Adm)" : "");
-  let reqRentLabel = (!isReqRentMatch && !isDualBiz) ? "N/A (Búsqueda de Venta)" : (isReqOpenBudget ? "Presupuesto Abierto" : (reqRentBudget > 0 ? formatCOP(reqRentBudget) : "Flexible / Presupuesto Abierto"));
-  const usesCombinedRentTotal = effectivePropRentForEval > propRentPrice && isReqAdminIncludedEarly;
-  let propRentLabel = propRentPrice > 0
-    ? (usesCombinedRentTotal
-        ? `${formatCOP(propRentPrice)} + Admin (${formatCOP(effectivePropRentForEval)} total)`
-        : `${formatCOP(propRentPrice)}${propRentSuffix}`)
-    : ((isPropPureVenta && !isDualBiz) ? "N/A (Inmueble en Venta)" : "N/E (Consultar)");
-
-  let rentS: MatchStatus = "neutral";
-  if (!isReqRentMatch && !isDualBiz) {
-    rentS = "exact";
-  } else if (isReqOpenBudget) {
-    rentS = propRentPrice > 0 ? "warn" : "neutral";
-  } else if (reqRentBudget > 0 && effectivePropRentForEval > 0) {
-    if (!segmentRentCheck.isCompatible) {
-      rentS = "missing"; // Guillotina Inflexible por desproporción de segmento en arriendo (Doctrina v31.105)
-      propRentLabel = `${formatCOP(effectivePropRentForEval)}${propRentSuffix} (Inferior al piso financiero: ${Math.round((effectivePropRentForEval / reqRentBudget) * 100)}% del canon)`;
-    } else if (effectivePropRentForEval <= reqRentBudget) {
-      rentS = "exact"; // Coincide dentro del canon presupuestado (incluyendo admin si el cliente pidió total con admin)
-    } else if (effectivePropRentForEval <= reqRentBudget * 1.10) {
-      rentS = "warn";  // Diferencia negociable (+10% margen)
-    } else {
-      rentS = isDualBiz && propSalePrice > 0 && reqRentBudget > 0 && propSalePrice <= reqRentBudget ? "warn" : "missing";
-    }
-  } else {
-    rentS = "neutral";
+    const status: MatchStatus = isReqRentMatch || reqSaleBudget <= 0 || isReqOpenBudget
+      ? "neutral"
+      : segmentSaleCheck.isCompatible ? "exact" : "missing";
+    const offered = propSalePrice > 0 ? formatCOP(propSalePrice) : "N/E (Consultar)";
+    add("Precio de Venta", isReqRentMatch ? "Búsqueda de arriendo" : priceLabel(reqSaleBudget, segmentSaleCheck.minAllowedPrice),
+      offered, status, isReqRentMatch ? 0 : 15, <DollarSign className="w-3.5 h-3.5" />);
   }
 
   if (showRentPrice) {
-    add("Precio de Arriendo / Canon", reqRentLabel, propRentLabel, rentS, (!isReqRentMatch && !isDualBiz) ? 0 : 15, <DollarSign className="w-3.5 h-3.5" />);
+    const status: MatchStatus = !isReqRentMatch || reqRentBudget <= 0 || isReqOpenBudget
+      ? "neutral"
+      : !rentAdminPending && segmentRentCheck.isCompatible ? "exact" : "missing";
+    let offered = propRentPrice > 0 ? formatCOP(propRentPrice) : "N/E (Consultar)";
+    if (isPropAdminIncluded) offered += " (administración incluida)";
+    else if (effectivePropRentForEval > propRentPrice) offered += ` + administración (${formatCOP(effectivePropRentForEval)} total)`;
+    else if (rentAdminPending) offered += " + administración por confirmar";
+    add("Precio de Arriendo / Canon", isReqRentMatch ? priceLabel(reqRentBudget, segmentRentCheck.minAllowedPrice) : "Búsqueda de venta",
+      offered, status, isReqRentMatch ? 15 : 0, <DollarSign className="w-3.5 h-3.5" />);
   }
-
-  // 5. Cuota de Administración (Valor admin)
-  propAdminFee = parseSafePrice(prop.adminFee, prop.rawText) || propAdminInfo.fee || 0;
 
   const reqAdminInfo = reqAdminInfoEarly;
   const isReqAdminIncluded = isReqAdminIncludedEarly;
@@ -1809,9 +1699,6 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
         if (combinedRentTotal <= reqRentBudget) {
           adminS = "exact";
           propAdminLabel = `${formatCOP(propAdminFee)} / mes (Total ${formatCOP(combinedRentTotal)} dentro de ppto)`;
-        } else if (combinedRentTotal <= reqRentBudget * 1.10) {
-          adminS = "warn";
-          propAdminLabel = `${formatCOP(propAdminFee)} / mes (Total ${formatCOP(combinedRentTotal)} negociable)`;
         } else {
           adminS = "missing"; // Excede el presupuesto total canon + admin
         }
@@ -1858,7 +1745,8 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
     ? (parseFloat(String(editFormData.reqBalconyArea).replace(',', '.')) || 0)
     : (Number(req?.caracteristicasDeseadas?.areaBalcon) || reqOutdoor.balconyArea || 0);
 
-  let areS: MatchStatus = "neutral";
+  const hasAreaLimits = areaR.min > 0 || areaR.max > 0;
+  const areS: MatchStatus = !hasAreaLimits ? "neutral" : checkMatchArea(areaP, areaR) ? "missing" : "exact";
   let areaPropLabel = areaP > 0 ? `${areaP} m²` : "N/E";
   if (areaP > 0) {
     if (effectivePropTerraceArea > 0 && effectivePropBalconyArea > 0) {
@@ -1870,26 +1758,8 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
     }
   }
 
-  if (showSalePrice && !isReqRentMatch && !segmentSaleCheck.isCompatible) {
-    areS = "missing"; // Guillotina de metraje insuficiente para el segmento de presupuesto (Doctrina v31.90)
-    areaPropLabel = `${areaP} m² (Área reducida para ppto $${(reqSaleBudget / 1_000_000).toLocaleString("es-CO")}M)`;
-  } else if (showRentPrice && isReqRentMatch && !segmentRentCheck.isCompatible) {
-    areS = "missing"; // Guillotina de metraje insuficiente para el canon presupuestado (Doctrina v31.90)
-    areaPropLabel = `${areaP} m² (Área reducida para canon $${(reqRentBudget / 1_000_000).toLocaleString("es-CO")}M)`;
-  } else if (areaR > 0 && areaP > 0) {
-    if (areaP < areaR) {
-      areS = "missing"; // Área inferior al mínimo exigido (Tolerancia 0%) -> 0% Guillotina Inmediata
-    } else if (areaRMax > 0 && areaP > areaRMax * 1.35) {
-      areS = "missing"; // Excede +35% el área máxima solicitada -> Guillotina
-    } else if (areaRMax > 0 && areaP > areaRMax * 1.15 && areaP <= areaRMax * 1.35) {
-      areS = "plus"; // 10 pts + Bono Confort (Plus Ofertado)
-    } else if (areaP >= areaR) {
-      areS = "exact"; // 10 pts (100% de la casilla - Coincide)
-    }
-  } else if (areaR === 0 && areaP > 0) {
-    areS = "neutral";
-  }
-  const reqAreaLabel = areaR > 0 ? (areaRMax > 0 ? `${areaR} - ${areaRMax} m²` : `≥ ${areaR} m²`) : "Sin mínimo de área exigido";
+  const reqAreaLabel = !hasAreaLimits ? "Sin exigencia de área"
+    : areaR.min > 0 ? `${areaR.min} – ${areaR.max} m²` : `≤ ${areaR.max} m²`;
 
   add("Área Total", reqAreaLabel, areaPropLabel, areS, 10, <Ruler className="w-3.5 h-3.5" />);
 
@@ -1923,7 +1793,7 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
     bedP = prop.bedrooms ? Number(prop.bedrooms) : 0;
   }
 
-  let bedS: MatchStatus = "neutral";
+  let bedS: MatchStatus = bedR > 0 && bedP <= 0 ? "missing" : "neutral";
   if (bedR > 0 && bedP > 0) {
     const isExactMatch = bedRMax > bedR ? (bedP >= bedR && bedP <= bedRMax) : (bedP === bedR);
     if (!isExactMatch) {
@@ -1938,68 +1808,20 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
 
   add("Habitaciones", reqBedLabel, bedP > 0 ? `${bedP} hab.` : "N/E", bedS, 8, <Bed className="w-3.5 h-3.5" />);
 
-  // Fila Baños (Soporte Doctrinal v31.104: Baño social y decimales 2.5)
-  let bathR = req.banosMin ? Number(req.banosMin) : 0;
-  let reqDemandsSocialBath = false;
-  if (reqTextLower) {
-    const socialMatch = reqTextLower.match(/(un|una|uno|dos|tres|cuatro|cinco|\d+)\s*(?:baño|baños|bñ)\s*(?:\+|\+|y|m[aá]s|con)\s*(?:el\s*|un\s*)?baño\s*social/i);
-    if (socialMatch) {
-      reqDemandsSocialBath = true;
-      const bw = socialMatch[1].toLowerCase();
-      const base = SPANISH_NUM_MAP[bw] || parseInt(bw, 10) || 2;
-      bathR = Math.max(bathR, base + 1);
-    } else if (bathR <= 0) {
-      const bathMatchR = reqTextLower.match(/(?:de\s+)?(un|una|uno|dos|tres|cuatro|cinco|\d+(?:[\.,]\d+)?)(?:\s*(?:\([0-9]+\)|un|una|uno|dos|tres|cuatro|cinco|\d+))?\s*(?:baño|baños|bano|banos|wc)/i);
-      if (bathMatchR) {
-        const bw = bathMatchR[1].toLowerCase().replace(',', '.');
-        bathR = SPANISH_NUM_MAP[bw] || parseFloat(bw) || 0;
-      }
-    }
-  }
-
-  let bathP = prop.bathrooms ? Number(prop.bathrooms) : 0;
-  let propHasHalfBath = false;
-  if (propTextLower) {
-    const halfBathMatch = propTextLower.match(/(un|una|uno|dos|tres|cuatro|cinco|\d+)[\.,]5\s*(?:baño|baños|bñ|wc)/i)
-      || propTextLower.match(/(un|una|uno|dos|tres|cuatro|cinco|\d+)\s*(?:baño|baños|bñ)\s*(?:y\s*medio|y\s*medio\s*baño)/i);
-    if (halfBathMatch) {
-      propHasHalfBath = true;
-      const bw = halfBathMatch[1].toLowerCase();
-      const base = SPANISH_NUM_MAP[bw] || parseInt(bw, 10) || 2;
-      bathP = base + 0.5;
-    } else if (bathP === 5 && propTextLower.includes("2.5")) {
-      propHasHalfBath = true;
-      bathP = 2.5;
-    } else if (bathP <= 0) {
-      const bathMatchP = propTextLower.match(/(?:de\s+)?(un|una|uno|dos|tres|cuatro|cinco|\d+(?:[\.,]\d+)?)(?:\s*(?:\([0-9]+\)|un|una|uno|dos|tres|cuatro|cinco|\d+))?\s*(?:baño|baños|bano|banos|wc)/i);
-      if (bathMatchP) {
-        const bw = bathMatchP[1].toLowerCase().replace(',', '.');
-        bathP = SPANISH_NUM_MAP[bw] || parseFloat(bw) || 0;
-      }
-    }
-  }
-
-  let bathS: MatchStatus = "neutral";
-  if (bathR > 0 && bathP > 0) {
-    if (bathP < bathR) {
-      bathS = "missing"; // Oferta < Demanda -> Bloqueo Doctrinal
-    } else if (bathP === bathR || (bathP >= bathR && bathP - bathR < 1)) {
-      bathS = "exact";
-    } else {
-      bathS = "plus";
-    }
-  } else if (bathR === 0 && bathP > 0) {
-    bathS = "neutral";
-  }
-  const reqBathLabel = hasBathroomPerBedroom(reqTextLower) ? "Baño privado en cada habitación"
-    : reqDemandsSocialBath
-    ? `${bathR} baños (${bathR - 1} + baño social)`
-    : bathR > 0 ? `≥ ${bathR} baño${bathR > 1 ? "s" : ""}` : "Sin mínimo de baños";
-
-  const propBathLabel = propHasHalfBath || bathP === 2.5
-    ? "2.5 baños (2 completos + 1 social)"
-    : bathP > 0 ? `${bathP} baño${bathP > 1 ? "s" : ""}${hasExplicitHalfBath(propTextLower) || prop.amenities?.halfBath === true ? " + medio baño" : ""}` : "N/E";
-  if (hasBathroomPerBedroom(reqTextLower) && !hasBathroomPerBedroom(propTextLower) && bathS !== "missing") bathS = "neutral";
+  const reqBaths = editFormData?.reqBathrooms ? undefined : readPublishedBaths(reqTextLower);
+  const propBaths = editFormData?.propBathrooms ? undefined : readPublishedBaths(propTextLower);
+  const requiresPrivateBaths = hasBathroomPerBedroom(reqTextLower);
+  const bathMin = reqBaths?.count ?? (Number(req.banosMin) || 0);
+  const bathR = requiresPrivateBaths ? Math.max(bathMin, bedR) : bathMin;
+  const bathP = propBaths?.count ?? (prop.bathrooms == null ? -1 : Number(prop.bathrooms));
+  const bathS: MatchStatus = requiresPrivateBaths && !hasBathroomPerBedroom(propTextLower) ? "missing"
+    : bathR <= 0 ? "neutral" : bathP < bathR ? "missing" : bathP === bathR ? "exact" : "plus";
+  const reqBathLabel = requiresPrivateBaths ? "Baño privado en cada habitación"
+    : reqBaths?.addsSocialBath ? `${Math.floor(bathR)} baños + baño social`
+    : bathR > 0 ? `≥ ${bathR} baño${bathR === 1 ? "" : "s"}` : "Sin mínimo de baños";
+  const propBathLabel = bathP < 0 ? "N/E"
+    : bathP % 1 === 0.5 ? `${Math.floor(bathP)} baños completos + ${propBaths?.addsSocialBath ? "baño social" : "medio baño"}`
+    : `${bathP} baño${bathP === 1 ? "" : "s"}${hasExplicitHalfBath(propTextLower) || prop.amenities?.halfBath === true ? " + medio baño" : ""}`;
 
   add("Baños", reqBathLabel, propBathLabel, bathS, 5, <Bath className="w-3.5 h-3.5" />);
 
@@ -2146,41 +1968,13 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
   add("Antigüedad / Año", reqAgeLabel, propAgeLabel, ageS, 5, <Calendar className="w-3.5 h-3.5" />);
 
   // 13. Estrato Socioeconómico
-  const ESTRATO_MAP: Record<string, number> = { "uno": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6 };
-  const estratoArr: number[] = Array.isArray(req.estratoDeseado) ? req.estratoDeseado
-    : req.estratoDeseado ? [Number(req.estratoDeseado)] : [];
-
-  if (estratoArr.length === 0 && reqTextLower) {
-    const estMatchR = reqTextLower.match(/(?:estrato|estr\.)\s*:?\s*([1-6]|uno|dos|tres|cuatro|cinco|seis)\b/i);
-    if (estMatchR) {
-      const eVal = ESTRATO_MAP[estMatchR[1].toLowerCase()] || Number(estMatchR[1]);
-      if (eVal >= 1 && eVal <= 6) estratoArr.push(eVal);
-    }
-  }
-
-  let estratoP = prop.stratum || prop.estrato || (prop.amenities as any)?.estrato;
-  if ((!estratoP || Number(estratoP) <= 0) && propTextLower) {
-    const estMatchP = propTextLower.match(/(?:estrato|estr\.)\s*:?\s*([1-6]|uno|dos|tres|cuatro|cinco|seis)\b/i);
-    if (estMatchP) {
-      const eP = ESTRATO_MAP[estMatchP[1].toLowerCase()] || Number(estMatchP[1]);
-      if (eP >= 1 && eP <= 6) estratoP = eP;
-    }
-  }
-
-  const hasEstratoReq = estratoArr.length > 0 && estratoArr[0] > 0;
-  let estS: MatchStatus = "neutral";
-  if (hasEstratoReq && estratoP && Number(estratoP) > 0) {
-    if (estratoArr.includes(Number(estratoP))) {
-      estS = "exact";
-    } else {
-      estS = "missing"; // 🔴 Estrato incompatible (Dato en duro exigido: si no coincide, No hay Match)
-    }
-  } else if (!hasEstratoReq && (estratoP && Number(estratoP) > 0)) {
-    estS = "plus"; // Demanda flexible: se informa estrato de la oferta sin restricción
-  }
-  const reqEstratoLabel = hasEstratoReq ? `Exige Estrato ${estratoArr.join(", ")}` : "Cualquier estrato / Flexible";
-
-  add("Estrato", reqEstratoLabel, (estratoP && Number(estratoP) > 0) ? `Estrato ${estratoP}` : "N/E", estS, 7, <Shield className="w-3.5 h-3.5" />);
+  const strata = readMatchStrata(reqTextLower, req.estratoDeseado);
+  const stratum = readMatchStrata(propTextLower, prop.stratum ?? prop.estrato ?? prop.amenities?.estrato)[0];
+  const stratumStatus: MatchStatus = strata.length > 0
+    ? stratum !== undefined && strata.includes(stratum) ? "exact" : "missing"
+    : stratum !== undefined ? "plus" : "neutral";
+  add("Estrato", strata.length ? `Exige estrato ${strata.join(" o ")}` : "Cualquier estrato",
+    stratum !== undefined ? `Estrato ${stratum}` : "N/E", stratumStatus, 7, <Shield className="w-3.5 h-3.5" />);
 
   // 15. Espacio Exterior (Balcón / Terraza / Patio / Jardín) - REACTIVO ("POR ARTE DE MAGIA")
   const isHouse = (req.tipoInmuebleDeseado || req.propertyType || prop.propertyType || "").toLowerCase().includes("casa");
@@ -2191,7 +1985,9 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
   const propBalcon = !isHouse && (propRawText.includes("balcon") || propRawText.includes("balcón") || prop.hasBalcony || propOutdoor.hasBalcony || effectivePropBalconyArea > 0);
   const propTerraza = !isHouse && (propRawText.includes("terraza") || prop.hasTerrace || propOutdoor.hasTerrace || effectivePropTerraceArea > 0);
 
-  if (isHouse ? (reqPatio || propPatio) : (reqBalcon || reqTerraza || propBalcon || propTerraza)) {
+  if (features.has("Espacio Exterior (Balcón / Terraza)")) {
+    add("Espacio Exterior (Balcón / Terraza)", "", "", "neutral", 5, <Trees className="w-3.5 h-3.5" />);
+  } else if (isHouse ? (reqPatio || propPatio) : (propBalcon || propTerraza)) {
     let extS: MatchStatus = "neutral";
     let reqExtLabel = "Flexible / No exigido";
     let propExtLabel = "Sin dato especificado";
@@ -2505,41 +2301,10 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
     );
   }
 
-  // 20. Cuarto de Servicio (CBS) con/sin baño - EN DURO (Doctrina v31.87)
-  const reqCBS = reqTextLower.includes("cbs") || reqTextLower.includes("cuarto de servicio") || reqTextLower.includes("alcoba de servicio") || reqTextLower.includes("cuarto y baño de servicio") || reqTextLower.includes("cuarto y bano de servicio") || Boolean((req.caracteristicasDeseadas as any)?.cbs);
-  const propCBS = propRawText.includes("cbs") || propRawText.includes("cuarto de servicio") || propRawText.includes("alcoba de servicio") || propRawText.includes("cuarto y baño de servicio") || propRawText.includes("alcoba para el servicio") || prop.hasServiceRoom || Boolean((prop.amenities as any)?.cbs) || Boolean((prop.amenities as any)?.cuartoBanoServicio);
-  
-  if (reqCBS || propCBS) {
-    const reqHasBathInCBS = reqTextLower.includes("con baño") || reqTextLower.includes("con bano") || reqTextLower.includes("cuarto y baño");
-    const propHasBathInCBS = propRawText.includes("con baño") || propRawText.includes("con bano") || propRawText.includes("cuarto y baño") || propRawText.includes("cbs");
-    const propHasServiceBathOnly = !propCBS && (propRawText.includes("baño de servicio") || propRawText.includes("bano de servicio"));
-
-    let cbsStatus: MatchStatus = "neutral";
-    if (reqCBS && propCBS) {
-      cbsStatus = "exact";
-    } else if (reqCBS && !propCBS) {
-      const propExplicitNoCBS = /\b(?:sin\s*cbs|sin\s*cuarto\s*de\s*servicio|no\s*tiene\s*cuarto\s*de\s*servicio|sin\s*alcoba\s*de\s*servicio|no\s*tiene\s*cbs|cero\s*cbs)\b/i.test(propRawText);
-      if (propExplicitNoCBS) {
-        cbsStatus = "missing"; // 🔴 Explícito no tiene
-      } else if (propHasServiceBathOnly) {
-        cbsStatus = "warn"; // 🟡 Solo baño de servicio
-      } else {
-        cbsStatus = "neutral"; // ⚪ DATO PENDIENTE
-      }
-    } else if (!reqCBS && propCBS) {
-      cbsStatus = "plus";
-    } else {
-      cbsStatus = "neutral";
-    }
-
-    add(
-      "Cuarto de Servicio (CBS)",
-      reqCBS ? (reqHasBathInCBS ? "Exige CBS con Baño (En Duro)" : "Exige Cuarto de Servicio (En Duro)") : "Flexible / No exigido",
-      propCBS ? (propHasBathInCBS ? "Sí (Con Baño Privado)" : "Sí (Sin Baño)") : (propHasServiceBathOnly ? "Solo Baño de Servicio (Sin Cuarto - No Cumple)" : "Sin CBS especificado (No Cumple)"),
-      cbsStatus,
-      4,
-      <Home className="w-3.5 h-3.5" />
-    );
+  if (features.has("Cuarto de Servicio (CBS)")) {
+    add("Cuarto de Servicio (CBS)", "", "", "neutral", 4, <Home className="w-3.5 h-3.5" />);
+  } else if (/(?:cuarto|alcoba|habitación) de servicio|cuarto y baño de servicio|\bcbs\b/i.test(propTextLower)) {
+    add("Cuarto de Servicio (CBS)", "Sin exigencia", "Servicio mencionado en la oferta", "plus", 4, <Home className="w-3.5 h-3.5" />);
   }
 
   // 21. Estudio / Star de TV / Home Office - EN DURO (Doctrina v31.87)
@@ -3001,6 +2766,11 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
 
     const formattedLabel = key.charAt(0).toUpperCase() + key.slice(1).replace(/_/g, ' ');
     add(formattedLabel, rLbl, pLbl, st, 3, <Sparkles className="w-3.5 h-3.5 text-amber-400" />);
+  }
+
+  for (const feature of features.values()) {
+    add(feature.label, feature.demanded, feature.offered, feature.matches ? "exact" : "missing",
+      3, <Sparkles className="w-3.5 h-3.5" />);
   }
 
   // 30. Teléfono / Contacto WhatsApp
@@ -4712,7 +4482,8 @@ export default function AdminMatches() {
   const { data: matches = [], isLoading, isError, refetch } = trpc.janIA.getAllMatches.useQuery(undefined, {
     refetchInterval: false, // Evita descargar megabytes en bucle cada 60s; se actualiza con [Refrescar] o al editar
     staleTime: 180000,      // Mantiene los datos frescos durante 3 minutos
-    refetchOnWindowFocus: false,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
     retry: 2,
   });
 

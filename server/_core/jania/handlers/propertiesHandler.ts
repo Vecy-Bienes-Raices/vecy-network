@@ -38,7 +38,7 @@ import { buscarLugarColombia } from "../../colombia-geography";
 import { isValidFlyerVisionExtraction } from "../vision";
 import { isStandaloneListingLink, reviewListingForClarification, type ListingSource } from "../listingClarification";
 import { settlePrivateMatchRegistration } from "../privateMatchFollowup";
-import { excludesPropertyExchange, hasConditionalParking, hasExplicitHalfBath, parseArea, parseLabeledPropertyAreas, readGarageLayout } from "../../../../shared/colombianRealEstateParser";
+import { excludesPropertyExchange, hasConditionalParking, hasExplicitHalfBath, parseArea, parseLabeledPropertyAreas, readGarageLayout, readPublishedMatchPrice } from "../../../../shared/colombianRealEstateParser";
 import {
   filterPublicSafePropertyImages,
   isWhatsAppFlyerImageUrl,
@@ -47,10 +47,12 @@ import {
 import {
   findMatchesForProperty,
   findMatchesForRequirement,
+  invalidateListingMatchCooldown,
   isNonRealEstateText,
   isHollowListing,
   parseStreetCarreraBoundaries,
 } from "../../matching";
+import { vrifEvents } from "../../events";
 import { lookupBarriosByPerimeter } from "../../geo-lookup";
 import { transcribeAudio } from "../../voiceTranscription";
 import {
@@ -1119,19 +1121,17 @@ async function saveProperty(
       if (isRent) {
         return "0.00";
       }
-      if (data.price === undefined || data.price === null) return "0.00";
-      const v = parseFloat(String(data.price));
+      const v = readPublishedMatchPrice(data.rawText || "", "sale") ?? Number(data.price);
       if (isNaN(v) || isPhoneNumberNotPrice(v, data.rawText)) return "0.00";
       if (v > 50_000_000_000) return "0.00";
-      if (v < 30_000_000) return "0.00"; // Sanidad Doctrinal VECY: en venta, precios < 30M son N/E
+      if (v < (sanitizePropertyType(data.propertyType) === "parking" ? 5_000_000 : 30_000_000)) return "0.00";
       return String(v);
     })(),
     rentPrice: (() => {
       const isPureSale = sanitizeTransactionType(data.transactionType) === "venta";
       if (isPureSale) return null; // En venta pura, rentPrice NUNCA debe existir
-      if (data.rentPrice === undefined || data.rentPrice === null) return null;
-      const v = parseFloat(String(data.rentPrice));
-      if (isNaN(v) || v < 300_000 || v > 200_000_000 || isPhoneNumberNotPrice(v, data.rawText)) return null;
+      const v = readPublishedMatchPrice(data.rawText || "", "rent") ?? Number(data.rentPrice);
+      if (isNaN(v) || v < (sanitizePropertyType(data.propertyType) === "parking" ? 100_000 : 300_000) || v > 200_000_000 || isPhoneNumberNotPrice(v, data.rawText)) return null;
       return String(v);
     })(),
     areaTotal: (() => {
@@ -1165,13 +1165,15 @@ async function saveProperty(
       if (data.garages === undefined || data.garages === null) return null;
       const g = Math.round(Number(data.garages));
       if (isNaN(g) || g < 0) return null;
+      if (g === 0 && !hasConditionalParking(data.rawText || "") &&
+          !/\b(?:sin|cero|0)\s+(?:parqueaderos?|garajes?|cupos?)\b/i.test(data.rawText || "")) return null;
       if (g >= 1900 && g <= 2100) return null;
       if (g > 30) return null;
       return g;
     })(),
     garageType: data.garageType || null, // "independiente" | "lineal" | "mixto" | null (v20.0)
     stratum: data.stratum !== undefined && data.stratum !== null ? Math.round(Number(data.stratum)) : null,
-    adminFee: data.adminFee !== undefined && data.adminFee !== null ? String(data.adminFee) : null,
+    adminFee: parseAdminFee(data.rawText || "").fee?.toString() ?? (data.adminFee != null ? String(data.adminFee) : null),
     yearBuilt: data.yearBuilt !== undefined && data.yearBuilt !== null ? Math.round(Number(data.yearBuilt)) : null,
     antiguedadAnos: data.antiguedadAnos !== undefined && data.antiguedadAnos !== null ? Math.round(Number(data.antiguedadAnos)) : null,
     agentId: owner.ownerId,
@@ -1235,8 +1237,7 @@ async function saveProperty(
       .where(
         and(
           eq(properties.canonicalExternalId, canonicalExternalId),
-          ownerScope,
-          eq(properties.available, true)
+          ownerScope
         )
       )
       .limit(1);
@@ -1252,8 +1253,7 @@ async function saveProperty(
           isNull(properties.canonicalExternalId),
           eq(properties.portal, portal),
           eq(properties.externalListingId, externalListingId),
-          ownerScope,
-          eq(properties.available, true)
+          ownerScope
         )
       )
       .limit(1);
@@ -1267,8 +1267,7 @@ async function saveProperty(
       .where(
         and(
           eq(properties.matriculaInmobiliaria, finalInsertData.matriculaInmobiliaria),
-          ownerScope,
-          eq(properties.available, true)
+          ownerScope
         )
       )
       .limit(1);
@@ -1282,31 +1281,7 @@ async function saveProperty(
       .where(
         and(
           eq(properties.rawText, finalInsertData.rawText.trim()),
-          ownerScope,
-          eq(properties.available, true)
-        )
-      )
-      .limit(1);
-  }
-
-  // La coincidencia comercial débil solo sirve para fichas sin referencia externa.
-  // Un mismo captador puede tener varias ofertas del mismo tipo en el mismo sector.
-  if (existing.length === 0 && !finalInsertData.externalUrl) {
-    existing = await db
-      .select()
-      .from(properties)
-      .where(
-        and(
-          eq(properties.idUsuarioWhatsapp, rawPhone),
-          ownerScope,
-          eq(properties.propertyType, finalInsertData.propertyType),
-          eq(properties.transactionType, finalInsertData.transactionType),
-          eq(properties.city, finalInsertData.city),
-          eq(properties.zone, finalInsertData.zone),
-          isNull(properties.canonicalExternalId),
-          isNull(properties.externalListingId),
-          isNull(properties.externalUrl),
-          eq(properties.available, true)
+          ownerScope
         )
       )
       .limit(1);
@@ -1328,61 +1303,65 @@ async function saveProperty(
     );
 
     const updatedCount = (existing[0].republicacionesCount || 0) + 1;
-    const newPriceVal = parseFloat(String(insertDataWithCalif.price || 0));
-    const existingPriceVal = parseFloat(String(existing[0].price || 0));
-    const effectivePrice = newPriceVal > 0 ? insertDataWithCalif.price : existing[0].price;
-
-    const newTx = insertDataWithCalif.transactionType;
-    const existingTx = existing[0].transactionType;
-    // Si la ficha existente tenía precio 0 o la nueva publicación viene con venta explícita y precio real, actualizar tipo de transacción
-    const effectiveTx = (newPriceVal > 0 && (existingPriceVal === 0 || existingTx === "arriendo")) 
-      ? newTx 
-      : (insertDataWithCalif.transactionType || existingTx);
-
+    const snapshot = insertDataWithCalif;
+    const publishedAt = new Date();
     await rememberGroup1Publication(true, existing[0]);
     const [updated] = await db
       .update(properties)
       .set({
-        available: true, // Regla Doctrinal v31.108: Si el autor u otro asesor lo republica, se revive disponible desde cero
-        price: effectivePrice,
-        rentPrice: insertDataWithCalif.rentPrice || existing[0].rentPrice,
-        transactionType: effectiveTx as any,
-        propertyType: insertDataWithCalif.propertyType || existing[0].propertyType,
-        areaTotal: insertDataWithCalif.areaTotal || existing[0].areaTotal,
-        bedrooms: insertDataWithCalif.bedrooms ?? existing[0].bedrooms,
-        bathrooms: insertDataWithCalif.bathrooms ?? existing[0].bathrooms,
-        garages: insertDataWithCalif.garages ?? existing[0].garages,
-        garageType: insertDataWithCalif.garageType ?? existing[0].garageType,
-        areaPrivate: insertDataWithCalif.areaPrivate ?? existing[0].areaPrivate,
-        floorDetail: insertDataWithCalif.floorDetail ?? existing[0].floorDetail,
-        yearBuilt: insertDataWithCalif.yearBuilt ?? existing[0].yearBuilt,
-        antiguedadAnos: insertDataWithCalif.antiguedadAnos ?? existing[0].antiguedadAnos,
-        stratum: insertDataWithCalif.stratum || existing[0].stratum,
-        description: insertDataWithCalif.description || existing[0].description,
-        rawText: insertDataWithCalif.rawText || existing[0].rawText,
-        amenities: {
-          ...existing[0].amenities,
-          ...Object.fromEntries(Object.entries(amenitiesObj).filter(([, value]) => value != null)),
-          ...(privateFlyerUrls.length ? {
-            privateFlyerUrls: [...new Set([
-              ...(Array.isArray(existing[0].amenities?.privateFlyerUrls) ? existing[0].amenities.privateFlyerUrls : []),
-              ...privateFlyerUrls,
-            ])],
-          } : {}),
-        },
-        adminFee: insertDataWithCalif.adminFee || existing[0].adminFee,
-        images: finalImages.length > 0 ? finalImages : existing[0].images,
-        origenTipo: insertDataWithCalif.origenTipo,
-        origenId: insertDataWithCalif.origenId,
-        origenNombre: insertDataWithCalif.origenNombre || existing[0].origenNombre,
+        name: snapshot.name,
+        description: snapshot.description,
+        rawText: snapshot.rawText ?? null,
+        propertyType: snapshot.propertyType,
+        transactionType: snapshot.transactionType,
+        acceptedTransactionTypes: snapshot.acceptedTransactionTypes,
+        currency: snapshot.currency,
+        price: snapshot.price,
+        rentPrice: snapshot.rentPrice,
+        pricePerSqm: snapshot.pricePerSqm ?? null,
+        city: snapshot.city,
+        zone: snapshot.zone,
+        addressCity: snapshot.addressCity,
+        addressLocality: snapshot.addressLocality,
+        addressNeighborhood: snapshot.addressNeighborhood,
+        location: snapshot.location,
+        latitude: snapshot.latitude,
+        longitude: snapshot.longitude,
+        coordinates: snapshot.coordinates ?? null,
+        areaTotal: snapshot.areaTotal,
+        areaPrivate: snapshot.areaPrivate,
+        bedrooms: snapshot.bedrooms,
+        bathrooms: snapshot.bathrooms,
+        garages: snapshot.garages,
+        garageType: snapshot.garageType,
+        floorDetail: snapshot.floorDetail ?? null,
+        yearBuilt: snapshot.yearBuilt,
+        antiguedadAnos: snapshot.antiguedadAnos,
+        stratum: snapshot.stratum,
+        adminFee: snapshot.adminFee,
+        isAmoblado: snapshot.isAmoblado ?? null,
+        amenities: snapshot.amenities,
+        images: snapshot.images,
+        videoUrl: snapshot.videoUrl ?? null,
+        origenTipo: snapshot.origenTipo,
+        origenId: snapshot.origenId,
+        origenNombre: snapshot.origenNombre,
+        enlaceOrigen: snapshot.enlaceOrigen,
+        externalUrl: snapshot.externalUrl,
+        // La identidad de la ficha y los contactos verificados sobreviven a la publicación.
+        matriculaInmobiliaria: snapshot.matriculaInmobiliaria || existing[0].matriculaInmobiliaria,
+        portal: snapshot.portal || existing[0].portal,
+        externalListingId: snapshot.externalListingId || existing[0].externalListingId,
+        canonicalExternalId: snapshot.canonicalExternalId || existing[0].canonicalExternalId,
         idUsuarioWhatsapp: preservedContact.effectivePhone || existing[0].idUsuarioWhatsapp,
         nombreUsuarioWhatsapp: preservedContact.effectiveName || existing[0].nombreUsuarioWhatsapp,
-        externalUrl: existing[0].externalUrl || insertDataWithCalif.externalUrl,
-        portal: existing[0].portal || insertDataWithCalif.portal,
-        externalListingId: existing[0].externalListingId || insertDataWithCalif.externalListingId,
-        canonicalExternalId: existing[0].canonicalExternalId || insertDataWithCalif.canonicalExternalId,
-        fechaUltimaPublicacion: new Date(),
-        updatedAt: new Date(),
+        aceptaTerceria: snapshot.aceptaTerceria,
+        standByDirectoVecy: snapshot.standByDirectoVecy,
+        calificacion: snapshot.calificacion,
+        available: true,
+        fechaExtraccion: snapshot.fechaExtraccion,
+        fechaUltimaPublicacion: publishedAt,
+        updatedAt: publishedAt,
         republicacionesCount: updatedCount,
         estadoComercial: "REPUBLICADO",
         ultimaActividad: "REPUBLICACIÓN",
@@ -1391,6 +1370,8 @@ async function saveProperty(
       .where(eq(properties.id, existing[0].id))
       .returning();
 
+    invalidateListingMatchCooldown(true, updated.id);
+    vrifEvents.emit("listing:updated");
     await rememberGroup1Publication(true, updated);
     console.log(`[Deduplication] Propiedad existente detectada (${canonicalExternalId || 'Comercial'}). Actualizando datos (ID: ${updated.id}, Republicado: ${updatedCount}, Asesor: ${updated.nombreUsuarioWhatsapp || 'N/A'} - Tel: ${updated.idUsuarioWhatsapp || 'N/A'})`);
 
@@ -1632,6 +1613,8 @@ async function saveRequirement(
       return null;
     })(),
     presupuestoMax: (() => {
+      const published = readPublishedMatchPrice(data.rawText || "", "budget");
+      if (published) return String(published);
       const raw = data.presupuestoMax !== undefined && data.presupuestoMax !== null ? data.presupuestoMax : data.price;
       if (raw !== undefined && raw !== null) {
         const v = parseFloat(String(raw));
@@ -1821,20 +1804,7 @@ async function saveRequirement(
     garajesMin: insertData.parqueaderosMin
   });
 
-  if (completeness.isIncomplete) {
-    console.log(`[JANIA-REQ-INCOMPLETE] ⛔ Requerimiento incompleto (${completeness.missingReasons.join(', ')}). PROHIBIDO registrar como match viable.`);
-    const [saved] = await db.insert(requirements).values({
-      ...insertData,
-      status: 'expired',
-      calificacion: 'incompleto',
-      fechaPrimeraPublicacion: new Date(),
-      fechaUltimaPublicacion: new Date(),
-      republicacionesCount: 0
-    }).returning();
-    return saved; // Retorna sin ejecutar findMatchesForRequirement
-  }
-
-  // Buscar duplicado (1. Por rawText idéntico, 2. Por parámetros comerciales del mismo broker)
+  // Identificar republicación por texto idéntico o documento de origen del mismo asesor.
   let existing: any[] = [];
   const ownerScope = owner.isWebAuthenticated && owner.ownerId
     ? eq(requirements.userId, owner.ownerId)
@@ -1851,34 +1821,24 @@ async function saveRequirement(
       .limit(1);
   }
 
-  if (existing.length === 0) {
-    existing = await db
-      .select()
-      .from(requirements)
-      .where(
-        and(
-          eq(requirements.idUsuarioWhatsapp, rawPhone),
-          ownerScope,
-          eq(requirements.tipoInmuebleDeseado, insertData.tipoInmuebleDeseado),
-          eq(requirements.tipoNegocioDeseado, insertData.tipoNegocioDeseado),
-          eq(requirements.ciudadDeseada, insertData.ciudadDeseada),
-          eq(requirements.zonaDeseada, insertData.zonaDeseada),
-          insertData.presupuestoMax == null ? isNull(requirements.presupuestoMax) : eq(requirements.presupuestoMax, insertData.presupuestoMax),
-          insertData.areaMin == null ? isNull(requirements.areaMin) : eq(requirements.areaMin, insertData.areaMin),
-          insertData.habitacionesMin == null ? isNull(requirements.habitacionesMin) : eq(requirements.habitacionesMin, insertData.habitacionesMin),
-        )
-      )
-      .limit(1);
+  if (existing.length === 0 && canonicalReqPhone && insertData.enlaceOrigen
+      && /\.pdf(?:[?#]|$)/i.test(insertData.enlaceOrigen)) {
+    existing = await db.select().from(requirements).where(and(
+      eq(requirements.idUsuarioWhatsapp, canonicalReqPhone),
+      eq(requirements.enlaceOrigen, insertData.enlaceOrigen),
+      ownerScope,
+    )).limit(1);
   }
 
   const { label: calif } = calcularCalificacionCompletitud(insertData, false);
   const insertDataWithCalif = {
     ...insertData,
-    calificacion: calif
+    calificacion: completeness.isIncomplete ? "incompleto" : calif,
+    status: completeness.isIncomplete ? "expired" as const : "active" as const,
   };
 
   if (existing.length > 0) {
-    // Si ya existe, actualizamos los datos pero preservamos fechaExtraccion original (Regla Doctrinal v31.86) y contacto verificado (v31.88)
+    // Reemplazar la ficha comercial completa y preservar el contacto verificado.
     const preservedContact = preserveVerifiedAdvisorContact(
       existing[0].idUsuarioWhatsapp,
       existing[0].nombreUsuarioWhatsapp,
@@ -1886,23 +1846,29 @@ async function saveRequirement(
       insertDataWithCalif.nombreUsuarioWhatsapp
     );
 
-    const { fechaExtraccion: _ignored, ...updateFields } = insertDataWithCalif;
+    const publishedAt = new Date();
     const repCount = ((existing[0] as any).republicacionesCount || 0) + 1;
 
     await rememberGroup1Publication(false, existing[0]);
     const [updated] = await db
       .update(requirements)
       .set({
-        ...updateFields,
+        ...insertDataWithCalif,
+        rawText: insertDataWithCalif.rawText ?? null,
+        amobladoDeseado: insertDataWithCalif.amobladoDeseado ?? null,
+        anonymizedPublicSummary: insertDataWithCalif.anonymizedPublicSummary ?? null,
+        userId: existing[0].userId,
         idUsuarioWhatsapp: preservedContact.effectivePhone || existing[0].idUsuarioWhatsapp,
         nombreUsuarioWhatsapp: preservedContact.effectiveName || existing[0].nombreUsuarioWhatsapp,
-        status: 'active', // Al ser republicado o actualizado, se reactiva a activo de inmediato
-        fechaUltimaPublicacion: new Date(),
+        fechaPrimeraPublicacion: existing[0].fechaPrimeraPublicacion,
+        fechaUltimaPublicacion: publishedAt,
         republicacionesCount: repCount,
-        updatedAt: new Date()
+        updatedAt: publishedAt
       })
       .where(eq(requirements.id, existing[0].id))
       .returning();
+    invalidateListingMatchCooldown(false, updated.id);
+    vrifEvents.emit("listing:updated");
     await rememberGroup1Publication(false, updated);
     console.log(`[Deduplication] Requerimiento existente detectado y reactivado (ID: ${updated.id}, Republicaciones: ${repCount}, Asesor: ${updated.nombreUsuarioWhatsapp || 'N/A'} - Tel: ${updated.idUsuarioWhatsapp || 'N/A'})`);
     if (!options?.skipBackgroundMatchTrigger) {
@@ -1915,12 +1881,11 @@ async function saveRequirement(
     ...insertDataWithCalif,
     fechaPrimeraPublicacion: new Date(),
     fechaUltimaPublicacion: new Date(),
-    republicacionesCount: 0,
-    status: 'active' as const
+    republicacionesCount: 0
   };
   const [result] = await db.insert(requirements).values(insertDataFinal).returning();
   await rememberGroup1Publication(false, result);
-  if (!options?.skipBackgroundMatchTrigger) {
+  if (!completeness.isIncomplete && !options?.skipBackgroundMatchTrigger) {
     findMatchesForRequirement(result.id).catch((mErr: any) => console.error("[JanIA-MatchingTrigger] Error calculando matches para requerimiento:", mErr));
   }
   return result;

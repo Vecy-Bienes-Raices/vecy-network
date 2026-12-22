@@ -44,7 +44,7 @@ import { catalogPropertyTypes, findDepartmentForCity, getPropertyCategoryGroup }
 import { parseArea } from '../../shared/colombianRealEstateParser';
 import { buscarLugarColombia } from '../_core/colombia-geography';
 import { liquidarImpuestosVenta } from '../_core/taxEngine';
-import { explicarMatch, findMatchesForProperty, findMatchesForRequirement, getRejectedPairsSet, invalidateRejectedPairsCache } from '../_core/matching';
+import { calcularIPC, explicarMatch, findMatchesForProperty, findMatchesForRequirement, getRejectedPairsSet, invalidateRejectedPairsCache, MATCH_POLICY_VERSION, matchListingRevision } from '../_core/matching';
 import { vrifEvents } from '../_core/events';
 import fs from 'fs';
 import path from 'path';
@@ -58,6 +58,7 @@ import { formatPrivateListingReceipt } from '../_core/jania/dmListingAndMatchSer
 // In-memory micro-cache for blazing fast admin responsiveness & Supabase Egress protection
 let cachedAllMatchesData: any = null;
 let cachedAllMatchesTime = 0;
+let matchesCacheGeneration = 0;
 
 let cachedBotStatusData: any = null;
 let cachedBotStatusTime = 0;
@@ -66,6 +67,7 @@ let cachedRequirementsData: any = null;
 let cachedRequirementsTime = 0;
 
 export function invalidateAdminMatchesCache() {
+  matchesCacheGeneration++;
   cachedAllMatchesTime = 0;
   cachedAllMatchesData = null;
   cachedRequirementsTime = 0;
@@ -75,48 +77,12 @@ export function invalidateAdminMatchesCache() {
 vrifEvents.on("match:created", () => {
   invalidateAdminMatchesCache();
 });
-vrifEvents.on("match:updated", () => {
-  invalidateAdminMatchesCache();
-});
+vrifEvents.on("match:updated", invalidateAdminMatchesCache);
+vrifEvents.on("listing:updated", invalidateAdminMatchesCache);
 
 export function invalidateRequirementsCache() {
   cachedRequirementsTime = 0;
   cachedRequirementsData = null;
-}
-
-// Cola de procesamiento asíncrono en segundo plano para explicaciones faltantes (v31.78)
-interface UnresolvedMatchTask {
-  id: number;
-  requirement: any;
-  property: any;
-}
-const unresolvedMatchQueue: UnresolvedMatchTask[] = [];
-let isProcessingUnresolved = false;
-
-async function processUnresolvedMatches() {
-  if (isProcessingUnresolved || unresolvedMatchQueue.length === 0) return;
-  isProcessingUnresolved = true;
-  try {
-    const db = await getDb();
-    while (unresolvedMatchQueue.length > 0) {
-      const task = unresolvedMatchQueue.shift();
-      if (!task) break;
-      try {
-        const exp = explicarMatch(task.requirement, task.property);
-        if (db) {
-          await db.update(propertyMatches)
-            .set({ matchExplanation: exp })
-            .where(eq(propertyMatches.id, task.id));
-        }
-      } catch (err) {
-        // Silencioso para no ensuciar logs
-      }
-      // Micro-pausa de 30ms para ceder el Event Loop a WhatsApp y queries HTTP
-      await new Promise(r => setTimeout(r, 30));
-    }
-  } finally {
-    isProcessingUnresolved = false;
-  }
 }
 
 /**
@@ -1054,13 +1020,13 @@ export const janIARouter = router({
   getAllMatches: adminProcedure
     .query(async () => {
       const now = Date.now();
+      const generation = matchesCacheGeneration;
       if (cachedAllMatchesData && (now - cachedAllMatchesTime) < 45000) {
         return cachedAllMatchesData;
       }
 
       const db = await getDb();
       if (!db) {
-        if (cachedAllMatchesData) return cachedAllMatchesData;
         throw new Error('Database not available');
       }
 
@@ -1123,6 +1089,7 @@ export const janIARouter = router({
               ultimaActividad: properties.ultimaActividad,
               vigenciaIa: properties.vigenciaIa,
               createdAt: properties.createdAt,
+              updatedAt: properties.updatedAt,
             },
             requirement: {
               id: requirements.id,
@@ -1159,6 +1126,7 @@ export const janIARouter = router({
               republicacionesCount: requirements.republicacionesCount,
               status: requirements.status,
               createdAt: requirements.createdAt,
+              updatedAt: requirements.updatedAt,
             }
           })
           .from(propertyMatches)
@@ -1208,23 +1176,13 @@ export const janIARouter = router({
           if (seenPairs.has(key)) continue; // Eliminar duplicados
           if (rejectedPairs.has(`${m.property.id}_${m.requirement.id}`)) continue; // Veto Doctrinal Humano (v31.4)
 
-          // Reutilizar explicación precalculada persistida en BD para 0ms de CPU (v31.78)
-          let evaluation = (m.matchExplanation && (m.matchExplanation as any).score !== undefined)
-            ? (m.matchExplanation as any)
-            : null;
-
-          if (!evaluation) {
-            const scoreNum = Number(m.matchScore) || 80;
-            evaluation = {
-              score: scoreNum,
-              blockers: [],
-              positives: [m.matchReason || `Match VECY Core ${scoreNum}%`],
-              negatives: []
-            };
-            unresolvedMatchQueue.push({ id: m.id, requirement: m.requirement, property: m.property });
-            if (!isProcessingUnresolved) {
-              setTimeout(() => processUnresolvedMatches(), 200);
-            }
+          const stored = m.matchExplanation as ReturnType<typeof explicarMatch> | null;
+          const isCurrent = stored?.engineVersion === MATCH_POLICY_VERSION
+            && stored.offerRevision === matchListingRevision(m.property)
+            && stored.demandRevision === matchListingRevision(m.requirement);
+          const evaluation = isCurrent ? stored : explicarMatch(m.requirement, m.property);
+          if (!isCurrent && evaluation.score >= VECY_MIN_MATCH_SCORE) {
+            evaluation.ipc = calcularIPC(m.requirement, m.property, evaluation.score);
           }
 
           // Si el score es menor al umbral doctrinal (85%) o falla cualquier filtro duro -> Descartar
@@ -1242,7 +1200,9 @@ export const janIARouter = router({
               images: imagesMap[m.property.id] || []
             },
             matchScore: finalScore.toFixed(2),
-            matchExplanation: evaluation as any
+            matchReason: isCurrent ? m.matchReason : `VECY CORE TS Scoring: ${finalScore.toFixed(2)}/100`,
+            ipc: evaluation.ipc ?? m.ipc,
+            matchExplanation: evaluation
           });
         }
 
@@ -1319,13 +1279,14 @@ export const janIARouter = router({
           };
         });
 
-        cachedAllMatchesData = enrichedMatches;
-        cachedAllMatchesTime = Date.now();
+        if (generation === matchesCacheGeneration) {
+          cachedAllMatchesData = enrichedMatches;
+          cachedAllMatchesTime = Date.now();
+        }
         return enrichedMatches;
       } catch (error) {
         console.error('Error getting all matches:', error);
-        if (cachedAllMatchesData) return cachedAllMatchesData;
-        return [];
+        throw error;
       }
     }),
 

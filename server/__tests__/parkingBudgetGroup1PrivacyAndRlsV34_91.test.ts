@@ -19,7 +19,7 @@ describe("v34.92 — Piso 90% estricto en presupuesto, campos verdes en alertas 
     resetGroup1CommunityStateForTests();
   });
 
-  it("1. Presupuesto (Doctrina Eduardo confirmada para lanzamiento): mantiene piso estricto 90% en todos los tipos (incluido parking), permite ventas reales de garajes desde $5M dentro del 90-100% y respeta rangos explícitos", () => {
+  it("1. Presupuesto (Doctrina Eduardo confirmada para lanzamiento): aplica piso estricto 95% en todos los tipos (incluido parking), permite ventas reales de garajes desde $5M dentro del 95-100% y respeta rangos explícitos", () => {
     expect(isIndividualParkingBudgetType("parking")).toBe(true);
     expect(isIndividualParkingBudgetType("commercial_parking")).toBe(false);
     expect(isIndividualParkingBudgetType("apartment")).toBe(false);
@@ -35,25 +35,25 @@ describe("v34.92 — Piso 90% estricto en presupuesto, campos verdes en alertas 
       idUsuarioWhatsapp: "573000000301",
     };
 
-    const offer42M = {
+    const offer4275M = {
       propertyType: "parking",
       transactionType: "venta",
-      rawText: "Vendo garaje cubierto en Cedritos, Bogotá. Precio de venta $42.000.000. Área construida 15 m².",
+      rawText: "Vendo garaje cubierto en Cedritos, Bogotá. Precio de venta $42.750.000. Área construida 15 m².",
       city: "Bogotá",
       zone: "Cedritos",
-      price: "42000000",
+      price: "42750000",
       areaTotal: "15",
       idUsuarioWhatsapp: "573000000302",
     };
 
     const offer40M = {
-      ...offer42M,
+      ...offer4275M,
       price: "40000000",
       rawText: "Vendo garaje cubierto en Cedritos, Bogotá. Precio de venta $40.000.000. Área construida 15 m².",
     };
 
-    // Piso estricto 90% confirmado para el lanzamiento: $42M (93.3%) aprueba; $40M (88.9% < 90%) bloquea
-    expect(explicarMatch(demandParking, offer42M).score).toBeGreaterThanOrEqual(85);
+    // Piso del 95 %: $42,75 M aprueba y $40 M queda por debajo.
+    expect(explicarMatch(demandParking, offer4275M).score).toBeGreaterThanOrEqual(85);
     expect(explicarMatch(demandParking, offer40M).score).toBe(0);
 
     // Parqueaderos económicos reales (< $30M, ej. $25M vs presupuesto $26M = 96.2%) sí cruzan gracias al mínimo comercial de $5M
@@ -63,7 +63,7 @@ describe("v34.92 — Piso 90% estricto en presupuesto, campos verdes en alertas 
       rawText: "Busco un parqueadero para compra en Cedritos, Bogotá. Presupuesto máximo $26.000.000. Mínimo 15 m².",
     };
     const offer25M = {
-      ...offer42M,
+      ...offer4275M,
       price: "25000000",
       rawText: "Vendo garaje cubierto en Cedritos, Bogotá. Precio de venta $25.000.000. Área construida 15 m².",
     };
@@ -76,20 +76,20 @@ describe("v34.92 — Piso 90% estricto en presupuesto, campos verdes en alertas 
       rawText: "Busco un parqueadero para compra en Cedritos, Bogotá. Presupuesto entre $42.000.000 y $45.000.000. Mínimo 15 m².",
     };
     const offer35M = {
-      ...offer42M,
+      ...offer4275M,
       price: "35000000",
       rawText: "Vendo garaje cubierto en Cedritos, Bogotá. Precio de venta $35.000.000. Área construida 15 m².",
     };
     expect(explicarMatch(demandWithExplicitRange, offer35M).score).toBe(0);
 
-    // Arriendo de garaje: tope $270.000 acepta canon $250.000 (92.6% >= 90%), pero tope $300.000 bloquea $250.000 (83.3% < 90%)
-    const rentDemand270k = {
+    // El canon de $250.000 queda dentro del 95 % de $260.000 y fuera del 95 % de $300.000.
+    const rentDemand260k = {
       tipoInmuebleDeseado: "parking",
       tipoNegocioDeseado: "arriendo",
-      rawText: "Busco un parqueadero en arriendo en Cedritos, Bogotá. Presupuesto máximo $270.000 mensuales. Mínimo 15 m².",
+      rawText: "Busco un parqueadero en arriendo en Cedritos, Bogotá. Presupuesto máximo $260.000 mensuales. Mínimo 15 m².",
       ciudadDeseada: "Bogotá",
       zonaDeseada: "Cedritos",
-      presupuestoMax: "270000",
+      presupuestoMax: "260000",
       areaMin: "15",
       idUsuarioWhatsapp: "573000000303",
     };
@@ -104,13 +104,13 @@ describe("v34.92 — Piso 90% estricto en presupuesto, campos verdes en alertas 
       areaTotal: "15",
       idUsuarioWhatsapp: "573000000304",
     };
-    expect(explicarMatch(rentDemand270k, rentOffer250k).score).toBeGreaterThanOrEqual(85);
-    expect(explicarMatch({ ...rentDemand270k, presupuestoMax: "300000" }, rentOffer250k).score).toBe(0);
+    expect(explicarMatch(rentDemand260k, rentOffer250k).score).toBeGreaterThanOrEqual(85);
+    expect(explicarMatch({ ...rentDemand260k, presupuestoMax: "300000", rawText: rentDemand260k.rawText.replace("260.000", "300.000") }, rentOffer250k).score).toBe(0);
 
-    // Paridad exacta en checkFinancialSegmentCoherence (servidor y AdminMatches): piso 90% uniforme
+    // Paridad exacta en checkFinancialSegmentCoherence (servidor y AdminMatches): piso 95% uniforme
     expect(checkFinancialSegmentCoherence({
       budgetMax: 45_000_000,
-      offeredPrice: 42_000_000,
+      offeredPrice: 42_750_000,
       isSale: true,
       propertyType: "parking",
     }).isCompatible).toBe(true);
@@ -121,7 +121,7 @@ describe("v34.92 — Piso 90% estricto en presupuesto, campos verdes en alertas 
       propertyType: "parking",
     }).isCompatible).toBe(false);
 
-    // Doctrina 90% intacta para vivienda y parqueadero comercial
+    // El mismo piso aplica a vivienda y parqueadero comercial.
     expect(checkFinancialSegmentCoherence({
       budgetMax: 1_700_000_000,
       offeredPrice: 1_500_000_000,
@@ -154,6 +154,10 @@ describe("v34.92 — Piso 90% estricto en presupuesto, campos verdes en alertas 
     expect(chips).toContain("3 habitaciones");
     expect(chips).toContain("Vista exterior");
     expect(chips).toContain("Balcón / Terraza");
+    expect(buildGroup1MatchedCriteriaChips({
+      offerLike: { areaTotal: 106, bedrooms: 2, bathrooms: 1 },
+      demandLike: { areaMin: 100, habitacionesMin: 3, banosMin: 2 },
+    })).toEqual([]);
 
     const dispatched: Array<{ text: string; mentions: string[]; matchCodes: string[] }> = [];
     registerGroup1MatchAlertSender(async (_groupId, buildPayload) => {
@@ -233,7 +237,7 @@ describe("v34.92 — Piso 90% estricto en presupuesto, campos verdes en alertas 
         name: "Edificio Montecarlo Exclusivo Pedro Perez 3145556677",
         propertyType: "parking",
         transactionType: "venta",
-        areaTotal: 16,
+        areaTotal: 15.5,
         addressNeighborhood: "Cedritos",
         price: "42000000",
         origenId: "120363888888888888@g.us",
@@ -258,7 +262,7 @@ describe("v34.92 — Piso 90% estricto en presupuesto, campos verdes en alertas 
     expect(dispatched[1].mentions).toEqual(["248912345678901@lid"]);
     expect(dispatched[1].text).toContain("*#M9803* (94% afinidad)");
     expect(dispatched[1].text).toContain("📍 Cedritos · 💰 $42.000.000 COP · 🔒 Contraparte verificada en Red VECY");
-    expect(dispatched[1].text).toContain("✅ *Coincide en:* Tipo: Parqueadero individual · Negocio: Venta · Área: 16 m²");
+    expect(dispatched[1].text).toContain("✅ *Coincide en:* Tipo: Parqueadero individual · Negocio: Venta · Área: 15,5 m²");
     expect(dispatched[1].text).not.toContain("Edificio Montecarlo");
     expect(dispatched[1].text).not.toContain("Pedro Perez");
     expect(dispatched[1].text).not.toContain("3145556677");
@@ -272,7 +276,7 @@ describe("v34.92 — Piso 90% estricto en presupuesto, campos verdes en alertas 
         name: "Cliente VIP Inmobiliaria Omega busca local en Chapinero",
         tipoInmuebleDeseado: "commercial",
         tipoNegocioDeseado: "venta",
-        areaMin: 60,
+        areaMin: 73,
         zonaDeseada: "Chapinero",
         presupuestoMax: "480000000",
         idUsuarioWhatsapp: "573151112233",

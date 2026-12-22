@@ -158,14 +158,14 @@ describe("VECY NETWORK — SUITE DE REGRESIÓN DOCTRINAL AUTOMATIZADA", () => {
       transactionType: "venta",
       price: 480_000_000,
       rentPrice: null,
-      area: 95,
+      area: 83,
       bedrooms: 3,
       bathrooms: 2,
       garages: 2,
       city: "Bogotá",
       neighborhood: "Chicó",
       address: "Calle 92 con 15",
-      rawText: "Vendo hermoso apartamento en Chicó, Bogotá. 95 m2, 3 alcobas, 2 baños, 2 garajes independientes. Valor: $480.000.000.",
+      rawText: "Vendo hermoso apartamento en Chicó, Bogotá. 83 m2, 3 alcobas, 2 baños, 2 garajes independientes. Valor: $480.000.000.",
       status: "active"
     };
 
@@ -235,7 +235,7 @@ describe("VECY NETWORK — SUITE DE REGRESIÓN DOCTRINAL AUTOMATIZADA", () => {
       const propMoreGarages = {
         ...baseProp,
         garages: 3, // Demanda exige 2, oferta tiene 3
-        rawText: "Vendo hermoso apartamento en Chicó, Bogotá. 95 m2, 3 alcobas, 2 baños, 3 garajes independientes. Valor: $480.000.000."
+        rawText: "Vendo hermoso apartamento en Chicó, Bogotá. 83 m2, 3 alcobas, 2 baños, 3 garajes independientes. Valor: $480.000.000."
       };
       const result = explicarMatch(baseReq, propMoreGarages);
       expect(result.score).toBeGreaterThanOrEqual(85);
@@ -730,13 +730,13 @@ Disponible para finales de nov.`;
         id: 201,
         propertyType: "apartment",
         transactionType: "venta",
-        price: 850_000_000,
-        areaTotal: 95,
+        price: 870_000_000,
+        areaTotal: 94,
         bedrooms: 2,
         bathrooms: 2,
         garages: 1,
         antiguedadAnos: 20,
-        rawText: "Apartamento en venta Cedritos $850M, 95m2, 2 alcobas, 2 baños, 1 garaje, tiene 20 años de construido."
+        rawText: "Apartamento en venta Cedritos $870M, 94m2, 2 alcobas, 2 baños, 1 garaje, tiene 20 años de construido."
       };
 
       const res = explicarMatch(req, prop);
@@ -860,12 +860,12 @@ Disponible para finales de nov.`;
         propertyType: "apartment",
         transactionType: "venta",
         price: 880_000_000,
-        areaTotal: 92,
+        areaTotal: 84,
         bedrooms: 2, // Coincidencia exacta obligatoria (Doctrina Eduardo A. Rivera v33.57)
         bathrooms: 3, // Más de lo pedido -> Confort
         garages: 2,   // Más de lo pedido -> Confort
         antiguedadAnos: 5,
-        rawText: "Excelente apto en Cedritos $880M, 92m2, 2 alcobas amplias, 3 baños, 2 garajes independientes, 5 años."
+        rawText: "Excelente apto en Cedritos $880M, 84m2, 2 alcobas amplias, 3 baños, 2 garajes independientes, 5 años."
       };
 
       const res = explicarMatch(req, prop);
@@ -1039,10 +1039,10 @@ Disponible para finales de nov.`;
       });
       expect(resultSale2.isCompatible).toBe(false);
 
-      // Si el precio estuviera dentro del rango razonable (>= 90% del presupuesto, ej: $1.100M vs $1.200M = 91.6%)
+      // Si el precio estuviera dentro del rango razonable (>= 95% del presupuesto, ej: $1.140M vs $1.200M)
       const resultNormal = checkFinancialSegmentCoherence({
         budgetMax: 1_200_000_000,
-        offeredPrice: 1_100_000_000, // 1100 / 1200 = 91.67%
+        offeredPrice: 1_140_000_000, // 95%
         offeredArea: 90,
         isSale: true
       });
@@ -1073,7 +1073,7 @@ Disponible para finales de nov.`;
 · Presupuesto: 1.200 MM
 · Habitaciones: 2 o 3
 · Ubicación: Chapinero alto, la Soledad, la Macarena, Rosales, arriba de la séptima.
-· Características adicionales: Seguridad las 24 horas, no duplex, parqueadero, silencioso.`
+· Características adicionales: no duplex, parqueadero, silencioso.`
       };
 
       const propApto630 = {
@@ -1213,7 +1213,7 @@ Ed del 2014.
       const result = explicarMatch(reqConTerraza50, propConTerraza72);
       expect(result.blockers).toEqual([]);
       expect(result.score).toBeGreaterThanOrEqual(85);
-      expect(result.positives.some(p => p.includes("cumple la exigencia demandada"))).toBe(true);
+      expect(result.positives.some(p => p.includes("Cumple Espacio Exterior") && p.includes("50 m²"))).toBe(true);
     });
 
     it("explicarMatch: Si demanda exige terraza de al menos 50 m² y oferta solo tiene 20 m², debe guillotinar a Score 0%", () => {
@@ -1246,7 +1246,7 @@ Ed del 2014.
 
       const result = explicarMatch(reqConTerraza50, propConTerraza20);
       expect(result.score).toBe(0);
-      expect(result.blockers.some(b => b.includes("Área de Terraza") || b.includes("inferior a la mínima exigida"))).toBe(true);
+      expect(result.blockers.some(b => b.includes("Terraza de al menos 50 m²") && b.includes("20 m²"))).toBe(true);
     });
   });
 
@@ -1841,7 +1841,7 @@ Clienta compra apto de una alcoba hasta 600MM moderno espectacular iluminado en 
 
       const resultado = explicarMatch(reqConEstrato6, propEstrato5);
       expect(resultado.score).toBe(0);
-      expect(resultado.blockers.some(b => b.includes("Estrato Incompatible"))).toBe(true);
+      expect(resultado.blockers.some(b => b.includes("Estrato incompatible"))).toBe(true);
     });
 
     it("Demanda flexible sin estrato: Si la demanda NO exige estrato, la oferta estrato 5 NO debe ser bloqueada", () => {
@@ -1870,7 +1870,7 @@ Clienta compra apto de una alcoba hasta 600MM moderno espectacular iluminado en 
         propertyType: "apartment",
         transactionType: "venta",
         price: 950000000,
-        area: 161.51,
+        area: 146.51,
         bedrooms: 3,
         bathrooms: 3,
         garages: 2,
@@ -1878,7 +1878,7 @@ Clienta compra apto de una alcoba hasta 600MM moderno espectacular iluminado en 
         addressNeighborhood: "Santa Bárbara",
         addressCity: "Bogotá",
         stratum: 5,
-        rawText: "Venta de Apartamento en Santa Bárbara central exterior, área 161.51 m2, 3 alcobas, 3 baños, 2 parqueaderos en línea, estrato 5, precio de venta $950.000.000"
+        rawText: "Venta de Apartamento en Santa Bárbara central exterior, área 146.51 m2, 3 alcobas, 3 baños, 2 parqueaderos en línea, estrato 5, precio de venta $950.000.000"
       };
 
       const resultado = explicarMatch(reqFlexibleEstrato, propEstrato5);
@@ -2075,7 +2075,7 @@ Adriana Rebeca Orejuela`;
         propertyType: "apartment",
         transactionType: "venta",
         price: 795000000,
-        areaTotal: 110,
+        areaTotal: 104,
         bedrooms: 3,
         bathrooms: 3,
         zone: "Chicó",
@@ -2100,14 +2100,14 @@ Adriana Rebeca Orejuela`;
 
       const res1 = explicarMatch(req4500M, prop795M);
       expect(res1.score).toBe(0);
-      expect(res1.blockers.some(b => b.includes("Guillotina de Segmento Financiero (Piso Financiero)"))).toBe(true);
+      expect(res1.blockers.some(b => b.includes("piso financiero"))).toBe(true);
 
       const res2 = explicarMatch(req4500M, prop830M);
       expect(res2.score).toBe(0);
-      expect(res2.blockers.some(b => b.includes("Guillotina de Segmento Financiero (Piso Financiero)"))).toBe(true);
+      expect(res2.blockers.some(b => b.includes("piso financiero"))).toBe(true);
     });
 
-    it("Demanda con rango explícito 'entre 850 y 1000MM': acepta $850M-$1000M y rechaza < $765M (90% del piso)", () => {
+    it("Demanda con rango explícito 'entre 850 y 1000MM': aplica el corredor entre $950M y $1000M", () => {
       const reqRango = {
         id: 1845,
         tipoInmuebleDeseado: "apartment",
@@ -2128,20 +2128,20 @@ Adriana Rebeca Orejuela`;
         propertyType: "apartment",
         transactionType: "venta",
         price: 995000000,
-        areaTotal: 120,
+        areaTotal: 104,
         bedrooms: 3,
         bathrooms: 3,
         zone: "Santa Bárbara Central",
         addressNeighborhood: "Santa Bárbara Central",
         addressCity: "Bogotá",
-        rawText: "Hermoso apartamento exterior en venta en Santa Bárbara Central. 120 m2, 3 alcobas, 3 baños, 2 garajes, estrato 5. Precio de venta $995.000.000. Excelente oportunidad."
+        rawText: "Hermoso apartamento exterior en venta en Santa Bárbara Central. 104 m2, 3 alcobas, 3 baños, 2 garajes, estrato 5. Precio de venta $995.000.000. Excelente oportunidad."
       };
 
       const propBajoPiso = {
         id: 9991,
         propertyType: "apartment",
         transactionType: "venta",
-        price: 600000000, // < 850M * 0.90 = 765M
+        price: 600000000, // Por debajo del 95 % del tope.
         areaTotal: 100,
         bedrooms: 3,
         bathrooms: 3,
@@ -2156,7 +2156,7 @@ Adriana Rebeca Orejuela`;
 
       const resBajoPiso = explicarMatch(reqRango, propBajoPiso);
       expect(resBajoPiso.score).toBe(0);
-      expect(resBajoPiso.blockers.some(b => b.includes("Guillotina de Segmento Financiero") || b.includes("por debajo del segmento solicitado"))).toBe(true);
+      expect(resBajoPiso.blockers.some(b => b.includes("piso financiero"))).toBe(true);
     });
 
     it("Caso Match 15097: Inmueble en arriendo sin canon especificado (solo administración) debe colapsar a 0%", () => {
@@ -2179,16 +2179,16 @@ Adriana Rebeca Orejuela`;
         price: 0,
         rentPrice: null,
         adminFee: 3500000,
-        bedrooms: 3,
+        bedrooms: 2,
         zone: "Chicó Reservado",
         addressNeighborhood: "Chicó Reservado",
         addressCity: "Bogotá",
-        rawText: "💰*Administracion: $3.500.000*\n2ACU - 50/50\nARRIENDO CHICÓ RESERVADO 3 ALCOBAS"
+        rawText: "💰*Administracion: $3.500.000*\n2ACU - 50/50\nARRIENDO CHICÓ RESERVADO 2 ALCOBAS"
       };
 
       const res = explicarMatch(reqArriendo, propSinCanon);
       expect(res.score).toBe(0);
-      expect(res.blockers.some(b => b.includes("La oferta no especifica canon de arriendo"))).toBe(true);
+      expect(res.blockers.some(b => b.includes("La oferta no especifica canon de arriendo")), res.blockers.join(" | ")).toBe(true);
     });
   });
 
@@ -2282,10 +2282,10 @@ Adriana Rebeca Orejuela`;
   });
 
   // ═══════════════════════════════════════════════════════════════════════════════
-  // 26. REGLA DOCTRINAL DE PISO FINANCIERO DEL 90 AL 95% (DOCTRINA EDUARDO v31.107)
+  // 26. REGLA DOCTRINAL DE PISO FINANCIERO DEL 95% (DOCTRINA EDUARDO v31.107)
   // ═══════════════════════════════════════════════════════════════════════════════
-  describe("26. Regla Doctrinal de Piso Financiero del 90 al 95% para Venta y Arriendo (v31.107)", () => {
-    it("Venta: Presupuesto $1.700 MM acepta oferta de $1.615 MM (95%) y $1.550 MM (>90%), pero bloquea < $1.530 MM (0% Match)", () => {
+  describe("26. Regla Doctrinal de Piso Financiero del 95% para Venta y Arriendo (v31.107)", () => {
+    it("Venta: Presupuesto $1.700 MM acepta $1.615 MM (95%) y bloquea $1.550 MM", () => {
       const req1700MM = {
         id: 1901,
         tipoInmuebleDeseado: "apartment",
@@ -2307,56 +2307,56 @@ Adriana Rebeca Orejuela`;
         propertyType: "apartment",
         transactionType: "venta",
         price: 1615000000,
-        areaTotal: 130,
+        areaTotal: 125,
         bedrooms: 3,
         bathrooms: 3,
         garages: 2,
         zone: "El Nogal",
         addressNeighborhood: "El Nogal",
         addressCity: "Bogotá",
-        rawText: "VENDO APARTAMENTO EL NOGAL 130M2 3 HABITACIONES 3 BAÑOS 2 GARAJES $1.615 MILLONES"
+        rawText: "VENDO APARTAMENTO EL NOGAL 125M2 3 HABITACIONES 3 BAÑOS 2 GARAJES $1.615 MILLONES"
       };
       const res1615 = explicarMatch(req1700MM, prop1615MM);
       expect(res1615.score).toBeGreaterThanOrEqual(85);
-      expect(res1615.positives.some(p => p.includes("Presupuesto óptimo (95-100%)"))).toBe(true);
+      expect(res1615.positives.some(p => p.includes("Presupuesto compatible"))).toBe(true);
 
-      // 2. Oferta de $1.550 MM (91.18% > 90% de 1.700 MM) -> Oportunidad favorable (12 pts) y match exitoso
+      // 2. Oferta de $1.550 MM (91,18 % del presupuesto) queda por debajo del piso
       const prop1550MM = {
         id: 2902,
         propertyType: "apartment",
         transactionType: "venta",
         price: 1550000000,
-        areaTotal: 130,
+        areaTotal: 125,
         bedrooms: 3,
         bathrooms: 3,
         garages: 2,
         zone: "El Nogal",
         addressNeighborhood: "El Nogal",
         addressCity: "Bogotá",
-        rawText: "VENDO APARTAMENTO EL NOGAL 130M2 3 HABITACIONES 3 BAÑOS 2 GARAJES $1.550 MILLONES"
+        rawText: "VENDO APARTAMENTO EL NOGAL 125M2 3 HABITACIONES 3 BAÑOS 2 GARAJES $1.550 MILLONES"
       };
       const res1550 = explicarMatch(req1700MM, prop1550MM);
-      expect(res1550.score).toBeGreaterThanOrEqual(85);
-      expect(res1550.positives.some(p => p.includes("Oportunidad favorable (90-95%)"))).toBe(true);
+      expect(res1550.score).toBe(0);
+      expect(res1550.blockers.some(b => b.includes("piso financiero"))).toBe(true);
 
-      // 3. Oferta de $1.500 MM (88.2% < 90% = $1.530 MM) -> Guillotina de Piso Financiero (0% Match)
+      // 3. Oferta de $1.500 MM (88,2 % del presupuesto) -> Guillotina de Piso Financiero (0% Match)
       const prop1500MM = {
         id: 2903,
         propertyType: "apartment",
         transactionType: "venta",
         price: 1500000000,
-        areaTotal: 130,
+        areaTotal: 125,
         bedrooms: 3,
         bathrooms: 3,
         garages: 2,
         zone: "El Nogal",
         addressNeighborhood: "El Nogal",
         addressCity: "Bogotá",
-        rawText: "VENDO APARTAMENTO EL NOGAL 130M2 3 HABITACIONES 3 BAÑOS 2 GARAJES $1.500 MILLONES"
+        rawText: "VENDO APARTAMENTO EL NOGAL 125M2 3 HABITACIONES 3 BAÑOS 2 GARAJES $1.500 MILLONES"
       };
       const res1500 = explicarMatch(req1700MM, prop1500MM);
       expect(res1500.score).toBe(0);
-      expect(res1500.blockers.some(b => b.includes("Guillotina de Segmento Financiero (Piso Financiero)") && b.includes("90% del presupuesto"))).toBe(true);
+      expect(res1500.blockers.some(b => b.includes("piso financiero"))).toBe(true);
 
       // 4. Oferta de $1.190 MM (70% del presupuesto, antes admitido) -> Ahora estrictamente bloqueado (0% Match)
       const prop1190MM = {
@@ -2364,21 +2364,21 @@ Adriana Rebeca Orejuela`;
         propertyType: "apartment",
         transactionType: "venta",
         price: 1190000000,
-        areaTotal: 130,
+        areaTotal: 125,
         bedrooms: 3,
         bathrooms: 3,
         garages: 2,
         zone: "El Nogal",
         addressNeighborhood: "El Nogal",
         addressCity: "Bogotá",
-        rawText: "VENDO APARTAMENTO EL NOGAL 130M2 3 HABITACIONES 3 BAÑOS 2 GARAJES $1.190 MILLONES"
+        rawText: "VENDO APARTAMENTO EL NOGAL 125M2 3 HABITACIONES 3 BAÑOS 2 GARAJES $1.190 MILLONES"
       };
       const res1190 = explicarMatch(req1700MM, prop1190MM);
       expect(res1190.score).toBe(0);
-      expect(res1190.blockers.some(b => b.includes("Guillotina de Segmento Financiero (Piso Financiero)"))).toBe(true);
+      expect(res1190.blockers.some(b => b.includes("piso financiero"))).toBe(true);
     });
 
-    it("Arriendo: Presupuesto $10.000.000 COP acepta canon de $9.5M (95%) y $9.1M (91%), pero bloquea < $9.0M (0% Match)", () => {
+    it("Arriendo: Presupuesto $10.000.000 COP acepta el canon de $9.5M y bloquea $9.1M", () => {
       const reqArriendo10M = {
         id: 1902,
         tipoInmuebleDeseado: "apartment",
@@ -2400,56 +2400,56 @@ Adriana Rebeca Orejuela`;
         propertyType: "apartment",
         transactionType: "arriendo",
         rentPrice: 9500000,
-        areaTotal: 110,
+        areaTotal: 104,
         bedrooms: 3,
         bathrooms: 2,
         garages: 2,
         zone: "Chicó Reservado",
         addressNeighborhood: "Chicó Reservado",
         addressCity: "Bogotá",
-        rawText: "ARRIENDO APTO CHICÓ RESERVADO 110M2 3 HABITACIONES 2 BAÑOS 2 GARAJES $9.500.000 INCLUIDA ADMON"
+        rawText: "ARRIENDO APTO CHICÓ RESERVADO 104M2 3 HABITACIONES 2 BAÑOS 2 GARAJES $9.500.000 INCLUIDA ADMON"
       };
       const res95M = explicarMatch(reqArriendo10M, propArriendo95M);
       expect(res95M.score).toBeGreaterThanOrEqual(85);
-      expect(res95M.positives.some(p => p.includes("Presupuesto óptimo (95-100%)"))).toBe(true);
+      expect(res95M.positives.some(p => p.includes("Presupuesto compatible"))).toBe(true);
 
-      // 2. Canon de $9.100.000 COP (91% > 90%) -> Oportunidad favorable (12 pts) y match exitoso
+      // 2. Canon de $9.100.000 COP (91 % del presupuesto) queda por debajo del piso
       const propArriendo91M = {
         id: 2906,
         propertyType: "apartment",
         transactionType: "arriendo",
         rentPrice: 9100000,
-        areaTotal: 110,
+        areaTotal: 104,
         bedrooms: 3,
         bathrooms: 2,
         garages: 2,
         zone: "Chicó Reservado",
         addressNeighborhood: "Chicó Reservado",
         addressCity: "Bogotá",
-        rawText: "ARRIENDO APTO CHICÓ RESERVADO 110M2 3 HABITACIONES 2 BAÑOS 2 GARAJES $9.100.000"
+        rawText: "ARRIENDO APTO CHICÓ RESERVADO 104M2 3 HABITACIONES 2 BAÑOS 2 GARAJES $9.100.000"
       };
       const res91M = explicarMatch(reqArriendo10M, propArriendo91M);
-      expect(res91M.score).toBeGreaterThanOrEqual(85);
-      expect(res91M.positives.some(p => p.includes("Oportunidad favorable (90-95%)"))).toBe(true);
+      expect(res91M.score).toBe(0);
+      expect(res91M.blockers.some(b => b.includes("piso financiero"))).toBe(true);
 
-      // 3. Canon de $8.500.000 COP (85% < 90% = $9.000.000) -> Guillotina de Piso Financiero (0% Match)
+      // 3. Canon de $8.500.000 COP (85 % del presupuesto) -> Guillotina de Piso Financiero (0% Match)
       const propArriendo85M = {
         id: 2907,
         propertyType: "apartment",
         transactionType: "arriendo",
         rentPrice: 8500000,
-        areaTotal: 110,
+        areaTotal: 104,
         bedrooms: 3,
         bathrooms: 2,
         garages: 2,
         zone: "Chicó Reservado",
         addressNeighborhood: "Chicó Reservado",
         addressCity: "Bogotá",
-        rawText: "ARRIENDO APTO CHICÓ RESERVADO 110M2 3 HABITACIONES 2 BAÑOS 2 GARAJES $8.500.000"
+        rawText: "ARRIENDO APTO CHICÓ RESERVADO 104M2 3 HABITACIONES 2 BAÑOS 2 GARAJES $8.500.000"
       };
       const res85M = explicarMatch(reqArriendo10M, propArriendo85M);
       expect(res85M.score).toBe(0);
-      expect(res85M.blockers.some(b => b.includes("Guillotina de Segmento Financiero (Piso Financiero)") && b.includes("90% del canon"))).toBe(true);
+      expect(res85M.blockers.some(b => b.includes("piso financiero"))).toBe(true);
     });
   });
 
@@ -2496,11 +2496,11 @@ Adriana Rebeca Orejuela`;
         propertyType: "apartment",
         transactionType: "venta",
         price: "995000000",
-        areaTotal: "95",
+        areaTotal: "94",
         bedrooms: 3,
         bathrooms: 2,
         zone: "Santa Bárbara",
-        rawText: "Vendo lindo apartamento en Santa Bárbara $995 MM 95m2 3 alcobas 2 baños parqueadero.",
+        rawText: "Vendo lindo apartamento en Santa Bárbara $995 MM 94m2 3 alcobas 2 baños parqueadero.",
         amenities: {}
       };
 
@@ -3954,7 +3954,7 @@ Aliados Inmobiliarios COMPRA CASA EXTERNA Norte y  Oeste hasta $700.000.000`;
                 createdAt: new Date(),
                 security247: true,
                 zone: "San Patricio",
-                rawText: "Vendo hermoso apartamento en San Patricio 165 m2 3 alcobas 3 baños 2 parqueaderos remodelado vigilancia 24/7 porteria permanente $980.000.000 excelente ubicación Carlos Bróker 573101234567",
+                rawText: "Vendo hermoso apartamento en San Patricio 165 m2 3 alcobas 3 baños 2 parqueaderos remodelado con depósito, vigilancia 24/7 portería permanente $980.000.000 excelente ubicación Carlos Bróker 573101234567",
                 nombreUsuarioWhatsapp: "Carlos Bróker",
                 telefonoContacto: "573101234567"
               }
@@ -8344,14 +8344,14 @@ Ana Morales Castillo
       transactionType: "venta",
       price: 880_000_000,
       rentPrice: null,
-      area: 90,
+      area: 83,
       bedrooms: 2,
       bathrooms: 2,
       garages: 1,
       city: "Bogotá",
       neighborhood: "Chicó",
       status: "active",
-      rawText: "Vendo apartamento en Chicó, Bogotá. 90 m2, 2 alcobas, 2 baños, 1 garaje. Precio $880 millones."
+      rawText: "Vendo apartamento en Chicó, Bogotá. 83 m2, 2 alcobas, 2 baños, 1 garaje. Precio $880 millones."
     };
 
     it("1. Si la demanda pide 2 habitaciones y la oferta tiene 3 (antiguo confort +1) -> GUILLOTINA 0% (Match Inviable)", () => {
@@ -9467,8 +9467,8 @@ Ana Morales Castillo
       expect(dia8).toBeDefined();
       expect(dia8?.topicTitle).toContain("MATCH (85%-100%)");
       expect(dia8?.captionText).toContain("85% al 100%");
-      expect(dia8?.captionText).toContain("👍 Inmueble en venta");
-      expect(dia8?.captionText).toContain("📝 Búsqueda para comprar");
+      expect(dia8?.captionText).toContain("🏷️ Inmueble en venta");
+      expect(dia8?.captionText).toContain("🔎 Búsqueda para comprar");
       expect(dia8?.captionText).toContain("pereza ponerte a organizar");
       expect(dia8?.captionText).toContain("+57 319 291 9978");
     });
@@ -14608,14 +14608,14 @@ A: BANCO DE BOGOTA
         addressCity: "Medellín",
         zone: "El Poblado",
         addressNeighborhood: "El Poblado",
-        price: "850000000",
-        areaTotal: "120",
+        price: "870000000",
+        areaTotal: "114",
         bedrooms: 3,
         bathrooms: 3,
         garages: 2,
         stratum: 6,
         origenTipo: "web_admin_unified",
-        rawText: "Vendo hermoso apartamento en El Poblado, Medellín, 120 m2, 3 alcobas, 3 baños, 2 garajes, estrato 6, precio $850 millones."
+        rawText: "Vendo hermoso apartamento en El Poblado, Medellín, 114 m2, 3 alcobas, 3 baños, 2 garajes, estrato 6, precio $870 millones."
       };
 
       const resMed = explicarMatch(reqMed, propMed);
@@ -14628,7 +14628,7 @@ A: BANCO DE BOGOTA
         id: "prop-bog-diff-city",
         addressCity: "Bogotá, D.C.",
         zone: "Usaquén",
-        rawText: "Vendo hermoso apartamento en Chicó, Bogotá, 120 m2, 3 alcobas, 3 baños, 2 garajes, precio $850 millones."
+        rawText: "Vendo hermoso apartamento en Chicó, Bogotá, 114 m2, 3 alcobas, 3 baños, 2 garajes, precio $870 millones."
       };
       const resDiffCity = explicarMatch(reqMed, propBogSameText);
       expect(resDiffCity.score).toBe(0);
@@ -14670,13 +14670,13 @@ A: BANCO DE BOGOTA
         addressCity: "Bogotá, D.C.",
         zone: "Kennedy",
         addressNeighborhood: "Castilla",
-        price: "520000000",
-        areaTotal: "118",
+        price: "530000000",
+        areaTotal: "115",
         bedrooms: 3,
         bathrooms: 2,
         garages: 1,
         stratum: 3,
-        rawText: "Vendo casa en Castilla, localidad de Kennedy, Bogotá, 118 m2, 3 habitaciones, 2 baños, 1 garaje, estrato 3, $520 millones."
+        rawText: "Vendo casa en Castilla, localidad de Kennedy, Bogotá, 115 m2, 3 habitaciones, 2 baños, 1 garaje, estrato 3, $530 millones."
       };
       const resKennedy = explicarMatch(reqKennedy, propKennedy);
       expect(resKennedy.score).toBeGreaterThanOrEqual(85);
@@ -14725,9 +14725,9 @@ A: BANCO DE BOGOTA
         addressCity: "Rionegro",
         zone: "Llanogrande",
         addressNeighborhood: "Llanogrande",
-        price: "1850000000",
+        price: "1870000000",
         areaTotal: "10500",
-        rawText: "Vendo lote plano en Llanogrande, Rionegro, Antioquia de 10500 m2 con servicios públicos, precio $1.850 millones."
+        rawText: "Vendo lote plano en Llanogrande, Rionegro, Antioquia de 10500 m2 con servicios públicos, precio $1.940 millones."
       };
       const resLote = explicarMatch(reqLote, propLote);
       expect(resLote.score).toBeGreaterThanOrEqual(85);
@@ -14753,11 +14753,11 @@ A: BANCO DE BOGOTA
         addressCity: "Cali",
         zone: "Tequendama",
         addressNeighborhood: "Tequendama",
-        rentPrice: "4200000",
-        areaTotal: "50",
+        rentPrice: "4300000",
+        areaTotal: "47",
         bathrooms: 1,
         garages: 1,
-        rawText: "Arriendo consultorio odontológico/médico en Tequendama, Cali, 50 m2, 1 baño, 1 garaje, canon $4.2 millones."
+        rawText: "Arriendo consultorio odontológico/médico en Tequendama, Cali, 47 m2, 1 baño, 1 garaje, canon $4.3 millones."
       };
       const resCons = explicarMatch(reqConsultorio, propConsultorio);
       expect(resCons.score).toBeGreaterThanOrEqual(85);
@@ -15255,8 +15255,8 @@ A: BANCO DE BOGOTA
           id: 9101,
           propertyType: "farm",
           transactionType: "venta_permuta",
-          price: "1500000000",
-          areaTotal: "6400",
+          price: "1540000000",
+          areaTotal: "5200",
           bedrooms: 4,
           bathrooms: 4,
           garages: 4,
@@ -15324,8 +15324,8 @@ A: BANCO DE BOGOTA
           id: 9102,
           propertyType: "cabin",
           transactionType: "venta",
-          price: "420000000",
-          areaTotal: "350",
+          price: "435000000",
+          areaTotal: "312",
           bedrooms: 2,
           bathrooms: 2,
           garages: 1,
@@ -15359,8 +15359,8 @@ A: BANCO DE BOGOTA
       const fs = await import("fs");
       const phSrc = fs.readFileSync("server/_core/jania/handlers/propertiesHandler.ts", "utf-8");
       expect(phSrc).not.toContain("status: 'incompleto'");
-      expect(phSrc).toContain("status: 'expired'");
-      expect(phSrc).toContain("calificacion: 'incompleto'");
+      expect(phSrc).toContain('status: completeness.isIncomplete ? "expired"');
+      expect(phSrc).toContain('calificacion: completeness.isIncomplete ? "incompleto"');
       expect(phSrc).toContain("(saved as any).calificacion === 'incompleto'");
     });
 

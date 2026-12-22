@@ -4,9 +4,40 @@ on:
   push:
     branches:
       - main
+  pull_request:
+    branches:
+      - main
 
 jobs:
+  verify-matching:
+    name: Verificar reglas de cotejo y reacciones
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - name: Regresiones de cotejo, captura y Baileys
+        env:
+          NODE_ENV: test
+        run: >-
+          pnpm exec vitest run
+          server/__tests__/requiredMatchFeatures.test.ts
+          server/__tests__/listingEvidenceAndMatch.test.ts
+          server/__tests__/multiLocalityAndCoreSixGuillotineV34_93.test.ts
+          server/__tests__/parkingBudgetGroup1PrivacyAndRlsV34_91.test.ts
+          server/__tests__/officialOnlyReactionsAndStickersV34_78.test.ts
+          server/__tests__/group1PublishingGuide.test.ts
+
   deploy:
+    if: github.event_name == 'push'
+    needs: verify-matching
     name: Continuous Deployment to Contabo VPS
     runs-on: ubuntu-latest
 

@@ -438,7 +438,7 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
         id: 101,
         agentId: 202,
         origenTipo: "web_portal_user",
-        name: "Apartamento Cedritos Contacto 573109998877",
+        name: "Apartamento Cedritos Contacto 573109998861",
         description: "Escribir a contacto-secreto@ficticio.co",
         propertyType: "apartment",
         transactionType: "venta",
@@ -448,14 +448,14 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
         addressNeighborhood: "Cedritos",
         price: "480000000",
         rentPrice: null,
-        areaTotal: "85",
+        areaTotal: "83",
         bedrooms: 3,
         bathrooms: 2,
         garages: 1,
         available: true,
-        idUsuarioWhatsapp: "573109998877",
+        idUsuarioWhatsapp: "573109998861",
         nombreUsuarioWhatsapp: "Captador Secreto",
-        rawText: "Vendo apto en Cedritos 85 m2 3 hab 2 baños $480M tel 573109998877",
+        rawText: "Vendo apto en Cedritos 83 m2 3 hab 2 baños, 1 garaje, balcón, cocina integral $480M tel 573109998861",
         createdAt: new Date(),
         fechaUltimaPublicacion: new Date(),
       },
@@ -495,7 +495,7 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
           lista: ["Info con 573112223344", "Piso alto con balcón"],
           privateFlyerUrls: ["https://ejemplo.co/flyer-secreto.jpg"],
         },
-        rawText: "Busco apto Cedritos contacto-secreto@ficticio.co tel +57 310 999 8877 lid 167108705018103",
+        rawText: "Busco apto en Cedritos Bogotá. 80 m², 3 alcobas, 2 baños y 1 garaje. Presupuesto $500M. contacto-secreto@ficticio.co tel +57 310 999 8877 lid 167108705018103",
         calificacion: "oro",
         status: "active",
         publishToReqStore: true,
@@ -1080,15 +1080,15 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
       addressLocality: "Usaquén",
       addressNeighborhood: "Cedritos",
       presupuestoMin: "0",
-      presupuestoMax: "520000000",
-      areaMin: "85",
+      presupuestoMax: "500000000",
+      areaMin: "90",
       habitacionesMin: 3,
       banosMin: 2,
       parqueaderosMin: 1,
       status: "active",
       idUsuarioWhatsapp: "573134445566",
       nombreUsuarioWhatsapp: "Buscador Contraparte",
-      rawText: "Busco apartamento en compra en Cedritos Bogotá 85 m2 3 alcobas 2 baños 1 garaje hasta $520 millones",
+      rawText: "Busco apartamento en compra en Cedritos Bogotá 90 m2 3 alcobas 2 baños 1 garaje hasta $500 millones",
       createdAt: new Date(),
       fechaUltimaPublicacion: new Date(),
     };
@@ -1270,8 +1270,8 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
     memDbState.requirements = [];
     vi.spyOn(heuristicsModule, "scrapeUrlWithBypass").mockResolvedValue("");
 
-    const publish = (listingId: string, price: string, area: number) => processWhatsAppMessage(
-      `Vendo casa en Yerbabuena, Sopó.\nPrecio de venta: $${price}\n${area} M2\n4 Alcobas\n6 Baños\n3 Garajes\nhttps://info.wasi.co/casa-venta-yerbabuena-sopo/${listingId}?shared=whatsapp`,
+    const publish = (listingId: string, price: string, area: number, extras: string = "6 Baños\n3 Garajes") => processWhatsAppMessage(
+      `Vendo casa en Yerbabuena, Sopó.\nPrecio de venta: $${price}\n${area} M2\n4 Alcobas\n${extras}\nhttps://info.wasi.co/casa-venta-yerbabuena-sopo/${listingId}?shared=whatsapp`,
       "573000000013@s.whatsapp.net",
       "Captador ficticio",
       false,
@@ -1287,7 +1287,7 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
 
     const first = await publish("90002011", "3.800.000.000", 2000);
     const second = await publish("90002012", "2.500.000.000", 2055);
-    const repeated = await publish("90002011", "3.750.000.000", 2000);
+    const repeated = await publish("90002011", "3.750.000.000", 1950, "5 Baños");
     await new Promise<void>(resolve => setImmediate(resolve));
 
     expect(first.savedId).toBeDefined();
@@ -1296,7 +1296,7 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
     expect(repeated.savedId).toBe(first.savedId);
     expect(memDbState.properties).toHaveLength(2);
     expect(memDbState.properties).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: first.savedId, canonicalExternalId: "WASI:90002011", price: "3750000000", republicacionesCount: 1 }),
+      expect.objectContaining({ id: first.savedId, canonicalExternalId: "WASI:90002011", price: "3750000000", areaTotal: "1950", bathrooms: 5, garages: null, republicacionesCount: 1 }),
       expect.objectContaining({ id: second.savedId, canonicalExternalId: "WASI:90002012", price: "2500000000", republicacionesCount: 0 }),
     ]));
   });
@@ -1425,6 +1425,39 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
     expect(emptyResult.savedId).toBeUndefined();
     expect(memDbState.properties).toHaveLength(1);
     expect(memDbState.requirements).toHaveLength(0);
+  });
+
+  it("reemplaza el requerimiento con el documento actualizado del mismo asesor", async () => {
+    memDbState.properties = [];
+    memDbState.requirements = [];
+    const url = "/test/requerimiento-vigente.pdf";
+    vi.spyOn(storageModule, "storagePut").mockResolvedValue({ key: "test/requerimiento-vigente.pdf", url });
+    const llm = vi.spyOn(llmModule, "invokeLLM");
+    const publish = (budget: number, area: number, extras = "") => {
+      const rawText = `Busco apartamento para compra en Cedritos Bogotá. Presupuesto: $${budget.toLocaleString("es-CO")}. Mínimo ${area} m². 3 alcobas. ${extras}`;
+      llm.mockResolvedValueOnce({ choices: [{ message: { content: JSON.stringify({
+        classification: "REQUERIMIENTO", response: "", documentVerbatimText: rawText,
+        extractedData: {
+          propertyType: "apartment", transactionType: "venta", city: "Bogotá", zone: "Cedritos",
+          presupuestoMax: budget, area, bedrooms: 3, ...(extras ? { bathrooms: 3 } : {}),
+        },
+      }) } }] } as any);
+      return processWhatsAppMessage(
+        "", "573000000054@s.whatsapp.net", "Colega ficticio", true, [], undefined, undefined,
+        true, "JVBERi0xLjQ=", "application/pdf", "120363000000004200@g.us", "Grupo externo ficticio",
+      );
+    };
+
+    const first = await publish(580_000_000, 92, "3 baños. Ascensor indispensable.");
+    const updated = await publish(620_000_000, 97);
+    expect(first.savedId).toBeDefined();
+    expect(updated.savedId).toBe(first.savedId);
+    expect(memDbState.requirements).toHaveLength(1);
+    expect(memDbState.requirements[0]).toMatchObject({
+      id: first.savedId, presupuestoMax: "620000000", areaMin: "97", banosMin: null,
+      rawText: expect.stringContaining("Mínimo 97 m²"), republicacionesCount: 1,
+    });
+    expect(memDbState.requirements[0].rawText).not.toContain("Ascensor");
   });
 
   it("pide un solo dato de un PDF parcial y retoma la revisión en la conversación web", async () => {
@@ -1779,6 +1812,7 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
         agentId: 901,
         name: "Apartamento Grupo Privado Chicó",
         description: "Captado de grupo externo Tel 573119991101",
+        rawText: "Vendo apartamento en Chicó Bogotá. Área 92 m², 3 alcobas, 2 baños, 1 garaje. Precio: $620 millones.",
         propertyType: "apartment",
         transactionType: "venta",
         city: "Bogotá, D.C.",
@@ -1933,12 +1967,13 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
         id: 9202,
         userId: 900,
         name: "Demanda Directa VECY Chicó",
+        rawText: "Busco compra de apartamento en Chicó Bogotá. Presupuesto: $650 millones. Área mínima 90 m². 3 alcobas.",
         tipoInmuebleDeseado: "apartment",
         tipoNegocioDeseado: "venta",
         ciudadDeseada: "Bogotá, D.C.",
         zonaDeseada: "Chicó",
         presupuestoMax: "650000000",
-        areaMin: "85",
+        areaMin: "90",
         habitacionesMin: 3,
         status: "active",
         publishToReqStore: true,
@@ -2112,6 +2147,14 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
     expect(janiaWithMatch.reply).not.toContain("Apartamento");
     expect(janiaWithMatch.reply).not.toContain("PROP-");
     expect(janiaWithMatch.reply).not.toContain("REQ-");
+
+    const currentOffer = memDbState.properties.find(property => property.id === 9101)!;
+    currentOffer.rawText = currentOffer.rawText.replace("$620 millones", "$660 millones");
+    currentOffer.updatedAt = new Date(now.getTime() + 1);
+    const { vrifEvents } = await import("../_core/events");
+    vrifEvents.emit("listing:updated");
+    const matchesAfterRepublication = await adminCaller.janIA.getAllMatches();
+    expect(matchesAfterRepublication.some(match => match.id === 9301)).toBe(false);
 
     // Y si NO hay coincidencias, lo informa claramente sin fabricar códigos PROP-/REQ- ni #M...
     memDbState.propertyMatches = [];

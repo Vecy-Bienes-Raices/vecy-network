@@ -20,7 +20,12 @@ import {
   parseSecurityType,
   demands24hSecurity,
   checkFinancialSegmentCoherence,
-  parseOutdoorAreas,
+  checkMatchArea,
+  getMatchAreaBounds,
+  getOfferedMatchArea,
+  getMatchRentTotal,
+  readPublishedMatchPrice,
+  readPublishedBaths,
   parseAdminFee,
   parseArea,
   hasConditionalParking,
@@ -30,6 +35,7 @@ import {
   extractPureBarrio,
   extractBuildingOrComplex
 } from "../../shared/colombianRealEstateParser";
+import { checkRequiredFeatures, readMatchStrata } from "../../shared/matchRequiredFeatures";
 import { detectSameBrokerOrAgencySelfMatch } from "../../shared/antiSelfMatch";
 
 /**
@@ -306,9 +312,9 @@ export function calculateCvpVector15DMatch(requirement: any, property: any): { c
   vReq[13] = (reqText.includes("silencioso") || reqText.includes("tranquilo")) ? 1 : 0;
   vProp[13] = (!propText.includes("ruidoso") && !propText.includes("via principal")) ? 1 : 0;
 
-  // 15. Coherencia Financiera (Piso y Techo de Presupuesto Doctrina v31.107 del 90 al 95%)
+  // 15. Coherencia financiera según el corredor del presupuesto.
   vReq[14] = 1;
-  vProp[14] = (reqMax > 0 && propPrice > 0 && propPrice >= reqMax * 0.90 && propPrice <= reqMax) ? 1 : 0.8;
+  vProp[14] = (reqMax > 0 && propPrice > 0 && checkFinancialSegmentCoherence({ budgetMax: reqMax, offeredPrice: propPrice }).isCompatible) ? 1 : 0.8;
 
   // Distancia Euclídea de CVP
   let sumSq = 0;
@@ -1190,6 +1196,13 @@ export function matchesGeography(
 
 import { vrifEvents } from "./events";
 
+export const MATCH_POLICY_VERSION = "VRIF-2.0-95-hard-features";
+
+export function matchListingRevision(listing: { updatedAt?: Date | string | null; fechaUltimaPublicacion?: Date | string | null; createdAt?: Date | string | null }): number {
+  return Math.max(0, ...[listing.updatedAt, listing.fechaUltimaPublicacion, listing.createdAt]
+    .map(value => value ? new Date(value).getTime() || 0 : 0));
+}
+
 export interface MatchExplanation {
   score: number;
   blockers: string[];
@@ -1199,6 +1212,8 @@ export interface MatchExplanation {
   generatedAt: string;
   engineVersion: string; // VRIF Engine Version (e.g. VRIF-2.0)
   ipc?: MatchIpc;
+  offerRevision?: number;
+  demandRevision?: number;
   isStrictCompliant?: boolean;
   missingFields?: string[];
   reviewQuestion?: { side: "offer" | "demand"; question: string };
@@ -1313,7 +1328,7 @@ function buildExplanationResult(
     negatives,
     confidence: 1.0,
     generatedAt: new Date().toISOString(),
-    engineVersion: "VRIF-2.0",
+    engineVersion: MATCH_POLICY_VERSION,
     isStrictCompliant,
     missingFields,
     ...(reviewQuestion ? { reviewQuestion } : {}),
@@ -1854,28 +1869,16 @@ export function explicarMatch(
     }
   }
   const isReqOpenBudget = /(?:ppto|presupuesto|canon|precio|valor)\s*(?:es\s*)?:?\s*(?:abierto|sin\s*l[ií]mite|ilimitado|negociable\s*sin\s*tope)\b/i.test(reqTextLow);
+  budgetMaxCheck = readPublishedMatchPrice(reqRawString, "budget") ?? budgetMaxCheck;
   const hasReqBudget = budgetMaxCheck > 0 || isReqOpenBudget;
 
   if (isReqOpenBudget) {
     positives.push("💰 Presupuesto Abierto en la Demanda: 100% de Cumplimiento Financiero / Sin Restricción de Presupuesto.");
   }
 
-  // 3. Área Total Demanda (soporta m², hectáreas y fanegadas hasta 5.000 ha)
-  let reqAreaCheck = parseFloat(String(requirement.areaMin || requirement.areaMinimaM2 || "0"));
-  if (reqAreaCheck <= 0) {
-    const parsedReqA = parseArea(reqRawString);
-    if (parsedReqA && parsedReqA > 0) {
-      reqAreaCheck = parsedReqA;
-    } else {
-      const mRA = reqTextLow.match(/(?:mínimo|min|de|área)?\s*([\d.,]+)\s*(?:m2|mts|m²|metros)/i);
-      if (mRA) {
-        let valRA = parseFloat(mRA[1].replace(/\./g, "").replace(",", "."));
-        if (!isNaN(valRA) && valRA > 10 && valRA < 50_000_000) reqAreaCheck = valRA;
-      }
-    }
-  }
-  const hasReqArea = reqAreaCheck > 0;
-  const reqAreaFlexible = !hasReqArea && /(?<!\p{L})(?:[aá]rea|metraje)\s+(?:flexible|sin\s+m[ií]nimo|indiferente)\b/iu.test(reqTextLow);
+  const reqArea = getMatchAreaBounds(reqRawString, Number(requirement.areaMin || requirement.areaMinimaM2));
+  const hasReqArea = reqArea.min > 0 || reqArea.max > 0;
+  const reqAreaFlexible = !hasReqArea && /(?<!\p{L})(?:[aá]rea|metraje)\s*:?[ \t]*(?:flexible|sin\s+m[ií]nimo|indiferente)\b/iu.test(reqTextLow);
 
   // 4. Habitaciones Demanda
   let reqBedsCheck = requirement.habitacionesMin ? Number(requirement.habitacionesMin) : 0;
@@ -2220,12 +2223,7 @@ export function explicarMatch(
   // Sanidad Predial de Precios y Presupuestos:
   let isReqRent = (requirement.tipoNegocioDeseado || requirement.transactionType || "").toLowerCase().includes("arriendo");
 
-  let reqAreaMin = parseFloat(String(requirement.areaMin || requirement.areaMinimaM2 || "0"));
-  if (reqAreaMin <= 0 && requirement.rawText) {
-    const parsedReqAreaFallback = parseArea(requirement.rawText);
-    if (parsedReqAreaFallback && parsedReqAreaFallback > 0) reqAreaMin = parsedReqAreaFallback;
-  }
-  let reqAreaMax = 0;
+  const reqAreaMin = reqArea.min;
   let pBedrooms = property.bedrooms != null ? Number(property.bedrooms) : -1;
   let reqBedrooms = requirement.habitacionesMin != null ? Number(requirement.habitacionesMin) : -1;
   let reqBedroomsMax = requirement.habitacionesMax != null ? Number(requirement.habitacionesMax) : -1;
@@ -2239,12 +2237,6 @@ export function explicarMatch(
       if (fbReq.presupuestoMax >= 300_000) {
         budgetMax = fbReq.presupuestoMax;
       }
-    }
-    if (reqAreaMin <= 0 && fbReq.areaMin) {
-      reqAreaMin = fbReq.areaMin;
-    }
-    if (fbReq.areaMax) {
-      reqAreaMax = fbReq.areaMax;
     }
     if (reqBedrooms <= 0 && fbReq.bedroomsMin) {
       reqBedrooms = fbReq.bedroomsMin;
@@ -2260,14 +2252,10 @@ export function explicarMatch(
     }
   }
 
-  let propArea = parseFloat(String(property.areaTotal || property.area || "0"));
-  if (propArea <= 0 && (property.rawText || property.description)) {
-    const parsedPropAreaFallback = parseArea(property.rawText || property.description);
-    if (parsedPropAreaFallback && parsedPropAreaFallback > 0) propArea = parsedPropAreaFallback;
-  }
-  if (fbProp.price || fbProp.area || fbProp.bedrooms || fbProp.bathrooms || fbProp.garages) {
-    if (price <= 0 && fbProp.price) price = fbProp.price;
-    if (propArea <= 0 && fbProp.area) propArea = fbProp.area;
+  const propArea = getOfferedMatchArea(propRawString, Number(property.areaTotal || property.area));
+  price = readPublishedMatchPrice(propRawString, "sale") ?? (price || fbProp.price || 0);
+  budgetMax = readPublishedMatchPrice(reqRawString, "budget") ?? budgetMax;
+  if (fbProp.bedrooms || fbProp.bathrooms || fbProp.garages) {
     if (pBedrooms <= 0 && fbProp.bedrooms) pBedrooms = fbProp.bedrooms;
     if (pBathrooms <= 0 && fbProp.bathrooms) pBathrooms = fbProp.bathrooms;
     if (pGarages <= 0 && fbProp.garages) pGarages = fbProp.garages;
@@ -2284,44 +2272,12 @@ export function explicarMatch(
     }
   }
 
-  const pAdminFee = property.adminFee != null ? parseFloat(String(property.adminFee)) : -1;
+  const propAdmin = parseAdminFee(propRawString);
+  const pAdminFee = propAdmin.fee ?? (property.adminFee != null ? Number(property.adminFee) || 0 : -1);
   const reqAdminMax = requirement.adminFeeMax != null ? parseFloat(String(requirement.adminFeeMax)) : -1;
 
-  const pEstrato = property.stratum != null && !isNaN(Number(property.stratum)) && Number(property.stratum) > 0 ? Number(property.stratum) :
-    property.estrato != null && !isNaN(Number(property.estrato)) && Number(property.estrato) > 0 ? Number(property.estrato) : -1;
-
-  let reqEstratoList: number[] = [];
-  if (Array.isArray(requirement.estratoDeseado)) {
-    reqEstratoList = requirement.estratoDeseado.map((e: any) => Number(e)).filter((e: number) => !isNaN(e) && e >= 1 && e <= 6);
-  } else if (typeof requirement.estratoDeseado === "string") {
-    try {
-      const parsed = JSON.parse(requirement.estratoDeseado);
-      if (Array.isArray(parsed)) {
-        reqEstratoList = parsed.map((e: any) => Number(e)).filter((e: number) => !isNaN(e) && e >= 1 && e <= 6);
-      } else if (!isNaN(Number(parsed)) && Number(parsed) >= 1 && Number(parsed) <= 6) {
-        reqEstratoList = [Number(parsed)];
-      }
-    } catch {
-      const m = requirement.estratoDeseado.match(/\d+/g);
-      if (m) {
-        reqEstratoList = m.map((e: string) => Number(e)).filter((e: number) => e >= 1 && e <= 6);
-      }
-    }
-  } else if (typeof requirement.estratoDeseado === "number" && requirement.estratoDeseado >= 1 && requirement.estratoDeseado <= 6) {
-    reqEstratoList = [requirement.estratoDeseado];
-  }
-
-  // Fallback a texto si estratoDeseado está vacío pero el texto del requerimiento exigió estrato
-  if (reqEstratoList.length === 0 && requirement.rawText) {
-    const rawReqStratum = requirement.rawText.match(/(?:estrato|estr\.?|e\s*[1-6]\b)\s*:?\s*([1-6]|uno|dos|tres|cuatro|cinco|seis)\b/i);
-    if (rawReqStratum) {
-      const sMap: Record<string, number> = { "uno": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6 };
-      const parsedVal = sMap[rawReqStratum[1].toLowerCase()] || Number(rawReqStratum[1]);
-      if (parsedVal >= 1 && parsedVal <= 6) {
-        reqEstratoList.push(parsedVal);
-      }
-    }
-  }
+  const pEstrato = readMatchStrata(propRawString, property.stratum ?? property.estrato ?? property.amenities?.estrato)[0] ?? -1;
+  const reqEstratoList = readMatchStrata(reqRawString, requirement.estratoDeseado);
   const reqEstrato = reqEstratoList.length > 0 ? reqEstratoList[0] : -1;
 
   const reqType = (requirement.tipoInmuebleDeseado || requirement.propertyType || "").toLowerCase().trim();
@@ -2823,150 +2779,14 @@ export function explicarMatch(
   positives.push(`Ubicación compatible en zona: ${rawPropBarrio || ""}`);
 
   // ── FILTRO DURO 5: Estrato Socioeconómico (Regla Doctrinal: Dato en duro si el cliente lo exige) ──
-  if (reqEstratoList.length > 0 && pEstrato >= 1 && !reqEstratoList.includes(pEstrato)) {
-    blockers.push(`⛔ Estrato Incompatible (Dato en Duro Exigido): Requerimiento exige estrato ${reqEstratoList.join(' o ')}, pero la oferta es estrato ${pEstrato}. MATCH IMPOSIBLE (0%).`);
-    return buildExplanationResult(0, blockers, positives, negatives);
-  }
-  if (reqEstratoList.length > 0 && pEstrato >= 1 && reqEstratoList.includes(pEstrato)) {
-    positives.push(`✅ Estrato compatible (${pEstrato})`);
-  }
-
-  // ── FILTRO DURO 6: Área (REGLA DOCTRINAL v27.4: Mínimo exigido con Tolerancia 0% e Inmueble dentro de Rango) ──
-  if (reqAreaMin > 0) {
-    if (propArea > 0) {
-      if (propArea < reqAreaMin) {
-        blockers.push(`Guillotina de Área Estricta (Tolerancia 0%): Área ofrecida (${propArea} m²) es inferior al mínimo exigido (${reqAreaMin} m²). Match inviable (0%).`);
-        return buildExplanationResult(0, blockers, positives, negatives);
-      }
-      if (reqAreaMax > 0 && propArea > reqAreaMax * 1.35) {
-        blockers.push(`Guillotina de Área Estricta: Área ofrecida (${propArea} m²) excede desproporcionadamente (+35%) el rango máximo buscado (${reqAreaMax} m²). Match inviable (0%).`);
-        return buildExplanationResult(0, blockers, positives, negatives);
-      }
-      positives.push(`✅ Área de ${propArea} m² cumple plenamente el requerimiento mínimo (${reqAreaMin} m²)`);
-    } else {
-      blockers.push(`No se puede verificar el área requerida (${reqAreaMin} m²) por falta de información en la oferta.`);
-      return buildExplanationResult(0, blockers, positives, negatives);
+  if (reqEstratoList.length > 0) {
+    if (!reqEstratoList.includes(pEstrato)) {
+      blockers.push(`Estrato incompatible: la demanda exige ${reqEstratoList.join(" o ")} y la oferta ${pEstrato > 0 ? `indica ${pEstrato}` : "carece de estrato confirmado"}.`);
+      return buildExplanationResult(0, blockers, positives, negatives, false, [],
+        pEstrato > 0 ? undefined : { side: "offer", question: "¿Qué estrato tiene el inmueble?" });
     }
+    positives.push(`Estrato compatible (${pEstrato})`);
   }
-
-
-  // ── FILTRO DURO 7: Presupuesto (REGLA DOCTRINAL: Máximo 1% por debajo o igual, si sobrepasa = 0%) ──
-  if (isReqOpenBudget) {
-    positives.push(`✅ Presupuesto Abierto en la Demanda: 100% de Cumplimiento Financiero con el valor comercial ofertado.`);
-  } else if (budgetMax > 0) {
-    const isReqRent = reqBiz.includes("arriendo");
-
-    if (isReqRent) {
-      let propRent = property.rentPrice ? parseFloat(String(property.rentPrice)) : 0;
-      if (propRent <= 0 && property.rawText) {
-        const rawP = property.rawText.toLowerCase();
-        const matchRentP = rawP.match(/(?:arriendo|canon|renta)\s*:?\s*\$?([\d.]+)\s*(millones|millón|m|M)?/i);
-        if (matchRentP) {
-          let valP = parseFloat(matchRentP[1].replace(/\./g, ""));
-          if (!isNaN(valP)) {
-            if (valP < 1000) valP *= 1000000;
-            propRent = valP;
-          }
-        }
-      }
-      if (propRent <= 0 && price > 0 && price < 100000000) {
-        // En arriendo, solo asumir price como canon si no es idéntico a la cuota de administración
-        if (pAdminFee <= 0 || Math.abs(price - pAdminFee) > 100) {
-          propRent = price;
-        }
-      }
-
-      const isPropAdminIncluded = (property.rawText || "").toLowerCase().includes("incluida la administraci") ||
-                                  (property.rawText || "").toLowerCase().includes("incluida administraci") ||
-                                  (property.rawText || "").toLowerCase().includes("admon incluida") ||
-                                  (property.rawText || "").toLowerCase().includes("administracion incluida") ||
-                                  (property.rawText || "").toLowerCase().includes("con admon") ||
-                                  (property.rawText || "").toLowerCase().includes("con administración");
-      const adminVal = (!isPropAdminIncluded && pAdminFee > 0) ? pAdminFee : 0;
-      const totalRent = propRent + adminVal;
-
-      if (propRent <= 0) {
-        blockers.push(`Guillotina Financiera (Tolerancia Cero): La oferta no especifica canon de arriendo comercial válido (N/E) para contrastar con el presupuesto máximo de $${budgetMax.toLocaleString()}. Match inviable (0%).`);
-        return buildExplanationResult(0, blockers, positives, negatives);
-      }
-
-      const budgetMin = requirement.presupuestoMin ? parseFloat(String(requirement.presupuestoMin)) : 0;
-
-      if (totalRent > budgetMax) {
-        blockers.push(`Guillotina Financiera (Tolerancia Cero): Canon de arriendo total ($${totalRent.toLocaleString()}) supera el presupuesto máximo de $${budgetMax.toLocaleString()}`);
-        return buildExplanationResult(0, blockers, positives, negatives);
-      }
-
-      // 🛡️ REGLA DOCTRINAL v31.107 / confirmada para lanzamiento v34.92:
-      // Guillotina estricta de Piso Financiero del 90% en Arriendo para TODOS los tipos de inmueble (incluido parking).
-      const rentFloorRatio = 0.90;
-      const lowerRentLimit = budgetMin > 0 ? (budgetMin * rentFloorRatio) : (budgetMax * rentFloorRatio);
-      if (totalRent < lowerRentLimit) {
-        blockers.push(`Guillotina de Segmento Financiero (Piso Financiero): Canon de arriendo total ($${totalRent.toLocaleString()}) está por debajo del segmento solicitado (piso mínimo admisible $${lowerRentLimit.toLocaleString()} COP, ${Math.round(rentFloorRatio * 100)}% del canon). Match inviable (0%).`);
-        return buildExplanationResult(0, blockers, positives, negatives);
-      }
-
-      if (budgetMin > 0) {
-        positives.push(`✅ Presupuesto de arriendo cumple: Total $${totalRent.toLocaleString()} dentro del rango (mín $${lowerRentLimit.toLocaleString()} a máx $${budgetMax.toLocaleString()})`);
-      } else {
-        positives.push(`✅ Presupuesto de arriendo cumple: Total $${totalRent.toLocaleString()} dentro del presupuesto máximo ($${budgetMax.toLocaleString()})`);
-      }
-
-      // Chequeo de Coherencia de Segmento Financiero en Arriendo (Doctrina v31.105 / v34.91)
-      const segmentRentCheck = checkFinancialSegmentCoherence({
-        budgetMax,
-        offeredPrice: totalRent,
-        offeredArea: propArea,
-        isSale: false,
-        budgetMin,
-        propertyType: effectivePropType,
-      });
-      if (!segmentRentCheck.isCompatible) {
-        blockers.push(`Guillotina de Segmento Financiero y Metraje: ${segmentRentCheck.reason} Match Inviable (0%).`);
-        return buildExplanationResult(0, blockers, positives, negatives);
-      }
-    } else {
-      // Para Compras / Ventas:
-      const budgetMin = requirement.presupuestoMin ? parseFloat(String(requirement.presupuestoMin)) : 0;
-      const isIndividualParking = effectivePropType === "parking" || effectiveReqType === "parking";
-      const minCommercialSalePrice = isIndividualParking ? 5_000_000 : 30_000_000;
-      let salePrice = price;
-
-      if (salePrice <= 0 || salePrice < minCommercialSalePrice) {
-        blockers.push(`Guillotina Financiera (Tolerancia Cero): La oferta no especifica un precio de venta comercial válido (N/E o menor a $${Math.round(minCommercialSalePrice / 1_000_000)}M) para contrastar con el presupuesto máximo de $${budgetMax.toLocaleString()}. Match inviable (0%).`);
-        return buildExplanationResult(0, blockers, positives, negatives);
-      }
-
-      if (salePrice > budgetMax) {
-        blockers.push(`Guillotina Financiera (Tolerancia Cero): El precio de la propiedad ($${salePrice.toLocaleString()}) supera el presupuesto máximo del comprador ($${budgetMax.toLocaleString()}). Match inviable (0%).`);
-        return buildExplanationResult(0, blockers, positives, negatives);
-      }
-
-      // 🛡️ REGLA DOCTRINAL v31.107 / confirmada para lanzamiento v34.92:
-      // Guillotina estricta de Piso Financiero del 90% en Venta para TODOS los tipos de inmueble (incluido parking).
-      const saleFloorRatio = 0.90;
-      const lowerSaleLimit = budgetMin > 0 ? (budgetMin * saleFloorRatio) : (budgetMax * saleFloorRatio);
-      if (salePrice < lowerSaleLimit) {
-        blockers.push(`Guillotina de Segmento Financiero (Piso Financiero): El precio del inmueble ($${salePrice.toLocaleString()} COP) está por debajo del segmento solicitado (piso mínimo admisible $${lowerSaleLimit.toLocaleString()} COP, ${Math.round(saleFloorRatio * 100)}% del presupuesto). Match inviable (0%).`);
-        return buildExplanationResult(0, blockers, positives, negatives);
-      }
-
-      // Chequeo de Coherencia de Segmento Financiero en Venta (Doctrina v31.105 / v34.91)
-      const segmentSaleCheck = checkFinancialSegmentCoherence({
-        budgetMax,
-        offeredPrice: salePrice,
-        offeredArea: propArea,
-        isSale: true,
-        budgetMin,
-        propertyType: effectivePropType,
-      });
-      if (!segmentSaleCheck.isCompatible) {
-        blockers.push(`Guillotina de Segmento Financiero y Metraje: ${segmentSaleCheck.reason} Match Inviable (0%).`);
-        return buildExplanationResult(0, blockers, positives, negatives);
-      }
-    }
-  }
-
 
   // ── INFERENCIA DE ESPECIFICACIONES MÍNIMAS EN LA DEMANDA DESDE RAWTEXT ──
   let effectiveReqBeds = reqBedrooms;
@@ -2987,32 +2807,11 @@ export function explicarMatch(
     }
   }
 
-  let effectiveReqBaths = reqWantsBathroomPerBedroom ? Math.max(reqBathrooms, reqBedsCheck) : reqBathrooms;
-  // 🛡️ REGLA DOCTRINAL v31.104: Si la demanda exige "X baños + [el] baño social", el mínimo real es X + 1 (2 alcobas + social = 3 baños)
-  const socialBathInReq = reqTextLow.match(/(\d+|un|una|dos|tres|cuatro|cinco)\s*(?:baño|baños|bñ)\s*(?:\+|\+|y|m[aá]s|con)\s*(?:el\s*|un\s*)?baño\s*social/i);
-  if (socialBathInReq) {
-    const SPANISH_NUM_LOCAL: Record<string, number> = { "un": 1, "una": 1, "uno": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5 };
-    const bWord = socialBathInReq[1].toLowerCase();
-    const base = SPANISH_NUM_LOCAL[bWord] || parseInt(bWord, 10) || 2;
-    effectiveReqBaths = Math.max(effectiveReqBaths, base + 1);
-  } else if (effectiveReqBaths <= 0) {
-    const mW = reqTextLow.match(/(\d+(?:[\.,]\d+)?)\s*(?:o\s*más\s*)?(?:wc|baño|baños|bñ)/i)
-      || reqTextLow.match(/(\d+)\s*hab\s*con\s*baño/i);
-    if (mW) {
-      const v = parseFloat(mW[1].replace(',', '.'));
-      effectiveReqBaths = (v > 0 && v % 1 !== 0) ? Math.ceil(v) : v;
-    }
-  }
-
-  // Normalizar baños en la oferta si en el texto dice 2.5 baños (o si vino como 5 por bug previo)
-  if (property.rawText) {
-    const rawPLow = property.rawText.toLowerCase();
-    if (/2[\.,]5\s*(?:baño|baños|bñ)/i.test(rawPLow) || /2\s*(?:baños?|bñ)\s*(?:y\s*medio|y\s*medio\s*baño)/i.test(rawPLow)) {
-      pBathrooms = 3; // 2 baños completos + 1 medio baño social = 3 unidades físicas
-    } else if (pBathrooms === 5 && rawPLow.includes("2.5")) {
-      pBathrooms = 3;
-    }
-  }
+  const publishedReqBaths = readPublishedBaths(reqRawString);
+  const publishedPropBaths = readPublishedBaths(propTextToCheck);
+  const bathMinimum = publishedReqBaths?.count ?? reqBathrooms;
+  const effectiveReqBaths = reqWantsBathroomPerBedroom ? Math.max(bathMinimum, reqBedsCheck) : bathMinimum;
+  pBathrooms = publishedPropBaths?.count ?? pBathrooms;
 
   let effectiveReqGarages = reqGarages;
   if (effectiveReqGarages <= 0) {
@@ -3177,75 +2976,6 @@ export function explicarMatch(
       return buildExplanationResult(0, blockers, positives, negatives);
     } else {
       positives.push(`Depósitos ofrecidos (${propDeposits}) iguales o superiores a los exigidos (${effectiveReqDeposits}) — Cumplimiento Confort`);
-    }
-  }
-
-  // ── FILTRO DURO 10C: Balcones Mínimos (REGLA DOCTRINAL v22.4 / v32.11) ──
-  let effectiveReqBalconies = 0;
-  if (requirement.hasBalcony || reqTextLow.includes("con balcon") || reqTextLow.includes("con balcón") || reqTextLow.includes("exige balcon") || reqTextLow.includes("exige balcón") || reqTextLow.includes("balcones")) {
-    const mBal = reqTextLow.match(/(\d+)\s*(?:balcón|balcones|balcon)/i);
-    effectiveReqBalconies = mBal ? parseInt(mBal[1], 10) : 1;
-  }
-
-  const propMentionsBal = property.hasBalcony || propRawTextLower.includes("balcon") || propRawTextLower.includes("balcón") || propRawTextLower.includes("balcones");
-  const propExplicitNoBal = propRawTextLower.includes("sin balcon") || propRawTextLower.includes("sin balcón") || propRawTextLower.includes("no tiene balcon") || propRawTextLower.includes("no tiene balcón");
-  let propBalconies = 0;
-  if (propMentionsBal && !propExplicitNoBal) {
-    const mPropBal = propRawTextLower.match(/(\d+)\s*(?:balcón|balcones|balcon)/i);
-    propBalconies = mPropBal ? parseInt(mPropBal[1], 10) : (property.balconies ? Number(property.balconies) : 1);
-  }
-
-  if (effectiveReqBalconies > 0) {
-    if (propExplicitNoBal) {
-      blockers.push(`Atributo Fallido (Balcones): Oferta declara explícitamente que no tiene balcón. Match Inviable (0%).`);
-      return buildExplanationResult(0, blockers, positives, negatives);
-    } else if (!propMentionsBal) {
-      negatives.push(`Dato Pendiente: Por confirmar si la oferta cuenta con balcón.`);
-    } else if (propBalconies < effectiveReqBalconies) {
-      blockers.push(`Atributo Fallido (Balcones): Balcones ofrecidos (${propBalconies}) son inferiores a los exigidos (${effectiveReqBalconies}). Match Inviable (0%).`);
-      return buildExplanationResult(0, blockers, positives, negatives);
-    } else {
-      positives.push(`Balcones ofrecidos (${propBalconies}) iguales o superiores a los exigidos (${effectiveReqBalconies}) — Cumplimiento Confort`);
-    }
-  }
-
-  // ── FILTRO DURO 10D: Terrazas Mínimas y Metraje (REGLA DOCTRINAL v22.4 / v31.91 / v32.11) ──
-  const reqOutdoorInfo = parseOutdoorAreas(reqTextLow);
-  const propOutdoorInfo = parseOutdoorAreas(propRawTextLower);
-
-  let effectiveReqTerraces = 0;
-  if (requirement.hasTerrace || reqTextLow.includes("con terraza") || reqTextLow.includes("exige terraza") || reqOutdoorInfo.hasTerrace) {
-    effectiveReqTerraces = reqOutdoorInfo.terraceCount > 0 ? reqOutdoorInfo.terraceCount : 1;
-  }
-
-  const propMentionsTerr = property.hasTerrace || propRawTextLower.includes("terraza") || propOutdoorInfo.hasTerrace;
-  const propExplicitNoTerr = propRawTextLower.includes("sin terraza") || propRawTextLower.includes("no tiene terraza");
-  let propTerraces = 0;
-  if (propMentionsTerr && !propExplicitNoTerr) {
-    propTerraces = propOutdoorInfo.terraceCount > 0 ? propOutdoorInfo.terraceCount : (property.terraces ? Number(property.terraces) : 1);
-  }
-
-  if (effectiveReqTerraces > 0) {
-    if (propExplicitNoTerr) {
-      blockers.push(`Atributo Fallido (Terrazas): Oferta declara explícitamente que no tiene terraza. Match Inviable (0%).`);
-      return buildExplanationResult(0, blockers, positives, negatives);
-    } else if (!propMentionsTerr) {
-      negatives.push(`Dato Pendiente: Por confirmar si la oferta cuenta con terraza.`);
-    } else if (propTerraces < effectiveReqTerraces) {
-      blockers.push(`Atributo Fallido (Terrazas): Terrazas ofrecidas (${propTerraces}) son inferiores a las exigidas (${effectiveReqTerraces}). Match Inviable (0%).`);
-      return buildExplanationResult(0, blockers, positives, negatives);
-    } else {
-      // Evaluar metraje de terraza si la demanda exige un metraje mínimo
-      if (reqOutdoorInfo.terraceArea && reqOutdoorInfo.terraceArea > 0) {
-        const propTArea = propOutdoorInfo.terraceArea || Number((property.amenities as any)?.areaTerraza) || 0;
-        if (propTArea > 0 && propTArea < reqOutdoorInfo.terraceArea) {
-          blockers.push(`Atributo Fallido (Área de Terraza): El área de terraza ofertada (${propTArea} m²) es inferior a la mínima exigida (${reqOutdoorInfo.terraceArea} m²). Match Inviable (0%).`);
-          return buildExplanationResult(0, blockers, positives, negatives);
-        } else if (propTArea >= reqOutdoorInfo.terraceArea) {
-          positives.push(`Área de terraza ofertada (${propTArea} m²) cumple la exigencia demandada (≥ ${reqOutdoorInfo.terraceArea} m²)`);
-        }
-      }
-      positives.push(`Terrazas ofrecidas (${propTerraces}) iguales o superiores a las exigidas (${effectiveReqTerraces}) — Cumplimiento Confort`);
     }
   }
 
@@ -3447,22 +3177,6 @@ export function explicarMatch(
     return buildExplanationResult(0, blockers, positives, negatives);
   }
 
-  // L. Choque de Cuarto de Servicio: CBS Indispensable insatisfecho (Doctrina v31.80)
-  const reqRequiresCBSMandatory = /\b(?:cbs\s*(?:indispensable|obligatorio|si\s*o\s*si|innegociable|excluyente)|cuarto\s*(?:de\s*)?servicio\s*(?:indispensable|obligatorio|si\s*o\s*si|innegociable|excluyente)|exige\s*cbs)\b/i.test(reqRawTextLower) ||
-    (requirement as any).demandsCBSMandatory === true;
-
-  const propHasCBS = Boolean(property.caracteristicas?.cbs) ||
-    Boolean((property as any).hasServiceRoom) ||
-    Boolean(property.amenities?.cuartoBanoServicio && String(property.amenities?.cuartoBanoServicio).toLowerCase().includes("cuarto")) ||
-    /\b(?:cbs|cuarto\s*(?:de\s*)?servicio|alcoba\s*(?:de\s*)?servicio|cuarto\s*y\s*baño\s*de\s*servicio|cuarto\s*y\s*bano\s*de\s*servicio|habitaci[oó]n\s*de\s*servicio)\b/i.test(propRawTextLower);
-
-  const propOnlyServiceBath = !propHasCBS && /\b(?:baño\s*de\s*servicio|bano\s*de\s*servicio)\b/i.test(propRawTextLower);
-
-  if (reqRequiresCBSMandatory && (!propHasCBS || propOnlyServiceBath)) {
-    blockers.push("Choque de Distribución (CBS Indispensable): La demanda exige estrictamente CUARTO Y BAÑO DE SERVICIO (CBS) y la oferta no dispone de habitación de servicio" + (propOnlyServiceBath ? " (solo cuenta con baño de servicio)." : ". Match Inviable (0%)."));
-    return buildExplanationResult(0, blockers, positives, negatives);
-  }
-
   // M. Choque de Disponibilidad Temporal Incompatible (Para Ya vs Entrega Diferida / Meses Vista) (Doctrina v31.80)
   const reqDemandsImmediate = /\b(?:para\s*ya|arriendo\s*para\s*ya|inmediat[oa]|urgente|lo\s*antes\s*posible|este\s*mes|entrega\s*inmediata|disponibilidad\s*inmediata|ingreso\s*inmediato|mudanza\s*inmediata)\b/i.test(reqRawTextLower);
   const propHasDeferredAvailability = propRawTextLower.match(/\b(?:disponible\s*(?:para|a\s*partir\s*de|desde|en)?|desocupan?\s*(?:el|en)?|entrega\s*(?:para|a\s*partir\s*de|en)?)\s*(?:finales\s*de|mediados\s*de|principios\s*de)?\s*(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre|nov\.?|dic\.?|ene\.?|feb\.?|mar\.?|abr\.?|may\.?|jun\.?|jul\.?|ago\.?|sep\.?|oct\.?|\d{1,2}\s*de\s*[a-z]+)\b/i);
@@ -3586,13 +3300,6 @@ export function explicarMatch(
     positives.push(`🛋️ Distribución Espacial: Sala y comedor independientes con ambientes diferenciados`);
   }
 
-  // Auditoría de Zonas Comunes & Club House (Piscina, Gym, Zonas Verdes, Seguridad 24/7)
-  const reqWantsClubHouse = reqRawTextLower.includes("club house") || reqRawTextLower.includes("piscina") || reqRawTextLower.includes("gimnasio") || reqRawTextLower.includes("zonas verdes") || reqRawTextLower.includes("vigilancia 24");
-  const propHasClubHouse = propRawTextLower.includes("club house") || propRawTextLower.includes("piscina") || propRawTextLower.includes("gimnasio") || propRawTextLower.includes("zonas verdes") || propRawTextLower.includes("vigilancia 24") || propRawTextLower.includes("porteria 24");
-  if (reqWantsClubHouse && propHasClubHouse) {
-    positives.push(`🏊 Amenidades & Seguridad: Conjunto / Edificio con Club House, zonas húmedas/verdes y vigilancia 24/7`);
-  }
-
   // Auditoría de Entorno Urbano & Cercanías (Comercio, Hospitales, Transporte Masivo)
   const reqWantsNearTransport = reqRawTextLower.includes("transmilenio") || reqRawTextLower.includes("transporte") || reqRawTextLower.includes("centros comerciales") || reqRawTextLower.includes("hospitales") || reqRawTextLower.includes("clinicas");
   const propHasNearTransport = propRawTextLower.includes("transmilenio") || propRawTextLower.includes("estacion") || propRawTextLower.includes("centros comerciales") || propRawTextLower.includes("hospitales") || propRawTextLower.includes("clinicas") || propRawTextLower.includes("vias de acceso");
@@ -3622,6 +3329,55 @@ export function explicarMatch(
   //   Área           10 | Habitaciones 10 | Baños      4  | Parqueaderos 4
   //   Estrato         3 | Antigüedad   4  = 100 ✅
   let earnedPoints = 0;
+  const rentMatch = reqBiz.includes("arriendo");
+  const inferredRent = Number(fbProp.rentPrice) || price;
+  const rentPrice = readPublishedMatchPrice(propRawString, "rent")
+    || Number(property.rentPrice)
+    || (rentMatch && inferredRent > 0 && inferredRent < 100_000_000
+      && Math.abs(inferredRent - pAdminFee) > 100 ? inferredRent : 0);
+  const minCommercialSalePrice = effectivePropType === "parking" || effectiveReqType === "parking" ? 5_000_000 : 30_000_000;
+  const effectivePrice = rentMatch
+    ? getMatchRentTotal(rentPrice, pAdminFee, propAdmin.isIncluded)
+    : price >= minCommercialSalePrice ? price : 0;
+
+  if (!isReqOpenBudget && budgetMax > 0) {
+    if (rentMatch && !propAdmin.isIncluded && pAdminFee < 0
+      && (propAdmin.requiresInquiry || parseAdminFee(reqRawString).isIncluded)) {
+      blockers.push("Guillotina Financiera: falta la administración para verificar el canon total.");
+      return buildExplanationResult(0, blockers, positives, negatives, false, [],
+        { side: "offer", question: "¿Cuánto cuesta la administración mensual o ya está incluida en el canon?" });
+    }
+    if (rentMatch && !(rentPrice > 0)) {
+      blockers.push("Guillotina Financiera: La oferta no especifica canon de arriendo comercial válido.");
+      return buildExplanationResult(0, blockers, positives, negatives);
+    }
+    const financial = checkFinancialSegmentCoherence({ budgetMax, budgetMin, offeredPrice: effectivePrice, isSale: !rentMatch });
+    if (!financial.isCompatible) {
+      blockers.push(`Guillotina Financiera: ${financial.reason} Match inviable (0%).`);
+      return buildExplanationResult(0, blockers, positives, negatives);
+    }
+    positives.push(`Presupuesto compatible: ${rentMatch ? "canon total" : "precio"} $${effectivePrice.toLocaleString("es-CO")} dentro del corredor admisible.`);
+  }
+
+  const featureChecks = checkRequiredFeatures(requirement, property);
+  const unmetFeatures = featureChecks.filter(feature => !feature.matches);
+  if (unmetFeatures.length > 0) {
+    for (const feature of unmetFeatures) {
+      blockers.push(`${feature.label}: la demanda exige ${feature.demanded}. Oferta: ${feature.offered}.`);
+    }
+    return buildExplanationResult(0, blockers, positives, negatives, false, [],
+      { side: "offer", question: unmetFeatures[0].question });
+  }
+  for (const feature of featureChecks) positives.push(`Cumple ${feature.label}: ${feature.demanded}`);
+
+  const areaIssue = checkMatchArea(propArea, reqArea);
+  if (areaIssue) {
+    blockers.push(`Guillotina de Área Estricta: ${areaIssue} Match inviable (0%).`);
+    return buildExplanationResult(0, blockers, positives, negatives, false, [],
+      propArea > 0 ? undefined : { side: "offer", question: "¿Cuál es el área de este inmueble?" });
+  }
+  if (hasReqArea) positives.push(`Área de ${propArea} m² dentro del rango admisible.`);
+
   const totalPossible = 100;
 
   // 1. Tipo Inmueble (15 pts) — pasó filtro duro
@@ -3633,70 +3389,9 @@ export function explicarMatch(
   // 3. Ubicación (20 pts)
   earnedPoints += Math.round((geoResult.score / 25) * 20);
 
-  // 4. Presupuesto (15 pts) — bifurcado por tipo de negocio
-  const reqBizForScore = reqBiz.toLowerCase();
-  const isReqRentForScore = reqBizForScore.includes("arriendo");
-  const isReqSaleForScore = reqBizForScore.includes("venta") || reqBizForScore.includes("permuta");
-
-  const isIndividualParkingScore = effectivePropType === "parking" || effectiveReqType === "parking";
-  let effectivePrice = price;
-  if (isReqRentForScore) {
-    const rp = property.rentPrice ? parseFloat(String(property.rentPrice)) : 0;
-    if (rp > 0) effectivePrice = rp;
-    else if (price > 0 && price < 100_000_000) effectivePrice = price;
-  } else if (isReqSaleForScore) {
-    const minSaleThreshold = isIndividualParkingScore ? 5_000_000 : 30_000_000;
-    if (effectivePrice < minSaleThreshold) {
-      effectivePrice = 0; // en ventas, valores menores al mínimo comercial son cuotas de administración o N/E
-    }
-  }
-
-  if (budgetMax > 0) {
-    if (effectivePrice > 0) {
-      if (budgetMin > 0) {
-        if (effectivePrice >= budgetMin && effectivePrice <= budgetMax) {
-          earnedPoints += 15;
-          positives.push(`💰 Precio óptimo: $${effectivePrice.toLocaleString()} dentro del rango solicitado ($${budgetMin.toLocaleString()} - $${budgetMax.toLocaleString()})`);
-        } else if (effectivePrice < budgetMin && effectivePrice >= budgetMin * 0.90) {
-          earnedPoints += 12;
-          positives.push(`💰 Oportunidad: precio $${effectivePrice.toLocaleString()} ligeramente por debajo del rango ($${budgetMin.toLocaleString()})`);
-        } else if (effectivePrice <= budgetMax * 1.01) {
-          earnedPoints += 13;
-        } else {
-          negatives.push(`Precio $${effectivePrice.toLocaleString()} fuera del rango de presupuesto`);
-        }
-      } else {
-        const ratio = effectivePrice / budgetMax;
-        if (ratio >= 0.95 && ratio <= 1.0) {
-          earnedPoints += 15;
-          positives.push(`💰 Presupuesto óptimo (95-100%): precio $${effectivePrice.toLocaleString()} coincide plenamente con el segmento buscado ($${budgetMax.toLocaleString()})`);
-        } else if (ratio >= 0.90 && ratio < 0.95) {
-          earnedPoints += 12;
-          positives.push(`💰 Oportunidad favorable (90-95%): precio $${effectivePrice.toLocaleString()} (${Math.round(ratio * 100)}% del presupuesto máx $${budgetMax.toLocaleString()})`);
-        } else if (effectivePrice <= budgetMax * 1.01) {
-          earnedPoints += 13;
-        } else {
-          negatives.push(`Precio $${effectivePrice.toLocaleString()} fuera del rango de presupuesto admisible (piso 90% = $${Math.round(budgetMax * 0.90).toLocaleString()})`);
-        }
-      }
-    } else {
-      negatives.push("Presupuesto no especificado en la oferta (N/E)");
-    }
-  } else {
-    earnedPoints += 10; // sin restricción de presupuesto → crédito neutral
-  }
-
-  // 5. Área v27.4 — Mínimo Exigido con Tolerancia 0% (10 pts)
-  if (reqAreaMin > 0) {
-    if (propArea > 0) {
-      if (propArea >= reqAreaMin) earnedPoints += 10;
-    } else {
-      negatives.push("Área no especificada en la oferta (N/E)");
-    }
-  } else {
-    earnedPoints += 7; // demanda sin restricción de área → crédito neutral
-  }
-
+  // Los filtros anteriores ya validaron los límites de presupuesto y área.
+  earnedPoints += !isReqOpenBudget && budgetMax > 0 ? 15 : 10;
+  earnedPoints += hasReqArea ? 10 : 7;
 
   // 6. Habitaciones (10 pts — Guillotina Estricta v33.57)
   const targetReqBeds = effectiveReqBeds > 0 ? effectiveReqBeds : reqBedrooms;
@@ -3897,7 +3592,11 @@ export function explicarMatch(
   const reviewQuestion = !hasReqArea && !reqAreaFlexible && /\b(?:apartamento|casa|apto|bodega|oficina|lote|consultorio)\b/i.test(reqRawString)
     ? { side: "demand" as const, question: "¿El cliente exige un área mínima o puede ser flexible con el metraje?" }
     : undefined;
-  return buildExplanationResult(finalPercentage, blockers, positives, negatives, isStrictCompliant, missingFieldsList, reviewQuestion);
+  return {
+    ...buildExplanationResult(finalPercentage, blockers, positives, negatives, isStrictCompliant, missingFieldsList, reviewQuestion),
+    offerRevision: matchListingRevision(property),
+    demandRevision: matchListingRevision(requirement),
+  };
 
 }
 
@@ -3972,10 +3671,23 @@ export function evaluarMatch(requirement: any, property: any): boolean {
 }
 
 // ── Concurrencia y Debounce de Matching (v31.77) ──────────────────────────
-const activeMatchingReqs = new Set<number>();
-const activeMatchingProps = new Set<number>();
+const activeMatchingReqs = new Map<number, Promise<void>>();
+const activeMatchingProps = new Map<number, Promise<void>>();
 const lastMatchingTimeReqs = new Map<number, number>();
 const lastMatchingTimeProps = new Map<number, number>();
+
+export function invalidateListingMatchCooldown(isProperty: boolean, listingId: number) {
+  (isProperty ? lastMatchingTimeProps : lastMatchingTimeReqs).delete(listingId);
+}
+
+function startListingMatch(active: Map<number, Promise<void>>, listingId: number) {
+  let finish!: () => void;
+  active.set(listingId, new Promise<void>(resolve => { finish = resolve; }));
+  return () => {
+    active.delete(listingId);
+    finish();
+  };
+}
 
 export interface FindMatchesOptions {
   skipCounterpartGroup1Alert?: boolean;
@@ -3997,7 +3709,8 @@ async function saveCalculatedMatch(
   const persist = async (writer: Pick<typeof db, "insert" | "update">, existingId?: number) => {
     if (existingId) {
       await writer.update(propertyMatches).set({
-        matchScore: score, matchExplanation: explanation, ipc: explanation.ipc, createdAt: new Date(),
+        matchScore: score, matchReason: `VECY CORE TS Scoring: ${score}/100`,
+        matchExplanation: explanation, ipc: explanation.ipc, createdAt: new Date(),
       }).where(eq(propertyMatches.id, existingId));
       return { id: existingId, created: false };
     }
@@ -4027,6 +3740,8 @@ async function saveCalculatedMatch(
 }
 
 export async function findMatchesForProperty(propertyId: number, options?: FindMatchesOptions) {
+  const activeRun = activeMatchingProps.get(propertyId);
+  if (activeRun && !lastMatchingTimeProps.has(propertyId)) await activeRun;
   if (activeMatchingProps.has(propertyId)) {
     options?.onEvaluationSkipped?.("in_progress");
     console.log(`[MATCHING-DEBOUNCE] Propiedad #${propertyId} ya está en ejecución activa. Omitiendo duplicado.`);
@@ -4038,13 +3753,14 @@ export async function findMatchesForProperty(propertyId: number, options?: FindM
     console.log(`[MATCHING-DEBOUNCE] Propiedad #${propertyId} evaluada hace menos de 20s. Omitiendo recálculo concurrente.`);
     return [];
   }
-  activeMatchingProps.add(propertyId);
-  lastMatchingTimeProps.set(propertyId, Date.now());
+  const finishMatching = startListingMatch(activeMatchingProps, propertyId);
+  const startedAt = Date.now();
+  lastMatchingTimeProps.set(propertyId, startedAt);
 
   const db = await getDb();
   if (!db) {
     options?.onEvaluationSkipped?.("matching_error");
-    activeMatchingProps.delete(propertyId);
+    finishMatching();
     return [];
   }
 
@@ -4125,6 +3841,10 @@ export async function findMatchesForProperty(propertyId: number, options?: FindM
         }
         continue;
       }
+      if (lastMatchingTimeProps.get(propertyId) !== startedAt) {
+        options?.onEvaluationSkipped?.("in_progress");
+        return [];
+      }
       const explanation = explicarMatch(req, property, undefined, fbProp, undefined, propBarrios);
       const score = explanation.score;
       if (score >= 85) {
@@ -4173,7 +3893,7 @@ export async function findMatchesForProperty(propertyId: number, options?: FindM
     console.error("[Matching] Error en findMatchesForProperty:", e.message);
     return [];
   } finally {
-    activeMatchingProps.delete(propertyId);
+    finishMatching();
   }
 }
 
@@ -4181,6 +3901,8 @@ export async function findMatchesForProperty(propertyId: number, options?: FindM
  * Busca inmuebles que hagan match con un requerimiento recién publicado.
  */
 export async function findMatchesForRequirement(requirementId: number, options?: FindMatchesOptions) {
+  const activeRun = activeMatchingReqs.get(requirementId);
+  if (activeRun && !lastMatchingTimeReqs.has(requirementId)) await activeRun;
   if (activeMatchingReqs.has(requirementId)) {
     options?.onEvaluationSkipped?.("in_progress");
     console.log(`[MATCHING-DEBOUNCE] Requerimiento #${requirementId} ya está en ejecución activa. Omitiendo duplicado.`);
@@ -4192,13 +3914,14 @@ export async function findMatchesForRequirement(requirementId: number, options?:
     console.log(`[MATCHING-DEBOUNCE] Requerimiento #${requirementId} evaluado hace menos de 20s. Omitiendo recálculo concurrente.`);
     return [];
   }
-  activeMatchingReqs.add(requirementId);
-  lastMatchingTimeReqs.set(requirementId, Date.now());
+  const finishMatching = startListingMatch(activeMatchingReqs, requirementId);
+  const startedAt = Date.now();
+  lastMatchingTimeReqs.set(requirementId, startedAt);
 
   const db = await getDb();
   if (!db) {
     options?.onEvaluationSkipped?.("matching_error");
-    activeMatchingReqs.delete(requirementId);
+    finishMatching();
     return [];
   }
 
@@ -4283,6 +4006,10 @@ export async function findMatchesForRequirement(requirementId: number, options?:
         }
         continue;
       }
+      if (lastMatchingTimeReqs.get(requirementId) !== startedAt) {
+        options?.onEvaluationSkipped?.("in_progress");
+        return [];
+      }
       const explanation = explicarMatch(req, prop, fbReq, undefined, reqBarrios, undefined);
       const score = explanation.score;
       if (score >= 85) {
@@ -4331,7 +4058,7 @@ export async function findMatchesForRequirement(requirementId: number, options?:
     console.error("[Matching] Error en findMatchesForRequirement:", e.message);
     return [];
   } finally {
-    activeMatchingReqs.delete(requirementId);
+    finishMatching();
   }
 }
 

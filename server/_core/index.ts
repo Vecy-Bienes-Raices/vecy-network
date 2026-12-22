@@ -19,6 +19,7 @@ import { janiaMatchBot as whatsappBot, janiaMatchBot } from "./whatsapp-match";
 import "./notification";
 import { agendaRouter, processAndSaveSolicitud } from "../routers/agenda";
 import { verifyWhatsAppCloudWebhookGet, routeWhatsAppCloudWebhookPost } from "./whatsappCloudTenantService";
+import { VECY_VERSION } from "../../shared/const";
 import { reloadBolsaPilotStateFromPersistence } from "./bolsaPilotService";
 
 process.on("uncaughtException", (error) => {
@@ -91,6 +92,7 @@ async function startServer() {
   app.get("/api/health", (_req, res) => {
     res.status(200).json({
       status: "ok",
+      version: VECY_VERSION,
       uptime: process.uptime(),
       timestamp: Date.now(),
       whatsapp: janiaMatchBot?.getHealthSnapshot?.() || null,

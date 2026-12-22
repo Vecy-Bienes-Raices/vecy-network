@@ -31,8 +31,8 @@ describe("La guía de publicaciones del Grupo 1", () => {
     expect(post.captionText).toContain(intro);
     expect(post.captionText).toContain(OFFICIAL_GROUPS_GUIDE);
     expect(post.captionText).not.toContain("[[GUIA_GRUPOS_VECY]]");
-    expect(GROUP1_REACTION_LEGEND).toMatch(/👍.*venta[\s\S]*👌.*arriendo[\s\S]*🔀.*permuta[\s\S]*📝.*comprar[\s\S]*✏️.*arrendar[\s\S]*🔄.*permuta/i);
-    expect(GROUP1_REACTION_LEGEND).not.toContain("🔁");
+    expect(GROUP1_REACTION_LEGEND).toMatch(/🏷️.*venta[\s\S]*🗝️.*arriendo[\s\S]*🔀.*permuta[\s\S]*🔎.*comprar[\s\S]*📋.*arrendar[\s\S]*🔁.*permuta/i);
+    expect(GROUP1_REACTION_LEGEND).not.toMatch(/👍|👌/);
     expect(buildDailyRoutineGuidanceBlock(5)).toContain(GROUP1_REACTION_LEGEND);
   });
 

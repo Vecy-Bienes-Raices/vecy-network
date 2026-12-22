@@ -11,6 +11,8 @@ import { createHash } from "node:crypto";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { getDb } from "../../db";
 import { pendingSessions, properties, requirements } from "../../../drizzle/schema";
+import { checkMatchArea, getMatchAreaBounds, getOfferedMatchArea, readPublishedBaths } from "../../../shared/colombianRealEstateParser";
+import { readMatchStrata } from "../../../shared/matchRequiredFeatures";
 import { resolveOfficialVecyGroupKey, VECY_OFFICIAL_GROUPS } from "../../../shared/const";
 import { buildBlueMentionTag, GroupParticipantLike } from "./groupModerationService";
 import { sanitizeMatchPublicText } from "./dmListingAndMatchService";
@@ -666,50 +668,46 @@ export function buildGroup1MatchedCriteriaChips(params: {
   );
   if (txLabel) pushChip(`Negocio: ${txLabel}`);
 
-  // 2. Área, habitaciones, baños, parqueaderos y estrato coincidentes
-  const offerArea = Number(offer.areaTotal || offer.areaConstruida || 0);
-  const demandArea = Number(demand.areaMin || 0);
-  if (offerArea > 0 && (demandArea <= 0 || offerArea >= demandArea)) {
-    pushChip(`Área: ${Math.round(offerArea)} m²`);
-  } else if (demandArea > 0) {
-    pushChip(`Área ≥ ${Math.round(demandArea)} m²`);
+  // Publicar únicamente valores acreditados por la oferta dentro de la condición solicitada.
+  const offerText = offer.rawText || offer.description || "";
+  const demandText = demand.rawText || "";
+  const offerArea = getOfferedMatchArea(offerText, Number(offer.areaTotal || offer.areaConstruida));
+  const demandArea = getMatchAreaBounds(demandText, Number(demand.areaMin));
+  if (offerArea > 0 && (demandArea.min > 0 || demandArea.max > 0) && !checkMatchArea(offerArea, demandArea)) {
+    pushChip(`Área: ${offerArea.toLocaleString("es-CO")} m²`);
   }
 
   const offerBeds = Number(offer.bedrooms || 0);
   const demandBeds = Number(demand.habitacionesMin || 0);
-  if (offerBeds > 0 && (demandBeds <= 0 || offerBeds === demandBeds)) {
+  const demandBedsMax = Math.max(demandBeds, Number(demand.habitacionesMax) || 0);
+  if (demandBeds > 0 && offerBeds >= demandBeds && offerBeds <= demandBedsMax) {
     pushChip(`${offerBeds} ${offerBeds === 1 ? "habitación" : "habitaciones"}`);
-  } else if (demandBeds > 0) {
-    pushChip(`${demandBeds} ${demandBeds === 1 ? "habitación" : "habitaciones"}`);
   }
 
-  const offerBaths = Number(offer.bathrooms || 0);
-  const demandBaths = Number(demand.banosMin || 0);
-  if (offerBaths > 0 && (demandBaths <= 0 || offerBaths >= demandBaths)) {
-    pushChip(`${offerBaths} ${offerBaths === 1 ? "baño" : "baños"}`);
-  } else if (demandBaths > 0) {
-    pushChip(`${demandBaths} ${demandBaths === 1 ? "baño" : "baños"}`);
+  const offerBaths = readPublishedBaths(offerText)?.count ?? Number(offer.bathrooms || 0);
+  const demandBaths = readPublishedBaths(demandText)?.count ?? Number(demand.banosMin || 0);
+  if (demandBaths > 0 && offerBaths >= demandBaths) {
+    pushChip(`${offerBaths.toLocaleString("es-CO")} ${offerBaths === 1 ? "baño" : "baños"}`);
   }
 
   const offerGarages = Number(offer.garages || 0);
   const demandGarages = Number(demand.parqueaderosMin || demand.garajesMin || 0);
-  if (offerGarages > 0 && (demandGarages <= 0 || offerGarages >= demandGarages)) {
+  if (demandGarages > 0 && offerGarages >= demandGarages) {
     pushChip(`${offerGarages} ${offerGarages === 1 ? "garaje" : "garajes"}`);
-  } else if (demandGarages > 0) {
-    pushChip(`${demandGarages} ${demandGarages === 1 ? "garaje" : "garajes"}`);
   }
 
-  const offerStratum = Number(offer.stratum || 0);
-  const demandStratum = Number(demand.estratoDeseado || demand.stratum || 0);
-  if (offerStratum > 0 && demandStratum > 0 && offerStratum === demandStratum) {
-    pushChip(`Estrato ${offerStratum}`);
+  const stratum = readMatchStrata(offerText, offer.stratum)[0];
+  if (stratum && readMatchStrata(demandText, demand.estratoDeseado || demand.stratum).includes(stratum)) {
+    pushChip(`Estrato ${stratum}`);
   }
 
   // 3. Señales adicionales "en verde" reportadas por el motor de cotejo (sin texto crudo libre)
   const joinedPos = positives.join(" | ").toLowerCase();
   if (/\b(?:antig[uü]edad|estrenar|modern[oa])\b/.test(joinedPos)) pushChip("Antigüedad / Estado");
   if (/\bvista\s+exterior\b/.test(joinedPos)) pushChip("Vista exterior");
-  if (/\b(?:balc[oó]n|terraza)\b/.test(joinedPos)) pushChip("Balcón / Terraza");
+  if (/\b(?:balc[oó]n(?:es)?|terrazas?)\b/.test(joinedPos)) pushChip("Balcón / Terraza");
+  if (/\bcumple club house\b/.test(joinedPos)) pushChip("Club House");
+  if (/\bcumple cuarto de servicio\b/.test(joinedPos)) pushChip("Cuarto y baño de servicio");
   if (/\bcocina\s+(?:abierta|integral|isla|americana)\b/.test(joinedPos)) pushChip("Cocina");
   if (/\bestudio\b/.test(joinedPos)) pushChip("Estudio");
   if (/\bchimenea\b/.test(joinedPos)) pushChip("Chimenea");

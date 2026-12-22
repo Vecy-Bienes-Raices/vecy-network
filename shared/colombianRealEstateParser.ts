@@ -649,15 +649,6 @@ export function demands24hSecurity(text: string): boolean {
   return /\b(?:seguridad\s*(?:las\s*)?24\s*(?:horas|h|hrs)|seguridad\s*24\/7|vigilancia\s*(?:las\s*)?24\s*(?:horas|h|hrs)|vigilancia\s*24\/7|porter[ií]a\s*(?:las\s*)?24\s*(?:horas|h|hrs)|porter[ií]a\s*24\/7|celadur[ií]a\s*(?:las\s*)?24\s*(?:horas|h|hrs)|celadur[ií]a\s*24\/7|guarda\s*(?:de\s*seguridad)?\s*24\s*(?:horas|h|hrs)|portero\s*24\s*horas|celador\s*24\s*horas|exige\s*(?:seguridad|vigilancia|porter[ií]a)\s*24|seguridad\s*privada\s*24)\b/i.test(lower);
 }
 
-/**
- * Evalúa la coherencia de segmento financiero y piso de precio/canon (Doctrina Eduardo v31.107).
- * Regla Doctrinal del 90 al 95% del Presupuesto Máximo (budgetMax * mínimo 0.95 / máximo 0.90).
- * Para $1.700 MM, ninguna propiedad por debajo de $1.530 MM puede hacer match (0% Match).
- * En el mercado inmobiliario, una oferta con un precio significativamente inferior (< 90% del presupuesto o < 90% del mínimo)
- * corresponde a un segmento socioeconómico, estado de conservación o nivel de acabados totalmente
- * ajeno al demandado. No se admiten propiedades alejadas del precio buscado (Regla Doctrinal de Eduardo).
- * Aplica con igual rigor a venta y a canon de arriendo.
- */
 export function isIndividualParkingBudgetType(propertyType?: string | null): boolean {
   const normalized = String(propertyType || "")
     .toLowerCase()
@@ -669,58 +660,124 @@ export function isIndividualParkingBudgetType(propertyType?: string | null): boo
   return normalized === "parking" || normalized === "parqueadero" || normalized === "garaje" || normalized === "parqueadero garaje individual";
 }
 
-export function checkFinancialSegmentCoherence(params: {
+/** Corredor inclusivo. Un mínimo explícito más alto también es obligatorio. */
+export function checkFinancialSegmentCoherence({
+  budgetMax, offeredPrice, budgetMin, isSale = true,
+}: {
   budgetMax: number;
   offeredPrice: number;
-  offeredArea?: number;
-  isSale: boolean;
   budgetMin?: number;
+  // Compatibilidad con llamadas existentes.
+  isSale?: boolean;
+  offeredArea?: number;
   propertyType?: string | null;
-}): { isCompatible: boolean; reason?: string } {
-  const { budgetMax, offeredPrice, isSale, budgetMin, propertyType } = params;
-  if (!budgetMax || budgetMax <= 0 || !offeredPrice || offeredPrice <= 0) {
-    return { isCompatible: true };
+}): { isCompatible: boolean; reason?: string; minAllowedPrice?: number } {
+  if (!(budgetMax > 0)) return { isCompatible: true };
+
+  const maxCents = Math.round(budgetMax * 100);
+  const minCents = Math.max(maxCents - Math.floor(maxCents / 20), Math.round((budgetMin || 0) * 100));
+  const minAllowedPrice = minCents / 100;
+  const offerCents = Math.round(offeredPrice * 100);
+  const cop = (amount: number) => `$${amount.toLocaleString("es-CO")}`;
+
+  if (!(offerCents > 0)) {
+    return { isCompatible: false, reason: "Falta un precio o canon verificable.", minAllowedPrice };
   }
-
-  // 1. Si la demanda especificó un rango con mínimo explícito (ej: "entre 850 y 1000MM" o "entre 40M y 45M"):
-  if (budgetMin && budgetMin > 0) {
-    const minFloor = budgetMin * 0.90; // Tolerancia máxima del 10% por debajo del mínimo expresado
-    if (offeredPrice < minFloor) {
-      const minLabel = `$${(budgetMin / 1_000_000).toLocaleString("es-CO")}M`;
-      const offLabel = `$${(offeredPrice / 1_000_000).toLocaleString("es-CO")}M`;
-      return {
-        isCompatible: false,
-        reason: `Precio por Debajo del Piso Solicitado: La demanda exige expresamente un mínimo de ${minLabel} y la oferta tiene un valor de ${offLabel} (inferior al piso admisible de $${(minFloor / 1_000_000).toLocaleString("es-CO")}M). Choque de segmento.`
-      };
-    }
-    return { isCompatible: true };
+  if (offerCents > maxCents) {
+    return { isCompatible: false, reason: `${cop(offeredPrice)} supera el presupuesto máximo de ${cop(budgetMax)}.`, minAllowedPrice };
   }
-
-  // 2. Si la demanda especificó presupuesto techo único (ej: "1700 millones", "hasta 1300MM", "Presupuesto máximo $45M"):
-  // Doctrina Eduardo v31.107 / confirmada en lanzamiento v34.92:
-  // Piso infranqueable del 90% para TODOS los tipos de inmueble (incluido parking) para garantizar afinidad real de segmento.
-  // (Posible excepción futura para "Ganga/Oferta" queda diferida a evaluación post-lanzamiento en ~15 días.)
-  void isIndividualParkingBudgetType(propertyType);
-  const floorRatio = 0.90;
-  const minAllowedPrice = budgetMax * floorRatio;
-
-  if (offeredPrice < minAllowedPrice) {
-    const pct = Math.round((offeredPrice / budgetMax) * 100);
-    const floorPctLabel = Math.round(floorRatio * 100);
-    if (isSale) {
-      return {
-        isCompatible: false,
-        reason: `Desproporción de Segmento Comercial: El demandante busca en el segmento de $${(budgetMax / 1_000_000).toLocaleString("es-CO")}M y la oferta cuesta apenas $${(offeredPrice / 1_000_000).toLocaleString("es-CO")}M (${pct}% del presupuesto). No corresponde a la gama ni confort esperado (piso mínimo admisible: ${floorPctLabel}% = $${(minAllowedPrice / 1_000_000).toLocaleString("es-CO")}M).`
-      };
-    } else {
-      return {
-        isCompatible: false,
-        reason: `Desproporción de Segmento en Arriendo: El canon ofertado de $${(offeredPrice / 1_000_000).toLocaleString("es-CO")}M representa solo el ${pct}% del canon presupuestado ($${(budgetMax / 1_000_000).toLocaleString("es-CO")}M). No corresponde a la categoría solicitada (piso mínimo admisible: ${floorPctLabel}% = $${(minAllowedPrice / 1_000_000).toLocaleString("es-CO")}M).`
-      };
-    }
+  if (offerCents < minCents) {
+    const segment = isSale ? "Desproporción de Segmento Comercial" : "Desproporción de Segmento en Arriendo";
+    return { isCompatible: false, reason: `${segment}. ${cop(offeredPrice)} está por debajo del piso financiero de ${cop(minAllowedPrice)} (95 % del presupuesto o mínimo explícito superior).`, minAllowedPrice };
   }
+  return { isCompatible: true, minAllowedPrice };
+}
 
-  return { isCompatible: true };
+/** Valores publicados con etiqueta comercial y unidades inequívocas. */
+export function readPublishedMatchPrice(text: string, kind: "sale" | "rent" | "budget"): number | undefined {
+  const label = kind === "sale"
+    ? "(?:precio(?:[ \\t]+de[ \\t]+venta)?|valor[ \\t]+de[ \\t]+venta|ventas?(?=[ \\t]*[:$]))"
+    : kind === "rent"
+      ? "(?:canon(?:[ \\t]+de[ \\t]+arriendo)?|(?:valor|precio)[ \\t]+(?:de[ \\t]+)?arriendo|(?:arriendo|renta|alquiler)(?=[ \\t]*[:$]))"
+      : "(?:presupuesto|ppto\\.?)(?:[ \\t]+(?:m[aá]ximo|total|para[ \\t]+(?:compra|arriendo|alquiler)))?";
+  const cleaned = text.replace(/[*_~]/g, "");
+  const price = cleaned.match(new RegExp(
+    `(?<![\\p{L}])${label}[ \\t]*[:=]?[ \\t]*(?:(?:hasta|m[aá]ximo|tope)[ \\t]*)?(?:COP[ \\t]*)?\\$?[ \\t]*(\\d{1,3}(?:[.'’ ]\\d{3})+|\\d+(?:[.,]\\d+)?)(?:[ \\t]*(mil[ \\t]+millones?|millones?|mill[oó]n|mm|mil|k|m)(?![\\p{L}\\d²]))?(?!\\d|[.,]\\d)`,
+    "iu",
+  ));
+  if (!price) return undefined;
+  const [, amount, unit] = price;
+  const remainder = cleaned.slice((price.index ?? 0) + price[0].length);
+  // Un extremo de un rango publicado no representa el máximo.
+  if (/^[ \t]*(?:[-–—]|a\b|hasta\b|y\b)[ \t]*\$?[ \t]*\d/i.test(remainder)) return undefined;
+  if (unit) {
+    if (/^[\d]{1,3}(?:[.'’ ]\d{3}){2,}$/.test(amount)) return undefined;
+    return parseColombianCurrency(`${amount} ${unit}`) ?? undefined;
+  }
+  const pesos = Number(amount.replace(/[.'’ ]/g, ""));
+  return (/^\d{6,}$/.test(amount) || /^[\d]{1,3}(?:[.'’ ]\d{3})+$/.test(amount)) && pesos >= 100_000
+    ? pesos
+    : undefined;
+}
+
+function parseMatchArea(text: string): number | null {
+  // «900M» puede ser un precio. Conservar m²/metros y valores con etiqueta de área.
+  return parseArea(text.replace(/(\d)[ \t]*m(?![\p{L}\d²])/giu, "$1"));
+}
+
+/** El rango publicado es literal. Un metraje único admite hasta 5 % adicional. */
+export function getMatchAreaBounds(text: string, extractedMin: number) {
+  const clean = text.replace(/[*_~]/g, "").replace(/[–—]/g, "-");
+  if (/(?:área|metraje)\s*:?[ \t]*(?:flexible|sin\s+m[ií]nimo|indiferente)\b/i.test(clean)) {
+    return { min: 0, max: 0 };
+  }
+  const areaRanges = clean.matchAll(/(?:(?:[aá]rea|metraje|superficie)[ \t]*:?[ \t]*|(?<![\d$.,]))(\d+(?:[.,]\d+)?)[ \t]*(?:m²|m2|mts2?|metros(?: cuadrados)?)?[ \t]*(?:-|a|hasta)[ \t]*(\d+(?:[.,]\d+)?)[ \t]*(?:m²|m2|mts2?|metros(?: cuadrados)?)(?!\p{L})/giu);
+  for (const range of areaRanges) {
+    if (isOutdoorAreaPreceding(clean.slice(Math.max(0, range.index - 48), range.index))) continue;
+    const a = Number(range[1].replace(",", "."));
+    const b = Number(range[2].replace(",", "."));
+    if (a > 0 && b > 0) return { min: Math.min(a, b), max: Math.max(a, b) };
+  }
+  const upper = clean.match(/(?:[aá]rea|metraje|superficie)?[ \t]*:?[ \t]*(?:hasta|m[aá]xim[oa]|no\s+m[aá]s\s+de)[ \t]+(\d+(?:[.,]\d+)?)[ \t]*(?:m²|m2|mts2?|metros(?: cuadrados)?)(?!\p{L})/iu);
+  if (upper && !isOutdoorAreaPreceding(clean.slice(Math.max(0, (upper.index ?? 0) - 48), upper.index))) {
+    return { min: 0, max: Number(upper[1].replace(",", ".")) };
+  }
+  const parsedArea = parseMatchArea(clean);
+  const min = parsedArea ?? (extractedMin > 0 ? extractedMin : 0);
+  return { min, max: min * 105 / 100 };
+}
+
+export function getOfferedMatchArea(text: string, extractedArea: number): number {
+  return parseLabeledPropertyAreas(text).areaTotal ?? parseMatchArea(text) ?? (extractedArea > 0 ? extractedArea : 0);
+}
+
+export function checkMatchArea(offeredArea: number, { min, max }: ReturnType<typeof getMatchAreaBounds>): string | undefined {
+  if (min <= 0 && max <= 0) return undefined;
+  if (!(offeredArea > 0)) return "No se puede verificar el área requerida por falta de información en la oferta.";
+  if (offeredArea < min) return `Área ofrecida (${offeredArea} m²) inferior al mínimo exigido (${min} m²).`;
+  if (offeredArea > max) return `Área ofrecida (${offeredArea} m²) superior al máximo admisible (${max} m²).`;
+  return undefined;
+}
+
+const MATCH_BATH_WORDS: Record<string, number> = {
+  un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6,
+};
+
+export function readPublishedBaths(text: string): { count: number; addsSocialBath: boolean } | undefined {
+  const clean = text.toLowerCase().replace(/[*_~]/g, "");
+  const match = clean.match(/(?<![\p{L}\d.,])(\d+(?:[.,]\d+)?|un|uno|una|dos|tres|cuatro|cinco|seis)[ \t]*(?:o[ \t]+m[aá]s[ \t]+)?(?:baños?|banos?|bñ|wc)(?!\p{L})/iu)
+    || clean.match(/(?:baños?|banos?|bñ|wc)[ \t]*:[ \t]*(\d+(?:[.,]\d+)?|un|uno|una|dos|tres|cuatro|cinco|seis)(?!\p{L})/iu);
+  if (!match) return undefined;
+  const tail = clean.slice((match.index ?? 0) + match[0].length);
+  const count = MATCH_BATH_WORDS[match[1]] ?? Number(match[1].replace(",", "."));
+  if (!Number.isFinite(count) || count < 0) return undefined;
+  const addsSocialBath = /^[ \t]*(?:\+|y|m[aá]s|con)[ \t]*(?:(?:el|un)[ \t]+)?baño[ \t]+social\b/i.test(tail);
+  const addsHalfBath = /^[ \t]*(?:\+|y|m[aá]s)[ \t]*medio\b/i.test(tail);
+  return { count: count + (addsHalfBath || addsSocialBath ? 0.5 : 0), addsSocialBath };
+}
+
+export function getMatchRentTotal(canon: number, adminFee: number, adminIncluded: boolean): number {
+  return canon > 0 ? canon + (!adminIncluded && adminFee > 0 ? adminFee : 0) : 0;
 }
 
 export interface ParsedOutdoorAreas {

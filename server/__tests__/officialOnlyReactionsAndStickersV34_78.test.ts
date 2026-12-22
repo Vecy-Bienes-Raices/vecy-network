@@ -119,10 +119,32 @@ describe("v34.78: Reacciones y stickers 3D exclusivos para grupos oficiales y DM
     }
   });
 
+  it("confirma registros comerciales en Grupo 1 y externos, sin enviar reacciones de moderación fuera", async () => {
+    const external = "120363999888777666@g.us";
+    const bot = new JaniaMatchBot({ isWorkerOnly: true }) as any;
+    const sendMessage = vi.fn().mockResolvedValue({});
+    bot.sock = { sendMessage };
+    bot.isReady = true;
+    bot.MIN_REACTION_INTERVAL_MS = 0;
+    const confirm = (chat: string, id: string, result: object) =>
+      bot.reactToGroupListing(chat, { id, remoteJid: chat }, result, "TEST");
+
+    await confirm(external, "unparsed", { classification: "INMUEBLE", inserted: false, reactionEmoji: "👍" });
+    await confirm(external, "moderation", { classification: "VIOLACION_DE_NORMAS", reactionEmoji: "🚫" });
+    expect(sendMessage).not.toHaveBeenCalled();
+    await confirm(external, "saved-1", { inserted: true, savedId: 1, savedType: "property", extractedData: { transactionType: "arriendo" } });
+    await confirm(VECY_OFFICIAL_GROUPS.grupo1.id, "saved-2", { inserted: true, savedId: 2, savedType: "requirement", extractedData: { transactionType: "venta_permuta" } });
+    await confirm(external, "saved-1", { inserted: true, savedId: 1, savedType: "property", extractedData: { transactionType: "arriendo" } });
+    expect(sendMessage.mock.calls.map(([chat, message]) => [chat, message.react.text])).toEqual([
+      [external, "🗝️"],
+      [VECY_OFFICIAL_GROUPS.grupo1.id, "🔁"],
+    ]);
+  });
+
   it("3. Verifica que GROUP-STICKER y FAST-REACT exigen isOfficialGroup y preservan DM-STICKER + visión", () => {
     const src = fs.readFileSync("server/_core/whatsapp-match.ts", "utf-8");
     expect(src).toContain("if (isOfficialGroup && groupStickerBuffer && Buffer.isBuffer(groupStickerBuffer))");
-    expect(src).toContain("if (isOfficialGroup && fastEmoji && chatId !== this.buzonGroupId)");
+    expect(src).toContain("if (isOfficialGroup && fastEmoji && chatId !== this.buzonGroupId && !this.isGroup1ListingChat(chatId))");
     expect(src).toContain("[DM-STICKER]");
     expect(src).toContain("extractFlyerVisionSafely");
   });
