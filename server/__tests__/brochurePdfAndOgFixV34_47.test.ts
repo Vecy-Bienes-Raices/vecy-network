@@ -128,9 +128,9 @@ describe("v34.47 — Brochure Técnico A4 PDF, Modal Compartir y Fix OpenGraph W
   });
 
   it("5. Verifica versión oficial v34.47+ (34.47.0+)", () => {
-    expect(VECY_VERSION).toMatch(/^v34\.(?:4[7-9]|[5-9]\d)$/);
+    expect(VECY_VERSION).toMatch(/^v(?:34\.(?:4[7-9]|[5-9]\d)|(?:3[5-9]|[4-9]\d)\.\d{2})$/);
     const pkg = JSON.parse(fs.readFileSync(path.resolve(root, "package.json"), "utf-8"));
-    expect(pkg.version).toMatch(/^34\.(?:4[7-9]|[5-9]\d)\.\d+$/);
+    expect(pkg.version).toMatch(/^(?:34\.(?:4[7-9]|[5-9]\d)|(?:3[5-9]|[4-9]\d)\.\d+)\.\d+$/);
   });
 
   it("6. formatCOP/formatCOPFromDb/cleanCOP evitan los dos ceros extra de DECIMAL(15,2), guardan hidratación única y agregan Semiremodelado y Deteriorado", () => {

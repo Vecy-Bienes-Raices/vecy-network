@@ -64,7 +64,7 @@ function AuthorizationCheckbox({ formData, handleChange, isAgentView, error }) {
         <label htmlFor="autorizacion" className={labelClasses}>
           He leído y acepto la <Link to="/terminos-y-condiciones" target="_blank" rel="noopener noreferrer" className="font-semibold text-soft-gold hover:underline">cláusula de confidencialidad y veracidad de datos</Link>.
           <span className="block mt-2">
-            Yo, <span className="font-bold">{formData.solicitante_nombre || "{nombre}"}</span>, con número <span className="font-bold">{formData.solicitante_numero_documento || "{numeroDeDocumento}"}</span>, al enviar este formulario, confirmo bajo la gravedad de juramento que todos los datos proporcionados son precisos y verídicos. Autorizo a Vecy Bienes Raíces para que esta información sea utilizada de acuerdo con sus políticas para los fines establecidos en este formulario.
+            Yo, <span className="font-bold">{formData.solicitante_nombre || "{nombre}"}</span>, con número <span className="font-bold">{formData.solicitante_numero_documento || "{numeroDeDocumento}"}</span>, autorizo de manera previa, expresa e informada el tratamiento de mis datos personales y la consulta en fuentes públicas oficiales (ADRES, Policía, Procuraduría y Contraloría) únicamente para validar mi identidad y gestionar mi cita inmobiliaria, conforme a la <strong>Ley 1581 de 2012</strong> y con trazabilidad electrónica según la <strong>Ley 527 de 1999</strong>.
           </span>
         </label>
       </div>
@@ -289,6 +289,8 @@ function AgendaForm({ propertyName, propertyCode, propertyAddress, isLocked, bol
         tipoDocumento,
         numeroDocumento: cleanDoc,
         nombreIngresado: (nombreIngresado || '').trim(),
+        consentAccepted: Boolean(consentGiven || formData.autorizacion),
+        agentUserId: agentId && !isNaN(Number(agentId)) ? Number(agentId) : undefined,
       });
 
       // Si ya estaba en caché o la validación básica falló, retorna de inmediato (0ms)

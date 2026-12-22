@@ -460,6 +460,17 @@ export default function AgentProToolsWidget({
                   <CalendarCheck className="w-3.5 h-3.5" />
                   <span>Agenda Pro</span>
                 </a>
+                {((aiConfig.whatsappFallback || theme.contactPhone || agent?.phone) || '').replace(/\D/g, '').length >= 7 && (
+                  <a
+                    href={`https://wa.me/${String(aiConfig.whatsappFallback || theme.contactPhone || agent?.phone).replace(/\D/g, '')}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="py-1.5 px-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-[11px] font-bold text-emerald-300 border border-emerald-500/30"
+                    title="Hablar con un asesor humano"
+                  >
+                    Humano
+                  </a>
+                )}
               </div>
 
               {/* Input */}

@@ -690,17 +690,18 @@ export async function executePrivateJaniaTurn(
   const customPrompt = channelRow?.systemPromptOverride || aiConfig.customPrompt || "";
 
   const entitlements = await getUserEffectiveEntitlements(agentUser.id, agentUser.role);
+  const maxAiWithAddons = entitlements.effectiveLimits.maxAiMessagesMonth;
   const quotaCheck = checkAiMessageQuotaLimit({
     isAdmin: entitlements.isAdmin,
     privateJaniaEnabled: entitlements.plan.privateJaniaEnabled,
-    maxAiMessagesMonth: entitlements.plan.maxAiMessagesMonth,
+    maxAiMessagesMonth: maxAiWithAddons,
     used: entitlements.usage.aiMessagesUsed,
   });
 
   const effectiveLimit = entitlements.isAdmin
     ? -1
     : entitlements.plan.privateJaniaEnabled
-      ? entitlements.plan.maxAiMessagesMonth
+      ? maxAiWithAddons
       : 0;
 
   if (!quotaCheck.allowed) {
@@ -726,12 +727,12 @@ export async function executePrivateJaniaTurn(
 
   const includeOwnInventory =
     input.includeOwnOverride ?? channelRow?.includeOwnInventory ?? true;
+  // Fase 2 (v35.03): En el widget web propio, aislar estrictamente al inventario del titular
+  // salvo que el canal tenga explícitamente activada la red colaborativa.
   const includeNetworkInventory =
     input.includeNetworkOverride ??
     channelRow?.includeNetworkInventory ??
-    tools.janiaSemanticSearch?.allowCollaborativeNetwork ??
-    tools.qradorSmartSearch?.allowCollaborativeNetwork ??
-    true;
+    (channelType === "web_widget" ? false : true);
   const allowCrmCapture = channelRow?.allowCrmCapture ?? true;
   const allowVisitScheduling = channelRow?.allowVisitScheduling ?? true;
   const allowNotarialCalc = channelRow?.allowNotarialCalc ?? true;

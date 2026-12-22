@@ -7,6 +7,11 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 22 de diciembre de 2026 — Fase 2 Identidad Propia, Portada/Open Graph, Agente IA Propio y Vecy Agenda Pro Ley 1581 (`v35.03.0`)
+
+- **Aclaración a Eduardo:** explicado en castellano sencillo que las coincidencias entre `80 %` y `84,99 %` sí se guardan y se muestran en pantalla para revisión manual, pero no disparan alertas automáticas para evitar saturar a los colegas; desde `85 %` en adelante sí timbran automáticamente según el plan.
+- **Implementación:** migración `0023`, portada pública en `/uploads/` + `og:image`, rutas `/@tu-marca` e `/inmobiliaria/tu-marca`, contraste WCAG, biografía/redes, avatar circular PNG o IA por cuota, aislamiento de inventario en widget web, anti-bots `20 msgs / 10 min`, consentimiento obligatorio Ley 1581/527 con trazabilidad y tolerancia a fallos estatales con `retryIdentityVerification`.
+
 ### 22 de diciembre de 2026 — Fase 1 del Pliego Unificado: `plan_entitlements`, recargas, botones limpios, WhatsApp OTP, alertas multicanal y restauración de códigos históricos (`v35.02.0`)
 
 - **Decisiones confirmadas por Eduardo:** mantener reglas `v35.01` (precio `90–100 %` + Ganga sin límite, área `+30 %`/sin techo, umbral `80 %`, etiqueta `94,99 %`), dejar Wompi preparado/verificado en simulación hasta recibir llaves productivas en Fase 4, y ejecutar Fase 1 completa antes de pasar a Fase 2.

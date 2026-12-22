@@ -1547,6 +1547,7 @@ export default function UnifiedPublishModal({
       adminFee: propAdminFee ? cleanCOP(propAdminFee) : null,
       isAmoblado: selectedInternas.includes('Amoblado'),
       images: propImages,
+      coverImageUrl: propImages[0] || null,
       videoUrl: propVideoUrl ? propVideoUrl.trim() : null,
       externalUrl: propPdfUrl ? propPdfUrl.trim() : null,
       rawText: propRawText || null,

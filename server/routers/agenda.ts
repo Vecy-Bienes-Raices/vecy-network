@@ -9,7 +9,15 @@ import { Solver } from "@2captcha/captcha-solver";
 import https from "https";
 import { sendContractAndConfirmationEmails } from "../_core/emailContractService";
 import { sendAgendaWhatsAppNotifications } from "../_core/agendaWhatsAppService";
-import { getUserEffectiveEntitlements } from "../_core/planEntitlements";
+import {
+  assertCanRunAgendaVerification,
+  getUserEffectiveEntitlements,
+  incrementUsageQuota,
+} from "../_core/planEntitlements";
+import {
+  LEY_1581_CONSENT_VERSION,
+  OFFICIAL_VERIFICATION_LINKS,
+} from "../../shared/legalConsent";
 import {
   allocateLocalAgendaSolicitudId,
   evaluateAgendaDocumentVerification,
@@ -1080,8 +1088,44 @@ async function verifyAgendaDocumentForUser(params: {
   tipoDocumento: string;
   numeroDocumento: string;
   nombreIngresado?: string;
+  agentUserId?: number;
 }) {
-  const result = await executeIdentityVerification(params.tipoDocumento, params.numeroDocumento, params.nombreIngresado);
+  if (params.agentUserId && params.role !== "admin") {
+    try {
+      await assertCanRunAgendaVerification(params.agentUserId, params.role);
+    } catch (quotaErr: any) {
+      return {
+        valid: true,
+        match: false,
+        verificationPending: true,
+        status: "pending_validation",
+        manualFallbackAllowed: true,
+        quickCheckLinks: OFFICIAL_VERIFICATION_LINKS,
+        message: quotaErr?.message || "Cuota de verificaciones agotada. Puedes guardar la cita manualmente.",
+      };
+    }
+  }
+
+  let result: any;
+  try {
+    result = await executeIdentityVerification(params.tipoDocumento, params.numeroDocumento, params.nombreIngresado);
+  } catch (err: any) {
+    return {
+      valid: true,
+      match: false,
+      verificationPending: true,
+      status: "pending_validation",
+      manualFallbackAllowed: true,
+      quickCheckLinks: OFFICIAL_VERIFICATION_LINKS,
+      message: "Portal estatal no disponible temporalmente. Completa tus datos manualmente para guardar la cita.",
+      error: err?.message,
+    };
+  }
+
+  if (params.agentUserId && params.role !== "admin") {
+    await incrementUsageQuota(params.agentUserId, "agendaVerificationsUsed", 1).catch(() => {});
+  }
+
   const key = agendaDocumentKey(params.userId, params.tipoDocumento, params.numeroDocumento, result.officialName || params.nombreIngresado);
   const verified = result.valid && result.match && result.officialName &&
     checkIdentityTokens(params.nombreIngresado, result.officialName) && !result.hasAntecedentes;
@@ -1090,16 +1134,32 @@ async function verifyAgendaDocumentForUser(params: {
   } else {
     recentlyVerifiedAgendaDocuments.delete(key);
   }
-  if (params.role === "admin" || !result.valid || result.verificationPending) return result;
+  if (params.role === "admin" || !result.valid || result.verificationPending) {
+    return {
+      ...result,
+      status: result.verificationPending ? "pending_validation" : result.valid ? "verified" : "failed",
+      manualFallbackAllowed: Boolean(result.verificationPending),
+      quickCheckLinks: OFFICIAL_VERIFICATION_LINKS,
+    };
+  }
   if (!verified) {
     return {
       valid: true,
       match: false,
       verificationPending: true,
+      status: "pending_validation",
+      manualFallbackAllowed: true,
+      quickCheckLinks: OFFICIAL_VERIFICATION_LINKS,
       message: "Documento recibido. VECY revisará la identidad antes de confirmar la visita.",
     };
   }
-  return { valid: true, match: true, officialName: result.officialName, message: "Nombre cotejado con el documento." };
+  return {
+    valid: true,
+    match: true,
+    status: "verified",
+    officialName: result.officialName,
+    message: "Nombre cotejado con el documento.",
+  };
 }
 
 
@@ -1225,9 +1285,17 @@ export const agendaRouter = router({
         tipoDocumento: z.string().trim().max(60),
         numeroDocumento: z.string().trim().max(40),
         nombreIngresado: z.string().trim().max(160).optional(),
+        consentAccepted: z.boolean().optional(),
+        agentUserId: z.number().int().positive().optional(),
       })
     )
     .mutation(async ({ input, ctx }) => {
+      if (input.consentAccepted === false) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Debes autorizar el tratamiento de datos personales (Ley 1581 de 2012) antes de consultar tu documento.",
+        });
+      }
       const { tipoDocumento, numeroDocumento, nombreIngresado } = input;
       const cleanDoc = numeroDocumento.replace(/[^0-9a-zA-Z]/g, '');
 
@@ -1293,7 +1361,13 @@ export const agendaRouter = router({
       identityJobs.set(jobId, job);
 
       // Disparar la verificación en background (sin await para responder en <100ms)
-      verifyAgendaDocumentForUser({ ...input, numeroDocumento: cleanDoc, userId: ctx.user.id, role: ctx.user.role })
+      verifyAgendaDocumentForUser({
+        ...input,
+        numeroDocumento: cleanDoc,
+        userId: ctx.user.id,
+        role: ctx.user.role,
+        agentUserId: input.agentUserId,
+      })
         .then((result: any) => {
           const current = identityJobs.get(jobId);
           if (current) {
@@ -1342,10 +1416,62 @@ export const agendaRouter = router({
         tipoDocumento: z.string().trim().max(60),
         numeroDocumento: z.string().trim().max(40),
         nombreIngresado: z.string().trim().max(160).optional(),
+        consentAccepted: z.boolean().optional(),
+        agentUserId: z.number().int().positive().optional(),
       })
     )
     .mutation(async ({ input, ctx }) => {
+      if (input.consentAccepted === false) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Debes autorizar el tratamiento de datos personales (Ley 1581 de 2012) antes de consultar tu documento.",
+        });
+      }
       return await verifyAgendaDocumentForUser({ ...input, userId: ctx.user.id, role: ctx.user.role });
+    }),
+
+  retryIdentityVerification: protectedProcedure
+    .input(z.object({ solicitudId: z.number().int().positive() }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+      const [sol] = await db
+        .select()
+        .from(solicitudes)
+        .where(eq(solicitudes.solicitudId, input.solicitudId))
+        .limit(1);
+      if (!sol) throw new TRPCError({ code: "NOT_FOUND", message: "Solicitud no encontrada" });
+      if (ctx.user.role !== "admin" && String(sol.agentId || "") !== String(ctx.user.id)) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "No tienes permiso para reintentar esta verificación." });
+      }
+      const res = await verifyAgendaDocumentForUser({
+        userId: ctx.user.id,
+        role: ctx.user.role,
+        tipoDocumento: sol.solicitanteTipoDocumento || "CC",
+        numeroDocumento: sol.solicitanteNumeroDocumento || "",
+        nombreIngresado: sol.solicitanteNombre || undefined,
+      });
+      const nextStatus = (res as any).hasAntecedentes
+        ? "flagged"
+        : (res as any).verificationPending
+          ? "pending_validation"
+          : res.valid && res.match
+            ? "verified"
+            : "pending_validation";
+      await db
+        .update(solicitudes)
+        .set({
+          verificationStatus: nextStatus,
+          hasAlertaAntecedentes: Boolean((res as any).hasAntecedentes),
+          alertaMotivo: (res as any).alertaMotivo || sol.alertaMotivo,
+          verificationSources: {
+            retriedAt: new Date().toISOString(),
+            status: nextStatus,
+            message: (res as any).message || null,
+          },
+        })
+        .where(eq(solicitudes.id, sol.id));
+      return { ok: true, status: nextStatus, result: res, quickCheckLinks: OFFICIAL_VERIFICATION_LINKS };
     }),
 
   getMyRequests: protectedProcedure.query(({ ctx }) => {
@@ -1576,6 +1702,9 @@ export const agendaRouter = router({
         firma_fechahora_audit: z.string().nullable().optional(),
         solicitante_representante_legal: z.string().nullable().optional(),
         autorizacion: z.boolean().nullable().optional(),
+        consent_text_version: z.string().max(40).nullable().optional(),
+        verification_status: z.string().max(30).nullable().optional(),
+        verification_sources: z.any().optional(),
         agent_id: z.string().nullable().optional(),
         alerta_antecedentes: z.boolean().nullable().optional(),
         alerta_motivo: z.string().nullable().optional(),
@@ -1590,6 +1719,19 @@ export const agendaRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      if (input.autorizacion !== true) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Debes aceptar la autorización de tratamiento de datos personales (Ley 1581 de 2012) para agendar tu cita.",
+        });
+      }
+      const consentIp =
+        String(ctx.req?.headers?.["x-forwarded-for"] || ctx.req?.socket?.remoteAddress || "")
+          .split(",")[0]
+          .trim()
+          .slice(0, 64) || null;
+      const consentUserAgent = String(ctx.req?.headers?.["user-agent"] || "").slice(0, 500) || null;
+
       const isBolsaAgendaFlow = Boolean(input.bolsa_enrollment_id || input.bolsa_property_id);
       if (isBolsaAgendaFlow) {
         if (!ctx?.user?.id) {
@@ -1757,7 +1899,11 @@ export const agendaRouter = router({
         }
       }
 
-      return await processAndSaveSolicitud(input);
+      return await processAndSaveSolicitud({
+        ...input,
+        consent_ip: consentIp,
+        consent_user_agent: consentUserAgent,
+      });
     }),
 });
 
@@ -1935,7 +2081,13 @@ export async function processAndSaveSolicitud(input: any) {
       firmaFechahoraAudit: input.firma_fechahora_audit ? new Date(input.firma_fechahora_audit) : new Date(),
       createdAt: new Date(),
       solicitanteRepresentanteLegal: input.solicitante_representante_legal || null,
-      autorizacion: input.autorizacion ?? true,
+      autorizacion: true,
+      consentAcceptedAt: new Date(),
+      consentIp: input.consent_ip || null,
+      consentUserAgent: input.consent_user_agent || null,
+      consentTextVersion: input.consent_text_version || LEY_1581_CONSENT_VERSION,
+      verificationStatus: hasAntecedentesFlag ? "flagged" : (input.verification_status || "pending_validation"),
+      verificationSources: input.verification_sources ?? null,
       agentId: input.agent_id || null,
       hasAlertaAntecedentes: hasAntecedentesFlag,
       alertaMotivo: antecedentesMotivo || null,

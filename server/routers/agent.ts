@@ -8,6 +8,7 @@ import {
   agentLegalToolLogs,
   properties,
   referralLinks,
+  requirements,
   users,
 } from "../../drizzle/schema";
 import { extractTenantSlugFromHost, isCustomWhiteLabelHost, normalizeHostname } from "../../shared/whitelabel";
@@ -28,12 +29,16 @@ import {
 } from "../_core/privateJaniaService";
 import {
   assertCanConfigureWhatsAppCloudByo,
+  assertCanGenerateAiAvatar,
   assertCanUseLegalTool,
   assertCanUsePrivateJania,
   getAiAndLegalQuotasSummary,
   getUserEffectiveEntitlements,
   incrementUsageQuota,
 } from "../_core/planEntitlements";
+import { evaluateBrandContrast } from "../../shared/brandContrast";
+import { checkAiWidgetRateLimit } from "../_core/aiWidgetRateLimiter";
+import { generateCustomAgentAvatar } from "../_core/aiAvatarGeneratorService";
 import { resolveUserTenantScope } from "../_core/crmService";
 import { analyzeCtlFromWhatsAppInput } from "../_core/ctlTitleStudyService";
 import { persistWebGeneratedPdf } from "../_core/jania/handlers/webChatService";
@@ -322,6 +327,30 @@ export const agentRouter = router({
           .map(p => ({ ...sanitizePropertyForPublicResponse(p, { isAdmin: false }), isOwnProperty: false })),
       ];
 
+      // Demandas propias del titular (solo si el usuario tiene tienda de demandas activa)
+      const themeObj = (agent.themeConfig as Record<string, any>) || {};
+      const ownRequirements = themeObj.enableDemandsStore !== false
+        ? await db.select({
+            id: requirements.id,
+            name: requirements.name,
+            tipoInmuebleDeseado: requirements.tipoInmuebleDeseado,
+            tipoNegocioDeseado: requirements.tipoNegocioDeseado,
+            ciudadDeseada: requirements.ciudadDeseada,
+            zonaDeseada: requirements.zonaDeseada,
+            presupuestoMin: requirements.presupuestoMin,
+            presupuestoMax: requirements.presupuestoMax,
+            areaMin: requirements.areaMin,
+            habitacionesMin: requirements.habitacionesMin,
+            banosMin: requirements.banosMin,
+            parqueaderosMin: requirements.parqueaderosMin,
+            createdAt: requirements.createdAt,
+          })
+          .from(requirements)
+          .where(and(eq(requirements.userId, agent.id), eq(requirements.status, "active")))
+          .orderBy(desc(requirements.createdAt))
+          .limit(30)
+        : [];
+
       return {
         agent,
         agency: agencyRow || null,
@@ -329,6 +358,7 @@ export const agentRouter = router({
         networkCount: combinedProperties.length - ownProperties.length,
         showNetworkCatalog,
         properties: combinedProperties,
+        requirements: ownRequirements,
       };
     }),
 
@@ -376,6 +406,15 @@ export const agentRouter = router({
         instagramUrl: z.string().optional(),
         facebookUrl: z.string().optional(),
         linkedinUrl: z.string().optional(),
+        tiktokUrl: z.string().optional(),
+        biography: z.string().max(1200).optional(),
+        enableDemandsStore: z.boolean().optional(),
+        availabilitySchedule: z.object({
+          days: z.array(z.string()).default(["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"]),
+          startHour: z.string().default("08:00"),
+          endHour: z.string().default("18:00"),
+          slotMinutes: z.number().int().min(15).max(120).default(30),
+        }).optional(),
         address: z.string().optional(),
         nit: z.string().optional(),
         showNetworkCatalog: z.boolean().optional(),
@@ -396,6 +435,7 @@ export const agentRouter = router({
           customPrompt: z.string().optional(),
           welcomeMessage: z.string().optional(),
           avatarUrl: z.string().optional(),
+          whatsappFallback: z.string().max(32).optional(),
         }).optional(),
         roiCalculator: z.object({
           enabled: z.boolean().default(true),
@@ -471,6 +511,11 @@ export const agentRouter = router({
         delete mergedTools.qradorSmartSearch;
       }
 
+      const contrastCheck = evaluateBrandContrast(
+        mergedTheme.primaryColor || "#d4af37",
+        mergedTheme.secondaryColor || "#0a0a0a",
+      );
+
       const updated = await db.update(users)
         .set({
           name: input.name !== undefined ? input.name : current.name,
@@ -485,7 +530,56 @@ export const agentRouter = router({
         .where(eq(users.id, ctx.user.id))
         .returning();
 
-      return updated[0];
+      return { ...updated[0], contrastWarning: contrastCheck.warning, contrastRatio: contrastCheck.ratio };
+    }),
+
+  // Protected: Generar avatar circular con IA descontando de la cuota mensual del plan
+  generateAiAvatar: protectedProcedure
+    .input(z.object({
+      agentName: z.string().min(2).max(60).optional(),
+      gender: z.enum(["female", "male"]).optional(),
+    }).optional())
+    .mutation(async ({ ctx, input }) => {
+      await assertCanGenerateAiAvatar(ctx.user.id, ctx.user.role);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+
+      const [u] = await db.select().from(users).where(eq(users.id, ctx.user.id)).limit(1);
+      if (!u) throw new TRPCError({ code: "NOT_FOUND", message: "Usuario no encontrado" });
+      const theme = (u.themeConfig as Record<string, any>) || {};
+      const tools = (u.activeTools as Record<string, any>) || {};
+      const aiCfg = tools.aiAgentWidget || {};
+      const resolvedName = input?.agentName || aiCfg.agentName || "Sofía IA";
+      const resolvedGender = input?.gender || aiCfg.gender || "female";
+
+      const generated = await generateCustomAgentAvatar({
+        userId: ctx.user.id,
+        name: resolvedName,
+        gender: resolvedGender,
+        primaryColor: theme.primaryColor || "#d4af37",
+        secondaryColor: theme.secondaryColor || "#0c0c0e",
+      });
+
+      await incrementUsageQuota(ctx.user.id, "aiAvatarsUsed", 1);
+
+      const nextTools = {
+        ...tools,
+        aiAgentWidget: {
+          ...aiCfg,
+          agentName: resolvedName,
+          gender: resolvedGender,
+          avatarUrl: generated.avatarUrl,
+        },
+      };
+      await db.update(users).set({ activeTools: nextTools, updatedAt: new Date() }).where(eq(users.id, ctx.user.id));
+
+      const ent = await getUserEffectiveEntitlements(ctx.user.id, ctx.user.role);
+      return {
+        ok: true,
+        avatarUrl: generated.avatarUrl,
+        aiAvatarsUsed: ent.usage.aiAvatarsUsed,
+        aiAvatarsLimit: ent.effectiveLimits.maxAiAvatarsMonth,
+      };
     }),
 
   // Public: Chat con el Widget Privado de JanIA del Suscriptor (RAG Inventario + Notarial + CRM/Agenda)
@@ -503,7 +597,27 @@ export const agentRouter = router({
         content: z.string(),
       })).optional(),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
+      const clientIp =
+        String(ctx.req?.headers?.["x-forwarded-for"] || ctx.req?.socket?.remoteAddress || "unknown");
+      const rate = checkAiWidgetRateLimit(clientIp, input.agentUserId);
+      if (!rate.allowed) {
+        return {
+          reply: `Has enviado varios mensajes en poco tiempo. Para atenderte de inmediato, contáctanos directamente por WhatsApp humano.`,
+          botName: "Asistente IA",
+          agencyName: "Agencia Asociada VECY",
+          matchedProperties: [],
+          notarialSummary: null,
+          financialSummary: null,
+          leadId: null,
+          visitBooked: false,
+          appointmentCode: null,
+          blockedByQuota: true,
+          rateLimited: true,
+          quota: { used: 0, limit: 0, remaining: 0, periodKey: "" },
+        };
+      }
+
       try {
         const res = await executePrivateJaniaTurn({
           agentUserId: input.agentUserId,

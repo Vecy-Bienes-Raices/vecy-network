@@ -362,8 +362,13 @@ export async function resolveOpenGraphMeta(params: {
         if (tenantMeta) return tenantMeta;
       }
 
-      // 2. Ruta explícita /s/:slug o /agencia/:slug
-      const storeMatch = cleanPath.match(/^\/(?:s|agencia)\/([^/]+)\/?$/i);
+      // 2. Ruta explícita /@:slug, /inmobiliaria/:slug, /s/:slug o /agencia/:slug (Fase 2 v35.03)
+      const handleMatch = cleanPath.match(/^\/@([^/]+)\/?$/i);
+      if (handleMatch) {
+        const tenantMeta = await resolveAgencyOrAgentMetaBySlugOrHost(handleMatch[1], null, origin, fullUrl);
+        if (tenantMeta) return tenantMeta;
+      }
+      const storeMatch = cleanPath.match(/^\/(?:s|agencia|inmobiliaria)\/([^/]+)\/?$/i);
       if (storeMatch) {
         const tenantMeta = await resolveAgencyOrAgentMetaBySlugOrHost(storeMatch[1], null, origin, fullUrl);
         if (tenantMeta) return tenantMeta;
@@ -418,7 +423,8 @@ export async function resolveOpenGraphMeta(params: {
             }
             const cleanVersion = getApprovedCleanOfferByPropertyId(prop.id);
             const imgs = cleanVersion ? cleanVersion.approvedPhotos : filterPublicSafePropertyImages(prop.images);
-            let firstImg = imgs[0];
+            const explicitCover = (prop as any).coverImageUrl ? filterPublicSafePropertyImages([(prop as any).coverImageUrl])[0] : undefined;
+            let firstImg = explicitCover || imgs[0];
             if (!firstImg && !cleanVersion) {
               const fallbackImgs = await db
                 .select({ imageUrl: propertyImages.imageUrl })

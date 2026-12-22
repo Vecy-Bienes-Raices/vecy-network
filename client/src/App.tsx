@@ -86,6 +86,16 @@ function Router() {
         <Route path={"/agent-dashboard"} component={AgentDashboard} />
         <Route path={"/s/:slug"} component={AgentMicrosite} />
         <Route path={"/agencia/:slug"} component={AgentMicrosite} />
+        <Route path={"/inmobiliaria/:slug"} component={AgentMicrosite} />
+        <Route path={"/:handle"}>
+          {(params) =>
+            params.handle && params.handle.startsWith("@") && params.handle.length >= 3 ? (
+              <AgentMicrosite hostSlug={params.handle.slice(1)} />
+            ) : (
+              <NotFound />
+            )
+          }
+        </Route>
         <Route path={"/p/:token"} component={StealthPropertyView} />
         <Route path={"/ficha/:id"} component={UnbrandedFicha} />
         <Route path={"/agenda"} component={Agenda} />

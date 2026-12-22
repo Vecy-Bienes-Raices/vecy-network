@@ -30,6 +30,8 @@ import {
   type CanonicalVecyTemplateStyle,
 } from "../../../shared/propertyFichaTemplates";
 import { getDisplayPropertyRefCode, matchesPropertyAdminSearch } from "../../../shared/propertyAdminSearch";
+import { evaluateBrandContrast } from "../../../shared/brandContrast";
+import { cropCircularPngAvatar } from "@/lib/imageOptimizer";
 
 type DashboardTab = "properties" | "crm" | "email_automation" | "links" | "branding" | "pro_tools" | "legal_suite" | "analytics" | "claim" | "publish";
 type PersonalityOption = "normal" | "audaz" | "profesional" | "extrovertida" | "seria" | "cordial";
@@ -107,6 +109,11 @@ export default function AgentDashboard() {
   const [contactEmail, setContactEmail] = useState("");
   const [nit, setNit] = useState("");
   const [showNetworkCatalog, setShowNetworkCatalog] = useState(true);
+  const [biography, setBiography] = useState("");
+  const [tiktokUrl, setTiktokUrl] = useState("");
+  const [aiAvatarUrl, setAiAvatarUrl] = useState("");
+  const [aiWhatsappFallback, setAiWhatsappFallback] = useState("");
+  const [uploadingAiAvatar, setUploadingAiAvatar] = useState(false);
 
   // Estados de Herramientas Pro (Vecy Agenda Pro + Widget Agente IA Personalizable)
   const [agendaProEnabled, setAgendaProEnabled] = useState(true);
@@ -134,6 +141,7 @@ export default function AgentDashboard() {
   const { data: affiliateStats, refetch: refetchStats } = trpc.affiliates.getMyStats.useQuery(undefined, { retry: false });
   const { data: crmBoardSummary } = trpc.crm.getBoard.useQuery({ scopeMode: "agency" }, { retry: false });
   const { data: mySubSummary } = trpc.billing.mySubscription.useQuery(undefined, { retry: false });
+  const generateAiAvatarMutation = trpc.agent.generateAiAvatar.useMutation();
 
   useEffect(() => {
     if (myBrand) {
@@ -156,6 +164,10 @@ export default function AgentDashboard() {
       setContactEmail(defaultBrandEmail);
       setNit(th.nit || "");
       setShowNetworkCatalog(th.showNetworkCatalog !== false);
+      setBiography(th.biography || "");
+      setTiktokUrl(th.tiktokUrl || "");
+      setAiAvatarUrl(tl.aiAgentWidget?.avatarUrl || "");
+      setAiWhatsappFallback(tl.aiAgentWidget?.whatsappFallback || th.contactPhone || myBrand.phone || "");
 
       if (tl.agendaPro) {
         setAgendaProEnabled(tl.agendaPro.enabled ?? true);
@@ -218,8 +230,9 @@ export default function AgentDashboard() {
     setUploadingBrandLogo(true);
     try {
       const formData = new FormData();
+      formData.append("purpose", "brand_logo");
       formData.append("file", file);
-      const res = await fetch("/api/janIA/upload", { method: "POST", body: formData });
+      const res = await fetch("/api/janIA/upload?purpose=brand_logo", { method: "POST", body: formData });
       if (!res.ok) throw new Error("Error subiendo imagen");
       const data = await res.json();
       if (data?.fileUrl) {
@@ -251,6 +264,8 @@ export default function AgentDashboard() {
         contactPhone,
         contactEmail,
         nit,
+        biography,
+        tiktokUrl,
         showNetworkCatalog,
       },
       activeTools: {
@@ -268,6 +283,8 @@ export default function AgentDashboard() {
           personality: aiPersonality,
           customPrompt: aiCustomPrompt,
           welcomeMessage: aiWelcomeMessage,
+          avatarUrl: aiAvatarUrl || undefined,
+          whatsappFallback: aiWhatsappFallback || undefined,
         },
         roiCalculator: {
           enabled: roiCalculatorEnabled,
@@ -939,6 +956,54 @@ export default function AgentDashboard() {
                   />
                 </div>
 
+                <div className="md:col-span-2 lg:col-span-3 space-y-2">
+                  {(() => {
+                    const c = evaluateBrandContrast(primaryColor, secondaryColor);
+                    return (
+                      <div className={`rounded-xl px-4 py-2.5 border text-xs flex flex-wrap items-center justify-between gap-2 ${c.isReadable ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300" : "bg-amber-500/10 border-amber-500/30 text-amber-200"}`}>
+                        <span>
+                          <strong>Contraste de colores:</strong> {c.ratio}:1 ({c.level}) {c.warning ? `— ${c.warning}` : "— Lectura óptima en tu sitio web"}
+                        </span>
+                        {subdomain && (
+                          <span className="font-mono text-[11px] text-zinc-200">
+                            vecygroup.com/@{subdomain} · vecygroup.com/inmobiliaria/{subdomain}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </div>
+
+                <div className="md:col-span-2 lg:col-span-3 grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider block">
+                      Biografía de tu marca o perfil
+                    </label>
+                    <textarea
+                      rows={3}
+                      placeholder="Cuéntale a tus clientes tu experiencia, zonas de especialidad y servicios..."
+                      value={biography}
+                      onChange={(e) => setBiography(e.target.value)}
+                      className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm text-foreground outline-none focus:border-primary resize-none"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider block">
+                      TikTok / Enlace adicional (Opcional)
+                    </label>
+                    <input
+                      type="url"
+                      placeholder="https://tiktok.com/@tumarca"
+                      value={tiktokUrl}
+                      onChange={(e) => setTiktokUrl(e.target.value)}
+                      className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm text-foreground outline-none focus:border-primary"
+                    />
+                    <p className="text-[11px] text-zinc-400">
+                      ¿Tienes dominio propio (Growth / Élite IA)? Apunta tu registro <strong>CNAME</strong> a <code className="text-primary">cname.vecygroup.com</code>.
+                    </p>
+                  </div>
+                </div>
+
                 <div className="md:col-span-2 lg:col-span-3">
                   <label className="flex items-center gap-3 p-4 rounded-xl bg-secondary/30 border border-border cursor-pointer">
                     <input
@@ -1272,7 +1337,7 @@ export default function AgentDashboard() {
                   </div>
                 </div>
 
-                {/* Prompt Personalizado Libre */}
+                  {/* Prompt Personalizado Libre */}
                 <div className="space-y-2">
                   <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider block">
                     Inyectar Prompt Propio / Reglas Especiales de tu Inmobiliaria (Opcional)
@@ -1283,6 +1348,88 @@ export default function AgentDashboard() {
                     onChange={(e) => setAiCustomPrompt(e.target.value)}
                     className="w-full h-28 bg-background border border-border rounded-xl p-4 text-sm text-foreground outline-none focus:border-primary resize-none"
                   />
+                </div>
+
+                {/* Avatar circular (PNG gratis o IA por cuota) + WhatsApp respaldo humano */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-white/10">
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider block">
+                      Avatar de tu Agente IA (PNG circular gratis o IA por cuota)
+                    </label>
+                    <div className="flex flex-wrap items-center gap-3">
+                      {aiAvatarUrl ? (
+                        <img src={aiAvatarUrl} alt={aiAgentName || "Avatar IA"} className="w-12 h-12 rounded-full object-cover border border-primary/50 bg-black" />
+                      ) : (
+                        <div className="w-12 h-12 rounded-full border border-dashed border-zinc-600 flex items-center justify-center text-zinc-400">
+                          <Bot className="w-5 h-5" />
+                        </div>
+                      )}
+                      <label className="px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[11px] font-bold text-white cursor-pointer">
+                        {uploadingAiAvatar ? "Recortando..." : "Subir PNG propio"}
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          className="sr-only"
+                          disabled={uploadingAiAvatar}
+                          onChange={async (ev) => {
+                            const f = ev.target.files?.[0];
+                            ev.target.value = "";
+                            if (!f) return;
+                            setUploadingAiAvatar(true);
+                            try {
+                              const circularPng = await cropCircularPngAvatar(f, 512);
+                              const fd = new FormData();
+                              fd.append("purpose", "agent_avatar");
+                              fd.append("file", circularPng);
+                              const resp = await fetch("/api/janIA/upload?purpose=agent_avatar", { method: "POST", body: fd });
+                              const json = await resp.json();
+                              if (json?.fileUrl) {
+                                setAiAvatarUrl(json.fileUrl);
+                                toast.success("Avatar circular PNG listo. Guarda tu configuración para aplicarlo.");
+                              } else {
+                                toast.error("No se pudo subir el avatar.");
+                              }
+                            } catch {
+                              toast.error("Error procesando la imagen PNG.");
+                            } finally {
+                              setUploadingAiAvatar(false);
+                            }
+                          }}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        disabled={generateAiAvatarMutation.isPending}
+                        onClick={async () => {
+                          try {
+                            const res = await generateAiAvatarMutation.mutateAsync({
+                              agentName: aiAgentName || "Sofía IA",
+                              gender: aiGender,
+                            });
+                            setAiAvatarUrl(res.avatarUrl);
+                            toast.success(`Avatar IA creado (${res.aiAvatarsUsed}/${res.aiAvatarsLimit} este mes).`);
+                          } catch (err: any) {
+                            toast.error(err?.message || "No se pudo generar el avatar con IA.");
+                          }
+                        }}
+                        className="px-3 py-2 rounded-xl bg-primary text-black text-[11px] font-black uppercase tracking-wider cursor-pointer"
+                      >
+                        {generateAiAvatarMutation.isPending ? "Generando..." : "Generar con IA"}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider block">
+                      WhatsApp de respaldo (derivación a humano)
+                    </label>
+                    <input
+                      type="tel"
+                      placeholder="+57 300 000 0000"
+                      value={aiWhatsappFallback}
+                      onChange={(e) => setAiWhatsappFallback(e.target.value)}
+                      className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm text-foreground outline-none focus:border-primary"
+                    />
+                  </div>
                 </div>
               </div>
 

@@ -120,6 +120,13 @@
       "when": 1797967200000,
       "tag": "0022_phase1_plan_entitlements_addons_whatsapp_alerts",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797970800000,
+      "tag": "0023_phase2_branding_ai_agent_agenda_ley1581",
+      "breakpoints": true
     }
   ]
 }

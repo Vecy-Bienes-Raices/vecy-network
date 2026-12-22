@@ -941,6 +941,21 @@ async function startServer() {
           mimeType: req.file.mimetype,
         });
 
+        // Fase 2 (v35.03): Imágenes de portada, logos de marca y avatares deben ser accesibles públicamente
+        // para Open Graph (og:image), micrositios y vista previa en WhatsApp/redes.
+        const isPublicImagePurpose =
+          (uploadPurpose === "property_photo" || uploadPurpose === "brand_logo" || uploadPurpose === "agent_avatar") &&
+          String(req.file.mimetype || "").startsWith("image/");
+        if (isPublicImagePurpose) {
+          const publicDir = path.resolve(process.cwd(), "public/uploads");
+          if (!fs.existsSync(publicDir)) fs.mkdirSync(publicDir, { recursive: true });
+          const publicPath = path.join(publicDir, req.file.filename);
+          fs.copyFileSync(req.file.path, publicPath);
+          const publicUrl = `/uploads/${req.file.filename}`;
+          console.log(`[UPLOAD-ROUTE] Imagen pública optimizada guardada: ${publicPath} ➔ ${publicUrl}`);
+          return res.json({ fileUrl: publicUrl, filename: req.file.filename, ...(photoGate ? { photoGate } : {}) });
+        }
+
         const fileUrl = `/api/janIA/attachments/${req.file.filename}`;
         console.log(`[UPLOAD-ROUTE] Archivo guardado en bóveda privada: ${req.file.path} ➔ URL autorizada: ${fileUrl}`);
         return res.json({ fileUrl, filename: req.file.filename, ...(photoGate ? { photoGate } : {}) });

@@ -103,6 +103,7 @@ export const properties = pgTable("properties", {
   mandateType: mandateTypeEnum("mandateType"),
   amenities: jsonb("amenities"), // { balcon: true, piscina: false, etc. }
   images: jsonb("images"), // Array of S3/Supabase URLs
+  coverImageUrl: text("cover_image_url"),
   videoUrl: text("videoUrl"),
   externalUrl: text("externalUrl"), // URL original del scraping (Wasi, etc.)
   rawText: text("rawText"), // Texto original procesado por JanIA
@@ -181,6 +182,8 @@ export const requirements = pgTable("requirements", {
   nombreUsuarioWhatsapp: varchar("nombre_usuario_whatsapp", { length: 255 }),
   rawText: text("rawText"),
   enlaceOrigen: text("enlace_origen"),
+  coverImageUrl: text("cover_image_url"),
+  images: jsonb("images"),
   calificacion: varchar("calificacion", { length: 50 }),
   fechaPrimeraPublicacion: timestamp("fecha_primera_publicacion").defaultNow(),
   fechaUltimaPublicacion: timestamp("fecha_ultima_publicacion").defaultNow(),
@@ -472,6 +475,12 @@ export const solicitudes = pgTable("solicitudes", {
   asistenciaConfirmadaAt: timestamp("asistencia_confirmada_at", { withTimezone: true }),
   modalidad: text("modalidad").default("visita_presencial"),
   direccionInmueble: text("direccion_inmueble"),
+  consentAcceptedAt: timestamp("consent_accepted_at", { withTimezone: true }),
+  consentIp: varchar("consent_ip", { length: 64 }),
+  consentUserAgent: text("consent_user_agent"),
+  consentTextVersion: varchar("consent_text_version", { length: 40 }),
+  verificationStatus: varchar("verification_status", { length: 30 }).default("pending_validation").notNull(),
+  verificationSources: jsonb("verification_sources"),
 });
 
 export const securityFlaggedIdentities = pgTable("security_flagged_identities", {
@@ -720,6 +729,9 @@ export const agencies = pgTable("agencies", {
   city: varchar("city", { length: 100 }).default("Bogotá, D.C."),
   planCode: varchar("plan_code", { length: 50 }).default("free").notNull(),
   republishByDefault: boolean("republish_by_default").default(true).notNull(),
+  biography: text("biography"),
+  socialLinks: jsonb("social_links").default({}),
+  availabilitySchedule: jsonb("availability_schedule"),
   themeConfig: jsonb("theme_config"),
   isActive: boolean("is_active").default(true).notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),

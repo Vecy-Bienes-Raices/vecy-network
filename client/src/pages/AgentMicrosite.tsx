@@ -25,9 +25,10 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
   const [, navigate] = useLocation();
   const [, paramsS] = useRoute('/s/:slug');
   const [, paramsAgencia] = useRoute('/agencia/:slug');
+  const [, paramsInmo] = useRoute('/inmobiliaria/:slug');
   const currentHost = typeof window !== 'undefined' ? window.location.hostname : '';
   const detectedHostSlug = extractTenantSlugFromHost(currentHost);
-  const slug = hostSlug || paramsS?.slug || paramsAgencia?.slug || detectedHostSlug || '';
+  const slug = hostSlug || paramsInmo?.slug || paramsS?.slug || paramsAgencia?.slug || detectedHostSlug || '';
 
   const [searchTerm, setSearchTerm] = useState('');
   const [txFilter, setTxFilter] = useState<string>('all');
@@ -239,8 +240,23 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
             Encuentra tu próximo inmueble con <span style={{ color: primaryColor }}>{agencyName}</span>
           </h2>
           <p className="text-zinc-300 text-sm sm:text-base max-w-2xl mx-auto">
-            Descarga fichas técnicas personalizadas, simula tu financiación y agenda visitas con validación de seguridad en línea.
+            {theme.biography || "Descarga fichas técnicas personalizadas, simula tu financiación y agenda visitas con validación de seguridad en línea."}
           </p>
+
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+            <a href={`/agenda?agentId=${agent.id}&servicio=${safeEncodeURIComponent('Visitar inmueble')}`} className="px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider text-black" style={{ backgroundColor: primaryColor }}>
+              Agendar visita
+            </a>
+            <a href={`/agenda?agentId=${agent.id}&servicio=${safeEncodeURIComponent('Solicitar información')}`} className="px-4 py-2 rounded-xl text-xs font-bold border border-white/20 bg-white/5 hover:bg-white/10 text-white">
+              Solicitar información
+            </a>
+            <a href={`/agenda?agentId=${agent.id}&servicio=${safeEncodeURIComponent('Consultar servicios')}`} className="px-4 py-2 rounded-xl text-xs font-bold border border-white/20 bg-white/5 hover:bg-white/10 text-white">
+              Consultar servicios
+            </a>
+            <a href="#contacto-agencia" className="px-4 py-2 rounded-xl text-xs font-bold border border-white/20 bg-white/5 hover:bg-white/10 text-white">
+              Contacto
+            </a>
+          </div>
 
           {/* Buscador y Filtros */}
           <div className="max-w-3xl mx-auto pt-4 flex flex-col sm:flex-row gap-3">
@@ -581,7 +597,7 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
             {theme.nit && <span>NIT: {theme.nit}</span>}
             {theme.address && <span>{theme.address}</span>}
           </p>
-          {(theme.websiteUrl || theme.instagramUrl || theme.facebookUrl || theme.linkedinUrl) && (
+          {(theme.websiteUrl || theme.instagramUrl || theme.facebookUrl || theme.linkedinUrl || theme.tiktokUrl) && (
             <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
               {theme.websiteUrl && (
                 <a href={theme.websiteUrl} target="_blank" rel="noreferrer" className="underline hover:text-white inline-flex items-center gap-1">
@@ -596,6 +612,9 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
               )}
               {theme.linkedinUrl && (
                 <a href={theme.linkedinUrl} target="_blank" rel="noreferrer" className="underline hover:text-white">LinkedIn</a>
+              )}
+              {theme.tiktokUrl && (
+                <a href={theme.tiktokUrl} target="_blank" rel="noreferrer" className="underline hover:text-white">TikTok</a>
               )}
             </div>
           )}

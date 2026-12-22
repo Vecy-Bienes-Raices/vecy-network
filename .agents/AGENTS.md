@@ -19,6 +19,10 @@
 
 ---
 
+### 22 de diciembre de 2026 — Fase 2 Identidad Propia, Portada/OG, Agente IA y Agenda Pro Ley 1581 (`v35.03.0`)
+
+- Implementa migración `0023`, rutas limpias `/@tu-marca` e `/inmobiliaria/tu-marca`, `ogMetaService.ts` con `coverImageUrl` pública, contraste WCAG (`shared/brandContrast.ts`), recorte circular PNG / avatar IA por cuota (`aiAvatarGeneratorService.ts`), aislamiento de inventario y rate limiter anti-bots (`aiWidgetRateLimiter.ts`), y consentimiento obligatorio Ley 1581/527 con tolerancia a caídas estatales (`agenda.ts` + `AgendaForm.jsx`).
+
 ### 22 de diciembre de 2026 — Fase 1 Cimientos SaaS (`v35.02.0`)
 
 - Implementa migración `0022` (`plan_entitlements`, `plan_addons`, `user_addon_credits`, `whatsapp_verification_otps` + RLS), cuotas finitas exactas de Sección 7, recargas en un clic, ciclo de vida Wompi (gracia 3d, recordatorio y downgrade limpio a `free`), `0` menciones a `"Wompi"` en `client/src/`, RBAC (`USER/AGENT/AGENCY_ADMIN/SUPERADMIN`), recuperación de contraseña, vinculación WhatsApp E.164 OTP, alertas multicanal seguras (`>= 85 %`, cero fugas de contraparte) y fix de prefiltro `3Alcobas` (`#16469`).

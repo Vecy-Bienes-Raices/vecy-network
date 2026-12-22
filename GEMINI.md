@@ -1,3 +1,10 @@
+### 22 de diciembre de 2026 — Fase 2 Identidad Propia, Portada/OG, Agente IA y Vecy Agenda Pro Ley 1581 (`v35.03.0`)
+
+- **Migración `0023_phase2_branding_ai_agent_agenda_ley1581.sql` + `drizzle/schema.ts`:** añade trazabilidad Ley 1581/527 (`consent_accepted_at`, `consent_ip`, `consent_user_agent`, `consent_text_version`, `verification_status`, `verification_sources`) en `solicitudes`, `cover_image_url` en `properties`/`requirements` y `biography`/`social_links`/`availability_schedule` en `agencies`.
+- **Portada, optimización y Open Graph (`index.ts`, `ogMetaService.ts`, `properties.ts`, `UnifiedPublishModal.tsx`, `imageOptimizer.ts`):** `property_photo`, `brand_logo` y `agent_avatar` se sirven públicamente desde `/uploads/<filename>` (EXIF limpio), `ogMetaService.ts` prioriza `coverImageUrl` y reconoce `/@:slug` y `/inmobiliaria/:slug`.
+- **Sitio propio y Agente IA (`App.tsx`, `AgentMicrosite.tsx`, `AgentDashboard.tsx`, `AgentProToolsWidget.tsx`, `brandContrast.ts`, `aiAvatarGeneratorService.ts`, `aiWidgetRateLimiter.ts`, `privateJaniaService.ts`, `agent.ts`):** rutas limpias `/@tu-marca` e `/inmobiliaria/tu-marca`, contraste WCAG en vivo, biografía/redes, avatar PNG circular gratis o IA por cuota, aislamiento de inventario en widget web, límite anti-bots (`20 msgs / 10 min`) y derivación a WhatsApp humano.
+- **Vecy Agenda Pro (`agenda.ts`, `AgendaForm.jsx`, `legalConsent.ts`):** exige consentimiento expreso Ley 1581/527 antes de consultar documentos y al crear cita (sin `?? true` silencioso), tolera caídas estatales (`pending_validation` + enlaces oficiales + `retryIdentityVerification`).
+
 ### 22 de diciembre de 2026 — Fase 1 Cimientos SaaS: `plan_entitlements`, recargas, botones limpios, WhatsApp OTP, alertas multicanal y `#16469` (`v35.02.0`)
 
 - **Migración `0022_phase1_plan_entitlements_addons_whatsapp_alerts.sql` + `drizzle/schema.ts`:** crea `plan_entitlements` (topes finitos exactos de Sección 7, cero `-1`), `plan_addons`, `user_addon_credits` y `whatsapp_verification_otps` con RLS compatible PostgreSQL 17.11/Supabase; extiende `users`, `usage_quotas`, `user_subscriptions` y `payment_transactions`.
