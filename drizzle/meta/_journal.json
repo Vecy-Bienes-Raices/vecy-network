@@ -106,6 +106,13 @@
       "when": 1797854400000,
       "tag": "0020_parking_property_type",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797912000000,
+      "tag": "0021_rls_public_tables_hardening",
+      "breakpoints": true
     }
   ]
 }

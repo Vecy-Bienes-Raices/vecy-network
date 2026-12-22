@@ -330,6 +330,13 @@ Una sección clave del portal web será el **Mapa Transaccional en Tiempo Real**
 ---
 
 ## 10. CHANGELOG TÉCNICO Y DECISIONES DE ARQUITECTURA
+### v34.91 — Prioridad 2 RLS (`0021`), Presupuesto en Parqueaderos, Privacidad Unificada Grupo 1 y Plan de Despliegue Controlado
+
+- `shared/colombianRealEstateParser.ts`, `server/_core/matching.ts`, `server/_core/jania/parsers.ts`, `client/src/components/admin/AdminMatches.tsx`: introduce `isIndividualParkingBudgetType()` y parámetro opcional `propertyType` en `checkFinancialSegmentCoherence()`; en cupos individuales `parking` sin `presupuestoMin` el presupuesto actúa como tope máximo (piso anti-error `50 %`, umbral de venta `$5M`, puntaje completo `15/15`), preservando el rango explícito y la Doctrina `v31.107` (piso `90 %`) para vivienda, comercial y `commercial_parking`.
+- `server/_core/jania/group1CommunityService.ts`: unifica `buildGroup1MatchAlertPayload()` y `buildGroup1CounterpartMatchAlertPayload()` retirando títulos/extractos crudos de la contraparte (`itemTitle`/`incomingTitle`) y aplicando sello uniforme `🔒 Contraparte verificada en Red VECY` en los 3 sentidos de cruce.
+- `drizzle/0021_rls_public_tables_hardening.sql` y `drizzle/meta/_journal.json`: habilita `ENABLE ROW LEVEL SECURITY` en las 48 tablas de aplicación de `public` (excluye tablas de sistema PostGIS), purga políticas legacy abiertas sobre `{public}` y define aislamiento para roles Supabase (`service_role` total, `profiles` propia con `id = auth.uid()`, deny-by-default en el resto); ensayada x2 junto con `0020` sobre clon aislado de PostgreSQL 17.11 (`48/48` tablas blindadas, `0` políticas legacy, `0` filas visibles para rol no-superusuario).
+- `server/__tests__/parkingBudgetGroup1PrivacyAndRlsV34_91.test.ts` y `VECY_CORE_PROYECTO/documentos_maestros/PLAN_DESPLIEGUE_CONTROLADO_V34_91.md`: cobertura automatizada `$0 COP` y runbook completo de despliegue y rollback (`VECY_VERSION = "v34.91"`, `package.json = "34.91.0"`).
+
 ### v34.90 — Consolidación Local JanIA/Parqueaderos, 4 Fixes P0 y Reconciliación con `origin/main` (`fd34ff0d`)
 
 - `shared/colombiaCatalog.ts`: refuerza `detectParkingListingType()` para clasificar instalaciones multi-vehículo (`para 30 tractocamiones`, `para 25 carros`) como `commercial_parking` preservando cupos individuales como `parking`, y soportar encabezados (`En arriendo: parqueadero...`, `Se arrienda: garaje...`, salto de línea) sin falsos positivos cuando líneas previas anuncian otro inmueble; normaliza acentos y cláusulas de exclusión/operación en `commercialParkingScope()` (`Sólo el predio`, `se vende con la operación`, `vendo los derechos del negocio`, `no incluye el terreno`).

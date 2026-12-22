@@ -1580,12 +1580,16 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
 
   // Chequeo de Coherencia de Segmento Financiero y Metraje (Doctrina v31.105)
   const reqSaleMinBudget = parseSafePrice(req.presupuestoMin, req.rawText);
+  const segmentPropertyType = prop.propertyType || req.tipoInmuebleDeseado;
+  const minCommercialSale = segmentPropertyType === "parking" ? 5_000_000 : 30_000_000;
+
   const segmentSaleCheck = checkFinancialSegmentCoherence({
     budgetMax: reqSaleBudget,
     offeredPrice: propSalePrice,
     offeredArea: areaP,
     isSale: true,
-    budgetMin: reqSaleMinBudget
+    budgetMin: reqSaleMinBudget,
+    propertyType: segmentPropertyType,
   });
 
   const segmentRentCheck = checkFinancialSegmentCoherence({
@@ -1593,12 +1597,13 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
     offeredPrice: effectivePropRentForEval,
     offeredArea: areaP,
     isSale: false,
-    budgetMin: reqSaleMinBudget
+    budgetMin: reqSaleMinBudget,
+    propertyType: segmentPropertyType,
   });
 
   // Evaluación Fila 1: Precio de Venta
   let reqSaleLabel = (isReqRentMatch && !isDualBiz) ? "N/A (Búsqueda de Arriendo)" : (isReqOpenBudget ? "Presupuesto Abierto" : (reqSaleBudget > 0 ? formatCOP(reqSaleBudget) : "Flexible / Presupuesto Abierto"));
-  let propSaleLabel = propSalePrice >= 30_000_000 ? formatCOP(propSalePrice) : ((isPropPureRent && !isDualBiz) ? "N/A (Inmueble en Arriendo)" : "N/E (Consultar)");
+  let propSaleLabel = propSalePrice >= minCommercialSale ? formatCOP(propSalePrice) : ((isPropPureRent && !isDualBiz) ? "N/A (Inmueble en Arriendo)" : "N/E (Consultar)");
 
   let saleS: MatchStatus = "neutral";
   if (isReqRentMatch && !isDualBiz) {

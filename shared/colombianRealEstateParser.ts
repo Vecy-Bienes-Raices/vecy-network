@@ -658,19 +658,31 @@ export function demands24hSecurity(text: string): boolean {
  * ajeno al demandado. No se admiten propiedades alejadas del precio buscado (Regla Doctrinal de Eduardo).
  * Aplica con igual rigor a venta y a canon de arriendo.
  */
+export function isIndividualParkingBudgetType(propertyType?: string | null): boolean {
+  const normalized = String(propertyType || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[_/]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return normalized === "parking" || normalized === "parqueadero" || normalized === "garaje" || normalized === "parqueadero garaje individual";
+}
+
 export function checkFinancialSegmentCoherence(params: {
   budgetMax: number;
   offeredPrice: number;
   offeredArea?: number;
   isSale: boolean;
   budgetMin?: number;
+  propertyType?: string | null;
 }): { isCompatible: boolean; reason?: string } {
-  const { budgetMax, offeredPrice, isSale, budgetMin } = params;
+  const { budgetMax, offeredPrice, isSale, budgetMin, propertyType } = params;
   if (!budgetMax || budgetMax <= 0 || !offeredPrice || offeredPrice <= 0) {
     return { isCompatible: true };
   }
 
-  // 1. Si la demanda especificó un rango con mínimo explícito (ej: "entre 850 y 1000MM"):
+  // 1. Si la demanda especificó un rango con mínimo explícito (ej: "entre 850 y 1000MM" o "entre 40M y 45M"):
   if (budgetMin && budgetMin > 0) {
     const minFloor = budgetMin * 0.90; // Tolerancia máxima del 10% por debajo del mínimo expresado
     if (offeredPrice < minFloor) {
@@ -681,25 +693,29 @@ export function checkFinancialSegmentCoherence(params: {
         reason: `Precio por Debajo del Piso Solicitado: La demanda exige expresamente un mínimo de ${minLabel} y la oferta tiene un valor de ${offLabel} (inferior al piso admisible de $${(minFloor / 1_000_000).toLocaleString("es-CO")}M). Choque de segmento.`
       };
     }
+    return { isCompatible: true };
   }
 
-  // 2. Si la demanda especificó presupuesto techo único (ej: "1700 millones", "hasta 1300MM"):
-  // Doctrina Eduardo v31.107: Piso infranqueable del 90 al 95% del presupuesto máximo (budgetMax * mínimo 0.95 / máximo 0.90).
-  // Para $1.700 MM, ninguna propiedad por debajo de $1.530 MM (90%) puede hacer match (0% Match).
-  const floorRatio = 0.90;
+  // 2. Si la demanda especificó presupuesto techo único (ej: "1700 millones", "hasta 1300MM", "Presupuesto máximo $45M"):
+  // - En inmuebles regulares y parqueaderos comerciales: Doctrina Eduardo v31.107 (piso del 90% para proteger segmento/gama).
+  // - En cupo individual de parqueadero/garaje sin rango mínimo explícito: el presupuesto opera como tope máximo
+  //   (una oferta más económica en el mismo sector/área es mejor negocio; solo se aplica piso anti-error del 50%).
+  const isIndividualParking = isIndividualParkingBudgetType(propertyType);
+  const floorRatio = isIndividualParking ? 0.50 : 0.90;
   const minAllowedPrice = budgetMax * floorRatio;
 
   if (offeredPrice < minAllowedPrice) {
     const pct = Math.round((offeredPrice / budgetMax) * 100);
+    const floorPctLabel = Math.round(floorRatio * 100);
     if (isSale) {
       return {
         isCompatible: false,
-        reason: `Desproporción de Segmento Comercial: El demandante busca en el segmento de $${(budgetMax / 1_000_000).toLocaleString("es-CO")}M y la oferta cuesta apenas $${(offeredPrice / 1_000_000).toLocaleString("es-CO")}M (${pct}% del presupuesto). No corresponde a la gama ni confort esperado (piso mínimo admisible: 90% = $${(minAllowedPrice / 1_000_000).toLocaleString("es-CO")}M).`
+        reason: `Desproporción de Segmento Comercial: El demandante busca en el segmento de $${(budgetMax / 1_000_000).toLocaleString("es-CO")}M y la oferta cuesta apenas $${(offeredPrice / 1_000_000).toLocaleString("es-CO")}M (${pct}% del presupuesto). No corresponde a la gama ni confort esperado (piso mínimo admisible: ${floorPctLabel}% = $${(minAllowedPrice / 1_000_000).toLocaleString("es-CO")}M).`
       };
     } else {
       return {
         isCompatible: false,
-        reason: `Desproporción de Segmento en Arriendo: El canon ofertado de $${(offeredPrice / 1_000_000).toLocaleString("es-CO")}M representa solo el ${pct}% del canon presupuestado ($${(budgetMax / 1_000_000).toLocaleString("es-CO")}M). No corresponde a la categoría solicitada (piso mínimo admisible: 90% = $${(minAllowedPrice / 1_000_000).toLocaleString("es-CO")}M).`
+        reason: `Desproporción de Segmento en Arriendo: El canon ofertado de $${(offeredPrice / 1_000_000).toLocaleString("es-CO")}M representa solo el ${pct}% del canon presupuestado ($${(budgetMax / 1_000_000).toLocaleString("es-CO")}M). No corresponde a la categoría solicitada (piso mínimo admisible: ${floorPctLabel}% = $${(minAllowedPrice / 1_000_000).toLocaleString("es-CO")}M).`
       };
     }
   }

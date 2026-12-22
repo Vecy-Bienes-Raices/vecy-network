@@ -592,13 +592,6 @@ export function resolveGroupMemberMentionJid(
   return null;
 }
 
-function findCounterpartJidInGroup(
-  counterpartWhatsappId: string | null | undefined,
-  groupParticipants?: GroupParticipantLike[],
-): string | null {
-  return resolveGroupMemberMentionJid(counterpartWhatsappId, groupParticipants);
-}
-
 /**
  * Construye una sola tarjeta consolidada de alerta MATCH (#M...) para Grupo 1 (≥ 85%),
  * con menciones azules seguras (@lid + PN), saludo horario Colombia y cero contactos externos expuestos.
@@ -644,21 +637,16 @@ export function buildGroup1MatchAlertPayload(params: {
     const zone = sanitizePublicSnippet(
       m.zonaDeseada || m.zone || m.ciudadDeseada || m.city || params.savedRecord?.zone || params.savedRecord?.zonaDeseada || "Colombia",
       45,
-    );
+    ) || "Colombia";
     const priceVal = params.isProperty ? m.presupuestoMax || m.price : m.price || m.rentPrice;
     const priceLabel = formatCopLabel(priceVal);
-    const itemTitle = sanitizePublicSnippet(m.name || m.rawText || m.description, 85) || "Cruce compatible";
 
-    const counterpartGroupJid = findCounterpartJidInGroup(m.idUsuarioWhatsapp, params.groupParticipants);
-    let counterpartMentionSuffix = "";
-    if (counterpartGroupJid && !sameMemberIdentity(counterpartGroupJid, pubTag.mentionJid)) {
-      // Doctrina anti-bypass: jamás exponer dígitos telefónicos ni @mención de la contraparte en texto visible del grupo.
-      counterpartMentionSuffix = " · 🔒 Contraparte verificada en Red VECY";
-    }
-
+    // Doctrina anti-bypass y privacidad (v34.82 + v34.91):
+    // En alertas públicas del Grupo 1 JAMÁS se expone el título/texto crudo, contacto, asesor ni origen
+    // (interno o externo) de la contraparte; únicamente código #M..., % afinidad, zona y precio.
     matchLines.push(
-      `• *${code}* (${score}% afinidad) — ${itemTitle}\n` +
-      `  📍 ${zone} · 💰 ${priceLabel}${counterpartMentionSuffix}`,
+      `• *${code}* (${score}% afinidad)\n` +
+      `  📍 ${zone} · 💰 ${priceLabel} · 🔒 Contraparte verificada en Red VECY`,
     );
   }
 
@@ -861,11 +849,6 @@ export function buildGroup1CounterpartMatchAlertPayload(params: {
     ? params.incomingRecord?.price || params.incomingRecord?.rentPrice
     : params.incomingRecord?.presupuestoMax || params.incomingRecord?.price;
   const incomingPriceLabel = formatCopLabel(incomingPriceVal);
-  const incomingTitle =
-    sanitizePublicSnippet(
-      params.incomingRecord?.name || params.incomingRecord?.rawText || params.incomingRecord?.description,
-      85,
-    ) || "Oportunidad compatible";
 
   const matchCodes: string[] = [];
   const matchLines: string[] = [];
@@ -873,8 +856,9 @@ export function buildGroup1CounterpartMatchAlertPayload(params: {
     const code = `#M${m.matchId}`;
     matchCodes.push(code);
     const score = Math.round(Number(m.score || 85));
+    // Plantilla unificada anti-bypass (v34.91): nunca exponer título/texto crudo, contacto ni grupo de la contraparte.
     matchLines.push(
-      `• *${code}* (${score}% afinidad) — ${incomingTitle}\n` +
+      `• *${code}* (${score}% afinidad)\n` +
       `  📍 ${incomingZone} · 💰 ${incomingPriceLabel} · 🔒 Contraparte verificada en Red VECY`,
     );
   }

@@ -2145,19 +2145,22 @@ export function explicarMatch(
   if (isPhoneNumberNotPrice(price, property.rawText)) price = 0;
   if (isPhoneNumberNotPrice(budgetMax, requirement.rawText)) budgetMax = 0;
 
-  // ── SANIDAD PREDIAL DE PRECIOS EN EL MOTOR v20.0 / v25.4 / v31.3 ──────────────────────────────
+  // ── SANIDAD PREDIAL DE PRECIOS EN EL MOTOR v20.0 / v25.4 / v31.3 / v34.91 ──────────────────────
+  const isIndividualParkingEarly = getParkingPropertyType(property.propertyType) === "parking"
+    || getParkingPropertyType(requirement.tipoInmuebleDeseado || requirement.propertyType) === "parking";
+  const minValidSalePrice = isIndividualParkingEarly ? 5_000_000 : 30_000_000;
   const isSaleMatch = (property.transactionType || "").toLowerCase().includes("venta") || !(property.transactionType || "").toLowerCase().includes("arriendo");
   if (isSaleMatch) {
-    if (price <= 0 || price < 30_000_000) {
-      if (fbProp.price >= 30_000_000) {
+    if (price <= 0 || price < minValidSalePrice) {
+      if (fbProp.price >= minValidSalePrice) {
         price = fbProp.price;
         if ((!property.adminFee || parseFloat(String(property.adminFee)) <= 0) && fbProp.adminFee > 0) {
           (property as any).adminFee = fbProp.adminFee;
         }
       } else {
-        price = 0; // En venta, valores < 30M son cuotas de administración o residuos, NUNCA precio de venta
+        price = 0; // En venta, valores menores al umbral comercial son cuotas de administración o residuos, NUNCA precio de venta
       }
-    } else if (price > 0 && price < 30_000_000) {
+    } else if (price > 0 && price < minValidSalePrice) {
       price = 0;
     }
   }
@@ -2842,10 +2845,14 @@ export function explicarMatch(
         return buildExplanationResult(0, blockers, positives, negatives);
       }
 
-      // 🛡️ REGLA DOCTRINAL v31.107: Guillotina de Piso Financiero en Arriendo (Doctrina Eduardo del 90 al 95%)
-      const lowerRentLimit = budgetMin > 0 ? (budgetMin * 0.90) : (budgetMax * 0.90);
+      // 🛡️ REGLA DOCTRINAL v31.107 + v34.91:
+      // - Inmuebles generales y parqueaderos comerciales: piso del 90% para proteger segmento/gama.
+      // - Cupo individual de parqueadero sin mínimo explícito: el presupuesto actúa como tope máximo (piso anti-error 50%).
+      const isIndividualParking = effectivePropType === "parking" || effectiveReqType === "parking";
+      const rentFloorRatio = budgetMin > 0 ? 0.90 : (isIndividualParking ? 0.50 : 0.90);
+      const lowerRentLimit = budgetMin > 0 ? (budgetMin * rentFloorRatio) : (budgetMax * rentFloorRatio);
       if (totalRent < lowerRentLimit) {
-        blockers.push(`Guillotina de Segmento Financiero (Piso Financiero): Canon de arriendo total ($${totalRent.toLocaleString()}) está por debajo del segmento solicitado (piso mínimo admisible $${lowerRentLimit.toLocaleString()} COP, 90% del canon). Match inviable (0%).`);
+        blockers.push(`Guillotina de Segmento Financiero (Piso Financiero): Canon de arriendo total ($${totalRent.toLocaleString()}) está por debajo del segmento solicitado (piso mínimo admisible $${lowerRentLimit.toLocaleString()} COP, ${Math.round(rentFloorRatio * 100)}% del canon). Match inviable (0%).`);
         return buildExplanationResult(0, blockers, positives, negatives);
       }
 
@@ -2855,13 +2862,14 @@ export function explicarMatch(
         positives.push(`✅ Presupuesto de arriendo cumple: Total $${totalRent.toLocaleString()} dentro del presupuesto máximo ($${budgetMax.toLocaleString()})`);
       }
 
-      // Chequeo de Coherencia de Segmento Financiero en Arriendo (Doctrina v31.105)
+      // Chequeo de Coherencia de Segmento Financiero en Arriendo (Doctrina v31.105 / v34.91)
       const segmentRentCheck = checkFinancialSegmentCoherence({
         budgetMax,
         offeredPrice: totalRent,
         offeredArea: propArea,
         isSale: false,
-        budgetMin
+        budgetMin,
+        propertyType: effectivePropType,
       });
       if (!segmentRentCheck.isCompatible) {
         blockers.push(`Guillotina de Segmento Financiero y Metraje: ${segmentRentCheck.reason} Match Inviable (0%).`);
@@ -2870,10 +2878,12 @@ export function explicarMatch(
     } else {
       // Para Compras / Ventas:
       const budgetMin = requirement.presupuestoMin ? parseFloat(String(requirement.presupuestoMin)) : 0;
+      const isIndividualParking = effectivePropType === "parking" || effectiveReqType === "parking";
+      const minCommercialSalePrice = isIndividualParking ? 5_000_000 : 30_000_000;
       let salePrice = price;
 
-      if (salePrice <= 0 || salePrice < 30_000_000) {
-        blockers.push(`Guillotina Financiera (Tolerancia Cero): La oferta no especifica un precio de venta comercial válido (N/E o menor a $30M) para contrastar con el presupuesto máximo de $${budgetMax.toLocaleString()}. Match inviable (0%).`);
+      if (salePrice <= 0 || salePrice < minCommercialSalePrice) {
+        blockers.push(`Guillotina Financiera (Tolerancia Cero): La oferta no especifica un precio de venta comercial válido (N/E o menor a $${Math.round(minCommercialSalePrice / 1_000_000)}M) para contrastar con el presupuesto máximo de $${budgetMax.toLocaleString()}. Match inviable (0%).`);
         return buildExplanationResult(0, blockers, positives, negatives);
       }
 
@@ -2882,21 +2892,24 @@ export function explicarMatch(
         return buildExplanationResult(0, blockers, positives, negatives);
       }
 
-      // 🛡️ REGLA DOCTRINAL v31.107: Guillotina de Piso Financiero en Venta (Doctrina Eduardo del 90 al 95%)
-      // Si la demanda busca $1.700 MM, ninguna propiedad por debajo de $1.530 MM (90%) puede hacer match (0% Match).
-      const lowerSaleLimit = budgetMin > 0 ? (budgetMin * 0.90) : (budgetMax * 0.90);
+      // 🛡️ REGLA DOCTRINAL v31.107 + v34.91:
+      // - Inmuebles generales y parqueaderos comerciales: piso del 90% del presupuesto (protección de gama/segmento).
+      // - Cupo individual de parqueadero sin mínimo explícito: tope máximo con piso anti-error del 50%.
+      const saleFloorRatio = budgetMin > 0 ? 0.90 : (isIndividualParking ? 0.50 : 0.90);
+      const lowerSaleLimit = budgetMin > 0 ? (budgetMin * saleFloorRatio) : (budgetMax * saleFloorRatio);
       if (salePrice < lowerSaleLimit) {
-        blockers.push(`Guillotina de Segmento Financiero (Piso Financiero): El precio del inmueble ($${salePrice.toLocaleString()} COP) está por debajo del segmento solicitado (piso mínimo admisible $${lowerSaleLimit.toLocaleString()} COP, 90% del presupuesto). Match inviable (0%).`);
+        blockers.push(`Guillotina de Segmento Financiero (Piso Financiero): El precio del inmueble ($${salePrice.toLocaleString()} COP) está por debajo del segmento solicitado (piso mínimo admisible $${lowerSaleLimit.toLocaleString()} COP, ${Math.round(saleFloorRatio * 100)}% del presupuesto). Match inviable (0%).`);
         return buildExplanationResult(0, blockers, positives, negatives);
       }
 
-      // Chequeo de Coherencia de Segmento Financiero en Venta (Doctrina v31.105)
+      // Chequeo de Coherencia de Segmento Financiero en Venta (Doctrina v31.105 / v34.91)
       const segmentSaleCheck = checkFinancialSegmentCoherence({
         budgetMax,
         offeredPrice: salePrice,
         offeredArea: propArea,
         isSale: true,
-        budgetMin
+        budgetMin,
+        propertyType: effectivePropType,
       });
       if (!segmentSaleCheck.isCompatible) {
         blockers.push(`Guillotina de Segmento Financiero y Metraje: ${segmentSaleCheck.reason} Match Inviable (0%).`);
@@ -3576,14 +3589,16 @@ export function explicarMatch(
   const isReqRentForScore = reqBizForScore.includes("arriendo");
   const isReqSaleForScore = reqBizForScore.includes("venta") || reqBizForScore.includes("permuta");
 
+  const isIndividualParkingScore = effectivePropType === "parking" || effectiveReqType === "parking";
   let effectivePrice = price;
   if (isReqRentForScore) {
     const rp = property.rentPrice ? parseFloat(String(property.rentPrice)) : 0;
     if (rp > 0) effectivePrice = rp;
     else if (price > 0 && price < 100_000_000) effectivePrice = price;
   } else if (isReqSaleForScore) {
-    if (effectivePrice < 30_000_000) {
-      effectivePrice = 0; // en ventas, valores < 30M son cuotas de administración o N/E
+    const minSaleThreshold = isIndividualParkingScore ? 5_000_000 : 30_000_000;
+    if (effectivePrice < minSaleThreshold) {
+      effectivePrice = 0; // en ventas, valores menores al mínimo comercial son cuotas de administración o N/E
     }
   }
 
@@ -3603,7 +3618,10 @@ export function explicarMatch(
         }
       } else {
         const ratio = effectivePrice / budgetMax;
-        if (ratio >= 0.95 && ratio <= 1.0) {
+        if (isIndividualParkingScore && ratio >= 0.50 && ratio <= 1.0) {
+          earnedPoints += 15;
+          positives.push(`💰 Oportunidad dentro del tope máximo (${Math.round(ratio * 100)}%): precio $${effectivePrice.toLocaleString()} ≤ $${budgetMax.toLocaleString()}`);
+        } else if (ratio >= 0.95 && ratio <= 1.0) {
           earnedPoints += 15;
           positives.push(`💰 Presupuesto óptimo (95-100%): precio $${effectivePrice.toLocaleString()} coincide plenamente con el segmento buscado ($${budgetMax.toLocaleString()})`);
         } else if (ratio >= 0.90 && ratio < 0.95) {

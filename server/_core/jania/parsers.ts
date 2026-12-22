@@ -1193,12 +1193,14 @@ export function extractFallbackDataFromText(text: string): any {
     }
   }
 
+  const minSalePrice = propertyType === "parking" ? 5_000_000 : 30_000_000;
+
   // 3. Precio de Venta Explícito (ej: "PRECIO DE VENTA/ $950.000.000", "Precio de venta: $3.400.000.000", "VALOR VENTA: $2.400'000.000", "VR. VENTA $1.600.000.000", "Venta: $885.000.000", "Valor un poco negociable $780 MM", "$1 450 Millones")
   const saleMatch = moneyTextForPrice.match(/(?:precio\s*(?:de\s*)?venta|valor\s*(?:de\s*)?venta|vr\s*[\.\/]?\s*venta|venta\s*(?:de\s*apartamento|de\s*apto|de\s*casa)?|valor\s*un\s*poco\s*negociable|valor\s*negociable|precio\s*negociable)\s*[:\/\-=\s]?\s*\$?\s*([\d][\d., \t']*)(?:[ \t]*(mil\s*millones?|millones?|millon|millón|mll|mlls|mill|mills|mm|m)\b)?/i);
   if (saleMatch) {
     const isSale = true;
     const computed = parseColombianPriceOrBudget(saleMatch[1], saleMatch[2] || "", isSale);
-    if (computed >= 30_000_000 && !isPhoneNumberNotPrice(computed, text)) {
+    if (computed >= minSalePrice && !isPhoneNumberNotPrice(computed, text)) {
       price = computed;
       presupuestoMax = computed;
     }
@@ -1265,7 +1267,7 @@ export function extractFallbackDataFromText(text: string): any {
       const allColMatches = [...moneyTextForPrice.matchAll(/(?:\$\s*|(?<=\s|^))(\d{1,4}(?:[.\s']\d{3}){1,4})(?=\s|$|[.,;:!])/g)];
       for (const m of allColMatches) {
         const parsed = parseColombianPriceOrBudget(m[1], "", true);
-        if (!isNaN(parsed) && !isPhoneNumberNotPrice(parsed, text) && parsed !== adminFee && parsed >= 30_000_000) {
+        if (!isNaN(parsed) && !isPhoneNumberNotPrice(parsed, text) && parsed !== adminFee && parsed >= minSalePrice) {
           if (parsed > price) {
             price = parsed;
             presupuestoMax = parsed;
@@ -1278,7 +1280,7 @@ export function extractFallbackDataFromText(text: string): any {
         const mmMatches = [...moneyTextForPrice.matchAll(/(?:precio|valor|venta)?\s*[:\/\-=\s]?\s*\$?\s*([\d][\d., \t']*)[ \t]*(?:mil\s*millones?|millones?|millon|millón|mll|mlls|mill|mills|mm|m)\b/gi)];
         for (const m of mmMatches) {
           const computed = parseColombianPriceOrBudget(m[1], "millones", true);
-          if (computed >= 30_000_000 && computed !== adminFee && !isPhoneNumberNotPrice(computed, text)) {
+          if (computed >= minSalePrice && computed !== adminFee && !isPhoneNumberNotPrice(computed, text)) {
             if (computed > price) {
               price = computed;
               presupuestoMax = computed;
