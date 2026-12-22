@@ -7,6 +7,11 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 22 de diciembre de 2026 — Terminología de las respuestas de JanIA (`v34.96.0`)
+
+- Eduardo pidió evitar la repetición de «finca raíz» y «bienes raíces». Se actualizó la respuesta ante solicitudes de datos personales y se añadió la misma pauta de lenguaje a las instrucciones de WhatsApp privado y del chat web.
+- Eduardo confirmó el piso de afinidad de 80 % y el intervalo de precio de 95 % a 100 % del presupuesto. Se sincronizaron guardado, lectura, panel y búsqueda administrativa. Se verificaron 12 códigos desaparecidos con fichas aún vigentes y se reprodujo la omisión de «tercer piso en adelante». La recuperación de códigos queda descrita en el informe para Antigravity.
+
 ### 22 de diciembre de 2026 — Memoria vigente de JanIA (`v34.95.0`)
 
 - La carga de la memoria actualiza también la leyenda de inventario guardada en instalaciones anteriores. Queda una enseñanza activa sobre el cotejo obligatorio y las preferencias que Eduardo confirmó.

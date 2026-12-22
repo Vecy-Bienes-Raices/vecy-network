@@ -117,6 +117,7 @@ import { vrifEvents } from "./events";
 import { getDb } from "../db";
 import { propertyMatches, properties, requirements, users, notificationLogs } from "../../drizzle/schema";
 import { eq } from "drizzle-orm";
+import { VECY_MATCH_ALERT_MIN_SCORE } from "../../shared/const";
 
 // Suscribirse al evento match:created
 vrifEvents.on("match:created", async (matchId: number) => {
@@ -147,6 +148,9 @@ export async function queueMatchNotifications(matchId: number, triggerSource: st
     console.error(`[NotificationService] No se encontró el Match #${matchId}`);
     return;
   }
+
+  const score = Number(match.matchScore);
+  if (!(score >= VECY_MATCH_ALERT_MIN_SCORE)) return;
 
   const [property] = await db.select().from(properties).where(eq(properties.id, match.propertyId)).limit(1);
   const [requirement] = await db.select().from(requirements).where(eq(requirements.id, match.requirementId)).limit(1);
@@ -204,7 +208,6 @@ export async function queueMatchNotifications(matchId: number, triggerSource: st
 
   // 4. Modo de notificación granular
   const mode = process.env.MATCH_NOTIFICATION_MODE || "manual"; // manual | automatic | hybrid
-  const score = parseFloat(match.matchScore?.toString() || "0");
 
   let shouldDispatch = false;
   if (mode === "automatic") {

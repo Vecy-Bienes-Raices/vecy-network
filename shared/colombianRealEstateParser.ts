@@ -173,11 +173,8 @@ export function parseColombianListing(rawText: string): ParsedListing {
 
 
   // 10. FILTROS DE PISO
-  const minFloorMatch = text.match(/piso\s+(\d+)\s+(?:hacia\s+arriba|en\s+adelante)/i);
-  if (minFloorMatch) result.minFloorRequired = parseInt(minFloorMatch[1], 10);
-
-  const exactFloorMatch = text.match(/piso[:\s]+(\d+)/i);
-  if (exactFloorMatch) result.floor = parseInt(exactFloorMatch[1], 10);
+  result.minFloorRequired = readMinimumMatchFloor(text) ?? undefined;
+  result.floor = readMatchFloor(text) ?? undefined;
 
   // 11. COMISIÓN / TERCERÍA (Regla de Guillotina)
   result.prohibitsThirdPartyCommission = /no\s+tercer[ií]a|sin\s+terceros/i.test(text);
@@ -762,6 +759,41 @@ export function checkMatchArea(offeredArea: number, { min, max }: ReturnType<typ
 const MATCH_BATH_WORDS: Record<string, number> = {
   un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6,
 };
+
+const FLOOR_ORDINALS: Record<string, number> = {
+  primer: 1, primero: 1, segundo: 2, tercer: 3, tercero: 3, cuarto: 4, quinto: 5,
+  sexto: 6, septimo: 7, octavo: 8, noveno: 9, decimo: 10,
+};
+const FLOOR_NUMBER = `(?:\\d{1,2}(?:er|ro|do|to|[.º°])?|${Object.keys(FLOOR_ORDINALS).join("|")})`;
+const FLOOR_MENTION = `(?:\\bpisos?(?:[ \\t]*:[ \\t]*|[ \\t]+)(${FLOOR_NUMBER})(?![\\p{L}\\d])|\\b(${FLOOR_NUMBER})[ \\t]+pisos?\\b)`;
+
+function cleanMatchFloorText(value: string) {
+  return value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f*_~]/g, "").trim();
+}
+
+function floorValue(token?: string): number | null {
+  if (!token) return null;
+  const floor = FLOOR_ORDINALS[token] ?? Number.parseInt(token, 10);
+  return Number.isNaN(floor) ? null : floor;
+}
+
+/** Lee «piso 2» y «segundo piso» en una ficha o un valor estructurado. */
+export function readMatchFloor(value: unknown): number | null {
+  if (typeof value !== "string" && typeof value !== "number") return null;
+  const text = cleanMatchFloorText(String(value));
+  if (new RegExp(`^${FLOOR_NUMBER}$`, "u").test(text)) return floorValue(text);
+  const match = text.match(new RegExp(FLOOR_MENTION, "u"));
+  return floorValue(match?.[1] ?? match?.[2]);
+}
+
+/** Acepta mínimos explícitos escritos en números o en palabras. */
+export function readMinimumMatchFloor(value: string): number | null {
+  const text = cleanMatchFloorText(value);
+  const range = text.match(new RegExp(`${FLOOR_MENTION}[ \\t]*(?:en[ \\t]+adelante\\b|hacia[ \\t]+arriba\\b|o[ \\t]+superior\\b|mas\\b|\\+)`, "u"));
+  if (range) return floorValue(range[1] ?? range[2]);
+  const explicit = text.match(new RegExp(`\\b(?:piso[ \\t]+minimo|minimo[ \\t]+piso|desde[ \\t]+(?:el[ \\t]+)?piso)(?:[ \\t]*:[ \\t]*|[ \\t]+)(${FLOOR_NUMBER})(?![\\p{L}\\d])`, "u"));
+  return floorValue(explicit?.[1]);
+}
 
 export function readPublishedBaths(text: string): { count: number; addsSocialBath: boolean } | undefined {
   const clean = text.toLowerCase().replace(/[*_~]/g, "");

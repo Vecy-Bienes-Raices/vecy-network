@@ -8,8 +8,9 @@ import { evaluarMatch, calcularScoreMatch } from "../_core/matching";
 import { scrubCompetitorAndContactInfo } from "../_core/urlImportService";
 import { scrubPublicRealEstateCopy, stripExternalBrokerContactsFromText } from "../../shared/antiBypassSanitizer";
 import { createMatchSignatureRequest, getMatchSignatureRequest } from "../_core/matchSignatureService";
+import { VECY_MIN_MATCH_SCORE } from "../../shared/const";
 
-export const VECY_MIN_MATCH_SCORE = 85;
+export { VECY_MIN_MATCH_SCORE } from "../../shared/const";
 
 const PRIVATE_PUBLIC_REQ_KEYS = new Set([
   "privateflyerurls",

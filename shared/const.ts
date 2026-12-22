@@ -4,8 +4,12 @@ export const AXIOS_TIMEOUT_MS = 30_000;
 export const UNAUTHED_ERR_MSG = 'Please login (10001)';
 export const NOT_ADMIN_ERR_MSG = 'You do not have required permission (10002)';
 
+// Afinidad mínima para registrar y consultar coincidencias en la Mesa.
+export const VECY_MIN_MATCH_SCORE = 80;
+export const VECY_MATCH_ALERT_MIN_SCORE = 85;
+
 // 🔖 FUENTE ÚNICA DE VERDAD DE VERSIÓN DEL SISTEMA VECY BIENES RAÍCES
-export const VECY_VERSION = "v34.95";
+export const VECY_VERSION = "v34.96";
 export const VECY_VERSION_LABEL = `VERSIÓN ${VECY_VERSION}`;
 export const VECY_CORE_VERSION_LABEL = `VECY CORE ${VECY_VERSION}`;
 

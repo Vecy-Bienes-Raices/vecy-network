@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { scoreRows, evaluateAdminMatchVisibility } from "../../client/src/components/admin/AdminMatches";
 import { explicarMatch } from "../_core/matching";
 import { checkRequiredFeatures } from "../../shared/matchRequiredFeatures";
+import { checkFinancialSegmentCoherence } from "../../shared/colombianRealEstateParser";
 
 const demand = {
   tipoInmuebleDeseado: "apartment", tipoNegocioDeseado: "venta",
@@ -16,6 +17,36 @@ const offer = {
 };
 
 describe("Condiciones indispensables de Eduardo en el motor y en la Mesa", () => {
+  it.each([[79.99, false], [80, true], [84.99, true], [100, true]])(
+    "muestra una ficha que cumple las reglas con %s de afinidad",
+    (score, visible) => {
+      expect(evaluateAdminMatchVisibility(score, scoreRows(demand, offer)).visible).toBe(visible);
+    },
+  );
+
+  it("usa el piso financiero del 95 % y respeta el tope, dentro del rango de afinidad de la Mesa", () => {
+    const budgetMax = 900_000_000;
+    for (const [offeredPrice, passes] of [[854_999_999, false], [855_000_000, true], [900_000_000, true], [900_000_001, false]] as const) {
+      expect(checkFinancialSegmentCoherence({ budgetMax, offeredPrice }).isCompatible).toBe(passes);
+    }
+  });
+
+  it.each(["tercer piso en adelante", "piso 3 en adelante", "mínimo piso 3"])(
+    "exige %s tanto en el motor como en la Mesa",
+    floorRequirement => {
+      const req = { ...demand, rawText: `${demand.rawText} ${floorRequirement}.` };
+      const tooLow = { ...offer, rawText: `${offer.rawText} Piso 2.`, floorDetail: "Piso 2" };
+      const suitable = { ...offer, rawText: `${offer.rawText} Cuarto piso.`, floorDetail: "Piso 4" };
+      expect(explicarMatch(req, tooLow).score).toBe(0);
+      const rejected = scoreRows(req, tooLow);
+      expect(rejected.rows.find(row => row.label === "Piso / Nivel")?.status).toBe("missing");
+      expect(evaluateAdminMatchVisibility(94.99, rejected).visible).toBe(false);
+      const accepted = explicarMatch(req, suitable);
+      expect(accepted.score).toBeGreaterThanOrEqual(80);
+      expect(evaluateAdminMatchVisibility(accepted.score, scoreRows(req, suitable)).visible).toBe(true);
+    },
+  );
+
   it.each([
     ["Club House", "Debe estar en conjunto con Club House.", "Piscina y gimnasio.", "Conjunto Club House."],
     ["Espacio Exterior (Balcón / Terraza)", "Con terraza privada.", "Terraza comunal de 25 m².", "Terraza privada de 25 m²."],

@@ -19,6 +19,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { formatColombiaDate } from '@/lib/dateUtils';
 import { supabase } from '@/lib/supabase';
 import { VECY_VERSION_LABEL } from '@/const';
+import { VECY_MIN_MATCH_SCORE } from '@shared/const';
 import { safeEncodeURIComponent } from '../../../../shared/propertyFichaTemplates';
 import { detectSameBrokerOrAgencySelfMatch } from '../../../../shared/antiSelfMatch';
 import {
@@ -34,6 +35,8 @@ import {
   getMatchAreaBounds,
   getOfferedMatchArea,
   getMatchRentTotal,
+  readMatchFloor,
+  readMinimumMatchFloor,
   readPublishedMatchPrice,
   readPublishedBaths,
   parseOutdoorAreas,
@@ -2422,22 +2425,23 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
   // 25. Piso y Nivel del Edificio (Doctrina v31.9)
   const reqFloorFromField = (req.caracteristicasDeseadas as any)?.piso || (req as any).floorDetail || null;
   const propFloorFromField = prop.floorDetail || (prop.amenities as any)?.piso || null;
-  const reqFloorMatch = reqFloorFromField ? null : reqTextLower.match(/piso\s*(\d+)|primer\s*piso|segundo\s*piso|tercer\s*piso|piso\s*alto|piso\s*bajo/i);
-  const propFloorMatch = propFloorFromField ? null : propRawText.match(/piso\s*(\d+)|primer\s*piso|segundo\s*piso|tercer\s*piso|piso\s*alto|piso\s*bajo/i);
+  const reqMinFloor = readMinimumMatchFloor(reqTextLower)
+    ?? readMatchFloor(req.caracteristicasDeseadas?.pisoMinimo ?? req.pisoMinimo);
+  const reqFloorMatch = reqTextLower.match(/piso\s*(\d+)|primer\s*piso|segundo\s*piso|tercer\s*piso|piso\s*alto|piso\s*bajo/i);
+  const propFloorNum = readMatchFloor(propRawText)
+    ?? readMatchFloor(propFloorFromField ?? prop.floor ?? prop.piso);
+  const propFloorMatch = propRawText.match(/piso\s*alto|piso\s*bajo/i);
 
-  if (reqFloorFromField || propFloorFromField || reqFloorMatch || propFloorMatch) {
-    const reqFloorLabel = reqFloorFromField ? String(reqFloorFromField) : (reqFloorMatch ? reqFloorMatch[0].toUpperCase() : "Flexible");
-    const propFloorLabel = propFloorFromField ? String(propFloorFromField) : (propFloorMatch ? propFloorMatch[0].toUpperCase() : "Consultar");
+  if (reqMinFloor !== null || reqFloorFromField || reqFloorMatch || propFloorNum !== null || propFloorFromField || propFloorMatch) {
+    const reqFloorLabel = reqMinFloor !== null ? `Desde piso ${reqMinFloor}` : String(reqFloorFromField || reqFloorMatch?.[0]?.toUpperCase() || "Flexible");
+    const propFloorLabel = propFloorNum !== null ? `Piso ${propFloorNum}` : String(propFloorFromField || propFloorMatch?.[0]?.toUpperCase() || "Consultar");
     let floorS: MatchStatus = "neutral";
-    const reqMinFloorMatch = reqTextLower.match(/(?:piso\s*(\d+)\s*(?:en adelante|hacia arriba|\+)|piso\s*m[ií]nimo\s*(\d+)|m[ií]nimo\s*piso\s*(\d+)|desde\s*el\s*piso\s*(\d+))/i);
-    const reqMinFloor = (req as any).pisoMinimo || (reqMinFloorMatch ? parseInt(reqMinFloorMatch[1] || reqMinFloorMatch[2] || reqMinFloorMatch[3] || reqMinFloorMatch[4], 10) : null);
-    const propFloorNum = (prop.piso !== undefined && prop.piso !== null) ? Number(prop.piso) : (propFloorMatch && propFloorMatch[1] ? parseInt(propFloorMatch[1], 10) : (propRawText.includes("primer piso") ? 1 : null));
     const reqNoFirstFloor = /no\s*(?:en\s*)?(?:primer|1er|1\s*er)\s*piso/i.test(reqTextLower);
 
     if (reqNoFirstFloor && propFloorNum === 1) {
       floorS = "missing"; // 🔴 Cliente vetó explícitamente 1er piso
-    } else if (reqMinFloor && propFloorNum && propFloorNum < reqMinFloor) {
-      floorS = "missing"; // 🔴 Por debajo del piso mínimo exigido
+    } else if (reqMinFloor !== null && propFloorNum !== null) {
+      floorS = propFloorNum < reqMinFloor ? "missing" : "exact";
     } else if (reqFloorLabel !== "Flexible" && propFloorLabel !== "Consultar") {
       floorS = reqFloorLabel.toLowerCase() === propFloorLabel.toLowerCase() ? "exact" : "warn";
     } else if (reqFloorLabel === "Flexible" && propFloorLabel !== "Consultar") {
@@ -2944,7 +2948,7 @@ const ADMIN_CORE_FIVE_LABELS = [
  * - Los primeros 5 campos nucleares deben estar llenos y en verde ("exact"/"ok").
  * - Si existe la casilla 4 dinámica ("Condominio / Conjunto / Edificio"), solo admite "exact", "ok", "plus" o "neutral".
  * - Ninguna fila evaluable del cotejo puede quedar en "missing" (autoScore === 0).
- * - Si pasa la guillotina, conserva el puntaje oficial publicado por el servidor (dbScore >= 85).
+ * - Conserva el puntaje oficial del servidor si cumple el umbral de la Mesa.
  */
 export function evaluateAdminMatchVisibility(
   matchScoreRaw: unknown,
@@ -2977,7 +2981,7 @@ export function evaluateAdminMatchVisibility(
   }
 
   const dbScore = Number(matchScoreRaw);
-  if (!Number.isFinite(dbScore) || dbScore < 85) {
+  if (!Number.isFinite(dbScore) || dbScore < VECY_MIN_MATCH_SCORE) {
     return { visible: false, effectiveScore: 0, coreSixOk };
   }
 
@@ -3208,7 +3212,7 @@ function checkTxCompatFrontend(reqTypeRaw: string, propTypeRaw: string, propAcce
 
 export default function AdminMatches() {
   const [searchTerm, setSearchTerm] = React.useState('');
-  const [minScore, setMinScore] = React.useState('85');
+  const [minScore, setMinScore] = React.useState(String(VECY_MIN_MATCH_SCORE));
   const [transactionFilter, setTransactionFilter] = React.useState<'all' | 'venta' | 'arriendo' | 'permuta' | 'opcion_compra' | 'standby'>('venta');
   const [ageFilter, setAgeFilter] = React.useState<'active_smart' | 'active_10' | 'dormant' | 'all'>('active_smart');
   const [activeTab, setActiveTab] = React.useState<'calificados' | 'incompletos'>('calificados');
@@ -3248,15 +3252,15 @@ export default function AdminMatches() {
         channel: mode,
       });
       setJaniaFinderResults(res);
+      const minMatchThreshold = res.minMatchThreshold ?? VECY_MIN_MATCH_SCORE;
       if (res.matches && res.matches.length > 0) {
-        const directCount = res.matches.filter((m: any) => (m.score || 0) >= 85).length;
-        if (res.hasDirectMatch || directCount > 0) {
-          toast.success(`⚡ Match Rápido encontró ${directCount || res.matches.length} coincidencia(s) ≥ 85%`);
+        if (res.hasDirectMatch) {
+          toast.success(`⚡ Match Rápido encontró ${res.matches.length} coincidencia(s) ≥ ${minMatchThreshold}%`);
         } else {
-          toast.info(`Sin matches ≥ 85%. Mostrando ${res.matches.length} alternativa(s) cercana(s) (< 85%) para revisión.`);
+          toast.info(`Sin matches ≥ ${minMatchThreshold}%. Mostrando ${res.matches.length} alternativa(s) para revisión.`);
         }
       } else if (res.closestCandidate) {
-        toast.info(`Sin matches ≥ 85%. Opción más cercana: #${res.closestCandidate.id} (${res.closestCandidate.score.toFixed(2)}%)`);
+        toast.info(`Sin matches ≥ ${minMatchThreshold}%. Opción más cercana: #${res.closestCandidate.id} (${res.closestCandidate.score.toFixed(2)}%)`);
       } else {
         toast.info("No se encontraron coincidencias en el catálogo de los últimos 15 días.");
       }
@@ -4613,7 +4617,7 @@ export default function AdminMatches() {
 
       // Filtro de Score
       if (minScore === "80_94") {
-        if (displayScore < 80 || displayScore >= 95) return false;
+        if (displayScore < VECY_MIN_MATCH_SCORE || displayScore >= 95) return false;
       } else {
         const minVal = parseFloat(minScore);
         if (displayScore < minVal) return false;
@@ -4800,7 +4804,7 @@ export default function AdminMatches() {
     const perfect = list.filter((m: any) => m._precomputedScore >= 95).length;
     const approx = list.filter((m: any) => {
       const s = m._precomputedScore;
-      return s >= 85 && s < 95;
+      return s >= VECY_MIN_MATCH_SCORE && s < 95;
     }).length;
 
     const totalProps = (botStatus as any)?.totalProperties ?? (botStatus?.todayProperties ?? 0);
@@ -5211,12 +5215,12 @@ export default function AdminMatches() {
                           <div className="flex items-center justify-between gap-2 mb-2">
                             <span
                               className={`text-[11px] font-black px-2 py-0.5 rounded-md border ${
-                                (item.score || 0) >= 85 && item.matchCategory !== 'alternative'
+                                item.matchCategory === 'direct_match'
                                   ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                                   : 'bg-amber-500/20 text-amber-300 border-amber-500/40'
                               }`}
                             >
-                              {(item.score || 0) >= 85 && item.matchCategory !== 'alternative'
+                              {item.matchCategory === 'direct_match'
                                 ? `🏅 MATCH ${item.score?.toFixed(1)}%`
                                 : `🔎 ALTERNATIVA ${item.score?.toFixed(1)}%`}
                             </span>
@@ -5301,7 +5305,7 @@ export default function AdminMatches() {
                 ) : (
                   <div className="p-4 bg-black/60 rounded-xl border border-white/10 text-center space-y-2">
                     <p className="text-xs text-zinc-400">
-                      No se encontraron coincidencias directas con afinidad ≥ 85% en los últimos 15 días.
+                      No se encontraron coincidencias directas con afinidad ≥ {janiaFinderResults.minMatchThreshold ?? VECY_MIN_MATCH_SCORE}% en los últimos 15 días.
                     </p>
                     {janiaFinderResults.closestCandidate && (
                       <div className="mt-2 p-2.5 bg-amber-500/10 border border-amber-500/20 rounded-lg inline-block text-left text-xs">
@@ -5423,8 +5427,8 @@ export default function AdminMatches() {
               onChange={(e) => setMinScore(e.target.value)}
               className="bg-transparent border-none text-white focus:ring-0 text-xs font-semibold cursor-pointer outline-none"
             >
-              <option className="bg-[#0c0c0e]" value="80">⚡ Todos (80% - 100%)</option>
-              <option className="bg-[#0c0c0e]" value="80_94">⚡ Aprox. (80% - 94%)</option>
+              <option className="bg-[#0c0c0e]" value={VECY_MIN_MATCH_SCORE}>⚡ Todos ({VECY_MIN_MATCH_SCORE}% - 100%)</option>
+              <option className="bg-[#0c0c0e]" value="80_94">⚡ Aprox. ({VECY_MIN_MATCH_SCORE}% - 94,99%)</option>
               <option className="bg-[#0c0c0e]" value="95">🎯 Perfectos (95% - 100%)</option>
             </select>
           </div>
@@ -5564,8 +5568,8 @@ export default function AdminMatches() {
                   onChange={(e) => setMinScore(e.target.value)}
                   className="bg-transparent border-none text-white focus:ring-0 text-[11px] font-semibold cursor-pointer outline-none"
                 >
-                  <option className="bg-[#0c0c0e]" value="80">⚡ 80%-100%</option>
-                  <option className="bg-[#0c0c0e]" value="80_94">⚡ 80%-94%</option>
+                  <option className="bg-[#0c0c0e]" value={VECY_MIN_MATCH_SCORE}>⚡ {VECY_MIN_MATCH_SCORE}%-100%</option>
+                  <option className="bg-[#0c0c0e]" value="80_94">⚡ {VECY_MIN_MATCH_SCORE}%-94,99%</option>
                   <option className="bg-[#0c0c0e]" value="95">🎯 ≥95%</option>
                 </select>
               </div>
@@ -5705,7 +5709,7 @@ export default function AdminMatches() {
                         </span>
                       ) : (
                         <span className="text-[9px] bg-[#bf953f]/15 border border-[#bf953f]/40 text-[#bf953f] px-2 py-0.5 rounded-full font-bold flex items-center gap-1">
-                          ⚡ MATCH APROXIMADO (85% - 94%)
+                          ⚡ MATCH APROXIMADO ({VECY_MIN_MATCH_SCORE}% - 94,99%)
                         </span>
                       )}
 

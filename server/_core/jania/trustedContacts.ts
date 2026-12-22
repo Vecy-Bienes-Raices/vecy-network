@@ -474,7 +474,7 @@ export function isDebtCollectionOrSpamScam(text: string, senderName?: string): b
  */
 export function getDebtCollectionDefenseResponse(timeSalutation?: string): string {
   const salutation = timeSalutation || getGreetingByTime();
-  return `¡${salutation}! No tengo información de esa persona ni manejo agendas personales; soy JanIA, la inteligencia artificial creada exclusivamente para gestionar servicios de finca raíz y bienes raíces en VECY BIENES RAÍCES. Si se trata de un requerimiento inmobiliario o comercial, con gusto te atiendo. De lo contrario, no insistas por este canal.`;
+  return `¡${salutation}! No tengo información de esa persona ni manejo agendas personales. Soy JanIA, la asistente virtual de VECY BIENES RAÍCES. Si tienes una consulta inmobiliaria o comercial, con gusto te atiendo. De lo contrario, no insistas por este canal.`;
 }
 
 /**

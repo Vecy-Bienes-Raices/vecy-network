@@ -1,6 +1,7 @@
 import { getDb } from "../db";
 import { properties, requirements, propertyMatches } from "../../drizzle/schema";
 import { and, eq, sql } from "drizzle-orm";
+import { VECY_MIN_MATCH_SCORE } from "../../shared/const";
 import {
   explicarMatch,
   extractTrueCityFromText,
@@ -13,8 +14,8 @@ import { extractFallbackDataFromText } from "../_core/janIA";
 
 /**
  * Cruce masivo nocturno — Motor Doctrinal v28.0
- * Usa explicarMatch (engine doctrinal completo) con umbral >= 80 y cero bloqueadores.
- * Estrategia: UPSERT (inserta o actualiza — NUNCA borra matches existentes).
+ * Aplica el umbral de la Mesa y las condiciones indispensables del motor.
+ * Actualiza los cruces vigentes y retira los inviables o vencidos.
  * NOTA DOCTRINAL: Sin notificaciones a WhatsApp. Los matches se gestionan en /admin.
  */
 let isRematchRunning = false;
@@ -213,7 +214,7 @@ export async function runNightlyRematch() {
             exp = null;
           }
 
-          if (!exp || exp.score < 80 || exp.blockers.length > 0) {
+          if (!exp || exp.score < VECY_MIN_MATCH_SCORE || exp.blockers.length > 0) {
             skippedCount++;
             // Si el match existía previamente pero ahora es inviable o tiene blockers, purgarlo
             try {
@@ -352,7 +353,7 @@ export async function recalculateAndCleanupMatches() {
       const newScore = exp ? exp.score : 0;
       const hasBlockers = exp ? exp.blockers.length > 0 : true;
 
-      if (newScore < 80 || hasBlockers) {
+      if (newScore < VECY_MIN_MATCH_SCORE || hasBlockers) {
         await db.delete(propertyMatches).where(eq(propertyMatches.id, m.id));
         deletedCount++;
       } else {

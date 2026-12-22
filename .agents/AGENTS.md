@@ -19,6 +19,11 @@
 
 ---
 
+### 22 de diciembre de 2026 — Terminología de las respuestas de JanIA (`v34.96.0`)
+
+- JanIA usa una sola denominación por idea en las respuestas privadas de WhatsApp y del chat web. La respuesta de protección de datos personales presenta la marca VECY BIENES RAÍCES una vez.
+- El registro, la Mesa y la búsqueda administrativa de MATCH comparten un mínimo de afinidad de 80 %. El precio conserva el intervalo de 95 % a 100 % del presupuesto. El motor y la Mesa reconocen pisos mínimos escritos en palabras. El informe de Antigravity registra los códigos desaparecidos, el alcance de la corrección y la recuperación pendiente.
+
 ### 22 de diciembre de 2026 — Memoria vigente de JanIA (`v34.95.0`)
 
 - Se actualiza la leyenda ya guardada en instalaciones anteriores y se conserva una enseñanza activa sobre los requisitos del cotejo confirmados por Eduardo.

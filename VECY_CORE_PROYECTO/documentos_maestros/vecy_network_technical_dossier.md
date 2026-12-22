@@ -6,6 +6,11 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 22 de diciembre de 2026 — Terminología de las respuestas de JanIA (`v34.96.0`)
+
+- `trustedContacts.ts` simplifica la respuesta de protección de datos personales. `promptRagService.ts` comparte una pauta de terminología entre las instrucciones de WhatsApp privado y el chat web.
+- `VECY_MIN_MATCH_SCORE` centraliza el umbral de 80 % para persistencia y administración. La política financiera conserva su rango de 95 % a 100 % del presupuesto. `colombianRealEstateParser.ts` resuelve pisos mínimos ordinales para el motor y la tabla. La notificación mantiene el umbral previo de 85 %.
+
 ### 22 de diciembre de 2026 — Memoria vigente de JanIA (`v34.95.0`)
 
 - La carga de la memoria actualiza también la leyenda de inventario guardada en instalaciones anteriores. Queda una enseñanza activa sobre el cotejo obligatorio y las preferencias que Eduardo confirmó.

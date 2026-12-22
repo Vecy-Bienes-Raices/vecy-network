@@ -894,21 +894,21 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
     expect(failedAlertRes.alertError).toContain("Socket simulado caído");
   });
 
-  it("4. Frontera 84.99% / 85.00% / 85.01% en buscador rápido y consistencia de plantillas entre panel, guardado y ficha", async () => {
+  it("4. Aplica el piso de la Mesa al buscador rápido privado del administrador", async () => {
     const { executeAdHocMatch } = await import("../_core/matchAdHocService");
 
-    // Caso A: score exacto >= 85% en mockDb -> hasDirectMatch = true, etiqueta directa >= 85%
+    // Caso A: coincide y se presenta con el piso configurado para el administrador.
     const directRes = await executeAdHocMatch(
       "Busco apartamento en venta en Cedritos Bogotá mínimo 80 m2 3 habitaciones 2 baños 1 garaje hasta $500 millones",
       "admin",
     );
-    expect(directRes.minMatchThreshold).toBe(85);
+    expect(directRes.minMatchThreshold).toBe(80);
     expect(directRes.hasDirectMatch).toBe(true);
-    expect(directRes.matches[0].score).toBeGreaterThanOrEqual(85);
+    expect(directRes.matches[0].score).toBeGreaterThanOrEqual(80);
     expect(directRes.matches[0].matchCategory).toBe("direct_match");
-    expect(directRes.formattedText).toContain("Score ≥ 85%");
+    expect(directRes.formattedText).toContain("Score ≥ 80%");
 
-    // Caso B: ajustar oferta simulada para que su score caiga bajo 85% (ej. sin habitaciones ni área que coincida exacto, o precio ligeramente superior/zona cercana) -> alternativa < 85%
+    // Caso B: una oferta con incompatibilidades se presenta como alternativa.
     memDbState.properties = [
       {
         ...memDbState.properties[0],
@@ -923,7 +923,7 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
       "admin",
     );
     expect(altRes.hasDirectMatch).toBe(false);
-    expect(altRes.formattedText).toContain("Opciones Alternativas (< 85%)");
+    expect(altRes.formattedText).toContain("Opciones Alternativas (< 80%)");
     if (altRes.matches.length > 0) {
       expect(altRes.matches[0].matchCategory).toBe("alternative");
     }

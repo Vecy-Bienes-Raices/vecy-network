@@ -1,3 +1,8 @@
+### 22 de diciembre de 2026 — Terminología de las respuestas de JanIA (`v34.96.0`)
+
+- Se simplifica la presentación de JanIA en la respuesta de protección de datos personales. Los mensajes privados de WhatsApp y el chat web usan una sola denominación por idea y conservan la marca VECY BIENES RAÍCES.
+- La vigencia se conserva en 15 días. La afinidad exigida para registrar y mostrar MATCH parte de 80 % y el precio debe quedar entre el 95 % y el 100 % del presupuesto. La tabla y el motor usan la misma lectura de piso mínimo. El informe de Antigravity recoge la comparación de respaldos y el alcance de la corrección.
+
 ### 22 de diciembre de 2026 — Memoria vigente de JanIA (`v34.95.0`)
 
 - La carga de la memoria actualiza también la leyenda de inventario guardada en instalaciones anteriores. Queda una enseñanza activa sobre el cotejo obligatorio y las preferencias que Eduardo confirmó.

@@ -4,6 +4,7 @@ import { properties, requirements, propertyMatches } from "../../drizzle/schema"
 import { explicarMatch, extractRealPhone, findMatchesForProperty, findMatchesForRequirement } from "./matching";
 import { extractFallbackDataFromText } from "./janIA";
 import { stripExternalBrokerContactsFromText } from "../../shared/antiBypassSanitizer";
+import { VECY_MATCH_ALERT_MIN_SCORE, VECY_MIN_MATCH_SCORE } from "../../shared/const";
 
 /**
  * Proyecta únicamente campos públicos seguros cuando el consultante NO es administrador.
@@ -270,6 +271,7 @@ export async function executeAdminMatchSearch(
   injectedDb?: any
 ): Promise<AdminMatchSearchResult> {
   const adminDashboardUrl = "https://vecy-bienes-raices.vercel.app/admin";
+  const minScore = isAdmin ? VECY_MIN_MATCH_SCORE : VECY_MATCH_ALERT_MIN_SCORE;
 
   const clean = queryText.trim();
   const lower = clean.toLowerCase();
@@ -442,7 +444,7 @@ export async function executeAdminMatchSearch(
       if (existingMatches.length > 0) {
         for (const pm of existingMatches) {
           const scoreNum = parseFloat(String(pm.matchScore || "0"));
-          if (scoreNum < 85) continue;
+          if (scoreNum < minScore) continue;
 
           const [req] = await db.select().from(requirements).where(eq(requirements.id, pm.requirementId)).limit(1);
           if (!req) continue;
@@ -481,7 +483,7 @@ export async function executeAdminMatchSearch(
         const freshMatches = await findMatchesForProperty(propIdNum, { skipCounterpartGroup1Alert: true });
         for (const fm of freshMatches) {
           const scoreNum = Number(fm.score || 0);
-          if (scoreNum < 85) continue;
+          if (scoreNum < minScore) continue;
 
           const reqPhone = extractRealPhone(fm);
           const reqWaLink = reqPhone ? `https://wa.me/${reqPhone}` : null;
@@ -553,7 +555,7 @@ export async function executeAdminMatchSearch(
       if (existingMatches.length > 0) {
         for (const pm of existingMatches) {
           const scoreNum = parseFloat(String(pm.matchScore || "0"));
-          if (scoreNum < 85) continue;
+          if (scoreNum < minScore) continue;
 
           const [prop] = await db.select().from(properties).where(eq(properties.id, pm.propertyId)).limit(1);
           if (!prop || !prop.available) continue;
@@ -591,7 +593,7 @@ export async function executeAdminMatchSearch(
         const freshMatches = await findMatchesForRequirement(reqIdNum, { skipCounterpartGroup1Alert: true });
         for (const fm of freshMatches) {
           const scoreNum = Number(fm.score || 0);
-          if (scoreNum < 85) continue;
+          if (scoreNum < minScore) continue;
 
           const propPhone = extractRealPhone(fm);
           const propWaLink = propPhone ? `https://wa.me/${propPhone}` : null;
@@ -715,7 +717,7 @@ export async function executeAdminMatchSearch(
       if (propAgeDays > 15) continue;
 
       const explanation = explicarMatch(candidateReq, prop, fb, undefined, extractedBarrios);
-      if (explanation.score >= 85) {
+      if (explanation.score >= minScore) {
         const propPhone = extractRealPhone(prop);
         const propWaLink = propPhone ? `https://wa.me/${propPhone}` : null;
 

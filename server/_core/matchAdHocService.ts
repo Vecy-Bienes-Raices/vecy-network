@@ -11,6 +11,7 @@ import { properties, requirements } from "../../drizzle/schema";
 import { calcularScoreMatch, extractRealPhone } from "./matching";
 import { parseDemandText, ParsedDemand } from "./demandParserService";
 import { stripExternalBrokerContactsFromText } from "../../shared/antiBypassSanitizer";
+import { VECY_MATCH_ALERT_MIN_SCORE, VECY_MIN_MATCH_SCORE } from "../../shared/const";
 
 export interface AdHocMatchItem {
   id: number;
@@ -326,15 +327,14 @@ export async function executeAdHocMatch(
   // Ordenar por afinidad descendente
   allScoredItems.sort((a, b) => b.score - a.score);
 
-  // 1. Filtrar matches que alcanzan el umbral doctrinal del 85% en los últimos 15 días
-  const MIN_MATCH_THRESHOLD = 85;
+  const minMatchThreshold = channel === 'admin' ? VECY_MIN_MATCH_SCORE : VECY_MATCH_ALERT_MIN_SCORE;
   const highMatches = allScoredItems
-    .filter(item => item.score >= MIN_MATCH_THRESHOLD && item.isRecent15Days)
+    .filter(item => item.score >= minMatchThreshold && item.isRecent15Days)
     .slice(0, limit)
     .map(item => ({ ...item, matchCategory: 'direct_match' as const }));
   const hasDirectMatch = highMatches.length > 0;
 
-  // 2. Alternativas cercanas si no hay matches >= 85%: Confina estrictamente a los últimos 15 días
+  // Las alternativas también se limitan a publicaciones vigentes.
   let fallbackCandidatesRaw = allScoredItems.filter(item => item.score >= 50 && item.isRecent15Days).slice(0, 3);
 
   // Si no hay candidatos con score >= 50% en 15 días, tomar los candidatos dentro de 15 días disponibles
@@ -348,7 +348,7 @@ export async function executeAdHocMatch(
 
   const activeDisplayMatches = hasDirectMatch ? highMatches : fallbackCandidates;
 
-  // Obtener el candidato más cercano en caso de no haber match >= 85%
+  // Obtener el candidato más cercano cuando no hay una coincidencia directa.
   let closestCandidate: AdHocMatchResult['closestCandidate'] = null;
   if (fallbackCandidates.length > 0) {
     const top = fallbackCandidates[0];
@@ -373,7 +373,7 @@ export async function executeAdHocMatch(
     formattedText += `🔍 *Consulta:* ${inputSummary}\n\n`;
 
     if (hasDirectMatch) {
-      formattedText += `🎉 *¡Se encontraron ${highMatches.length} coincidencia(s) directa(s) (Score ≥ 85%)!*\n\n`;
+      formattedText += `🎉 *¡Se encontraron ${highMatches.length} coincidencia(s) directa(s) (Score ≥ ${minMatchThreshold}%)!*\n\n`;
       highMatches.forEach((m, idx) => {
         formattedText += `━━━━━━━━━━━━━━━━━━━━━━━━━━\n`;
         formattedText += `🏅 *OPCIÓN #${idx + 1} — AFINIDAD: ${m.score.toFixed(1)}%* ${m.score >= 90 ? '🔥' : '✅'}\n`;
@@ -388,7 +388,7 @@ export async function executeAdHocMatch(
         }
       });
     } else {
-      formattedText += `🔍 *Opciones Alternativas (< 85%) para Revisión Manual en Admin:*\n`;
+      formattedText += `🔍 *Opciones Alternativas (< ${minMatchThreshold}%) para Revisión Manual en Admin:*\n`;
       fallbackCandidates.forEach((m) => {
         const itemTypeLabel = m.type === 'inmueble' ? 'Inmueble' : 'Demanda';
         formattedText += `• [Alternativa] ${itemTypeLabel} #${m.id} (Afinidad: ${m.score.toFixed(2)}%) — ${m.neighborhood || m.city} — ${m.priceOrBudgetFormatted} — ${m.bedroomsFormatted} / ${m.areaFormatted}\n`;
@@ -437,7 +437,7 @@ export async function executeAdHocMatch(
     inputSummary,
     totalFound: activeDisplayMatches.length,
     hasDirectMatch,
-    minMatchThreshold: MIN_MATCH_THRESHOLD,
+    minMatchThreshold,
     matches: activeDisplayMatches,
     closestCandidate,
     formattedText,

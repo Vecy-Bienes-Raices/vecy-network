@@ -5173,8 +5173,8 @@ Aliados Inmobiliarios COMPRA CASA EXTERNA Norte y  Oeste hasta $700.000.000`;
       // Respuesta de neutralidad
       const defense = getDebtCollectionDefenseResponse();
       expect(defense).toContain("No tengo información de esa persona ni manejo agendas personales");
-      expect(defense).toContain("soy JanIA");
-      expect(defense).toContain("VECY BIENES RAÍCES");
+      expect(defense).toContain("Soy JanIA, la asistente virtual de VECY BIENES RAÍCES.");
+      expect(defense).not.toContain("finca raíz y bienes raíces");
       expect(defense).toContain("no insistas por este canal");
       // PROHIBIDO dar el nuevo número de Eduardo
       expect(defense).not.toContain("3166569719");
@@ -16074,7 +16074,7 @@ A: BANCO DE BOGOTA
       expect(verifyWompiWebhookSignature({ payload, eventsSecret: "" }).valid).toBe(false);
     });
 
-    it("4. RBAC properties, Matching >= 85%, Redirect agente -> /agent-dashboard y gobernanza v34.36 (34.36.0)", async () => {
+    it("4. RBAC properties, umbral de la Mesa y redirección de agentes a /agent-dashboard", async () => {
       const fs = await import("fs");
       const { VECY_MIN_MATCH_SCORE } = await import("../routers/matching");
       const { resolvePostLoginDestination } = await import("../../shared/authRouting");
@@ -16084,7 +16084,7 @@ A: BANCO DE BOGOTA
       const loginSrc = fs.readFileSync("client/src/pages/Login.tsx", "utf-8");
       expect(loginSrc).toContain("resolvePostLoginDestination");
 
-      expect(VECY_MIN_MATCH_SCORE).toBe(85);
+      expect(VECY_MIN_MATCH_SCORE).toBe(80);
       const matchingSrc = fs.readFileSync("server/routers/matching.ts", "utf-8");
       expect(matchingSrc).not.toContain("score >= 70");
       expect(matchingSrc).toContain('"cabin"');

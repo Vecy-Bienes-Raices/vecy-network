@@ -96,6 +96,7 @@ describe("JanIA Bloque 2 (v34.52) — Opción A Vitrina, RAG Dinámico (~90% men
     expect(dmPrompt).toContain("https://vecygroup.com/");
     expect(dmPrompt).toContain("Buenas tardes");
     expect(dmPrompt).toContain("Camila");
+    expect(dmPrompt).toContain("Usa un solo término para la misma idea");
 
     const webPrompt = buildCompactWebSystemPrompt({
       liveStats: "Total inmuebles: 100",
@@ -105,6 +106,7 @@ describe("JanIA Bloque 2 (v34.52) — Opción A Vitrina, RAG Dinámico (~90% men
     expect(webPrompt.length).toBeLessThan(12000);
     expect(webPrompt).toContain("https://vecygroup.com/");
     expect(webPrompt).toContain("PROHIBIDO emitir objetos JSON");
+    expect(webPrompt).toContain("Usa un solo término para la misma idea");
     expect(webPrompt).not.toContain("FORMATO ESTRICTO DE SALIDA EN JSON");
   });
 

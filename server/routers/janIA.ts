@@ -1185,7 +1185,7 @@ export const janIARouter = router({
             evaluation.ipc = calcularIPC(m.requirement, m.property, evaluation.score);
           }
 
-          // Si el score es menor al umbral doctrinal (85%) o falla cualquier filtro duro -> Descartar
+          // Si el score es menor al umbral de la Mesa o falla cualquier filtro duro -> Descartar
           if (evaluation.score < VECY_MIN_MATCH_SCORE || (evaluation.blockers && evaluation.blockers.length > 0)) {
             continue;
           }
@@ -2097,22 +2097,22 @@ export const janIARouter = router({
             (SELECT count(*)::int FROM requirements) as total_reqs,
             (SELECT count(*)::int FROM properties WHERE DATE("createdAt" AT TIME ZONE 'America/Bogota') = CURRENT_DATE) as prop_today,
             (SELECT count(*)::int FROM requirements WHERE DATE("createdAt" AT TIME ZONE 'America/Bogota') = CURRENT_DATE) as req_today,
-            (SELECT count(DISTINCT ("propertyId", "requirementId"))::int FROM "propertyMatches" WHERE CAST("matchScore" AS NUMERIC) >= 85) as total_matches,
+            (SELECT count(DISTINCT ("propertyId", "requirementId"))::int FROM "propertyMatches" WHERE CAST("matchScore" AS NUMERIC) >= ${VECY_MIN_MATCH_SCORE}) as total_matches,
             (SELECT count(DISTINCT ("propertyId", "requirementId"))::int FROM "propertyMatches" WHERE CAST("matchScore" AS NUMERIC) >= 95) as perfect_matches,
-            (SELECT count(DISTINCT (pm."propertyId", pm."requirementId"))::int FROM "propertyMatches" pm JOIN properties p ON pm."propertyId" = p.id JOIN requirements r ON pm."requirementId" = r.id WHERE CAST(pm."matchScore" AS NUMERIC) >= 85 AND (r."tipoNegocioDeseado"::text ILIKE '%venta%' OR p."transactionType"::text ILIKE '%venta%')) as venta_matches,
-            (SELECT count(DISTINCT (pm."propertyId", pm."requirementId"))::int FROM "propertyMatches" pm JOIN properties p ON pm."propertyId" = p.id JOIN requirements r ON pm."requirementId" = r.id WHERE CAST(pm."matchScore" AS NUMERIC) >= 85 AND (r."tipoNegocioDeseado"::text ILIKE '%arriendo%' OR p."transactionType"::text ILIKE '%arriendo%')) as arriendo_matches,
-            (SELECT count(DISTINCT (pm."propertyId", pm."requirementId"))::int FROM "propertyMatches" pm JOIN properties p ON pm."propertyId" = p.id JOIN requirements r ON pm."requirementId" = r.id WHERE CAST(pm."matchScore" AS NUMERIC) >= 85 AND (r."tipoNegocioDeseado"::text ILIKE '%permuta%' OR p."transactionType"::text ILIKE '%permuta%' OR p."rawText"::text ILIKE '%permuta%' OR r."rawText"::text ILIKE '%permuta%')) as permuta_matches,
-            (SELECT count(DISTINCT (pm."propertyId", pm."requirementId"))::int FROM "propertyMatches" pm JOIN properties p ON pm."propertyId" = p.id JOIN requirements r ON pm."requirementId" = r.id WHERE CAST(pm."matchScore" AS NUMERIC) >= 85 AND (r."tipoNegocioDeseado"::text ILIKE '%opcion%' OR p."transactionType"::text ILIKE '%opcion%' OR p."rawText"::text ILIKE '%opcion%compra%' OR r."rawText"::text ILIKE '%opcion%compra%')) as opcion_compra_matches,
-            (SELECT count(DISTINCT (pm."propertyId", pm."requirementId"))::int FROM "propertyMatches" pm JOIN properties p ON pm."propertyId" = p.id JOIN requirements r ON pm."requirementId" = r.id WHERE CAST(pm."matchScore" AS NUMERIC) >= 85 AND (
+            (SELECT count(DISTINCT (pm."propertyId", pm."requirementId"))::int FROM "propertyMatches" pm JOIN properties p ON pm."propertyId" = p.id JOIN requirements r ON pm."requirementId" = r.id WHERE CAST(pm."matchScore" AS NUMERIC) >= ${VECY_MIN_MATCH_SCORE} AND (r."tipoNegocioDeseado"::text ILIKE '%venta%' OR p."transactionType"::text ILIKE '%venta%')) as venta_matches,
+            (SELECT count(DISTINCT (pm."propertyId", pm."requirementId"))::int FROM "propertyMatches" pm JOIN properties p ON pm."propertyId" = p.id JOIN requirements r ON pm."requirementId" = r.id WHERE CAST(pm."matchScore" AS NUMERIC) >= ${VECY_MIN_MATCH_SCORE} AND (r."tipoNegocioDeseado"::text ILIKE '%arriendo%' OR p."transactionType"::text ILIKE '%arriendo%')) as arriendo_matches,
+            (SELECT count(DISTINCT (pm."propertyId", pm."requirementId"))::int FROM "propertyMatches" pm JOIN properties p ON pm."propertyId" = p.id JOIN requirements r ON pm."requirementId" = r.id WHERE CAST(pm."matchScore" AS NUMERIC) >= ${VECY_MIN_MATCH_SCORE} AND (r."tipoNegocioDeseado"::text ILIKE '%permuta%' OR p."transactionType"::text ILIKE '%permuta%' OR p."rawText"::text ILIKE '%permuta%' OR r."rawText"::text ILIKE '%permuta%')) as permuta_matches,
+            (SELECT count(DISTINCT (pm."propertyId", pm."requirementId"))::int FROM "propertyMatches" pm JOIN properties p ON pm."propertyId" = p.id JOIN requirements r ON pm."requirementId" = r.id WHERE CAST(pm."matchScore" AS NUMERIC) >= ${VECY_MIN_MATCH_SCORE} AND (r."tipoNegocioDeseado"::text ILIKE '%opcion%' OR p."transactionType"::text ILIKE '%opcion%' OR p."rawText"::text ILIKE '%opcion%compra%' OR r."rawText"::text ILIKE '%opcion%compra%')) as opcion_compra_matches,
+            (SELECT count(DISTINCT (pm."propertyId", pm."requirementId"))::int FROM "propertyMatches" pm JOIN properties p ON pm."propertyId" = p.id JOIN requirements r ON pm."requirementId" = r.id WHERE CAST(pm."matchScore" AS NUMERIC) >= ${VECY_MIN_MATCH_SCORE} AND (
               COALESCE(p."fecha_ultima_publicacion", p."createdAt") >= NOW() - INTERVAL '15 days' AND COALESCE(r."fecha_ultima_publicacion", r."createdAt") >= NOW() - INTERVAL '15 days'
             )) as total_matches_active_10,
             (SELECT count(DISTINCT (pm."propertyId", pm."requirementId"))::int FROM "propertyMatches" pm JOIN properties p ON pm."propertyId" = p.id JOIN requirements r ON pm."requirementId" = r.id WHERE CAST(pm."matchScore" AS NUMERIC) >= 95 AND (
               COALESCE(p."fecha_ultima_publicacion", p."createdAt") >= NOW() - INTERVAL '15 days' AND COALESCE(r."fecha_ultima_publicacion", r."createdAt") >= NOW() - INTERVAL '15 days'
             )) as perfect_matches_active_10,
-            (SELECT count(DISTINCT (pm."propertyId", pm."requirementId"))::int FROM "propertyMatches" pm JOIN properties p ON pm."propertyId" = p.id JOIN requirements r ON pm."requirementId" = r.id WHERE CAST(pm."matchScore" AS NUMERIC) >= 85 AND (
+            (SELECT count(DISTINCT (pm."propertyId", pm."requirementId"))::int FROM "propertyMatches" pm JOIN properties p ON pm."propertyId" = p.id JOIN requirements r ON pm."requirementId" = r.id WHERE CAST(pm."matchScore" AS NUMERIC) >= ${VECY_MIN_MATCH_SCORE} AND (
               COALESCE(p."fecha_ultima_publicacion", p."createdAt") >= NOW() - INTERVAL '15 days' AND COALESCE(r."fecha_ultima_publicacion", r."createdAt") >= NOW() - INTERVAL '15 days'
             ) AND (r."tipoNegocioDeseado"::text ILIKE '%venta%' OR p."transactionType"::text ILIKE '%venta%')) as venta_matches_active_10,
-            (SELECT count(DISTINCT (pm."propertyId", pm."requirementId"))::int FROM "propertyMatches" pm JOIN properties p ON pm."propertyId" = p.id JOIN requirements r ON pm."requirementId" = r.id WHERE CAST(pm."matchScore" AS NUMERIC) >= 85 AND (
+            (SELECT count(DISTINCT (pm."propertyId", pm."requirementId"))::int FROM "propertyMatches" pm JOIN properties p ON pm."propertyId" = p.id JOIN requirements r ON pm."requirementId" = r.id WHERE CAST(pm."matchScore" AS NUMERIC) >= ${VECY_MIN_MATCH_SCORE} AND (
               COALESCE(p."fecha_ultima_publicacion", p."createdAt") >= NOW() - INTERVAL '15 days' AND COALESCE(r."fecha_ultima_publicacion", r."createdAt") >= NOW() - INTERVAL '15 days'
             ) AND (r."tipoNegocioDeseado"::text ILIKE '%arriendo%' OR p."transactionType"::text ILIKE '%arriendo%')) as arriendo_matches_active_10
         `;
@@ -2148,7 +2148,7 @@ export const janIARouter = router({
           if (sessionData?.phone) phone = sessionData.phone;
           const [tp] = await db.select({ count: sql<number>`count(*)::int` }).from(properties);
           const [tr] = await db.select({ count: sql<number>`count(*)::int` }).from(requirements);
-          const [tm] = await db.select({ count: sql<number>`count(DISTINCT ("propertyId", "requirementId"))::int` }).from(propertyMatches).where(sql`CAST("matchScore" AS NUMERIC) >= 85`);
+          const [tm] = await db.select({ count: sql<number>`count(DISTINCT ("propertyId", "requirementId"))::int` }).from(propertyMatches).where(sql`CAST("matchScore" AS NUMERIC) >= ${VECY_MIN_MATCH_SCORE}`);
           const [pm] = await db.select({ count: sql<number>`count(DISTINCT ("propertyId", "requirementId"))::int` }).from(propertyMatches).where(sql`CAST("matchScore" AS NUMERIC) >= 95`);
           totalProps = tp?.count || 0;
           totalReqs = tr?.count || 0;

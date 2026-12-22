@@ -13,7 +13,7 @@ import {
 import { buscarLugarColombia } from "./colombia-geography";
 import { findVeredaInText } from "./veredas-lookup";
 import { lookupBarriosByPerimeter } from "./geo-lookup";
-import { resolveOfficialVecyGroupKey, VECY_VERSION_LABEL } from "../../shared/const";
+import { resolveOfficialVecyGroupKey, VECY_MIN_MATCH_SCORE, VECY_VERSION_LABEL } from "../../shared/const";
 import { extractFallbackDataFromText } from "./jania/parsers";
 import { commercialParkingScope, getParkingPropertyType, getPropertyCategoryGroup } from "../../shared/colombiaCatalog";
 import {
@@ -24,6 +24,8 @@ import {
   getMatchAreaBounds,
   getOfferedMatchArea,
   getMatchRentTotal,
+  readMatchFloor,
+  readMinimumMatchFloor,
   readPublishedMatchPrice,
   readPublishedBaths,
   parseAdminFee,
@@ -1196,7 +1198,7 @@ export function matchesGeography(
 
 import { vrifEvents } from "./events";
 
-export const MATCH_POLICY_VERSION = "VRIF-2.0-95-hard-features";
+export const MATCH_POLICY_VERSION = "VRIF-2.0-80-floor-level";
 
 export function matchListingRevision(listing: { updatedAt?: Date | string | null; fechaUltimaPublicacion?: Date | string | null; createdAt?: Date | string | null }): number {
   return Math.max(0, ...[listing.updatedAt, listing.fechaUltimaPublicacion, listing.createdAt]
@@ -3115,20 +3117,10 @@ export function explicarMatch(
   }
 
   // I. Choque de Nivel: Piso Mínimo Exigido (Doctrina v31.72)
-  const reqMinFloorMatch = reqRawTextLower.match(/(?:unicamente\s*ven\s*opciones\s*del\s*piso|del\s*piso|piso|pisos)\s*(\d{1,2})\s*(?:hacia\s*arriba|en\s*adelante|o\s*superior|\+|\s*mas)\b/i);
-  const reqMinFloor = reqMinFloorMatch ? parseInt(reqMinFloorMatch[1], 10) : (requirement.caracteristicasDeseadas?.pisoMinimo || null);
-
-  let propFloor: number | null = null;
-  if (property.floor !== undefined && property.floor !== null && !isNaN(Number(property.floor))) {
-    propFloor = Number(property.floor);
-  } else {
-    const propFloorMatch = propRawTextLower.match(/\bpiso\s*(\d{1,2})\b/i);
-    if (propFloorMatch) {
-      propFloor = parseInt(propFloorMatch[1], 10);
-    } else if (/\b(?:primer\s*piso|piso\s*primero|1er\s*piso)\b/i.test(propRawTextLower)) {
-      propFloor = 1;
-    }
-  }
+  const reqMinFloor = readMinimumMatchFloor(reqRawTextLower)
+    ?? readMatchFloor(requirement.caracteristicasDeseadas?.pisoMinimo ?? requirement.pisoMinimo);
+  const propFloor = readMatchFloor(propRawTextLower)
+    ?? readMatchFloor(property.floorDetail ?? property.floor ?? property.piso ?? property.amenities?.piso);
 
   if (reqMinFloor && propFloor !== null && propFloor < reqMinFloor) {
     blockers.push(`Choque de Nivel / Altura: La demanda exige estrictamente piso ${reqMinFloor} o superior y la oferta está ubicada en piso ${propFloor}. Match Inviable (0%).`);
@@ -3667,7 +3659,7 @@ export function calcularScoreMatch(requirement: any, property: any): number {
 }
 
 export function evaluarMatch(requirement: any, property: any): boolean {
-  return calcularScoreMatch(requirement, property) >= 85;
+  return calcularScoreMatch(requirement, property) >= VECY_MIN_MATCH_SCORE;
 }
 
 // ── Concurrencia y Debounce de Matching (v31.77) ──────────────────────────
@@ -3847,7 +3839,7 @@ export async function findMatchesForProperty(propertyId: number, options?: FindM
       }
       const explanation = explicarMatch(req, property, undefined, fbProp, undefined, propBarrios);
       const score = explanation.score;
-      if (score >= 85) {
+      if (score >= VECY_MIN_MATCH_SCORE && explanation.blockers.length === 0) {
         explanation.ipc = calcularIPC(req, property, score);
         const match = await saveCalculatedMatch(db, propertyId, req.id, explanation, existingMatchesMap.get(req.id));
         const matchId = match.id;
@@ -3861,7 +3853,7 @@ export async function findMatchesForProperty(propertyId: number, options?: FindM
           matchedPositives: explanation.positives || [],
         });
       } else if (existingMatchesMap.has(req.id)) {
-        // Si el score bajó de 80 o es inviable, purgar SOLO si existía previamente
+        // Retirar del registro el cruce que incumple la política vigente.
         const deletedId = existingMatchesMap.get(req.id)!;
         await db.delete(propertyMatches).where(eq(propertyMatches.id, deletedId));
         existingMatchesMap.delete(req.id);
@@ -4012,7 +4004,7 @@ export async function findMatchesForRequirement(requirementId: number, options?:
       }
       const explanation = explicarMatch(req, prop, fbReq, undefined, reqBarrios, undefined);
       const score = explanation.score;
-      if (score >= 85) {
+      if (score >= VECY_MIN_MATCH_SCORE && explanation.blockers.length === 0) {
         explanation.ipc = calcularIPC(req, prop, score);
         const match = await saveCalculatedMatch(db, prop.id, requirementId, explanation, existingMatchesMap.get(prop.id));
         const matchId = match.id;
@@ -4026,7 +4018,7 @@ export async function findMatchesForRequirement(requirementId: number, options?:
           matchedPositives: explanation.positives || [],
         });
       } else if (existingMatchesMap.has(prop.id)) {
-        // Si el score bajó de 80 o es inviable, purgar SOLO si existía previamente
+        // Retirar del registro el cruce que incumple la política vigente.
         const deletedId = existingMatchesMap.get(prop.id)!;
         await db.delete(propertyMatches).where(eq(propertyMatches.id, deletedId));
         existingMatchesMap.delete(prop.id);

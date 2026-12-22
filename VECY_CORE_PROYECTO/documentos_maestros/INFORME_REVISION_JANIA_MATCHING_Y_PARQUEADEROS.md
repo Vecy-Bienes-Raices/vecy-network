@@ -6,6 +6,28 @@
 
 **Dictamen inicial.** El informe identificó cuatro casos de parqueaderos, el contenido de las alertas públicas y la necesidad de probar el recorrido completo con fichas autorizadas. El seguimiento registra las correcciones posteriores y los hallazgos que permanecen. Las pruebas locales acreditan comportamientos específicos. La tasa de captura, la precisión comercial y la conversión a pago requieren medición con agentes.
 
+## Corrección del 22 de diciembre en la versión 34.96
+
+### Diagnóstico comprobado en producción
+
+- La versión `v34.95.0` ofrecía el intervalo 80–100 % en el menú, con 85 % en la persistencia inmediata, la consulta del servidor y la visibilidad de la Mesa. Una prueba con las mismas fichas hizo visible 85 % y ocultó 84,99 %. La tarea nocturna ya usaba 80 %.
+- El respaldo `vecy_network_pre_v34_92_20261222_050743.dump` tenía 21 cruces. El respaldo `vecy_network_20261222_100002.dump` conservaba 19. En la consulta de producción había ocho registrados y la captura de la Mesa enseñaba tres vigentes. Entre el segundo respaldo y la consulta desaparecieron 12 códigos y se encontró uno posterior. Las fichas de los 12 códigos seguían activas en ambas puntas, dentro de los 15 días y sin veto registrado. Las comprobaciones fueron de solo lectura.
+- El caso `#M16490` mostró una oferta en piso 2 contra una demanda de tercer piso en adelante. Se reprodujo el error con esa redacción y se comprobó la diferencia con «piso 3 en adelante».
+
+### Cambios aplicados
+
+| Área | Cambio y verificación |
+| --- | --- |
+| Registro y vista de MATCH | La ingesta en ambos sentidos, las consultas y contadores del servidor, la Mesa y el recálculo programado comparten `VECY_MIN_MATCH_SCORE = 80`. La Mesa abre en 80 % y muestra aproximados hasta 94,99 % y perfectos desde 95 %. Los cruces de 80 % a 84,99 % pasan el umbral cuando cumplen las condiciones indispensables. |
+| Precio y ventana | El presupuesto acepta desde el 95 % hasta el tope anunciado, con un mínimo explícito superior cuando corresponda. La vigencia de 15 días y los demás requisitos comerciales conservan sus reglas. Con un tope de $900 millones, los límites inclusivos de precio son $855 y $900 millones. |
+| Piso mínimo | El motor y la tabla leen el mismo piso mínimo explícito, tanto en números como en palabras. Una oferta de piso 2 falla frente a un mínimo de 3. Se actualizó la versión de la evaluación para que el servidor vuelva a validar las explicaciones anteriores. |
+| Búsqueda y avisos | La búsqueda administrativa y el modo Admin de Match Rápido usan 80 %. La búsqueda externa y los avisos mantienen su regla previa de 85 %. Los registros de 80 % a 84,99 % no se encolan como avisos por el evento de creación. |
+| Redacción de JanIA | Se incorporó el ajuste local pendiente que simplifica la presentación de JanIA en el mensaje de protección de datos personales. WhatsApp privado y chat web reciben una pauta común para usar una sola denominación por idea y respetar la marca. |
+
+[Política compartida](../../shared/const.ts) · [Guardado de cruces](../../server/_core/matching.ts) · [Mesa](../../client/src/components/admin/AdminMatches.tsx) · [Regla de precio y piso](../../shared/colombianRealEstateParser.ts) · [Pruebas de límites](../../server/__tests__/requiredMatchFeatures.test.ts)
+
+**Recuperación pendiente.** Los códigos eliminados del respaldo requieren un cotejo con la última revisión de cada ficha antes de recuperar su registro. El cambio de umbral permite descubrir cruces elegibles a partir de 80 %. El recálculo de recuperación debe preservar los códigos históricos y el historial de revisión, con comprobación previa de presupuesto, vigencia, condiciones indispensables y alertas. Esta preparación no ejecuta una restauración ni un recálculo masivo en producción.
+
 ## Requisitos indispensables y reacciones en la versión 34.94
 
 Las validaciones del motor y de la Mesa comparten la misma fuente para Club House, terraza privada, balcones por cantidad y ubicación, y cuarto con baño de servicio. Antes, una piscina o gimnasio podía contarse como Club House y una mención de servicio podía marcar CBS. La nueva comprobación exige evidencia para cada condición solicitada. Los casos con menos balcones, una terraza sin privacidad acreditada o un cuarto sin su baño quedan fuera. Estrato y habitaciones exigen los valores aceptados por la demanda.
