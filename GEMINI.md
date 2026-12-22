@@ -1,3 +1,15 @@
+### 22 de diciembre de 2026 — Paridad exacta BD↔Mesa, botones sin doble conteo y JanIA Maestra de Publicación (`v35.00.0`)
+
+- **Salto doctrinal `.99` → `.00` (`v34.99` → `v35.00`).**
+- **Paridad exacta sistema ↔ pantalla (`shared/colombianRealEstateParser.ts`, `shared/matchRequiredFeatures.ts`, `server/_core/matching.ts`, `server/jobs/nightlyRematch.ts`, `client/src/components/admin/AdminMatches.tsx`):**
+  - `readPublishedMatchPrice`: reconoce `PV: $850 MM` (rescata `#16500`), tolera `maaximo` y lee presupuestos cortos de arriendo (`"Presupuesto maaximo 10 con adm incluida"` → `$10.000.000`).
+  - `isPhoneNumberLikePrice` compartido en servidor y Mesa: rechaza prefijos celulares truncados (`315835000` de `315 835 7229`).
+  - `terraza comunal` no satisface demandas que exigen `TERRAZA SÍ O SÍ!` salvo que pidan terraza comunal.
+  - Desambiguación defensiva `land` → `apartment` (servidor y Mesa) para apartamentos mal guardados como lotes (`#16509`/`#16510`); corrección de demandas etiquetadas como `venta` que solo hablan de `con adm incluida`/`canon` (`#4959`); y bloqueo simétrico cuando se exige `administración incluida` sin tope confirmado.
+  - `resolveMatchBusinessBucket()` clasifica cada pareja en un único botón comercial según la búsqueda de la Demanda (`Compraventa + Arriendo + Permuta + Opción + 50/50 === Total Vigentes`).
+  - `nightlyRematch.ts` usa `CHUNK_SIZE = 5` (pausa `40 ms` para no cortar Baileys), endurece el filtro contra anuncios huecos (`< 12` palabras y `< 2` datos) y purga cualquier cruce huérfano fuera de `seenPairs`. `MATCH_POLICY_VERSION = "VRIF-2.2-parity-clean-buckets"`.
+- **JanIA Maestra de Publicación (`server/_core/jania/listingPublishingGuide.ts`, `base.md`, `VECY_SOPORTE_LEGAL_TRIBUTARIO_Y_AVALUOS.md`, `propertiesHandler.ts`, `webChatService.ts`, `listingClarification.ts`, `founderKnowledgeService.ts`):** enseña con cercanía y brevedad los 6 hábitos claros para multiplicar matches reales (negocio/tipo arriba, barrio exacto, precio/ganga, administración incluida/aparte en arriendo, obligatorio vs deseable y teléfono en línea aparte), respetando el silencio en grupos externos.
+
 ### 22 de diciembre de 2026 — Optimización `O(1)` de `nightlyRematch.ts` (ventana 15d SQL + eliminación de 1,48M `DELETE` redundantes) (`v34.99.0`)
 
 - `server/jobs/nightlyRematch.ts`: filtra `requirements` y `properties` en SQL por la ventana vigente de 15 días (`7.498` → `~1.111` propiedades), precarga `propertyMatches` en un `Map` (`existingMatchesMap`), reemplaza los `DELETE` secuenciales dentro del bucle por `deleteExistingMatchIfPresent()` y usa el mapa para upserts `O(1)` (con `CHUNK_SIZE = 25` y pausa no bloqueante de `50 ms`, cero alertas WhatsApp). Reduce el recálculo silencioso de ~25 minutos a segundos.

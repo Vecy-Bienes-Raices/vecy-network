@@ -6,6 +6,11 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 22 de diciembre de 2026 — Paridad exacta BD↔Mesa, botones sin doble conteo y JanIA Maestra de Publicación (`v35.00.0`)
+
+- `shared/colombianRealEstateParser.ts`, `shared/matchRequiredFeatures.ts`, `server/_core/matching.ts` (`VRIF-2.2-parity-clean-buckets`), `server/jobs/nightlyRematch.ts` (`CHUNK_SIZE = 5` + purga de huérfanos) y `client/src/components/admin/AdminMatches.tsx` (`resolveMatchBusinessBucket()` sin doble conteo): paridad exacta 1:1 entre PostgreSQL, Mesa y botones.
+- `server/_core/jania/listingPublishingGuide.ts`, `base.md`, `VECY_SOPORTE_LEGAL_TRIBUTARIO_Y_AVALUOS.md`, `propertiesHandler.ts`, `webChatService.ts`, `listingClarification.ts` y `founderKnowledgeService.ts` (`seed-pedagogia-publicacion-matches-v35-00`): pedagogía de 6 hábitos claros para multiplicar matches reales.
+
 ### 22 de diciembre de 2026 — Optimización `O(1)` de `nightlyRematch.ts` (`v34.99.0`)
 
 - `server/jobs/nightlyRematch.ts`: filtro SQL de 15 días en `requirements` y `properties`, precarga de `propertyMatches` en `Map` y `deleteExistingMatchIfPresent()` para erradicar ~1,48M de `DELETE` redundantes (`CHUNK_SIZE = 25`, `0` alertas WhatsApp).

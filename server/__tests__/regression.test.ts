@@ -3056,7 +3056,7 @@ Adriana Rebeca Orejuela`;
 
     it("Doctrina v32.47: Integración Oficial de Clave de Pago Gemini (Vecy APP Google Cloud Billing) y Pool Quíntuple de Failover", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(32\.\d+|33\.\d+|34\.\d+)$/);
+      expect(VECY_VERSION).toMatch(/^v(32\.\d+|33\.\d+|34\.\d+|35\.\d+)$/);
 
       const fs = await import("fs");
       const envContent = fs.readFileSync(".env", "utf8");
@@ -3087,13 +3087,13 @@ Adriana Rebeca Orejuela`;
 
     it("Doctrina v32.49: Rediseño Visual de Admin & JanIA Console, Animación Neural Soundwave y Embudo de Marketing en Canal Oficial", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(32|33|34)\./);
+      expect(VECY_VERSION).toMatch(/^v(32|33|34|35)\./);
     });
 
     it("Doctrina v32.50: Limpieza Defensiva de JSON, Tipeo en Vivo (Typewriter) y Aura Giratoria de Alta Velocidad con 3 Puntos Dorados en JanIA Console", async () => {
       const { sanitizeWebChatResponse } = await import("../routers/janIA");
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(32|33|34)\./);
+      expect(VECY_VERSION).toMatch(/^v(32|33|34|35)\./);
 
       // Prueba con texto contaminado por JSON schema y escapes
       const dirtyRaw = `Esta redacción neutraliza las prácticas evasivas.\\n\\n### 4. ¿Qué debes hacer ante un juez?\\nSi un juez te dice \\"no hay contrato\\"... ¿Te ha pasado alguna situación?",
@@ -3115,7 +3115,7 @@ Adriana Rebeca Orejuela`;
 
     it("Doctrina v32.51: Resiliencia Signal E2E contra 'No open session', Descarte de Reacciones y Filtro Histórico de 15 Minutos en Grupos", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(32|33|34)\./);
+      expect(VECY_VERSION).toMatch(/^v(32|33|34|35)\./);
 
       // Validar que un objeto de sesión cerrado sea identificado correctamente
       const testClosedSession = {
@@ -3153,7 +3153,7 @@ Adriana Rebeca Orejuela`;
       const { VIP_COMMUNITY_ADMIN_PHONES, isVipRealEstateGroup } = await import("../_core/whatsapp-match");
       const { VECY_VERSION } = await import("../../shared/const");
 
-      expect(VECY_VERSION).toMatch(/^v(32\.(5[2-9]|[6-9]\d)|33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(32\.(5[2-9]|[6-9]\d)|33\.\d+|34\.\d+|35\.\d+)/);
 
       // Validar presencia de administradores oficiales verificados por Eduardo
       expect(VIP_COMMUNITY_ADMIN_PHONES.has("573003600006")).toBe(true); // Armando Cortés
@@ -3188,7 +3188,7 @@ Adriana Rebeca Orejuela`;
       const { getStartOfTodayBogota, getDmHistory, appendDmHistory } = await import("../_core/janIA");
       const { VECY_VERSION } = await import("../../shared/const");
 
-      expect(VECY_VERSION).toMatch(/^v(32\.(5[3-9]|[6-9]\d)|33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(32\.(5[3-9]|[6-9]\d)|33\.\d+|34\.\d+|35\.\d+)/);
 
       // 1. Validar que el inicio del día en curso en Bogotá sea un timestamp válido y menor o igual a now
       const startOfToday = getStartOfTodayBogota();
@@ -3231,7 +3231,7 @@ Adriana Rebeca Orejuela`;
       const { GOOGLE_REVIEW_MESSAGE, VIRAL_LOOP_MESSAGE } = await import("../_core/predialService");
       const { VECY_VERSION } = await import("../../shared/const");
 
-      expect(VECY_VERSION).toMatch(/^v(32\.(5[4-9]|[6-9]\d)|33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(32\.(5[4-9]|[6-9]\d)|33\.\d+|34\.\d+|35\.\d+)/);
       // Validar gatillo de reciprocidad y aversión a la pérdida ("para que siga siendo GRATIS")
       expect(GOOGLE_REVIEW_MESSAGE).toContain("Así nos ayudas para que siga siendo *GRATIS.*");
       // Validar reducción de fricción mental con tiempo estimado de micro-esfuerzo
@@ -3248,7 +3248,7 @@ Adriana Rebeca Orejuela`;
       const { isCityOrGenericZone, extractPureBarrio } = await import("../../shared/colombianRealEstateParser");
       const { explicarMatch } = await import("../_core/matching");
 
-      expect(VECY_VERSION).toMatch(/^v(32|33|34)\./);
+      expect(VECY_VERSION).toMatch(/^v(32|33|34|35)\./);
 
       // 1. Validar que nombres de ciudad o genéricos sean detectados estrictamente
       expect(isCityOrGenericZone("Bogotá, D.C.")).toBe(true);
@@ -3621,7 +3621,7 @@ Aliados Inmobiliarios COMPRA CASA EXTERNA Norte y  Oeste hasta $700.000.000`;
     it("Doctrina v32.84 / v32.93: Dominio oficial activo vecy-bienes-raices.vercel.app consagrado", async () => {
       const { VECY_ACTIVE_DOMAIN, VECY_VERSION } = await import("../../shared/const");
       expect(VECY_ACTIVE_DOMAIN).toBe("https://vecy-bienes-raices.vercel.app");
-      expect(VECY_VERSION).toMatch(/^v(32\.9[8-9]|33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(32\.9[8-9]|33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const path = await import("path");
@@ -4369,12 +4369,12 @@ Aliados Inmobiliarios COMPRA CASA EXTERNA Norte y  Oeste hasta $700.000.000`;
 
     it("5. Regla Doctrinal de Versionamiento (.99 -> .00): v32.99 + implementación salta a v33.00, prohibido .100", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
       expect(VECY_VERSION).not.toContain("100");
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -4506,11 +4506,11 @@ Aliados Inmobiliarios COMPRA CASA EXTERNA Norte y  Oeste hasta $700.000.000`;
 
     it("6. Consagración doctrinal de versionamiento v33.01", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -4616,11 +4616,11 @@ Aliados Inmobiliarios COMPRA CASA EXTERNA Norte y  Oeste hasta $700.000.000`;
 
     it("6. Consagración doctrinal de versionamiento v33.02/v33.03 y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -4976,11 +4976,11 @@ Aliados Inmobiliarios COMPRA CASA EXTERNA Norte y  Oeste hasta $700.000.000`;
 
     it("6. Consagración doctrinal de versión v33.06 y package.json 33.6.0", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -5054,11 +5054,11 @@ Aliados Inmobiliarios COMPRA CASA EXTERNA Norte y  Oeste hasta $700.000.000`;
 
     it("5. Consagración doctrinal de versión v33.07 en histórico", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -5463,11 +5463,11 @@ Aliados Inmobiliarios COMPRA CASA EXTERNA Norte y  Oeste hasta $700.000.000`;
 
     it("4. Consagración doctrinal de versión v33.12 y package.json 33.12.0 (o superior)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -5815,11 +5815,11 @@ Aliados Inmobiliarios COMPRA CASA EXTERNA Norte y  Oeste hasta $700.000.000`;
 
     it("4. Consagración doctrinal de versión v33.16+ en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -5996,11 +5996,11 @@ Aliados Inmobiliarios COMPRA CASA EXTERNA Norte y  Oeste hasta $700.000.000`;
 
     it("7. Consagración doctrinal de versión v33.17+ en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -6129,11 +6129,11 @@ Aliados Inmobiliarios COMPRA CASA EXTERNA Norte y  Oeste hasta $700.000.000`;
 
     it("5. Consagración doctrinal de versión v33 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -6717,11 +6717,11 @@ Ana Morales Castillo
 
     it("4. Consagración doctrinal de versión v33.28 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -6829,11 +6829,11 @@ Ana Morales Castillo
 
     it("5. Consagración doctrinal de versión v33.29 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -6899,11 +6899,11 @@ Ana Morales Castillo
 
     it("4. Consagración doctrinal de versión v33.30 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -6943,11 +6943,11 @@ Ana Morales Castillo
 
     it("3. Consagración doctrinal de versión v33.31 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -6983,11 +6983,11 @@ Ana Morales Castillo
 
     it("4. Consagración doctrinal de versión v33.32 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -7021,11 +7021,11 @@ Ana Morales Castillo
 
     it("4. Consagración doctrinal de versión v33.33/v33.34 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -7076,11 +7076,11 @@ Ana Morales Castillo
 
     it("4. Consagración doctrinal de versión v33.34 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -7122,11 +7122,11 @@ Ana Morales Castillo
 
     it("3. Consagración doctrinal de versión v33.35 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -7193,11 +7193,11 @@ Ana Morales Castillo
 
     it("4. Consagración doctrinal de versión v33.36 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -7243,11 +7243,11 @@ Ana Morales Castillo
 
     it("3. Consagración doctrinal de versión v33.37 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -7272,11 +7272,11 @@ Ana Morales Castillo
 
     it("2. Consagración doctrinal de versión v33.38 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -7307,11 +7307,11 @@ Ana Morales Castillo
 
     it("3. Consagración doctrinal de versión v33.39 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -7332,11 +7332,11 @@ Ana Morales Castillo
 
     it("3. Consagración doctrinal de versión v33.40 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -7419,11 +7419,11 @@ Ana Morales Castillo
 
     it("5. Consagración doctrinal de versión v33.41 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -7498,11 +7498,11 @@ Ana Morales Castillo
 
     it("4. Consagración doctrinal de versión v33.42 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -7540,11 +7540,11 @@ Ana Morales Castillo
 
     it("5. Consagración doctrinal de versión v33.43 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -7606,11 +7606,11 @@ Ana Morales Castillo
 
     it("5. Consagración doctrinal de versión v33.44 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -7637,11 +7637,11 @@ Ana Morales Castillo
 
     it("3. Consagración doctrinal de versión v33.45 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -7679,11 +7679,11 @@ Ana Morales Castillo
 
     it("4. Consagración doctrinal de versión v33.46 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -7737,11 +7737,11 @@ Ana Morales Castillo
 
     it("4. Consagración doctrinal de versión v33.47 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -7796,11 +7796,11 @@ Ana Morales Castillo
 
     it("4. Consagración doctrinal de versión v33.48 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -7869,11 +7869,11 @@ Ana Morales Castillo
 
     it("4. Consagración doctrinal de versión v33.49 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -7923,11 +7923,11 @@ Ana Morales Castillo
 
     it("4. Consagración doctrinal de versión v33.50 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -7995,7 +7995,7 @@ Ana Morales Castillo
     it("4. Consagración doctrinal de versión v33.51 en shared/const.ts y package.json", async () => {
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -8075,11 +8075,11 @@ Ana Morales Castillo
 
     it("5. Consagración doctrinal de versión v33.52 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -8147,7 +8147,7 @@ Ana Morales Castillo
 
     it("5. Consagración doctrinal histórica de versión v33.53 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION.startsWith("v33.5") || VECY_VERSION.startsWith("v33.6") || VECY_VERSION.startsWith("v33.7") || VECY_VERSION.startsWith("v33.8") || VECY_VERSION.startsWith("v33.9") || VECY_VERSION.startsWith("v34.")).toBe(true);
+      expect(VECY_VERSION.startsWith("v33.5") || VECY_VERSION.startsWith("v33.6") || VECY_VERSION.startsWith("v33.7") || VECY_VERSION.startsWith("v33.8") || VECY_VERSION.startsWith("v33.9") || VECY_VERSION.startsWith("v35.")).toBe(true);
     });
   });
 
@@ -8192,11 +8192,11 @@ Ana Morales Castillo
 
     it("4. Consagración doctrinal de versión v33.54 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -8231,11 +8231,11 @@ Ana Morales Castillo
 
     it("4. Consagración doctrinal de versión v33.55 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -8308,11 +8308,11 @@ Ana Morales Castillo
 
     it("4. Consagración doctrinal de versión v33.56 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -8420,11 +8420,11 @@ Ana Morales Castillo
 
     it("6. Consagración doctrinal de versión v33.57 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -8466,11 +8466,11 @@ Ana Morales Castillo
 
     it("3. Consagración doctrinal de versión v33.58 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -8549,11 +8549,11 @@ Ana Morales Castillo
 
     it("5. Consagración doctrinal de versión v33.59 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -8593,11 +8593,11 @@ Ana Morales Castillo
 
     it("4. Consagración doctrinal de versión v33.60 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -8644,11 +8644,11 @@ Ana Morales Castillo
 
     it("4. Consagración doctrinal de versión v33.61 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -8696,11 +8696,11 @@ Ana Morales Castillo
 
     it("4. Consagración doctrinal de versión v33.62/v33.63 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -8755,11 +8755,11 @@ Ana Morales Castillo
 
     it("5. Consagración doctrinal de versión v33.63/v33.64 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -8819,11 +8819,11 @@ Ana Morales Castillo
 
     it("5. Consagración doctrinal de versión v33.64/v33.65/v33.66 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -8923,11 +8923,11 @@ Ana Morales Castillo
 
     it("6. Consagración doctrinal de versión v33.65/v33.66 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -9058,11 +9058,11 @@ Ana Morales Castillo
 
     it("6. Consagración doctrinal de versión v33.66 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -9218,11 +9218,11 @@ Ana Morales Castillo
       expect(seed?.directive).toContain("HERRAMIENTAS NATIVAS EN CANAL, GRUPOS Y DM");
 
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -9248,11 +9248,11 @@ Ana Morales Castillo
 
     it("3. Consagración doctrinal de versión v33.68 en shared/const.ts y package.json (33.68.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -9288,11 +9288,11 @@ Ana Morales Castillo
 
     it("3. Consagración doctrinal de versión v33.69/v33.70 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
 
     it("4. legalDocumentPdfService genera minutas robustas multinivel con clausulado completo, foliado oficial y advertencia VECY", async () => {
@@ -9381,11 +9381,11 @@ Ana Morales Castillo
 
     it("4. Consagración doctrinal de versión v33.70 en shared/const.ts y package.json (33.70.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -9502,11 +9502,11 @@ Ana Morales Castillo
 
     it("6. Consagración doctrinal de versión v33.71/v33.72 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -9596,11 +9596,11 @@ Ana Morales Castillo
 
     it("5. Consagración doctrinal de versión v33.72 en shared/const.ts y package.json (33.72.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -9653,11 +9653,11 @@ Ana Morales Castillo
 
     it("4. Consagración doctrinal de versión v33.73 en shared/const.ts y package.json (33.73.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -9744,11 +9744,11 @@ Ana Morales Castillo
 
     it("5. Consagración doctrinal de versión v33.74 en shared/const.ts y package.json (33.74.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -9805,11 +9805,11 @@ Ana Morales Castillo
 
     it("4. Consagración doctrinal de versión v33.75 en shared/const.ts y package.json (33.75.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -9871,11 +9871,11 @@ Ana Morales Castillo
 
     it("4. Consagración doctrinal de versión v33.76 en shared/const.ts y package.json (33.76.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -9913,11 +9913,11 @@ Ana Morales Castillo
 
     it("4. Consagración doctrinal de versión v33.77 en shared/const.ts y package.json (33.77.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -9979,11 +9979,11 @@ Ana Morales Castillo
 
     it("4. Consagración doctrinal de versión v33.78 en shared/const.ts y package.json (33.78.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -10087,11 +10087,11 @@ Ana Morales Castillo
 
     it("4. Consagración doctrinal de versión v33.79 en shared/const.ts y package.json (33.79.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -10157,9 +10157,9 @@ Ana Morales Castillo
     it("5. Consagración doctrinal de versión v33.80 en shared/const.ts y package.json (33.80.0)", async () => {
       const fs = await import("fs");
       const sharedConst = fs.readFileSync("shared/const.ts", "utf-8");
-      expect(sharedConst).toMatch(/export const VECY_VERSION = "v(33\.\d+|34\.\d+)";/);
+      expect(sharedConst).toMatch(/export const VECY_VERSION = "v(33\.\d+|34\.\d+|35\.\d+)";/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -10183,11 +10183,11 @@ Ana Morales Castillo
 
     it("3. Consagración doctrinal de versión v33.81 en shared/const.ts y package.json (33.81.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -10218,11 +10218,11 @@ Ana Morales Castillo
 
     it("4. Consagración doctrinal de versión v33.82 en shared/const.ts y package.json (33.82.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -10267,11 +10267,11 @@ Ana Morales Castillo
 
     it("5. Consagración doctrinal de versión v33.83 en shared/const.ts y package.json (33.83.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -10324,11 +10324,11 @@ Ana Morales Castillo
 
     it("5. Consagración doctrinal de versión v33.84 en shared/const.ts y package.json (33.84.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -10387,11 +10387,11 @@ Ana Morales Castillo
 
     it("5. Consagración doctrinal de versión v33.85 en shared/const.ts y package.json (33.85.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -10447,11 +10447,11 @@ Ana Morales Castillo
 
     it("5. Consagración doctrinal de versión v33.86 en shared/const.ts y package.json (33.86.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -10515,11 +10515,11 @@ Ana Morales Castillo
 
     it("5. Consagración doctrinal de versión v33.87 en shared/const.ts y package.json (33.87.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -10567,11 +10567,11 @@ Ana Morales Castillo
 
     it("5. Consagración doctrinal de versión v33.88 en shared/const.ts y package.json (33.88.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v(33\.\d+|34\.\d+|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^(33\.\d+|34\.\d+|35\.\d+)\.0/);
     });
   });
 
@@ -10675,11 +10675,11 @@ Ana Morales Castillo
 
     it("7. Consagración doctrinal de versión v33.89 en shared/const.ts y package.json (33.89.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.(89|90|91|92|93|94|95|96|97|98|99)|34\.\d+)$/);
+      expect(VECY_VERSION).toMatch(/^v(33\.(89|90|91|92|93|94|95|96|97|98|99)|34\.\d+|35\.\d+)$/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.(89|90|91|92|93|94|95|96|97|98|99)|34\.\d+)\.0$/);
+      expect(pkg.version).toMatch(/^(33\.(89|90|91|92|93|94|95|96|97|98|99)|34\.\d+|35\.\d+)\.0$/);
     });
   });
 
@@ -10794,11 +10794,11 @@ Ana Morales Castillo
 
     it("7. Consagración doctrinal de versión v33.90 en shared/const.ts y package.json (33.90.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.(90|91|92|93|94|95|96|97|98|99)|34\.\d+)$/);
+      expect(VECY_VERSION).toMatch(/^v(33\.(90|91|92|93|94|95|96|97|98|99)|34\.\d+|35\.\d+)$/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.(90|91|92|93|94|95|96|97|98|99)|34\.\d+)\.0$/);
+      expect(pkg.version).toMatch(/^(33\.(90|91|92|93|94|95|96|97|98|99)|34\.\d+|35\.\d+)\.0$/);
     });
   });
 
@@ -10891,11 +10891,11 @@ Ana Morales Castillo
 
     it("6. Consagración doctrinal de versión v33.91 en shared/const.ts y package.json (33.91.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.(91|92|93|94|95|96|97|98|99)|34\.\d+)$/);
+      expect(VECY_VERSION).toMatch(/^v(33\.(91|92|93|94|95|96|97|98|99)|34\.\d+|35\.\d+)$/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.(91|92|93|94|95|96|97|98|99)|34\.\d+)\.0$/);
+      expect(pkg.version).toMatch(/^(33\.(91|92|93|94|95|96|97|98|99)|34\.\d+|35\.\d+)\.0$/);
     });
   });
 
@@ -10976,11 +10976,11 @@ Ana Morales Castillo
 
     it("6. Consagración doctrinal de versión v33.92 en shared/const.ts y package.json (33.92.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.(92|93|94|95|96|97|98|99)|34\.\d+)$/);
+      expect(VECY_VERSION).toMatch(/^v(33\.(92|93|94|95|96|97|98|99)|34\.\d+|35\.\d+)$/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.(92|93|94|95|96|97|98|99)|34\.\d+)\.0$/);
+      expect(pkg.version).toMatch(/^(33\.(92|93|94|95|96|97|98|99)|34\.\d+|35\.\d+)\.0$/);
     });
   });
 
@@ -11044,11 +11044,11 @@ Ana Morales Castillo
 
     it("6. Consagración doctrinal de versión v33.93 en shared/const.ts y package.json (33.93.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.9[3-9]|34\.\d+)$/);
+      expect(VECY_VERSION).toMatch(/^v(33\.9[3-9]|34\.\d+|35\.\d+)$/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.9[3-9]|34\.\d+)\.0$/);
+      expect(pkg.version).toMatch(/^(33\.9[3-9]|34\.\d+|35\.\d+)\.0$/);
     });
   });
 
@@ -11101,11 +11101,11 @@ Ana Morales Castillo
 
     it("4. Consagración doctrinal de versión v33.94 en shared/const.ts y package.json (33.94.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.9[4-9]|34\.\d+)$/);
+      expect(VECY_VERSION).toMatch(/^v(33\.9[4-9]|34\.\d+|35\.\d+)$/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.9[4-9]|34\.\d+)\.0$/);
+      expect(pkg.version).toMatch(/^(33\.9[4-9]|34\.\d+|35\.\d+)\.0$/);
     });
   });
 
@@ -11156,11 +11156,11 @@ Ana Morales Castillo
 
     it("4. Consagración doctrinal de versión v33.95 en shared/const.ts y package.json (33.95.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.9[5-9]|34\.\d+)$/);
+      expect(VECY_VERSION).toMatch(/^v(33\.9[5-9]|34\.\d+|35\.\d+)$/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.9[5-9]|34\.\d+)\.0$/);
+      expect(pkg.version).toMatch(/^(33\.9[5-9]|34\.\d+|35\.\d+)\.0$/);
     });
   });
 
@@ -11301,11 +11301,11 @@ Ana Morales Castillo
 
     it("4. Consagración doctrinal de versión v33.96 en shared/const.ts y package.json (33.96.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.(96|97|98|99)|34\.\d+)$/);
+      expect(VECY_VERSION).toMatch(/^v(33\.(96|97|98|99)|34\.\d+|35\.\d+)$/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.(96|97|98|99)|34\.\d+)\.0$/);
+      expect(pkg.version).toMatch(/^(33\.(96|97|98|99)|34\.\d+|35\.\d+)\.0$/);
 
       const teachingsSrc = fs.readFileSync("server/_core/jania/founderKnowledgeService.ts", "utf-8");
       expect(teachingsSrc).toContain("seed-control-silencio-grupos-externos-no-autorespuesta-dia-exacto-v33-96");
@@ -11339,11 +11339,11 @@ Ana Morales Castillo
 
     it("4. Consagración doctrinal de versión v33.97 en shared/const.ts y package.json (33.97.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.(97|98|99)|34\.\d+)$/);
+      expect(VECY_VERSION).toMatch(/^v(33\.(97|98|99)|34\.\d+|35\.\d+)$/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.(97|98|99)|34\.\d+)\.0$/);
+      expect(pkg.version).toMatch(/^(33\.(97|98|99)|34\.\d+|35\.\d+)\.0$/);
 
       const teachingsSrc = fs.readFileSync("server/_core/jania/founderKnowledgeService.ts", "utf-8");
       expect(teachingsSrc).toContain("seed-blindaje-multi-part-gemini-reportes-completos-resenas-sin-intrusion-v33-97");
@@ -11386,11 +11386,11 @@ Ana Morales Castillo
 
     it("4. Consagración doctrinal de versión v33.98 en shared/const.ts y package.json (33.98.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.(98|99)|34\.\d+)$/);
+      expect(VECY_VERSION).toMatch(/^v(33\.(98|99)|34\.\d+|35\.\d+)$/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.(98|99)|34\.\d+)\.0$/);
+      expect(pkg.version).toMatch(/^(33\.(98|99)|34\.\d+|35\.\d+)\.0$/);
 
       const teachingsSrc = fs.readFileSync("server/_core/jania/founderKnowledgeService.ts", "utf-8");
       expect(teachingsSrc).toContain("seed-blindaje-adres-bdua-cookies-tokens-persuasion-usuarios-intensivos-v33-98");
@@ -11441,11 +11441,11 @@ Ana Morales Castillo
 
     it("5. Consagración doctrinal de versión v33.99 en shared/const.ts y package.json (33.99.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(33\.99|34\.\d+)$/);
+      expect(VECY_VERSION).toMatch(/^v(33\.99|34\.\d+|35\.\d+)$/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(33\.99|34\.\d+)\.0$/);
+      expect(pkg.version).toMatch(/^(33\.99|34\.\d+|35\.\d+)\.0$/);
 
       const teachingsSrc = fs.readFileSync("server/_core/jania/founderKnowledgeService.ts", "utf-8");
       expect(teachingsSrc).toContain("seed-audacia-sentido-comun-cedulas-11-digitos-persuasion-resenas-v33-99");
@@ -11498,11 +11498,11 @@ Ana Morales Castillo
 
     it("5. Consagración doctrinal de versión v34.00 en shared/const.ts y package.json (34.00.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v((?:34|35)\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^((?:34|35)\.\d+)\.0/);
 
       const teachingsSrc = fs.readFileSync("server/_core/jania/founderKnowledgeService.ts", "utf-8");
       expect(teachingsSrc).toContain("seed-autonomia-total-stickers-3d-jania-v34-00");
@@ -11564,11 +11564,11 @@ Ana Morales Castillo
 
     it("5. Consagración doctrinal de versión v34.01 en shared/const.ts y package.json (34.01.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v((?:34|35)\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^((?:34|35)\.\d+)\.0/);
 
       const teachingsSrc = fs.readFileSync("server/_core/jania/founderKnowledgeService.ts", "utf-8");
       expect(teachingsSrc).toContain("seed-auto-codigos-inmuebles-entrega-direccion-cita-vecy-v34-01");
@@ -11625,11 +11625,11 @@ Ana Morales Castillo
 
     it("5. Consagración doctrinal de versión v34.02 en shared/const.ts y package.json (34.02.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v((?:34|35)\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^((?:34|35)\.\d+)\.0/);
     });
   });
 
@@ -11666,11 +11666,11 @@ Ana Morales Castillo
 
     it("5. Consagración doctrinal de versión v34.03 en shared/const.ts y package.json (34.03.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v((?:34|35)\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^((?:34|35)\.\d+)\.0/);
     });
   });
 
@@ -11732,11 +11732,11 @@ Ana Morales Castillo
 
     it("6. Consagración doctrinal de versión v34.04 en shared/const.ts y package.json (34.04.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v((?:34|35)\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^((?:34|35)\.\d+)\.0/);
     });
   });
 
@@ -11846,11 +11846,11 @@ Ana Morales Castillo
 
     it("6. Consagración doctrinal de versión v34.05 en shared/const.ts y package.json (34.05.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v((?:34|35)\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^((?:34|35)\.\d+)\.0/);
     });
   });
 
@@ -11906,11 +11906,11 @@ Ana Morales Castillo
 
     it("5. Consagración doctrinal de versión v34.06 en shared/const.ts y package.json (34.06.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v((?:34|35)\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.\d+\.\d+$/);
+      expect(pkg.version).toMatch(/^(?:34|35)\.\d+\.\d+$/);
     });
   });
 
@@ -12008,11 +12008,11 @@ Ana Morales Castillo
 
     it("7. Consagración doctrinal de versión v34.07 en shared/const.ts y package.json", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v34\.\d+$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34|35)\.\d+$/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.\d+\.\d+$/);
+      expect(pkg.version).toMatch(/^(?:34|35)\.\d+\.\d+$/);
     });
   });
 
@@ -12061,11 +12061,11 @@ Ana Morales Castillo
 
     it("4. Consagración doctrinal de versión v34.08 en shared/const.ts y package.json (34.08.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v34\.\d+$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34|35)\.\d+$/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.\d+\.\d+$/);
+      expect(pkg.version).toMatch(/^(?:34|35)\.\d+\.\d+$/);
     });
   });
 
@@ -12165,11 +12165,11 @@ Ana Morales Castillo
 
     it("5. Consagración doctrinal de versión v34.09 en shared/const.ts y package.json (34.09.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v((?:34|35)\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^(34\.\d+)\.0/);
+      expect(pkg.version).toMatch(/^((?:34|35)\.\d+)\.0/);
     });
   });
 
@@ -12251,11 +12251,11 @@ Ana Morales Castillo
 
     it("5. Consagración doctrinal de versión v34.10 en shared/const.ts y package.json (34.10.0)", async () => {
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v(34\.\d+)/);
+      expect(VECY_VERSION).toMatch(/^v((?:34|35)\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.\d+\.0$/);
+      expect(pkg.version).toMatch(/^(?:34|35)\.\d+\.0$/);
     });
   });
 
@@ -12380,11 +12380,11 @@ Ana Morales Castillo
       expect(seed?.active).toBe(true);
 
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v34\.(?:1[1-9]|[2-9]\d)/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:1[1-9]|[2-9]\d)|35\.\d+)/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:1[1-9]|[2-9]\d)\.0/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:1[1-9]|[2-9]\d)|35\.\d+)\.0/);
     });
   });
 
@@ -12543,11 +12543,11 @@ Ana Morales Castillo
       expect(seed12?.active).toBe(true);
 
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v34\.(?:1[2-9]|[2-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:1[2-9]|[2-9]\d)|35\.\d+)$/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:1[2-9]|[2-9]\d)\./);
+      expect(pkg.version).toMatch(/^(?:34\.(?:1[2-9]|[2-9]\d)|35\.\d+)\./);
     });
   });
 
@@ -12822,11 +12822,11 @@ A: BANCO DE BOGOTA
       expect(seed13?.active).toBe(true);
 
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v34\.(?:1[3-9]|[2-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:1[3-9]|[2-9]\d)|35\.\d+)$/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:1[3-9]|[2-9]\d)\.0$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:1[3-9]|[2-9]\d)|35\.\d+)\.0$/);
     });
   });
 
@@ -12976,11 +12976,11 @@ A: BANCO DE BOGOTA
       expect(seed14?.active).toBe(true);
 
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v34\.(?:1[4-9]|[2-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:1[4-9]|[2-9]\d)|35\.\d+)$/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:1[4-9]|[2-9]\d)\.0$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:1[4-9]|[2-9]\d)|35\.\d+)\.0$/);
     });
   });
 
@@ -13205,11 +13205,11 @@ A: BANCO DE BOGOTA
       expect(seed15?.active).toBe(true);
 
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v34\.(?:1[5-9]|[2-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:1[5-9]|[2-9]\d)|35\.\d+)$/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:1[5-9]|[2-9]\d)\.0$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:1[5-9]|[2-9]\d)|35\.\d+)\.0$/);
     });
   });
 
@@ -13432,11 +13432,11 @@ A: BANCO DE BOGOTA
       expect(seed16?.active).toBe(true);
 
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v34\.(?:1[6-9]|[2-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:1[6-9]|[2-9]\d)|35\.\d+)$/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:1[6-9]|[2-9]\d)\.0$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:1[6-9]|[2-9]\d)|35\.\d+)\.0$/);
     });
   });
 
@@ -13664,11 +13664,11 @@ A: BANCO DE BOGOTA
       expect(seed17?.active).toBe(true);
 
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v34\.(?:1[7-9]|[2-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:1[7-9]|[2-9]\d)|35\.\d+)$/);
 
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:1[7-9]|[2-9]\d)\.0$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:1[7-9]|[2-9]\d)|35\.\d+)\.0$/);
     });
   });
 
@@ -13866,10 +13866,10 @@ A: BANCO DE BOGOTA
       expect(seed18?.active).toBe(true);
 
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v34\.(?:1[89]|[2-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:1[89]|[2-9]\d)|35\.\d+)$/);
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:1[89]|[2-9]\d)\.0$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:1[89]|[2-9]\d)|35\.\d+)\.0$/);
     });
   });
 
@@ -13967,7 +13967,7 @@ A: BANCO DE BOGOTA
           user: { id: 1, role: "admin", email: "admin@vecy.co", name: "Eduardo" } as any,
         });
         const adminTelemetry = await adminCaller.janIA.getOperationalTelemetry();
-        expect(adminTelemetry.version).toMatch(/^v34\.(?:19|[2-9]\d)$/);
+        expect(adminTelemetry.version).toMatch(/^v(?:34\.(?:19|[2-9]\d)|35\.\d+)$/);
         expect(adminTelemetry.llm.tier2PaidCalls).toBe(8);
 
         const unauthRest = await authorizeTelemetryHttpRequest({ headers: {}, query: {} } as any);
@@ -14029,10 +14029,10 @@ A: BANCO DE BOGOTA
       expect(seed19?.active).toBe(true);
 
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v34\.(?:19|[2-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:19|[2-9]\d)|35\.\d+)$/);
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:19|[2-9]\d)\.0$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:19|[2-9]\d)|35\.\d+)\.0$/);
     }, 30000);
   });
 
@@ -14122,10 +14122,10 @@ A: BANCO DE BOGOTA
       expect(seed20?.active).toBe(true);
 
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v34\.(?:2[0-9]|[3-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:2[0-9]|[3-9]\d)|35\.\d+)$/);
       const fs = await import("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:2[0-9]|[3-9]\d)\.0$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:2[0-9]|[3-9]\d)|35\.\d+)\.0$/);
     });
   });
 
@@ -14289,9 +14289,9 @@ A: BANCO DE BOGOTA
       expect(seed21?.active).toBe(true);
 
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v34\.(?:2[1-9]|[3-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:2[1-9]|[3-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:2[1-9]|[3-9]\d)\.0$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:2[1-9]|[3-9]\d)|35\.\d+)\.0$/);
     });
   });
 
@@ -14397,9 +14397,9 @@ A: BANCO DE BOGOTA
       expect(seed22?.active).toBe(true);
 
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v34\.(?:2[2-9]|[3-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:2[2-9]|[3-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:2[2-9]|[3-9]\d)\.0$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:2[2-9]|[3-9]\d)|35\.\d+)\.0$/);
     });
   });
 
@@ -14484,9 +14484,9 @@ A: BANCO DE BOGOTA
       expect(seed23?.active).toBe(true);
 
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v34\.(?:2[3-9]|[3-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:2[3-9]|[3-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:2[3-9]|[3-9]\d)\.0$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:2[3-9]|[3-9]\d)|35\.\d+)\.0$/);
     });
   });
 
@@ -14569,9 +14569,9 @@ A: BANCO DE BOGOTA
       expect(seed24?.active).toBe(true);
 
       const { VECY_VERSION } = await import("../../shared/const");
-      expect(VECY_VERSION).toMatch(/^v34\.(?:2[4-9]|[3-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:2[4-9]|[3-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:2[4-9]|[3-9]\d)\.0$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:2[4-9]|[3-9]\d)|35\.\d+)\.0$/);
     });
   });
 
@@ -14816,9 +14816,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-cobertura-nacional-todas-localidades-tipologias-v34-25"
       );
       expect(seed25?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(?:2[5-9]|[3-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:2[5-9]|[3-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:2[5-9]|[3-9]\d)\.0$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:2[5-9]|[3-9]\d)|35\.\d+)\.0$/);
     });
   });
 
@@ -15034,9 +15034,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-modo-humana-ficha-dm-firma-match-v34-26"
       );
       expect(seed26?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(?:2[6-9]|[3-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:2[6-9]|[3-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:2[6-9]|[3-9]\d)\.0$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:2[6-9]|[3-9]\d)|35\.\d+)\.0$/);
     });
   });
 
@@ -15150,9 +15150,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-maestria-grupos-lia-ley820-cero-biblias-v34-27"
       );
       expect(seed27?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(?:2[7-9]|[3-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:2[7-9]|[3-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:2[7-9]|[3-9]\d)\.\d+$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:2[7-9]|[3-9]\d)|35\.\d+)\.\d+$/);
     });
   });
 
@@ -15348,9 +15348,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-flyers-vision-todos-tipos-cobertura-nacional-v34-28"
       );
       expect(seed28?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(?:2[8-9]|[3-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:2[8-9]|[3-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:2[8-9]|[3-9]\d)\.\d+$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:2[8-9]|[3-9]\d)|35\.\d+)\.\d+$/);
     });
   });
 
@@ -15392,9 +15392,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-blindaje-baileys-sql-requirements-health-v34-29"
       );
       expect(seed29?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(?:29|[3-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:29|[3-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:29|[3-9]\d)\.\d+$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:29|[3-9]\d)|35\.\d+)\.\d+$/);
     });
   });
 
@@ -15492,9 +15492,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-fix-notarial-permuta-geocoding-vereda-dm-quote-v34-30"
       );
       expect(seed30?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(?:3[0-9]|[4-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:3[0-9]|[4-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:3[0-9]|[4-9]\d)\.\d+$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:3[0-9]|[4-9]\d)|35\.\d+)\.\d+$/);
     });
   });
 
@@ -15588,9 +15588,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-rotacion-gemini-modelo-por-clave-v34-31"
       );
       expect(seed31?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(?:3[1-9]|[4-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:3[1-9]|[4-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:3[1-9]|[4-9]\d)\.0$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:3[1-9]|[4-9]\d)|35\.\d+)\.0$/);
     });
   });
 
@@ -15700,9 +15700,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-baileys-buffer-unlock-waweb-presence-v34-32"
       );
       expect(seed32?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(?:3[2-9]|[4-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:3[2-9]|[4-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:3[2-9]|[4-9]\d)\.0$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:3[2-9]|[4-9]\d)|35\.\d+)\.0$/);
     });
   });
 
@@ -15810,9 +15810,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-ack-status-stanza-anti-stream-error-v34-33"
       );
       expect(seed33?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(?:3[3-9]|[4-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:3[3-9]|[4-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:3[3-9]|[4-9]\d)\.0$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:3[3-9]|[4-9]\d)|35\.\d+)\.0$/);
     });
   });
 
@@ -15862,9 +15862,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-offline-batch-drain-baileys-2810-v34-34"
       );
       expect(seed34?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(?:3[4-9]|[4-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:3[4-9]|[4-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:3[4-9]|[4-9]\d)\.0$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:3[4-9]|[4-9]\d)|35\.\d+)\.0$/);
     });
   });
 
@@ -15959,9 +15959,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-saludo-horario-colombia-determinista-v34-35"
       );
       expect(seed35?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(?:3[5-9]|[4-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:3[5-9]|[4-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:3[5-9]|[4-9]\d)\.0$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:3[5-9]|[4-9]\d)|35\.\d+)\.0$/);
     });
   });
 
@@ -16118,9 +16118,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-baileys-receipt-ack-ssl-strict-paso2-saas-v34-36"
       );
       expect(seed36?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(?:3[6-9]|[4-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:3[6-9]|[4-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:3[6-9]|[4-9]\d)\.\d+$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:3[6-9]|[4-9]\d)|35\.\d+)\.\d+$/);
     });
   });
 
@@ -16160,9 +16160,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-paso3-url-import-tiendas-marca-blanca-v34-37"
       );
       expect(seed37?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(?:3[7-9]|[4-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:3[7-9]|[4-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:3[7-9]|[4-9]\d)\.\d+$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:3[7-9]|[4-9]\d)|35\.\d+)\.\d+$/);
     });
   });
 
@@ -16297,9 +16297,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-auth-vecygroup-cookies-redirect-v34-38"
       );
       expect(seed38?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(?:3[89]|[4-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:3[89]|[4-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:3[89]|[4-9]\d)\.\d+$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:3[89]|[4-9]\d)|35\.\d+)\.\d+$/);
     });
   });
 
@@ -16371,9 +16371,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-anti-falso-positivo-moderacion-toponimos-colombia-v34-39"
       );
       expect(seed39?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(?:39|[4-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:39|[4-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:39|[4-9]\d)\.\d+$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:39|[4-9]\d)|35\.\d+)\.\d+$/);
     });
   });
 
@@ -16414,9 +16414,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-paso4-crm-kanban-email-automation-ia-v34-40"
       );
       expect(seed40?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(?:4[0-9]|[5-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:4[0-9]|[5-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:4[0-9]|[5-9]\d)\.\d+$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:4[0-9]|[5-9]\d)|35\.\d+)\.\d+$/);
     });
   });
 
@@ -16465,9 +16465,9 @@ A: BANCO DE BOGOTA
       expect(seed41B?.active).toBe(true);
       expect(privateJaniaSrc).not.toContain("whatsapp-match");
       expect(cloudServiceSrc).not.toContain("whatsapp-match");
-      expect(VECY_VERSION).toMatch(/^v34\.(?:4[1-9]|[5-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:4[1-9]|[5-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:4[1-9]|[5-9]\d)\.\d+$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:4[1-9]|[5-9]\d)|35\.\d+)\.\d+$/);
     });
   });
 
@@ -16615,9 +16615,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-auth-zero-flicker-vecygroup-navbar-oauth-v34-42",
       );
       expect(seed42?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(?:4[2-9]|[5-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:4[2-9]|[5-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:4[2-9]|[5-9]\d)\.\d+$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:4[2-9]|[5-9]\d)|35\.\d+)\.\d+$/);
     });
   });
 
@@ -16674,9 +16674,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-seo-301-vecygroup-correo-certificado-ley527-v34-43",
       );
       expect(seed43?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(?:4[3-9]|[5-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:4[3-9]|[5-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:4[3-9]|[5-9]\d)\.\d+$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:4[3-9]|[5-9]\d)|35\.\d+)\.\d+$/);
     });
   });
 
@@ -16734,9 +16734,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-paso7-webmail-mailsuite-checks-v34-44",
       );
       expect(seed44?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(?:4[4-9]|[5-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:4[4-9]|[5-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:4[4-9]|[5-9]\d)\.\d+$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:4[4-9]|[5-9]\d)|35\.\d+)\.\d+$/);
     });
   });
 
@@ -16778,9 +16778,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-custom-smtp-from-vecygroup-brevo-fix-v34-45",
       );
       expect(seed45?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(?:4[5-9]|[5-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:4[5-9]|[5-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:4[5-9]|[5-9]\d)\.\d+$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:4[5-9]|[5-9]\d)|35\.\d+)\.\d+$/);
     });
   });
 
@@ -16815,9 +16815,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-white-label-fichas-por-categoria-wasi-netlify-v34-46",
       );
       expect(seed46?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(?:4[6-9]|[5-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:4[6-9]|[5-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:4[6-9]|[5-9]\d)\.\d+$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:4[6-9]|[5-9]\d)|35\.\d+)\.\d+$/);
     });
   });
 
@@ -16849,9 +16849,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-brochure-a4-pdf-og-whatsapp-fix-v34-47",
       );
       expect(seed47?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(?:4[7-9]|[5-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:4[7-9]|[5-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:4[7-9]|[5-9]\d)\.\d+$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:4[7-9]|[5-9]\d)|35\.\d+)\.\d+$/);
     });
   });
 
@@ -16884,9 +16884,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-bandeja-jania-whatsapp-live-admin-v34-48",
       );
       expect(seed48?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(?:4[8-9]|[5-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:4[8-9]|[5-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:4[8-9]|[5-9]\d)\.\d+$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:4[8-9]|[5-9]\d)|35\.\d+)\.\d+$/);
     });
   });
 
@@ -16926,9 +16926,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-vecy-agenda-unificada-vecygroup-todos-servicios-v34-49",
       );
       expect(seed49?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(?:49|[5-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:49|[5-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:49|[5-9]\d)\.\d+$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:49|[5-9]\d)|35\.\d+)\.\d+$/);
     });
   });
 
@@ -16990,9 +16990,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-identidad-negro-oro-correos-legales-centro-ayuda-jania-v34-50",
       );
       expect(seed50?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.[5-9]\d$/);
+      expect(VECY_VERSION).toMatch(/^(?:v34\.[5-9]\d|v35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.[5-9]\d\.\d+$/);
+      expect(pkg.version).toMatch(/^(?:34\.[5-9]\d|35\.\d+)\.\d+$/);
     });
   });
 
@@ -17041,9 +17041,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-jania-bloque1-catalogo-agenda-llm-vecygroup-v34-51",
       );
       expect(seed51?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(?:5[1-9]|[6-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(?:5[1-9]|[6-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(?:5[1-9]|[6-9]\d)\.\d+$/);
+      expect(pkg.version).toMatch(/^(?:34\.(?:5[1-9]|[6-9]\d)|35\.\d+)\.\d+$/);
     });
   });
 
@@ -17118,9 +17118,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-jania-bloque2-rag-prompts-multitool-opciona-v34-52",
       );
       expect(seed52?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(5[2-9]|[6-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(5[2-9]|[6-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(5[2-9]|[6-9]\d)\.0$/);
+      expect(pkg.version).toMatch(/^(?:34\.(5[2-9]|[6-9]\d)|35\.\d+)\.0$/);
     });
   });
 
@@ -17186,9 +17186,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-blindaje-antibypass-flyers-contactos-sofia-v34-53",
       );
       expect(seed53?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(5[3-9]|[6-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(5[3-9]|[6-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(5[3-9]|[6-9]\d)\.0$/);
+      expect(pkg.version).toMatch(/^(?:34\.(5[3-9]|[6-9]\d)|35\.\d+)\.0$/);
     });
   });
 
@@ -17238,9 +17238,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-jania-bloque3-web-tools-async-memory-pg-v34-54",
       );
       expect(seed54?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(5[4-9]|[6-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(5[4-9]|[6-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(5[4-9]|[6-9]\d)\.0$/);
+      expect(pkg.version).toMatch(/^(?:34\.(5[4-9]|[6-9]\d)|35\.\d+)\.0$/);
     });
   });
 
@@ -17288,9 +17288,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-jania-antiabuso-editorial-sin-repetir-control-gasto-v34-55",
       );
       expect(seed55?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(5[5-9]|[6-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(5[5-9]|[6-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(5[5-9]|[6-9]\d)\.0$/);
+      expect(pkg.version).toMatch(/^(?:34\.(5[5-9]|[6-9]\d)|35\.\d+)\.0$/);
     });
   });
 
@@ -17378,9 +17378,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-moderacion-grupos-borrado-videos-menciones-azul-v34-56",
       );
       expect(seed56?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(5[6-9]|[6-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(5[6-9]|[6-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(5[6-9]|[6-9]\d)\.0$/);
+      expect(pkg.version).toMatch(/^(?:34\.(5[6-9]|[6-9]\d)|35\.\d+)\.0$/);
     });
   });
 
@@ -17427,9 +17427,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-paridad-web-whatsapp-codigos-match-antibypass-v34-57",
       );
       expect(seed57?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(5[7-9]|[6-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(5[7-9]|[6-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(5[7-9]|[6-9]\d)\.0$/);
+      expect(pkg.version).toMatch(/^(?:34\.(5[7-9]|[6-9]\d)|35\.\d+)\.0$/);
     });
   });
 
@@ -17476,9 +17476,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-adres-eps-api-autorizada-cache-persistente-v34-58",
       );
       expect(seed58?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(5[8-9]|[6-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(5[8-9]|[6-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(5[8-9]|[6-9]\d)\.0$/);
+      expect(pkg.version).toMatch(/^(?:34\.(5[8-9]|[6-9]\d)|35\.\d+)\.0$/);
     });
   });
 
@@ -17518,9 +17518,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-flyers-fotos-reales-marca-blanca-estudio-creativo-v34-59",
       );
       expect(seed59?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(59|[6-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(59|[6-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(59|[6-9]\d)\.0$/);
+      expect(pkg.version).toMatch(/^(?:34\.(59|[6-9]\d)|35\.\d+)\.0$/);
     });
   });
 
@@ -17554,9 +17554,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-seguimiento-automatico-tramites-trm-web-v34-60",
       );
       expect(seed60?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(6[0-9]|[7-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(6[0-9]|[7-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(6[0-9]|[7-9]\d)\.0$/);
+      expect(pkg.version).toMatch(/^(?:34\.(6[0-9]|[7-9]\d)|35\.\d+)\.0$/);
     });
   });
 
@@ -17588,9 +17588,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-biblioteca-tutoriales-interactivos-paso-a-paso-v34-61",
       );
       expect(seed61?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(6[1-9]|[7-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(6[1-9]|[7-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(6[1-9]|[7-9]\d)\.0$/);
+      expect(pkg.version).toMatch(/^(?:34\.(6[1-9]|[7-9]\d)|35\.\d+)\.0$/);
     });
   });
 
@@ -17631,9 +17631,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-blindaje-presupuesto-8000-cop-free-first-v34-62",
       );
       expect(seed62?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(6[2-9]|[7-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(6[2-9]|[7-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(6[2-9]|[7-9]\d)\.0$/);
+      expect(pkg.version).toMatch(/^(?:34\.(6[2-9]|[7-9]\d)|35\.\d+)\.0$/);
     });
   });
 
@@ -17696,9 +17696,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-retransmision-operador-internet-tigo-movistar-v34-63",
       );
       expect(seed63?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(6[3-9]|[7-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(6[3-9]|[7-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(6[3-9]|[7-9]\d)\.0$/);
+      expect(pkg.version).toMatch(/^(?:34\.(6[3-9]|[7-9]\d)|35\.\d+)\.0$/);
     });
   });
 
@@ -17775,9 +17775,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-grupo1-match-vivo-buscador-bienvenida-enlaces-v34-64",
       );
       expect(seed64?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(6[4-9]|[7-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(6[4-9]|[7-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(6[4-9]|[7-9]\d)\.0$/);
+      expect(pkg.version).toMatch(/^(?:34\.(6[4-9]|[7-9]\d)|35\.\d+)\.0$/);
     });
   });
 
@@ -17829,9 +17829,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-moderacion-visual-imagenes-capturas-grupos-v34-65",
       );
       expect(seed65?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(6[5-9]|[7-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(6[5-9]|[7-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(6[5-9]|[7-9]\d)\.0$/);
+      expect(pkg.version).toMatch(/^(?:34\.(6[5-9]|[7-9]\d)|35\.\d+)\.0$/);
     });
   });
 
@@ -17878,9 +17878,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-comprension-semantica-sinonimos-vision-grupos-v34-66",
       );
       expect(seed66?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(6[6-9]|[7-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(6[6-9]|[7-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(6[6-9]|[7-9]\d)\.0$/);
+      expect(pkg.version).toMatch(/^(?:34\.(6[6-9]|[7-9]\d)|35\.\d+)\.0$/);
     });
   });
 
@@ -17925,9 +17925,9 @@ A: BANCO DE BOGOTA
         (t) => t.id === "seed-silencio-absoluto-admins-fundadores-grupos-v34-67",
       );
       expect(seed67?.active).toBe(true);
-      expect(VECY_VERSION).toMatch(/^v34\.(6[7-9]|[7-9]\d)$/);
+      expect(VECY_VERSION).toMatch(/^v(?:34\.(6[7-9]|[7-9]\d)|35\.\d+)$/);
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-      expect(pkg.version).toMatch(/^34\.(6[7-9]|[7-9]\d)\.0$/);
+      expect(pkg.version).toMatch(/^(?:34\.(6[7-9]|[7-9]\d)|35\.\d+)\.0$/);
     });
   });
 });

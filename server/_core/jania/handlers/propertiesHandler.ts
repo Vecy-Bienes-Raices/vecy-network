@@ -3597,6 +3597,12 @@ Por lo tanto, DEBES hacer lo siguiente:
           `📄 *PDF*: Sube la ficha técnica de la propiedad en formato PDF.\n` +
           `🎙️ *Nota de Voz*: Graba un audio dictando los datos del inmueble.\n` +
           `🖼️ *Flyer/Captura*: Comparte una imagen o flyer que contenga los detalles comerciales en el texto.\n\n` +
+          `*6 tips para conseguir más matches:*\n` +
+          `• Pon arriba negocio y tipo exacto (sin mezclar venta y arriendo si no aplica a ambos).\n` +
+          `• Escribe ciudad y barrio exacto + precio o presupuesto completo en su línea (si es ganga o remate, dilo).\n` +
+          `• En arriendo, aclara si la administración va incluida o aparte y su valor mensual.\n` +
+          `• Separa lo obligatorio (ej. *no primer piso*, *terraza privada*) de lo deseable (*ojalá vista verde*).\n` +
+          `• Deja tu teléfono aparte con *WhatsApp:* para no confundir números con precios.\n\n` +
           `*¿Cómo funciona?*\n` +
           `1️⃣ Al publicar, mi sistema registrará la propiedad e iniciará una búsqueda de coincidencias (matches) automáticamente a nivel nacional.\n` +
           `2️⃣ Si encuentro un MATCH, te notificaré y te enviaré un mensaje por *chat privado (DM)* solicitando tu confirmación.\n` +

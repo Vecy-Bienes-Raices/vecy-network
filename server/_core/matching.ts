@@ -37,7 +37,8 @@ import {
   requiresNewProperty,
   extractPureBarrio,
   extractBuildingOrComplex,
-  formatRentAdminBreakdown
+  formatRentAdminBreakdown,
+  isPhoneNumberLikePrice
 } from "../../shared/colombianRealEstateParser";
 import { checkRequiredFeatures, readMatchStrata } from "../../shared/matchRequiredFeatures";
 import { detectSameBrokerOrAgencySelfMatch } from "../../shared/antiSelfMatch";
@@ -1200,7 +1201,7 @@ export function matchesGeography(
 
 import { vrifEvents } from "./events";
 
-export const MATCH_POLICY_VERSION = "VRIF-2.1-90-bargain-area30-floor-admin";
+export const MATCH_POLICY_VERSION = "VRIF-2.2-parity-clean-buckets";
 
 export function matchListingRevision(listing: { updatedAt?: Date | string | null; fechaUltimaPublicacion?: Date | string | null; createdAt?: Date | string | null }): number {
   return Math.max(0, ...[listing.updatedAt, listing.fechaUltimaPublicacion, listing.createdAt]
@@ -1627,11 +1628,19 @@ export function explicarMatch(
     return buildExplanationResult(0, blockers, positives, negatives);
   }
 
-  // Tipo de Negocio obligatorio en ambos
+  // Tipo de Negocio obligatorio en ambos (corrigiendo demandas etiquetadas como venta que solo hablan de arriendo/adm incluida)
   let propBizHard = property.transactionType || (property as any).transaction_type || "";
   let reqBizHard = requirement.tipoNegocioDeseado || requirement.transactionType || (requirement as any).transaction_type || "";
   if (fbProp.transactionType) propBizHard = fbProp.transactionType;
   if (fbReq.transactionType) reqBizHard = fbReq.transactionType;
+  const reqRawBizHint = String(requirement.rawText || "").toLowerCase();
+  if (
+    String(reqBizHard).toLowerCase() === "venta" &&
+    /(?:con\s+(?:adm|admin|admon|administraci[oó]n)|administraci[oó]n\s+incluida|\bcanon\b)/i.test(reqRawBizHint) &&
+    !/\b(?:compra|comprar|venta|vendo)\b/i.test(reqRawBizHint)
+  ) {
+    reqBizHard = "arriendo";
+  }
   if (isNA(propBizHard)) {
     blockers.push("⛔ Inmueble Incompleto: Tipo de Negocio no especificado (N/E). No puede participar en Matches.");
     return buildExplanationResult(0, blockers, positives, negatives);
@@ -2028,6 +2037,14 @@ export function explicarMatch(
   let propBiz = (property.transactionType || "").toLowerCase();
   if (fbProp.transactionType) propBiz = fbProp.transactionType.toLowerCase();
   if (fbReq.transactionType) reqBiz = fbReq.transactionType.toLowerCase();
+  const reqRawBizCheck = String(requirement.rawText || "").toLowerCase();
+  if (
+    reqBiz === "venta" &&
+    /(?:con\s+(?:adm|admin|admon|administraci[oó]n)|administraci[oó]n\s+incluida|\bcanon\b)/i.test(reqRawBizCheck) &&
+    !/\b(?:compra|comprar|venta|vendo)\b/i.test(reqRawBizCheck)
+  ) {
+    reqBiz = "arriendo";
+  }
   const propAccepted: string[] = Array.isArray(property.acceptedTransactionTypes)
     ? (property.acceptedTransactionTypes as string[]).map((t: string) => t.toLowerCase())
     : [];
@@ -2176,37 +2193,7 @@ export function explicarMatch(
 
 
   function isPhoneNumberNotPrice(val: number | string | null | undefined, rawText?: string): boolean {
-    if (val === undefined || val === null || val === "" || val === 0 || val === "0") return false;
-    const numStr = String(val).replace(/\D/g, "");
-
-    // Si termina en 5 o más ceros (ej: 3.500.000.000, 3.000.000.000, 3.200.000.000), es un PRECIO o PRESUPUESTO en miles de millones, NUNCA un teléfono
-    if (/000000$/.test(numStr) || /00000$/.test(numStr)) {
-      return false;
-    }
-
-    if (numStr.length === 10 && numStr.startsWith("3")) {
-      if (rawText && /(?:\$|precio|valor|ppto|presupuesto|canon|hasta|venta)\s*3\d{9}/i.test(rawText)) return false;
-      return true;
-    }
-    if (numStr.length === 12 && numStr.startsWith("573")) {
-      if (rawText && /(?:\$|precio|valor|ppto|presupuesto|canon|hasta|venta)\s*573\d{9}/i.test(rawText)) return false;
-      return true;
-    }
-    if (rawText) {
-      const rawLower = rawText.toLowerCase();
-      if (rawLower.includes(numStr) && numStr.length >= 8) {
-        if (/wa|whatsapp|cel|celular|tel|telefono|teléfono|contacto|llamar/i.test(rawLower)) return true;
-      }
-      // Detectar prefijos de 6 dígitos de celulares colombianos guardados por error como millones (ej. 321343000 desde "321 343 7683")
-      if (numStr.length === 9 && /^3\d{5}000$/.test(numStr)) {
-        const prefix6 = numStr.slice(0, 6);
-        const phonesInText = rawText.match(/(?:\+?57[\s.-]?)?3\d{2}[\s.-]?\d{3}[\s.-]?\d{4}/g) || [];
-        if (phonesInText.some(ph => ph.replace(/\D/g, "").replace(/^57/, "").startsWith(prefix6))) {
-          return true;
-        }
-      }
-    }
-    return false;
+    return isPhoneNumberLikePrice(val, rawText);
   }
 
   let price = parseFloat(String(property.price || "0"));
@@ -2429,7 +2416,16 @@ export function explicarMatch(
     if (t === "office" || t === "oficina") return "office";
     if (t === "commercial" || t === "local") return "commercial";
     if (t === "farm" || t === "finca") return "farm";
-    if (t === "land" || t === "lote" || t === "terreno" || t === "predio") return "land";
+    if (t === "land" || t === "lote" || t === "terreno" || t === "predio") {
+      // Desambiguación defensiva: apartamentos de portales guardados erróneamente como "land"
+      const cleanLandText = (text || "").toLowerCase().trim().replace(/[\s\-_,.]+/g, " ");
+      const isClearlyApt = /\b(?:se\s+vende\s+apto|vendo\s+apto|apartamento\s+en\s+(?:venta|arriendo)|apto\s+en\s+(?:venta|arriendo)|se\s+arrienda\s+apto|arriendo\s+apto)\b/i.test(cleanLandText);
+      const isActualLand = /\b(?:lote|terreno|predio|para\s+construcci[oó]n)\b/i.test(cleanLandText);
+      if (isClearlyApt && !isActualLand) {
+        return "apartment";
+      }
+      return "land";
+    }
     if (t === "building" || t === "edificio") {
       // Desambiguación defensiva: varios anuncios de portales (Qrador/Wasi) quedaron guardados
       // como "building" por mencionar "edificio" como amenidad, aunque el texto es claramente un apartamento.
@@ -3369,6 +3365,10 @@ export function explicarMatch(
       blockers.push("Guillotina Financiera: falta la administración para verificar el canon total.");
       return buildExplanationResult(0, blockers, positives, negatives, false, [],
         { side: "offer", question: "¿Cuánto cuesta la administración mensual o ya está incluida en el canon?" });
+    }
+    if (rentMatch && parseAdminFee(reqRawString).isIncluded && !propAdmin.isIncluded && pAdminFee > 0 && budgetMax <= 0) {
+      blockers.push("Guillotina Financiera: La demanda exige administración incluida y sin tope confirmado no se puede validar administración aparte.");
+      return buildExplanationResult(0, blockers, positives, negatives);
     }
     if (rentMatch && !(rentPrice > 0)) {
       blockers.push("Guillotina Financiera: La oferta no especifica canon de arriendo comercial válido.");

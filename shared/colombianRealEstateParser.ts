@@ -831,16 +831,54 @@ export function checkFinancialSegmentCoherence({
   return { isCompatible: true, minAllowedPrice, isOpportunityMatch: false };
 }
 
+/**
+ * Detecta si una cifra numérica parece un número de celular colombiano (10/12 dígitos)
+ * o un prefijo celular de 6 dígitos multiplicado por 1.000 (ej. 315835000 desde "315 835 7229").
+ */
+export function isPhoneNumberLikePrice(val: number | string | null | undefined, rawText?: string): boolean {
+  if (val === undefined || val === null || val === "" || val === 0 || val === "0") return false;
+  const numStr = String(val).replace(/\D/g, "");
+  if (!numStr) return false;
+
+  // Valores terminados en 5+ ceros de >= 10 dígitos suelen ser precios en miles de millones (ej. 3.500.000.000)
+  if (numStr.length >= 10 && /00000$/.test(numStr)) return false;
+  if (numStr.length === 9 && /^3\d{5}000$/.test(numStr)) {
+    if (rawText) {
+      const prefix6 = numStr.slice(0, 6);
+      const phonesInText = stripInvisibleWhatsAppChars(rawText).match(/(?:\+?57[\s.-]?)?3\d{2}[\s.-]?\d{3}[\s.-]?\d{4}/g) || [];
+      if (phonesInText.some(ph => ph.replace(/\D/g, "").replace(/^57/, "").startsWith(prefix6))) {
+        return true;
+      }
+    }
+    return false;
+  }
+  if (numStr.length === 10 && /^3(0[0-5]|1[0-9]|2[0-4]|5[0-1])/.test(numStr)) {
+    if (rawText && /(?:\$|precio|valor|ppto|presupuesto|canon|hasta|venta)\s*:?\s*\$?\s*3\d{9}/i.test(rawText)) return false;
+    return true;
+  }
+  if (numStr.length === 12 && numStr.startsWith("573")) {
+    if (rawText && /(?:\$|precio|valor|ppto|presupuesto|canon|hasta|venta)\s*:?\s*\$?\s*573\d{9}/i.test(rawText)) return false;
+    return true;
+  }
+  if (rawText && numStr.length >= 8) {
+    const rawLower = stripInvisibleWhatsAppChars(rawText).toLowerCase();
+    if (rawLower.includes(numStr) && /wa|whatsapp|cel|celular|tel|telefono|teléfono|contacto|llamar/i.test(rawLower)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** Valores publicados con etiqueta comercial y unidades inequívocas. */
 export function readPublishedMatchPrice(text: string, kind: "sale" | "rent" | "budget"): number | undefined {
   const cleaned = stripInvisibleWhatsAppChars(text).replace(/[*_~]/g, "");
   const label = kind === "sale"
-    ? "(?:precio(?:[ \\t]+de[ \\t]+venta)?|valor[ \\t]+de[ \\t]+venta|ventas?(?=[ \\t]*[:$]))"
+    ? "(?:precio(?:[ \\t]+de[ \\t]+venta)?|valor[ \\t]+de[ \\t]+venta|pv(?=[ \\t]*[:$])|ventas?(?=[ \\t]*[:$]))"
     : kind === "rent"
       ? "(?:canon(?:[ \\t]+de[ \\t]+arriendo)?|(?:valor|precio)[ \\t]+(?:de[ \\t]+)?arriendo|(?:arriendo|renta|alquiler)(?=[ \\t]*[:$]|[ \\t]+(?:COP[ \\t]*)?\\$?\\d+(?:[.,]\\d+)?[ \\t]*(?:mil[ \\t]+millones?|millones?|mill[oó]n|mm|mil|k|m)(?![\\p{L}\\d²])))"
-      : "(?:presupuesto|ppto\\.?)(?:[ \\t]+(?:m[aá]ximo|total|para[ \\t]+(?:compra|arriendo|alquiler)))?";
+      : "(?:presupuesto|ppto\\.?)(?:[ \\t]+(?:m[aá]+xim[oa]|total|tope|para[ \\t]+(?:compra|arriendo|alquiler)))?";
   const price = cleaned.match(new RegExp(
-    `(?<![\\p{L}])${label}[ \\t]*[:=]?[ \\t]*(?:(?:hasta|m[aá]ximo|tope)[ \\t]*)?(?:COP[ \\t]*)?\\$?[ \\t]*(\\d{1,3}(?:[.'’ ]\\d{3})+|\\d+(?:[.,]\\d+)?)(?:[ \\t]*(mil[ \\t]+millones?|millones?|mill[oó]n|mm|mil|k|m)(?![\\p{L}\\d²]))?(?!\\d|[.,]\\d)`,
+    `(?<![\\p{L}])${label}[ \\t]*[:=]?[ \\t]*(?:(?:hasta|m[aá]+xim[oa]|tope)[ \\t]*)?(?:COP[ \\t]*)?\\$?[ \\t]*(\\d{1,3}(?:[.'’ ]\\d{3})+|\\d+(?:[.,]\\d+)?)(?:[ \\t]*(mil[ \\t]+millones?|millones?|mill[oó]n|mm|mil|k|m)(?![\\p{L}\\d²]))?(?!\\d|[.,]\\d)`,
     "iu",
   ));
   if (price) {
@@ -862,10 +900,20 @@ export function readPublishedMatchPrice(text: string, kind: "sale" | "rent" | "b
   }
 
   // En presupuestos, aceptar también "Hasta $2.500M", "Máximo $900 millones" o "Tope $4.200.000"
-  // sin la palabra explícita "presupuesto", evitando confundir calles/áreas/años ("hasta 120 m2").
+  // y presupuestos cortos de arriendo sin la palabra "millones" (ej. "Presupuesto maaximo 10 con adm incluida").
   if (kind === "budget") {
+    const shortRentBudget = cleaned.match(
+      /(?<![\p{L}])(?:presupuesto|ppto\.?)(?:[ \t]+(?:m[aá]+xim[oa]|tope|hasta|total))?[ \t]*:?[ \t]*\$?[ \t]*(\d{1,2}(?:[.,]\d)?)[ \t]+(?:con[ \t]+(?:adm|admin|admon|administraci[oó]n)|incluid[ao])/iu,
+    );
+    if (shortRentBudget) {
+      const val = Number(shortRentBudget[1].replace(",", "."));
+      if (Number.isFinite(val) && val >= 1 && val <= 80) {
+        return Math.round(val * 1_000_000);
+      }
+    }
+
     const capMatches = cleaned.matchAll(
-      /(?<![\p{L}])(?:hasta|m[aá]ximo|tope)[ \t]*:?[ \t]*(?:COP[ \t]*)?(\$)?[ \t]*(\d{1,3}(?:[.'’ ]\d{3})+|\d+(?:[.,]\d+)?)(?:[ \t]*(mil[ \t]+millones?|millones?|mill[oó]n|mm|mil|k|m)(?![\p{L}\d²]))?(?!\d|[.,]\d)/giu,
+      /(?<![\p{L}])(?:hasta|m[aá]+xim[oa]|tope)[ \t]*:?[ \t]*(?:COP[ \t]*)?(\$)?[ \t]*(\d{1,3}(?:[.'’ ]\d{3})+|\d+(?:[.,]\d+)?)(?:[ \t]*(mil[ \t]+millones?|millones?|mill[oó]n|mm|mil|k|m)(?![\p{L}\d²]))?(?!\d|[.,]\d)/giu,
     );
     for (const cap of capMatches) {
       const [, hasDollar, amount, unit] = cap;

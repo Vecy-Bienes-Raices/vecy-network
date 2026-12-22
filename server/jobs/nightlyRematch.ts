@@ -146,7 +146,7 @@ export async function runNightlyRematch() {
     const rejectedPairsSet = await getRejectedPairsSet();
     console.log(`[NIGHTLY-REMATCH v31.4] Pares vetados por feedback humano cargados: ${rejectedPairsSet.size}`);
 
-    const CHUNK_SIZE = 25;
+    const CHUNK_SIZE = 5;
     for (let i = 0; i < enrichedReqs.length; i += CHUNK_SIZE) {
       const chunk = enrichedReqs.slice(i, i + CHUNK_SIZE);
 
@@ -195,8 +195,17 @@ export async function runNightlyRematch() {
             continue;
           }
 
-          // Filtro Doctrinal Anti-Publicaciones Huecas / Frases Sueltas (Doctrina v31.5)
-          if (isHollowListing(prop.rawText, prop.name, prop.externalUrl).isHollow || isHollowListing(req.rawText, req.name, req.enlaceOrigen).isHollow) {
+          // Filtro Doctrinal Anti-Publicaciones Huecas / Frases Sueltas (Doctrina v31.5 / v35.00)
+          const propTextWords = String(prop.rawText || "").replace(/__is_sub_message__/gi, "").trim().split(/\s+/).filter(Boolean).length;
+          const propCoreSpecs = (Number(prop.price || 0) > 0 || Number((prop as any).rentPrice || 0) > 0 ? 1 : 0)
+            + (Number(prop.areaTotal || 0) > 0 ? 1 : 0)
+            + (Number(prop.bedrooms || 0) > 0 ? 1 : 0)
+            + (Number(prop.bathrooms || 0) > 0 ? 1 : 0);
+          if (
+            isHollowListing(prop.rawText, prop.name, prop.externalUrl).isHollow ||
+            isHollowListing(req.rawText, req.name, req.enlaceOrigen).isHollow ||
+            (propTextWords < 12 && propCoreSpecs < 2 && !/https?:\/\/[^\s]+/i.test(`${prop.rawText || ""} ${prop.externalUrl || ""}`))
+          ) {
             skippedCount++;
             await deleteExistingMatchIfPresent(pairKey);
             continue;
@@ -299,8 +308,18 @@ export async function runNightlyRematch() {
       console.log(
         `[NIGHTLY-REMATCH ${pct}%] Procesados ${i + chunk.length}/${enrichedReqs.length} reqs | Nuevos: ${insertedCount} | Actualizados: ${updatedCount} | Depurados: ${deletedCount}`
       );
-      // 🛡️ Pausa no bloqueante de 50ms para ceder el Event Loop a Express / tRPC y evitar congelamientos de la web
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      // 🛡️ Pausa no bloqueante de 40ms cada 5 demandas para proteger el Event Loop de Baileys/Express
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    }
+
+    // Purga final de huérfanos o cruces antiguos que no fueron validados en esta corrida (v35.00)
+    for (const [pairKey, row] of existingMatchesMap.entries()) {
+      if (!seenPairs.has(pairKey)) {
+        try {
+          await db.delete(propertyMatches).where(eq(propertyMatches.id, row.id));
+          deletedCount++;
+        } catch {}
+      }
     }
 
     console.log(

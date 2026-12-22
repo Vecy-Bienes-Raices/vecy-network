@@ -45,6 +45,7 @@ import {
   parseOutdoorAreas,
   extractPureBarrio,
   isCityOrGenericZone,
+  isPhoneNumberLikePrice,
   hasConditionalParking,
   hasBathroomPerBedroom,
   hasExplicitHalfBath,
@@ -526,6 +527,35 @@ export function checkIsOpcionCompraMatch(prop: any, req: any): boolean {
     /\b(?:opci[oó]n\s+de?\s*compra|arriendo\s+con\s+opci[oó]n|rent\s+to\s+own|leasing\s+habitacional|leasing)\b/i.test(reqRaw);
 }
 
+/**
+ * Clasifica cada coincidencia en un único botón comercial (sin doble conteo),
+ * guiado por la operación principal que busca la Demanda (v35.00).
+ */
+export function resolveMatchBusinessBucket(
+  prop: any,
+  req: any
+): "venta" | "arriendo" | "permuta" | "opcion_compra" | "standby" {
+  if (checkIsStandbyDirectoVecy(prop, req)) return "standby";
+
+  const reqTx = String(req?.tipoNegocioDeseado || req?.transactionType || '').toLowerCase();
+  const reqRaw = String(req?.rawText || req?.name || '').toLowerCase();
+
+  if (reqTx.includes('permuta') || /\b(?:permuta|permutas|permuto|pelo\s+a\s+pelo)\b/i.test(reqRaw)) {
+    return "permuta";
+  }
+  if (reqTx.includes('opcion') || reqTx.includes('promesa') || /\b(?:opci[oó]n\s+de?\s*compra|arriendo\s+con\s+opci[oó]n|rent\s+to\s+own)\b/i.test(reqRaw)) {
+    return "opcion_compra";
+  }
+
+  const reqSaysBuyOrSale = /\b(?:compra|comprar|venta|vendo)\b/i.test(reqRaw);
+  const reqSaysRent = /\b(?:arriendo|arrendar|alquiler|alquilar|canon|con\s+(?:adm|admin|admon|administraci[oó]n)|administraci[oó]n\s+incluida)\b/i.test(reqRaw);
+  if (reqTx === 'arriendo' || reqTx === 'arriendo_temporal' || (reqSaysRent && !reqSaysBuyOrSale)) {
+    return "arriendo";
+  }
+
+  return "venta";
+}
+
 export function isNonRealEstateText(text: string | null | undefined): boolean {
   if (!text) return false;
   const t = text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -748,7 +778,13 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
     if (t === "warehouse" || t === "bodega") return "warehouse";
     if (t === "commercial" || t === "local") return "commercial";
     if (t === "office" || t === "oficina") return "office";
-    if (t === "land" || t === "lote") return "land";
+    if (t === "land" || t === "lote") {
+      // Paridad con server/_core/matching.ts: desambiguar apartamentos mal guardados como "land"
+      const isClearlyApt = /\b(?:se\s+vende\s+apto|vendo\s+apto|apartamento\s+en\s+(?:venta|arriendo)|apto\s+en\s+(?:venta|arriendo)|se\s+arrienda\s+apto|arriendo\s+apto)\b/i.test(clean);
+      const isActualLand = /\b(?:lote|terreno|predio|para\s+construcci[oó]n)\b/i.test(clean);
+      if (isClearlyApt && !isActualLand) return "apartamento_estandar";
+      return "land";
+    }
     if (t === "building" || t === "edificio") {
       // Paridad con server/_core/matching.ts: desambiguar apartamentos de portales (Qrador/Wasi)
       // guardados erróneamente como "building", preservando edificios completos reales.
@@ -1437,24 +1473,7 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
   add("Ciudad / Municipio", reqCityDisplay, propCityDisplay, cityMatchStatus, 5, <Building2 className="w-3.5 h-3.5" />);
 
   const isPhoneNumberNotPrice = (val: number | string | null | undefined, rawText?: string): boolean => {
-    if (val === undefined || val === null || val === "" || val === 0 || val === "0") return false;
-    const num = typeof val === "number" ? val : parseFloat(String(val).replace(/[^\d.]/g, ""));
-    if (isNaN(num) || num <= 0) return false;
-
-    // Si es un número terminado en miles/millones (múltiplo de 10.000 o 100.000 o termina en 4+ ceros), es un PRECIO o CANON, NUNCA un teléfono
-    if (num >= 50_000_000 && num % 100_000 === 0) return false;
-    if (num >= 300_000 && num <= 50_000_000 && num % 50_000 === 0) return false;
-
-    const numStr = String(Math.round(num));
-    if (numStr.length === 10 && /^3(0[0-5]|1[0-9]|2[0-4]|5[0-1])/.test(numStr) && num % 1_000_000 !== 0) {
-      if (rawText && /(?:\$|precio|valor|ppto|presupuesto|canon|hasta|venta)\s*:?\s*\$?\s*3\d{9}/i.test(rawText)) return false;
-      return true;
-    }
-    if (numStr.length === 12 && numStr.startsWith("573") && num % 1_000_000 !== 0) {
-      if (rawText && /(?:\$|precio|valor|ppto|presupuesto|canon|hasta|venta)\s*:?\s*\$?\s*573\d{9}/i.test(rawText)) return false;
-      return true;
-    }
-    return false;
+    return isPhoneNumberLikePrice(val, rawText);
   };
 
   const parseSafePrice = (val: any, rawText?: string): number => {
@@ -4683,41 +4702,12 @@ export default function AdminMatches() {
         }
       }
 
-      // Filtro de Transacción: Compraventa vs Arriendo vs Permutas vs 50/50 (Standby)
+      // Filtro de Transacción único sin doble conteo (guiado por la operación que busca la Demanda — v35.00)
       if (transactionFilter !== 'all') {
         const effProp = match._effectiveProp || match.property;
         const effReq = match._effectiveReq || match.requirement;
-        const propTx = String(effProp?.transactionType || '').toLowerCase();
-        const reqTx = String(effReq?.tipoNegocioDeseado || '').toLowerCase();
-        const propRaw = String(effProp?.rawText || '').toLowerCase();
-        const reqRaw = String(effReq?.rawText || '').toLowerCase();
-
-        const isStandby = checkIsStandbyDirectoVecy(effProp, effReq);
-
-        if (transactionFilter === 'standby') {
-          if (!isStandby) return false;
-        } else {
-          // REGLA DOCTRINAL: Si el match es Standby 50/50, pertenece EXCLUSIVAMENTE a la sección 50/50.
-          // NUNCA debe mostrarse en Compraventa, ni en Arriendo, ni en Permuta.
-          if (isStandby) return false;
-
-          const isPureRentProp = propTx === 'arriendo' || propTx === 'arriendo_temporal';
-          const isPureRentReq = reqTx === 'arriendo' || reqTx === 'arriendo_temporal';
-          const isRentMatch = isPureRentProp || isPureRentReq || 
-            /\b(?:en arriendo|arriendo|alquilo|alquiler|canon)\b/i.test(propRaw) ||
-            /\b(?:tomo en arriendo|para arrendar|busco arriendo|en renta)\b/i.test(reqRaw);
-
-          if (transactionFilter === 'venta') {
-            if (isPureRentProp || isPureRentReq) return false;
-            if (isRentMatch && !propTx.includes('venta') && !reqTx.includes('venta')) return false;
-          } else if (transactionFilter === 'arriendo') {
-            if (!isRentMatch && propTx !== 'venta_o_arriendo' && reqTx !== 'venta_o_arriendo') return false;
-          } else if (transactionFilter === 'permuta') {
-            if (!checkIsPermutaMatch(effProp, effReq)) return false;
-          } else if (transactionFilter === 'opcion_compra') {
-            if (!checkIsOpcionCompraMatch(effProp, effReq)) return false;
-          }
-        }
+        const bucket = resolveMatchBusinessBucket(effProp, effReq);
+        if (bucket !== transactionFilter) return false;
       }
 
       // Filtro de Búsqueda
@@ -4883,38 +4873,12 @@ export default function AdminMatches() {
     for (const m of effectiveList) {
       const effProp = m._effectiveProp || m.property;
       const effReq = m._effectiveReq || m.requirement;
-      const propTx = (effProp?.transactionType || "").toLowerCase();
-      const reqTx = (effReq?.tipoNegocioDeseado || "").toLowerCase();
-      const propRaw = String(effProp?.rawText || '').toLowerCase();
-      const reqRaw = String(effReq?.rawText || '').toLowerCase();
-
-      const isStandby = checkIsStandbyDirectoVecy(effProp, effReq);
-      if (isStandby) {
-        countStandby++;
-        continue;
-      }
-
-      const isPureRentProp = propTx === 'arriendo' || propTx === 'arriendo_temporal';
-      const isPureRentReq = reqTx === 'arriendo' || reqTx === 'arriendo_temporal';
-      const isRentMatch = isPureRentProp || isPureRentReq || 
-        /\b(?:en arriendo|arriendo|alquilo|alquiler|canon)\b/i.test(propRaw) ||
-        /\b(?:tomo en arriendo|para arrendar|busco arriendo|en renta)\b/i.test(reqRaw);
-
-      if (!isPureRentProp && !isPureRentReq && (!isRentMatch || propTx.includes('venta') || reqTx.includes('venta'))) {
-        countVenta++;
-      }
-
-      if (isRentMatch || propTx === 'venta_o_arriendo' || reqTx === 'venta_o_arriendo') {
-        countArriendo++;
-      }
-
-      if (checkIsPermutaMatch(effProp, effReq)) {
-        countPermuta++;
-      }
-
-      if (checkIsOpcionCompraMatch(effProp, effReq)) {
-        countOpcionCompra++;
-      }
+      const bucket = resolveMatchBusinessBucket(effProp, effReq);
+      if (bucket === 'standby') countStandby++;
+      else if (bucket === 'permuta') countPermuta++;
+      else if (bucket === 'opcion_compra') countOpcionCompra++;
+      else if (bucket === 'arriendo') countArriendo++;
+      else countVenta++;
     }
 
     return {

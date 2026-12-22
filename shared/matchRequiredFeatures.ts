@@ -162,8 +162,11 @@ export function checkRequiredFeatures(requirement: Listing, property: Listing): 
     const terraceArea = propExt.terraceArea || Number(have.areaTerraza) || 0;
     const balconyMatches = offeredBalconies >= minimumBalconies && balconyArea >= balconyMinArea
       && (!everyBedroom || offeredBedrooms) && (!socialArea || offeredSocial);
+    const propTerraceCommonOnly = affirmed(prop, COMMON_TERRACE) && !propPrivateTerrace;
+    const reqAcceptsCommonTerrace = affirmed(req, COMMON_TERRACE, true);
     const terraceMatches = offeredTerraces >= minimumTerraces && terraceArea >= terraceMinArea
-      && (!terraceIsPrivate || propPrivateTerrace);
+      && (!terraceIsPrivate || propPrivateTerrace)
+      && (!propTerraceCommonOnly || reqAcceptsCommonTerrace);
     const either = /\b(?:balcon(?:es)?\s+o\s+terrazas?|terrazas?\s+(?:privadas?\s+)?o\s+balcon(?:es)?)\b/.test(req);
 
     const balconyDemand = `${minimumBalconies === 1 ? "Balcón" : `${minimumBalconies} balcones`}${everyBedroom ? " en cada habitación" : ""}${socialArea ? (everyBedroom ? " y en zona social" : " en zona social") : ""}${balconyMinArea ? ` de al menos ${balconyMinArea} m²` : ""}`;

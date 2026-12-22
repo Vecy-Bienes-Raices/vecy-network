@@ -19,6 +19,10 @@
 
 ---
 
+### 22 de diciembre de 2026 — Paridad exacta BD↔Mesa, botones sin doble conteo y JanIA Maestra de Publicación (`v35.00.0`)
+
+- Regla `.99` → `.00` (`v34.99` → `v35.00`). Unifica `PV: $850 MM`, `"Presupuesto maaximo 10 con adm incluida"`, `isPhoneNumberLikePrice` (incluye prefijos celulares truncados `315835000`), bloqueo de `terraza comunal` frente a `TERRAZA SÍ O SÍ!`, desambiguación `land` → `apartment` (paridad servidor/Mesa), `resolveMatchBusinessBucket()` sin doble conteo en los botones de negocio, y `nightlyRematch.ts` con `CHUNK_SIZE = 5` + purga de huérfanos (`MATCH_POLICY_VERSION = "VRIF-2.2-parity-clean-buckets"`). Incorpora `listingPublishingGuide.ts`, `seed-pedagogia-publicacion-matches-v35-00` y pautas claras de publicación en `base.md`, Grupo 2, Grupo 1 (solo si preguntan cómo publicar), chat web y aclaraciones.
+
 ### 22 de diciembre de 2026 — Optimización `O(1)` de `nightlyRematch.ts` (`v34.99.0`)
 
 - Filtra ofertas y demandas por 15 días directamente en SQL (`7.498` → `~1.111` ofertas), precarga `propertyMatches` en `Map` y elimina ~1,48M de `DELETE` secuenciales innecesarios en el bucle interno (`CHUNK_SIZE = 25`, `0` alertas WhatsApp).

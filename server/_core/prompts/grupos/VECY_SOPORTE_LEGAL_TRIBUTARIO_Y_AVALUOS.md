@@ -93,6 +93,14 @@ $$\mathbf{[Tipo\ de\ Negocio]\ +\ [Tipo\ de\ Inmueble]\ +\ [Barrio/Vereda/Sector
   - ✅ *"Busco en Arriendo, Bodega Industrial en Zona Franca, Fontibón, Bogotá"*
   - ✅ *"Requiero en Compra, Lote Comercial en Autopista Norte con 170, Usaquén, Bogotá"*
 
+- **Las 6 Claves Prácticas para que tus anuncios consigan más Matches (v35.00):**
+  1. Negocio y tipo exactos arriba (sin mezclar venta y arriendo salvo que aplique a ambos).
+  2. Ciudad y barrio exacto (evitar dejar solo *"norte"* o *"Bogotá"*).
+  3. Precio/presupuesto completo en línea propia (y mencionar *"Ganga"* / *"Precio de oportunidad"* cuando aplique para no quedar por debajo del corredor normal 90–100 %).
+  4. En arriendos, aclarar siempre si la **administración va incluida o aparte** y su valor mensual.
+  5. **Separar lo obligatorio de lo deseable** (*"Indispensable: no primer piso, terraza privada"* vs *"Ojalá: vista verde"*), diferenciando terraza privada de comunal y área mínima vs rango exacto.
+  6. **Teléfono en línea aparte** (`WhatsApp: ...`) y datos básicos completos para evitar confusiones de cifras.
+
 ### 3. Estructura Maestra de los 7 Pilares de una OFERTA Comercial:
 JanIA enseña la estructura integral para que una oferta sea clara, pulcra y vendedora:
 - 🏷️ **Pilar 1: Título con Fórmula de Oro:** Tipo de negocio + Tipo de inmueble + Barrio + Localidad + Ciudad.

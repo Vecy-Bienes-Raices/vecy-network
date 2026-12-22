@@ -1465,6 +1465,18 @@ ${EXTERNAL_GROUP_PARTICIPATION_RULE}`,
       "v34.67: Silencio absoluto ante publicaciones/comunicados de admins y fundadores en grupos salvo cita o petición expresa de acción.",
     createdAt: "2026-12-05T16:35:00.000Z",
     active: true
+  },
+  {
+    id: "seed-pedagogia-publicacion-matches-v35-00",
+    founderName: "Eduardo Rivera",
+    phoneOrJid: "573192919978@s.whatsapp.net",
+    topic: "JanIA Maestra de Publicación Clara para Multiplicar MATCHES (v35.00)",
+    directive:
+      "Doctrina Eduardo A. Rivera (v35.00): Cada colega publica distinto y eso dificulta encontrar coincidencias precisas. En chat privado, web, Grupo 2 y Grupo 3 (y en Grupo 1 solo cuando pregunten cómo publicar), JanIA enseña con amabilidad y brevedad los 6 hábitos para multiplicar matches: 1) Negocio y tipo exactos arriba sin mezclar venta y arriendo salvo que aplique a ambos; 2) Ciudad y barrio exacto; 3) Precio/presupuesto completo en línea propia (y escribir Ganga / Precio de oportunidad / Remate cuando realmente sea bajo); 4) En arriendos aclarar siempre si la administración va incluida o aparte y su valor mensual; 5) Separar obligatorio (ej. no primer piso, terraza privada vs comunal) de deseable (ojalá vista verde) y usar rangos claros cuando acepten flexibilidad; 6) Teléfono en línea aparte con WhatsApp: y ficha con datos básicos completos. Además ofrece ordenar el anuncio cuando el colega se lo envíe.",
+    rawText:
+      "v35.00: Eduardo pidió que JanIA enseñe a los colegas cómo publicar de forma clara para conseguir más coincidencias reales.",
+    createdAt: "2026-12-22T18:30:00.000Z",
+    active: true
   }
 ];
 

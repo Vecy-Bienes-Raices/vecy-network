@@ -7,6 +7,16 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 22 de diciembre de 2026 — Paridad exacta BD↔Mesa, botones sin doble conteo y JanIA Maestra de Publicación (`v35.00.0`)
+
+- **Solicitud de Eduardo:** (1) Emparejar los números entre el sistema interno, la pantalla de Coincidencias y los botones de Compraventa/Arriendo (eliminando el doble conteo de ofertas duales); (2) Que JanIA enseñe a los colegas cómo publicar de forma clara para conseguir muchos más matches reales.
+- **Acciones ejecutadas (`v34.99` → `v35.00`, regla `.99` → `.00`):**
+  - `shared/colombianRealEstateParser.ts`: `PV: $850 MM`, `"Presupuesto maaximo 10 con adm incluida"` → `$10.000.000`, y `isPhoneNumberLikePrice` (compartido en servidor y Mesa, filtrando prefijos celulares como `315835000`).
+  - `shared/matchRequiredFeatures.ts`: `terraza comunal` no satisface `TERRAZA SÍ O SÍ!` salvo que la demanda acepte terraza comunal.
+  - `server/_core/matching.ts` (`VRIF-2.2-parity-clean-buckets`) y `AdminMatches.tsx`: desambiguación `land` → `apartment` (evita cruzar apartamentos contra lotes), inferencia de `arriendo` cuando una demanda solo dice `con adm incluida`/`canon`, bloqueo simétrico de `administración incluida` sin tope confirmado, y `resolveMatchBusinessBucket()` para un único botón por pareja sin doble conteo.
+  - `server/jobs/nightlyRematch.ts`: `CHUNK_SIZE = 5` (`40 ms` para cuidar Baileys), filtro anti-anuncios huecos reforzado y purga final de huérfanos fuera de `seenPairs`.
+  - JanIA Maestra de Publicación: nuevo `server/_core/jania/listingPublishingGuide.ts` + actualización en `base.md`, `VECY_SOPORTE_LEGAL_TRIBUTARIO_Y_AVALUOS.md`, `propertiesHandler.ts`, `webChatService.ts`, `listingClarification.ts` y `founderKnowledgeService.ts` (`seed-pedagogia-publicacion-matches-v35-00`).
+
 ### 22 de diciembre de 2026 — Optimización `O(1)` de `nightlyRematch.ts` (`v34.99.0`)
 
 - Durante el recálculo silencioso de `v34.98.0` en Contabo se detectó un cuello de botella heredado en `server/jobs/nightlyRematch.ts`: consultaba las `7.498` propiedades históricas (vs `1.111` vigentes de 15d) y disparaba `~1,48 millones` de `DELETE` secuenciales sobre pares inexistentes (~25 min).
