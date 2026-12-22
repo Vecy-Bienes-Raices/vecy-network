@@ -1,5 +1,6 @@
 import crypto from "crypto";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, lte, ne, or } from "drizzle-orm";
+import nodemailer from "nodemailer";
 import { ENV } from "./env";
 import { getDb } from "../db";
 import {
@@ -9,8 +10,12 @@ import {
   users,
 } from "../../drizzle/schema";
 import {
+  getAddonByCode,
   getPlanByCode,
+  getUserEffectiveEntitlements,
+  grantUserAddonCredit,
   MAX_MONTHLY_PLAN_PRICE_COP,
+  type PlanAddonDefinition,
   type PlanCode,
   type SubscriptionPlanDefinition,
 } from "./planEntitlements";
@@ -373,14 +378,66 @@ export async function processWompiWebhookEvent(params: {
   let subscriptionId = existingTx.subscriptionId;
 
   if (txStatus === "APPROVED" && existingTx.status !== "APPROVED") {
-    const billingCycle: "monthly" | "annual" = reference.includes("-A-") ? "annual" : "monthly";
-    subscriptionId = await activateUserSubscriptionPlan({
+    if ((existingTx as any).itemType === "addon" && (existingTx as any).addonCode) {
+      await grantUserAddonCredit({
+        userId: existingTx.userId,
+        addonCode: String((existingTx as any).addonCode),
+        paymentReference: existingTx.reference,
+      });
+      void sendBillingNotificationEmail({
+        userId: existingTx.userId,
+        subject: `Comprobante de recarga VECY · ${existingTx.reference}`,
+        heading: "Tu recarga ya está activa",
+        bodyText: `Recibimos tu pago por $${Math.round(existingTx.amountInCents / 100).toLocaleString("es-CO")} COP (referencia ${existingTx.reference}). El saldo adicional ya quedó sumado a tu cuenta.`,
+      });
+    } else {
+      const billingCycle: "monthly" | "annual" = reference.includes("-A-") ? "annual" : "monthly";
+      subscriptionId = await activateUserSubscriptionPlan({
+        userId: existingTx.userId,
+        planCode: (existingTx.planCode as PlanCode) || "agente_pro",
+        billingCycle,
+        priceCop: Math.round(existingTx.amountInCents / 100),
+        provider: "wompi",
+        providerSubscriptionId: providerTransactionId,
+      });
+      void sendBillingNotificationEmail({
+        userId: existingTx.userId,
+        subject: `Comprobante de pago VECY · Plan ${existingTx.planCode}`,
+        heading: "Tu plan VECY ya está activo",
+        bodyText: `Confirmamos tu pago por $${Math.round(existingTx.amountInCents / 100).toLocaleString("es-CO")} COP (referencia ${existingTx.reference}). Ya puedes usar todas las funciones de tu plan desde tu Panel de Agente.`,
+      });
+    }
+  } else if (
+    (txStatus === "DECLINED" || txStatus === "ERROR" || txStatus === "VOIDED") &&
+    existingTx.status !== "APPROVED" &&
+    (existingTx as any).itemType !== "addon"
+  ) {
+    // Periodo de gracia de 3 días ante cobro fallido (sin borrar datos del usuario)
+    const graceEnd = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
+    await db
+      .update(userSubscriptions)
+      .set({
+        status: "past_due",
+        lastPaymentFailedAt: now,
+        gracePeriodEndsAt: graceEnd,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(userSubscriptions.userId, existingTx.userId),
+          eq(userSubscriptions.status, "active"),
+          ne(userSubscriptions.planCode, "free"),
+        ),
+      );
+    await db
+      .update(users)
+      .set({ subscriptionStatus: "past_due", updatedAt: now })
+      .where(eq(users.id, existingTx.userId));
+    void sendBillingNotificationEmail({
       userId: existingTx.userId,
-      planCode: (existingTx.planCode as PlanCode) || "agente_pro",
-      billingCycle,
-      priceCop: Math.round(existingTx.amountInCents / 100),
-      provider: "wompi",
-      providerSubscriptionId: providerTransactionId,
+      subject: "Aviso importante sobre tu renovación VECY",
+      heading: "No pudimos confirmar tu pago",
+      bodyText: `Tu orden ${existingTx.reference} quedó en estado ${txStatus}. Conservas acceso temporal durante 3 días de gracia y tus datos están intactos. Puedes completar el pago en https://vecygroup.com/planes.`,
     });
   }
 
@@ -403,5 +460,236 @@ export async function processWompiWebhookEvent(params: {
     message: `Transacción ${reference} actualizada a ${txStatus}`,
     newStatus: txStatus,
   };
+}
+
+export function generateAddonPaymentReference(userId: number, addonCode: string): string {
+  const rand = crypto.randomBytes(4).toString("hex").toUpperCase();
+  return `VECY-ADDON-${userId}-${addonCode.toUpperCase()}-${Date.now()}-${rand}`;
+}
+
+export async function createAddonCheckoutSession(params: {
+  userId: number;
+  role?: string;
+  email?: string | null;
+  name?: string | null;
+  addonCode: string;
+  redirectPath?: string;
+}): Promise<{
+  wompiConfigured: boolean;
+  isSandbox: boolean;
+  addon: PlanAddonDefinition;
+  reference: string;
+  amountCop: number;
+  amountInCents: number;
+  currency: "COP";
+  checkoutUrl: string | null;
+}> {
+  const addon = await getAddonByCode(params.addonCode);
+  if (!addon || !addon.isActive) {
+    throw new Error("Paquete de recarga no disponible.");
+  }
+
+  const ent = await getUserEffectiveEntitlements(params.userId, params.role);
+  if (!ent.isAdmin && !addon.eligiblePlanCodes.includes(ent.plan.code)) {
+    throw new Error(
+      `Este paquete aplica únicamente para los planes: ${addon.eligiblePlanCodes.join(", ")}.`,
+    );
+  }
+
+  const amountCop = addon.priceCop;
+  const amountInCents = Math.round(amountCop * 100);
+  const reference = generateAddonPaymentReference(params.userId, addon.code);
+
+  const publicKey = ENV.wompiPublicKey.trim();
+  const integritySecret = ENV.wompiIntegritySecret.trim();
+  const wompiConfigured = Boolean(publicKey && integritySecret);
+  const signatureIntegrity = integritySecret
+    ? computeWompiIntegritySignature({
+        reference,
+        amountInCents,
+        currency: "COP",
+        integritySecret,
+      })
+    : "";
+
+  const baseUrl = ENV.publicBaseUrl.replace(/\/$/, "");
+  const cleanRedirectPath = params.redirectPath?.startsWith("/") ? params.redirectPath : "/planes";
+  const redirectUrl = `${baseUrl}${cleanRedirectPath}?addon_ref=${encodeURIComponent(reference)}`;
+
+  const db = await getDb();
+  if (db) {
+    await db.insert(paymentTransactions).values({
+      userId: params.userId,
+      planCode: ent.plan.code,
+      itemType: "addon",
+      addonCode: addon.code,
+      provider: "wompi",
+      reference,
+      amountInCents,
+      currency: "COP",
+      status: "PENDING",
+      integritySignature: signatureIntegrity || null,
+    });
+  }
+
+  let checkoutUrl: string | null = null;
+  if (wompiConfigured) {
+    const query = new URLSearchParams({
+      "public-key": publicKey,
+      currency: "COP",
+      "amount-in-cents": String(amountInCents),
+      reference,
+      "signature:integrity": signatureIntegrity,
+      "redirect-url": redirectUrl,
+    });
+    if (params.email) query.set("customer-data:email", params.email);
+    if (params.name) query.set("customer-data:full-name", params.name);
+    checkoutUrl = `https://checkout.wompi.co/p/?${query.toString()}`;
+  }
+
+  return {
+    wompiConfigured,
+    isSandbox: ENV.wompiSandbox,
+    addon,
+    reference,
+    amountCop,
+    amountInCents,
+    currency: "COP",
+    checkoutUrl,
+  };
+}
+
+async function sendBillingNotificationEmail(params: {
+  userId: number;
+  subject: string;
+  heading: string;
+  bodyText: string;
+}): Promise<boolean> {
+  if (process.env.NODE_ENV === "test") return false;
+  const gmailUser = (process.env.GMAIL_USER || "").trim();
+  const gmailPass = (process.env.GMAIL_APP_PASSWORD || "").trim();
+  if (!gmailUser || !gmailPass) return false;
+
+  try {
+    const db = await getDb();
+    if (!db) return false;
+    const [u] = await db
+      .select({ email: users.email, name: users.name })
+      .from(users)
+      .where(eq(users.id, params.userId))
+      .limit(1);
+    if (!u?.email || !u.email.includes("@")) return false;
+
+    const transporter = nodemailer.createTransport({
+      service: "gmail",
+      auth: { user: gmailUser, pass: gmailPass },
+    });
+    await transporter.sendMail({
+      from: `"VECY Bienes Raíces" <${gmailUser}>`,
+      to: u.email,
+      subject: params.subject,
+      html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;background:#0c0c0e;color:#f4f4f5;padding:24px;border-radius:12px;border:1px solid #d4af3744"><h2 style="color:#d4af37;margin-top:0">${params.heading}</h2><p>Hola ${u.name || "colega"},</p><p style="line-height:1.6">${params.bodyText}</p><p style="margin-top:20px"><a href="https://vecygroup.com/planes" style="background:#d4af37;color:#000;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:bold">Ver mi plan</a></p></div>`,
+    });
+    return true;
+  } catch (err: any) {
+    console.warn("[BILLING-EMAIL] No se pudo enviar aviso:", err?.message || err);
+    return false;
+  }
+}
+
+export function evaluateSubscriptionLifecycleAction(sub: {
+  planCode: string;
+  status: string;
+  currentPeriodEnd: Date | string | null;
+  gracePeriodEndsAt?: Date | string | null;
+  renewalReminderSentAt?: Date | string | null;
+}, now: Date = new Date()): "none" | "send_renewal_reminder" | "downgrade_to_free" {
+  if (!sub || sub.planCode === "free") return "none";
+  const nowMs = now.getTime();
+  const periodEndMs = sub.currentPeriodEnd ? new Date(sub.currentPeriodEnd).getTime() : null;
+  const graceEndMs = sub.gracePeriodEndsAt ? new Date(sub.gracePeriodEndsAt).getTime() : null;
+
+  if (sub.status === "past_due") {
+    if (graceEndMs && graceEndMs < nowMs) return "downgrade_to_free";
+    return "none";
+  }
+  if (sub.status === "active" && periodEndMs !== null) {
+    if (periodEndMs < nowMs && (!graceEndMs || graceEndMs < nowMs)) {
+      return "downgrade_to_free";
+    }
+    const threeDaysMs = 3 * 24 * 60 * 60 * 1000;
+    if (periodEndMs - nowMs <= threeDaysMs && periodEndMs >= nowMs && !sub.renewalReminderSentAt) {
+      return "send_renewal_reminder";
+    }
+  }
+  return "none";
+}
+
+export async function processSubscriptionLifecycleJobs(now: Date = new Date()): Promise<{
+  remindersSent: number;
+  downgradedToFree: number;
+}> {
+  const db = await getDb();
+  if (!db) return { remindersSent: 0, downgradedToFree: 0 };
+
+  const candidates = await db
+    .select()
+    .from(userSubscriptions)
+    .where(
+      and(
+        ne(userSubscriptions.planCode, "free"),
+        or(eq(userSubscriptions.status, "active"), eq(userSubscriptions.status, "past_due")),
+        or(
+          isNotNull(userSubscriptions.currentPeriodEnd),
+          isNotNull(userSubscriptions.gracePeriodEndsAt),
+        ),
+      ),
+    );
+
+  let remindersSent = 0;
+  let downgradedToFree = 0;
+
+  for (const sub of candidates) {
+    const action = evaluateSubscriptionLifecycleAction(sub, now);
+    if (action === "send_renewal_reminder") {
+      await db
+        .update(userSubscriptions)
+        .set({ renewalReminderSentAt: now, updatedAt: now })
+        .where(eq(userSubscriptions.id, sub.id));
+      void sendBillingNotificationEmail({
+        userId: sub.userId,
+        subject: "Tu plan VECY vence pronto",
+        heading: "Recordatorio de renovación",
+        bodyText: `Tu plan ${sub.planCode} está próximo a renovarse. Para mantener tu sitio web propio, Agente IA y alertas privadas sin interrupciones, confirma tu renovación en tu cuenta.`,
+      });
+      remindersSent++;
+    } else if (action === "downgrade_to_free") {
+      // Descenso limpio al plan gratuito SIN borrar propiedades, requerimientos, leads ni configuración
+      await db
+        .update(userSubscriptions)
+        .set({ status: "expired", updatedAt: now })
+        .where(eq(userSubscriptions.id, sub.id));
+      await db
+        .update(users)
+        .set({ planCode: "free", subscriptionStatus: "active", updatedAt: now })
+        .where(eq(users.id, sub.userId));
+      if (sub.agencyId) {
+        await db
+          .update(agencies)
+          .set({ planCode: "free", updatedAt: now })
+          .where(eq(agencies.id, sub.agencyId));
+      }
+      void sendBillingNotificationEmail({
+        userId: sub.userId,
+        subject: "Tu cuenta pasó al plan Vecy Semilla (Gratis)",
+        heading: "Tus datos siguen intactos",
+        bodyText:
+          "El ciclo de tu plan pago finalizó y tu cuenta bajó automáticamente a Vecy Semilla (Gratis). Todas tus fichas, clientes y configuraciones se conservan guardadas; puedes reactivar tu plan en cualquier momento.",
+      });
+      downgradedToFree++;
+    }
+  }
+
+  return { remindersSent, downgradedToFree };
 }
 

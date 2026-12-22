@@ -69,6 +69,9 @@ export const appRouter = router({
           const email = userData.email;
           const openId = userData.id;
           const name = userData.user_metadata?.full_name || userData.user_metadata?.name || email.split("@")[0];
+          const rawWaPhone = userData.user_metadata?.whatsapp_phone || userData.user_metadata?.phone || null;
+          const { normalizePhoneToE164 } = await import("./_core/whatsappLinkService");
+          const normalizedWaPhone = normalizePhoneToE164(rawWaPhone);
 
           const signedInAt = new Date();
           await upsertUser({
@@ -77,6 +80,7 @@ export const appRouter = router({
             email,
             loginMethod: "supabase",
             lastSignedIn: signedInAt,
+            ...(normalizedWaPhone ? { whatsappPhoneE164: normalizedWaPhone } as any : {}),
           });
 
           let user = await getUserByOpenId(openId);

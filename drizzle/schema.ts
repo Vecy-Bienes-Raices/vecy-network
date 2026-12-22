@@ -50,6 +50,10 @@ export const users = pgTable("users", {
   planCode: varchar("plan_code", { length: 50 }).default("free").notNull(),
   subscriptionStatus: varchar("subscription_status", { length: 30 }).default("active").notNull(),
   defaultAgencyId: integer("default_agency_id"),
+  whatsappPhoneE164: varchar("whatsapp_phone_e164", { length: 24 }),
+  whatsappVerifiedAt: timestamp("whatsapp_verified_at", { withTimezone: true }),
+  matchAlertPrefs: jsonb("match_alert_prefs").default({ group1: true, whatsappDm: true, email: true }).notNull(),
+  rbacRole: varchar("rbac_role", { length: 32 }).default("USER").notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().notNull(),
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
@@ -761,6 +765,9 @@ export const userSubscriptions = pgTable("user_subscriptions", {
   currentPeriodStart: timestamp("current_period_start").defaultNow().notNull(),
   currentPeriodEnd: timestamp("current_period_end"),
   cancelAtPeriodEnd: boolean("cancel_at_period_end").default(false).notNull(),
+  gracePeriodEndsAt: timestamp("grace_period_ends_at", { withTimezone: true }),
+  renewalReminderSentAt: timestamp("renewal_reminder_sent_at", { withTimezone: true }),
+  lastPaymentFailedAt: timestamp("last_payment_failed_at", { withTimezone: true }),
   metadata: jsonb("metadata"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
@@ -780,6 +787,8 @@ export const paymentTransactions = pgTable("payment_transactions", {
   userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   subscriptionId: integer("subscription_id").references(() => userSubscriptions.id, { onDelete: "set null" }),
   planCode: varchar("plan_code", { length: 50 }).notNull(),
+  itemType: varchar("item_type", { length: 20 }).default("plan").notNull(),
+  addonCode: varchar("addon_code", { length: 60 }),
   provider: varchar("provider", { length: 40 }).default("wompi").notNull(),
   reference: varchar("reference", { length: 120 }).notNull().unique(),
   providerTransactionId: varchar("provider_transaction_id", { length: 160 }),
@@ -808,11 +817,14 @@ export const usageQuotas = pgTable("usage_quotas", {
   userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   periodKey: varchar("period_key", { length: 20 }).notNull(),
   urlImportsUsed: integer("url_imports_used").default(0).notNull(),
+  janiaIngestsUsed: integer("jania_ingests_used").default(0).notNull(),
   emailCampaignsUsed: integer("email_campaigns_used").default(0).notNull(),
   privateJaniaMessagesUsed: integer("private_jania_messages_used").default(0).notNull(),
   aiMessagesUsed: integer("ai_messages_used").default(0).notNull(),
+  aiAvatarsUsed: integer("ai_avatars_used").default(0).notNull(),
   ctlStudiesUsed: integer("ctl_studies_used").default(0).notNull(),
   identityChecksUsed: integer("identity_checks_used").default(0).notNull(),
+  agendaVerificationsUsed: integer("agenda_verifications_used").default(0).notNull(),
   valuationsUsed: integer("valuations_used").default(0).notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 }, (table) => [
@@ -1182,3 +1194,93 @@ export const whatsappInboxMessages = pgTable("whatsapp_inbox_messages", {
 
 export type WhatsappInboxMessage = typeof whatsappInboxMessages.$inferSelect;
 export type InsertWhatsappInboxMessage = typeof whatsappInboxMessages.$inferInsert;
+
+/**
+ * Fase 1 (v35.02) — Tabla centralizada plan_entitlements (topes finitos, parametrizable sin redeploy)
+ */
+export const planEntitlements = pgTable("plan_entitlements", {
+  planCode: varchar("plan_code", { length: 50 }).primaryKey(),
+  name: varchar("name", { length: 120 }).notNull(),
+  description: text("description"),
+  monthlyPriceCop: integer("monthly_price_cop").notNull().default(0),
+  annualPriceCop: integer("annual_price_cop").notNull().default(0),
+  maxTeamSeats: integer("max_team_seats").notNull().default(1),
+  maxActiveListings: integer("max_active_listings").notNull().default(5),
+  maxJaniaIngestsMonth: integer("max_jania_ingests_month").notNull().default(8),
+  customWebsiteEnabled: boolean("custom_website_enabled").notNull().default(false),
+  customDomainEnabled: boolean("custom_domain_enabled").notNull().default(false),
+  maxAiAgentMessagesMonth: integer("max_ai_agent_messages_month").notNull().default(0),
+  maxAiAvatarsMonth: integer("max_ai_avatars_month").notNull().default(0),
+  maxAgendaVerificationsMonth: integer("max_agenda_verifications_month").notNull().default(0),
+  bolsaPromoterLimit: integer("bolsa_promoter_limit").notNull().default(5),
+  bolsaOwnPropertiesLimit: integer("bolsa_own_properties_limit").notNull().default(0),
+  matchAlertChannels: jsonb("match_alert_channels").notNull().default(["group1"]),
+  maxEmailsMonth: integer("max_emails_month").notNull().default(0),
+  maxCtlStudiesMonth: integer("max_ctl_studies_month").notNull().default(0),
+  maxValuationsMonth: integer("max_valuations_month").notNull().default(5),
+  whatsappCloudByoEnabled: boolean("whatsapp_cloud_byo_enabled").notNull().default(false),
+  featuresJson: jsonb("features_json").notNull().default([]),
+  isActive: boolean("is_active").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export type PlanEntitlementRow = typeof planEntitlements.$inferSelect;
+
+/**
+ * Fase 1 (v35.02) — Paquetes de recarga opcionales (Add-ons)
+ */
+export const planAddons = pgTable("plan_addons", {
+  code: varchar("code", { length: 60 }).primaryKey(),
+  name: varchar("name", { length: 140 }).notNull(),
+  description: text("description"),
+  priceCop: integer("price_cop").notNull(),
+  billingType: varchar("billing_type", { length: 20 }).notNull().default("one_time"),
+  creditType: varchar("credit_type", { length: 40 }).notNull(),
+  creditAmount: integer("credit_amount").notNull(),
+  eligiblePlanCodes: jsonb("eligible_plan_codes").notNull().default([]),
+  isActive: boolean("is_active").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export type PlanAddonRow = typeof planAddons.$inferSelect;
+
+/**
+ * Fase 1 (v35.02) — Créditos de recarga activos por usuario
+ */
+export const userAddonCredits = pgTable("user_addon_credits", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  addonCode: varchar("addon_code", { length: 60 }).notNull().references(() => planAddons.code),
+  creditType: varchar("credit_type", { length: 40 }).notNull(),
+  creditAmount: integer("credit_amount").notNull(),
+  periodKey: varchar("period_key", { length: 20 }),
+  paymentReference: varchar("payment_reference", { length: 120 }).unique(),
+  status: varchar("status", { length: 20 }).notNull().default("active"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("idx_user_addon_credits_user_period").on(table.userId, table.periodKey, table.status),
+]);
+
+export type UserAddonCreditRow = typeof userAddonCredits.$inferSelect;
+
+/**
+ * Fase 1 (v35.02) — Códigos OTP para vinculación verificada de WhatsApp E.164
+ */
+export const whatsappVerificationOtps = pgTable("whatsapp_verification_otps", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  phoneE164: varchar("phone_e164", { length: 24 }).notNull(),
+  codeHash: varchar("code_hash", { length: 128 }).notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  maxAttempts: integer("max_attempts").notNull().default(5),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  verifiedAt: timestamp("verified_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("idx_wa_otp_user_exp").on(table.userId, table.expiresAt),
+]);
+
+export type WhatsappVerificationOtpRow = typeof whatsappVerificationOtps.$inferSelect;

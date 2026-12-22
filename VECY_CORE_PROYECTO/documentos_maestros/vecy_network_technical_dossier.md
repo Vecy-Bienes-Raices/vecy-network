@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 22 de diciembre de 2026 — Fase 1 Cimientos SaaS (`v35.02.0`)
+
+- `drizzle/0022_phase1_plan_entitlements_addons_whatsapp_alerts.sql` + `planEntitlements.ts` + `wompiBillingService.ts` + `billing.ts` + `Planes.tsx` + `rbac.ts` + `whatsappLinkService.ts` + `matchMultichannelAlertService.ts` + `notification.ts` + `propertiesHandler.ts` + `Login.tsx` + `AgentDashboard.tsx` + `WhatsappAlertsPanel.tsx` + `nightlyRematch.ts`: cierra la Fase 1 del Pliego Unificado preservando reglas `v35.01`.
+
 ### 22 de diciembre de 2026 — Paridad 1:1 estricta en filtro anti-anuncios huecos de matching (`v35.01.0`)
 
 - `server/_core/matching.ts` (`isHollowListing` con `{ strictForMatching?: boolean }` y limpieza de `__is_sub_message__`) + `server/jobs/nightlyRematch.ts`: alinea el filtro anti-huecas de matching con `AdminMatches.tsx` sin alterar la ingesta (`propertiesHandler.ts`), eliminando `#16511` y logrando paridad exacta 1:1 (`16 === 16 === 14 + 2`).

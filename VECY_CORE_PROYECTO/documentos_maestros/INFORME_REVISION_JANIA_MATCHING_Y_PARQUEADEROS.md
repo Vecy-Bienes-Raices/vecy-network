@@ -6,6 +6,15 @@
 
 **Dictamen inicial.** El informe identificó cuatro casos de parqueaderos, el contenido de las alertas públicas y la necesidad de probar el recorrido completo con fichas autorizadas. El seguimiento registra las correcciones posteriores y los hallazgos que permanecen. Las pruebas locales acreditan comportamientos específicos. La tasa de captura, la precisión comercial y la conversión a pago requieren medición con agentes.
 
+## Verificación de la continuación de Antigravity en producción (`v35.01.0`)
+
+- `main` y Contabo ejecutan `bef80b6a`, que incorpora la corrección `8974b982` y las versiones posteriores de Antigravity. La comprobación del VPS devolvió la versión `v35.01`, servicio activo y Baileys listo. Pasaron 73 pruebas dirigidas de la versión desplegada y el chequeo de tipos.
+- La afinidad mínima de registro y de la Mesa es 80 %. La regla de precio posterior, registrada como aprobada en la bitácora de `v34.98.0`, fija el corredor general en 90–100 % del presupuesto, con la excepción documentada para oportunidades. Los apartados anteriores describen el estado de cada entrega.
+- En el momento de la auditoría había 16 pares guardados y vigentes, uno con afinidad de al menos 95 % y ninguno duplicado. El falso positivo `#M16490` ya no figuraba. De los 19 cruces del respaldo revisado, dos conservan su código, tres tienen el mismo par con un código nuevo y catorce pares no figuraban en la tabla actual. El conteo corresponde a PostgreSQL.
+- La tarea nocturna consulta los 15 días desde PostgreSQL y reutiliza registros existentes. Todavía puede eliminar un código cuando falla la evaluación o cuando un par no queda validado en la corrida. La preservación de códigos y de motivos de descarte sigue siendo una mejora independiente. La comprobación de producción fue de solo lectura.
+
+[Bitácora de las versiones posteriores](HISTORIAL_CONVERSACIONES_MAESTRO.md) · [Recálculo nocturno](../../server/jobs/nightlyRematch.ts)
+
 ## Cierre de continuación en Antigravity (`v34.97.0`) — 22 de diciembre de 2026
 
 Se consolida `v34.96.0` (`8974b982`) junto con las correcciones pendientes identificadas en el informe y las capturas de Codex:

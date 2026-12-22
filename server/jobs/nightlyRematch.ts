@@ -223,11 +223,15 @@ export async function runNightlyRematch() {
             ((req as any).habitacionesMax && Number((req as any).habitacionesMax) > Number(req.habitacionesMin || 0)) ||
             /\d+\s*(?:a|-|o|hasta)\s*\d+\s*(?:hab|habitaciones|alcoba|alcobas|alc|dormitorio)/i.test(req.rawText || "")
           );
+          const rawBedMatch = String(prop.rawText || "").match(/(?:^|[\s\-•*,(])(\d{1,2})\s*(?:alcobas?|hab(?:s|itaciones|itaci[oó]n)?|cuartos?|dormitorios?)\b/i);
+          const rawPropBeds = rawBedMatch ? Number(rawBedMatch[1]) : null;
+          const reqBedsNum = Number(req.habitacionesMin || 0);
           if (
             !hasBedRange &&
-            req.habitacionesMin &&
+            reqBedsNum > 0 &&
             prop.bedrooms &&
-            Number(prop.bedrooms) !== Number(req.habitacionesMin)
+            Number(prop.bedrooms) !== reqBedsNum &&
+            rawPropBeds !== reqBedsNum
           )
             continue;
 

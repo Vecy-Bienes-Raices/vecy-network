@@ -16,6 +16,7 @@ import AgentCtlStudyTool from "@/components/proptech/AgentCtlStudyTool";
 import PrivateJaniaChannelPanel from "@/components/proptech/PrivateJaniaChannelPanel";
 import CrmKanbanBoard from "@/components/crm/CrmKanbanBoard";
 import EmailAutomationPanel from "@/components/crm/EmailAutomationPanel";
+import WhatsappAlertsPanel from "@/components/agent/WhatsappAlertsPanel";
 import {
   AGENT_AI_PRESETS,
   resolveAgentAiPresetId,
@@ -132,6 +133,7 @@ export default function AgentDashboard() {
   const { data: myBrand, refetch: refetchBrand } = trpc.agent.getMyBrandConfig.useQuery(undefined, { retry: false });
   const { data: affiliateStats, refetch: refetchStats } = trpc.affiliates.getMyStats.useQuery(undefined, { retry: false });
   const { data: crmBoardSummary } = trpc.crm.getBoard.useQuery({ scopeMode: "agency" }, { retry: false });
+  const { data: mySubSummary } = trpc.billing.mySubscription.useQuery(undefined, { retry: false });
 
   useEffect(() => {
     if (myBrand) {
@@ -486,7 +488,7 @@ export default function AgentDashboard() {
                   <Shield className="w-4 h-4 text-primary" />
                 </div>
                 <span className="text-xs font-bold text-muted-foreground uppercase tracking-[0.2em]">
-                  Centro de Comando del Suscriptor • Plan Publicación Ilimitada ($0 COP)
+                  Centro de Comando · {mySubSummary?.entitlements?.plan?.name || "Vecy Semilla (Gratis)"}
                 </span>
               </div>
               <h1 className="page-header-gold text-3xl md:text-5xl font-black tracking-tight">
@@ -580,6 +582,9 @@ export default function AgentDashboard() {
           {/* ══════════════════════════════════════════════════════════════════ */}
           {/* TAB 1: MIS INMUEBLES & DESCARGA DE FICHAS (CON MARCA Y NEUTRAS)    */}
           {/* ══════════════════════════════════════════════════════════════════ */}
+          {/* Panel Fase 1: Vinculación WhatsApp OTP y Alertas Multicanal */}
+          <WhatsappAlertsPanel />
+
           {activeTab === "properties" && (() => {
             const filteredMyProperties = (myProperties || []).filter((p) =>
               matchesPropertyAdminSearch(p as any, propertySearch)

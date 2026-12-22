@@ -67,6 +67,8 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [isRegister, setIsRegister] = useState(initialModeRegister);
   const [fullName, setFullName] = useState('');
+  const [whatsappPhone, setWhatsappPhone] = useState('');
+  const [resetSending, setResetSending] = useState(false);
   const [loading, setLoading] = useState(false);
   const [redirecting, setRedirecting] = useState(false);
   const [initializingAuth, setInitializingAuth] = useState<boolean>(() => {
@@ -334,7 +336,10 @@ export default function Login() {
           password,
           options: {
             emailRedirectTo: redirectUrl,
-            data: { full_name: fullName },
+            data: {
+              full_name: fullName,
+              ...(whatsappPhone.trim() ? { whatsapp_phone: whatsappPhone.trim() } : {}),
+            },
           },
         });
         if (error) throw error;
@@ -357,6 +362,25 @@ export default function Login() {
       toast.error(err.message || 'Error en autenticación');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleForgotPassword = async () => {
+    if (!email.trim() || !email.includes('@')) {
+      toast.info('Escribe tu correo electrónico arriba y luego pulsa "Olvidé mi contraseña".');
+      return;
+    }
+    setResetSending(true);
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: `${window.location.origin}/login`,
+      });
+      if (error) throw error;
+      toast.success('Te enviamos un enlace a tu correo para crear una nueva contraseña.');
+    } catch (err: any) {
+      toast.error(err?.message || 'No fue posible enviar el correo de recuperación.');
+    } finally {
+      setResetSending(false);
     }
   };
 
@@ -466,19 +490,33 @@ export default function Login() {
               {/* Form */}
               <form onSubmit={handleEmailAuth} className="space-y-4">
                 {isRegister && (
-                  <div className="space-y-2">
-                    <label className="text-[10px] text-muted-foreground uppercase tracking-wider block">
-                      Nombre Completo
-                    </label>
-                    <input
-                      type="text"
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      placeholder="Ej: Eduardo Mendoza"
-                      required
-                      className="w-full px-4 py-3 bg-black/40 border border-white/10 rounded-lg text-foreground placeholder-white/20 focus:border-accent outline-none transition-all text-sm"
-                    />
-                  </div>
+                  <>
+                    <div className="space-y-2">
+                      <label className="text-[10px] text-muted-foreground uppercase tracking-wider block">
+                        Nombre Completo
+                      </label>
+                      <input
+                        type="text"
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        placeholder="Ej: Eduardo Mendoza"
+                        required
+                        className="w-full px-4 py-3 bg-black/40 border border-white/10 rounded-lg text-foreground placeholder-white/20 focus:border-accent outline-none transition-all text-sm"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <label className="text-[10px] text-muted-foreground uppercase tracking-wider block">
+                        WhatsApp (Opcional, formato +57…)
+                      </label>
+                      <input
+                        type="tel"
+                        value={whatsappPhone}
+                        onChange={(e) => setWhatsappPhone(e.target.value)}
+                        placeholder="+57 300 000 0000"
+                        className="w-full px-4 py-3 bg-black/40 border border-white/10 rounded-lg text-foreground placeholder-white/20 focus:border-accent outline-none transition-all text-sm"
+                      />
+                    </div>
+                  </>
                 )}
 
                 <div className="space-y-2">
@@ -526,6 +564,18 @@ export default function Login() {
                 <button type="submit" className="btn-gold w-full py-3 mt-2 text-xs tracking-wider uppercase font-semibold">
                   {isRegister ? 'Crear Cuenta' : 'Ingresar'}
                 </button>
+                {!isRegister && (
+                  <div className="text-right">
+                    <button
+                      type="button"
+                      disabled={resetSending}
+                      onClick={handleForgotPassword}
+                      className="text-[11px] text-muted-foreground hover:text-accent transition-colors underline cursor-pointer"
+                    >
+                      {resetSending ? 'Enviando enlace...' : '¿Olvidaste tu contraseña?'}
+                    </button>
+                  </div>
+                )}
               </form>
 
               {/* Toggle Register / Login */}

@@ -7,6 +7,11 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 22 de diciembre de 2026 — Fase 1 del Pliego Unificado: `plan_entitlements`, recargas, botones limpios, WhatsApp OTP, alertas multicanal y restauración de códigos históricos (`v35.02.0`)
+
+- **Decisiones confirmadas por Eduardo:** mantener reglas `v35.01` (precio `90–100 %` + Ganga sin límite, área `+30 %`/sin techo, umbral `80 %`, etiqueta `94,99 %`), dejar Wompi preparado/verificado en simulación hasta recibir llaves productivas en Fase 4, y ejecutar Fase 1 completa antes de pasar a Fase 2.
+- **Acciones:** migración idempotente `0022` + RLS, topes finitos exactos de Sección 7 (`free`, `agente_pro`, `inmobiliaria_growth`, `elite_ia`), 3 add-ons, gracia 3d + downgrade limpio sin borrar datos, `0` menciones `"Wompi"` en UI, RBAC canónico, OTP WhatsApp E.164 en perfil/Grupo Oficial, alertas multicanal privadas (`>= 85 %`), fix prefiltro `3Alcobas` (`#16469`) y restauración controlada de códigos `#M16460`, `#M16467`, `#M16476` y `#M16469`.
+
 ### 22 de diciembre de 2026 — Paridad 1:1 estricta en filtro anti-anuncios huecos de matching (`v35.01.0`)
 
 - **Hallazgo tras recálculo `v35.00` en Contabo (`17` en BD vs `16` visibles en Mesa):** `#16511` (`prop=4235` vs `req=4944`) tenía `rawText` de 10 palabras (`"Venta Lote con Casa en Cedritos\nAPTO PARA CONSTRUCCIÓN\n__is_sub_message__"`) con `description` corruptamente mezclada de otro lote en Envigado. La pantalla ya lo ocultaba (`16 = 14 Compraventa + 2 Arriendo`), pero el servidor lo dejaba pasar por el atajo `hasPropertyType && hasOperation` en `isHollowListing()` y por leer columnas BD contaminadas en `nightlyRematch.ts`.

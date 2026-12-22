@@ -19,6 +19,10 @@
 
 ---
 
+### 22 de diciembre de 2026 — Fase 1 Cimientos SaaS (`v35.02.0`)
+
+- Implementa migración `0022` (`plan_entitlements`, `plan_addons`, `user_addon_credits`, `whatsapp_verification_otps` + RLS), cuotas finitas exactas de Sección 7, recargas en un clic, ciclo de vida Wompi (gracia 3d, recordatorio y downgrade limpio a `free`), `0` menciones a `"Wompi"` en `client/src/`, RBAC (`USER/AGENT/AGENCY_ADMIN/SUPERADMIN`), recuperación de contraseña, vinculación WhatsApp E.164 OTP, alertas multicanal seguras (`>= 85 %`, cero fugas de contraparte) y fix de prefiltro `3Alcobas` (`#16469`).
+
 ### 22 de diciembre de 2026 — Paridad 1:1 estricta en filtro anti-anuncios huecos de matching (`v35.01.0`)
 
 - `isHollowListing(..., { strictForMatching: true })` limpia `__is_sub_message__` y exige al menos 2 datos técnicos dentro de `rawText` cuando `< 15` palabras sin URL (igual que `AdminMatches.tsx`), cerrando `#16511` (`prop=4235` con `description` mezclada de Envigado) sin afectar el rescate de ingesta (`propertiesHandler.ts`).

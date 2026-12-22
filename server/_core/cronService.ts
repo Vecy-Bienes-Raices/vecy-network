@@ -2317,6 +2317,20 @@ export function initCronScheduler() {
     }
   }, { timezone: 'America/Bogota' });
 
+  // 💳 04:15 AM DIARIO — Ciclo de vida de suscripciones (recordatorios, gracia y downgrade limpio a Semilla Gratis)
+  cron.schedule('15 4 * * *', async () => {
+    if (process.env.NODE_ENV === 'test') return;
+    try {
+      const { processSubscriptionLifecycleJobs } = await import('./wompiBillingService');
+      const res = await processSubscriptionLifecycleJobs();
+      if (res.remindersSent > 0 || res.downgradedToFree > 0) {
+        console.log('[CRON-BILLING-LIFECYCLE] Resultado diario:', res);
+      }
+    } catch (err: any) {
+      console.warn('[CRON-BILLING-LIFECYCLE] ⚠️ Error en ciclo de vida de suscripciones:', err?.message || err);
+    }
+  }, { timezone: 'America/Bogota' });
+
   // 🚀 LUNES A VIERNES 10:15 AM — Serie Evolutiva VECY (Capítulos impares 1,3,5,7,9)
   cron.schedule('15 10 * * 1-5', async () => {
     try {

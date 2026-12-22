@@ -13,10 +13,14 @@ import {
 } from "../../drizzle/schema";
 import {
   getUserEffectiveEntitlements,
+  listPlanAddons,
   listSubscriptionPlans,
   type PlanCode,
 } from "../_core/planEntitlements";
-import { createWompiCheckoutSession } from "../_core/wompiBillingService";
+import {
+  createAddonCheckoutSession,
+  createWompiCheckoutSession,
+} from "../_core/wompiBillingService";
 
 function normalizeSlug(raw: string): string {
   return raw
@@ -52,12 +56,18 @@ export const billingRouter = router({
     return await listSubscriptionPlans();
   }),
 
+  listAddons: publicProcedure.query(async () => {
+    return await listPlanAddons();
+  }),
+
   mySubscription: protectedProcedure.query(async ({ ctx }) => {
     const entitlements = await getUserEffectiveEntitlements(ctx.user.id, ctx.user.role);
+    const addonsCatalog = await listPlanAddons();
     const db = await getDb();
     if (!db) {
       return {
         entitlements,
+        addonsCatalog,
         subscription: null,
         agency: null,
         recentTransactions: [],
@@ -96,11 +106,37 @@ export const billingRouter = router({
 
     return {
       entitlements,
+      addonsCatalog,
       subscription: subscription ?? null,
       agency: agency ?? null,
       recentTransactions,
     };
   }),
+
+  startAddonCheckout: protectedProcedure
+    .input(
+      z.object({
+        addonCode: z.string().min(3).max(60),
+        redirectPath: z.string().optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      try {
+        return await createAddonCheckoutSession({
+          userId: ctx.user.id,
+          role: ctx.user.role,
+          email: ctx.user.email,
+          name: ctx.user.name,
+          addonCode: input.addonCode,
+          redirectPath: input.redirectPath,
+        });
+      } catch (err: any) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: err?.message || "No fue posible iniciar la recarga.",
+        });
+      }
+    }),
 
   startCheckout: protectedProcedure
     .input(
@@ -166,10 +202,16 @@ export const billingRouter = router({
       }
 
       const entitlements = await getUserEffectiveEntitlements(ctx.user.id, ctx.user.role);
+      if (!entitlements.isAdmin && !entitlements.plan.customWebsiteEnabled) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: `Tu plan ${entitlements.plan.name} no incluye sitio web propio personalizado. Mejora tu plan en /planes.`,
+        });
+      }
       if (input.customDomain && !entitlements.isAdmin && !entitlements.plan.customDomainEnabled) {
         throw new TRPCError({
           code: "FORBIDDEN",
-          message: `Tu plan ${entitlements.plan.name} no incluye dominio personalizado ni portal marca blanca. Actualiza en /planes.`,
+          message: `Tu plan ${entitlements.plan.name} no incluye dominio propio (CNAME). Disponible desde Vecy Inmobiliaria Growth.`,
         });
       }
 

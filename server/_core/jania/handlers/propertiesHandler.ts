@@ -176,6 +176,43 @@ export async function dispatchPostSaveMatchAndAlert(params: {
   const isGroup1Official = isGroup && resolveOfficialVecyGroupKey(groupJid || undefined) === "grupo1";
 
   if (isGroup1Official) {
+    // Fase 1 (v35.02): Si el autor tiene cuenta registrada con WhatsApp verificado,
+    // enviarle enlace directo al panel para completar fotos y portada.
+    const ownerUserId = Number(isProperty ? savedRecord.agentId : savedRecord.userId) || 0;
+    if (ownerUserId > 0 && !deps && process.env.NODE_ENV !== "test") {
+      void (async () => {
+        try {
+          const { getDb } = await import("../../../db");
+          const { users } = await import("../../../../drizzle/schema");
+          const { eq } = await import("drizzle-orm");
+          const db = await getDb();
+          if (!db) return;
+          const [ownerUser] = await db
+            .select({
+              email: users.email,
+              name: users.name,
+              whatsappPhoneE164: users.whatsappPhoneE164,
+              whatsappVerifiedAt: users.whatsappVerifiedAt,
+            })
+            .from(users)
+            .where(eq(users.id, ownerUserId))
+            .limit(1);
+          if (!ownerUser?.email || !ownerUser.whatsappVerifiedAt || !ownerUser.whatsappPhoneE164) return;
+          const digits = ownerUser.whatsappPhoneE164.replace(/\D/g, "");
+          const kindLabel = isProperty ? "tu inmueble" : "tu requerimiento";
+          const dmText =
+            `✅ *¡Guardamos ${kindLabel} en tu cuenta VECY!*\n\n` +
+            `Reconocimos tu publicación del Grupo Oficial y ya quedó asociada a tu perfil.\n` +
+            `Entra aquí para completar detalles, subir fotos y elegir tu foto de portada:\n` +
+            `👉 https://vecygroup.com/agent-dashboard`;
+          const { janiaMatchBot } = await import("../../whatsapp-match");
+          await janiaMatchBot.sendDirectMessage(`${digits}@s.whatsapp.net`, dmText);
+        } catch (err: any) {
+          console.warn("[Group1-OwnerDM] Aviso no bloqueante:", err?.message || err);
+        }
+      })();
+    }
+
     if (isProperty && !deps && process.env.NODE_ENV !== "test") {
       void import("../autoGatekeeperService")
         .then(({ autoApproveRegisteredOfferInCleanStore }) =>
@@ -598,6 +635,15 @@ async function findOrCreateUserByPhone(phone: string, realName: string) {
   if (!db) return null;
 
   const cleanPhone = phone.split(':')[0];
+
+  // 0. Priorizar cuentas registradas (con correo) vinculadas por WhatsApp E.164 verificado o registrado (Fase 1 v35.02)
+  try {
+    const { findRegisteredUserByWhatsappPhone } = await import("../../whatsappLinkService");
+    const registered = await findRegisteredUserByWhatsappPhone(db, cleanPhone);
+    if (registered) return registered;
+  } catch (err: any) {
+    console.warn("[JanIA-findOrCreateUserByPhone] Lookup cuenta registrada:", err?.message || err);
+  }
 
   // 1. Buscar por teléfono en la base de datos
   let user = await db.select().from(users).where(eq(users.phone, cleanPhone)).limit(1).then((r: any) => r[0]);

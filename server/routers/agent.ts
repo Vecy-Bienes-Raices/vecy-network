@@ -39,6 +39,12 @@ import { analyzeCtlFromWhatsAppInput } from "../_core/ctlTitleStudyService";
 import { persistWebGeneratedPdf } from "../_core/jania/handlers/webChatService";
 import { executeIdentityVerification } from "./agenda";
 import { executeMarketValuationSurvey } from "../_core/valuation";
+import {
+  normalizePhoneToE164,
+  requestWhatsappLinkOtp as requestWhatsappLinkOtpService,
+  verifyWhatsappLinkOtp as verifyWhatsappLinkOtpService,
+} from "../_core/whatsappLinkService";
+import { normalizeMatchAlertPrefs } from "../_core/matchMultichannelAlertService";
 
 export const PERSONALITY_PROMPTS: Record<string, string> = {
   normal: "Mantén un tono equilibrado, claro, amable y servicial. Responde con precisión y naturalidad.",
@@ -1547,6 +1553,95 @@ SEGUNDA — DISTRIBUCIÓN COLABORATIVA Y NO ELUSIÓN: Las partes intervinientes 
         valuation: survey,
         quotas: await getAiAndLegalQuotasSummary(ctx.user.id, ctx.user.role),
       };
+    }),
+
+  // ── Fase 1 (v35.02): Vinculación WhatsApp E.164 (OTP vía JanIA) y Alertas Multicanal ──
+  getWhatsappAndAlertSettings: protectedProcedure.query(async ({ ctx }) => {
+    const db = await getDb();
+    const ent = await getUserEffectiveEntitlements(ctx.user.id, ctx.user.role);
+    if (!db) {
+      return {
+        whatsappPhoneE164: null,
+        whatsappVerifiedAt: null,
+        matchAlertPrefs: { group1: true, whatsappDm: true, email: true },
+        allowedChannels: ent.plan.matchAlertChannels,
+        planCode: ent.plan.code,
+        planName: ent.plan.name,
+        email: ctx.user.email || null,
+      };
+    }
+    const [u] = await db
+      .select({
+        phone: users.phone,
+        whatsappPhoneE164: users.whatsappPhoneE164,
+        whatsappVerifiedAt: users.whatsappVerifiedAt,
+        matchAlertPrefs: users.matchAlertPrefs,
+        email: users.email,
+      })
+      .from(users)
+      .where(eq(users.id, ctx.user.id))
+      .limit(1);
+
+    return {
+      whatsappPhoneE164: u?.whatsappPhoneE164 || normalizePhoneToE164(u?.phone) || null,
+      whatsappVerifiedAt: u?.whatsappVerifiedAt || null,
+      matchAlertPrefs: normalizeMatchAlertPrefs(u?.matchAlertPrefs),
+      allowedChannels: ent.plan.matchAlertChannels,
+      planCode: ent.plan.code,
+      planName: ent.plan.name,
+      email: u?.email || ctx.user.email || null,
+    };
+  }),
+
+  requestWhatsappLinkOtp: protectedProcedure
+    .input(z.object({ phone: z.string().min(7).max(28) }))
+    .mutation(async ({ ctx, input }) => {
+      const res = await requestWhatsappLinkOtpService({
+        userId: ctx.user.id,
+        rawPhone: input.phone,
+      });
+      if (!res.ok) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: res.error || "Número inválido." });
+      }
+      return res;
+    }),
+
+  verifyWhatsappLinkOtp: protectedProcedure
+    .input(z.object({ code: z.string().min(4).max(10) }))
+    .mutation(async ({ ctx, input }) => {
+      const res = await verifyWhatsappLinkOtpService({
+        userId: ctx.user.id,
+        code: input.code,
+      });
+      if (!res.ok) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: res.error || "Código inválido." });
+      }
+      return res;
+    }),
+
+  updateMatchAlertPrefs: protectedProcedure
+    .input(
+      z.object({
+        group1: z.boolean(),
+        whatsappDm: z.boolean(),
+        email: z.boolean(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const ent = await getUserEffectiveEntitlements(ctx.user.id, ctx.user.role);
+      const allowed = new Set(ent.plan.matchAlertChannels);
+      const cleanPrefs = {
+        group1: input.group1,
+        whatsappDm: allowed.has("whatsapp_dm") ? input.whatsappDm : false,
+        email: allowed.has("email") ? input.email : false,
+      };
+      await db
+        .update(users)
+        .set({ matchAlertPrefs: cleanPrefs, updatedAt: new Date() })
+        .where(eq(users.id, ctx.user.id));
+      return { ok: true, matchAlertPrefs: cleanPrefs, allowedChannels: ent.plan.matchAlertChannels };
     }),
 });
 

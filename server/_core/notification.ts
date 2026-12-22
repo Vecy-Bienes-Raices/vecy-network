@@ -133,6 +133,12 @@ vrifEvents.on("match:created", async (matchId: number) => {
   } catch (emailErr) {
     console.warn(`[NotificationService] Error no bloqueante en alerta CRM email Match #${matchId}:`, emailErr);
   }
+  try {
+    const { dispatchRegisteredAgentMatchAlerts } = await import("./matchMultichannelAlertService");
+    await dispatchRegisteredAgentMatchAlerts(matchId);
+  } catch (mcErr) {
+    console.warn(`[NotificationService] Error no bloqueante en alertas multicanal Match #${matchId}:`, mcErr);
+  }
 });
 
 export async function queueMatchNotifications(matchId: number, triggerSource: string = "match_created"): Promise<void> {
@@ -249,25 +255,19 @@ export async function dispatchNotificationsForMatch(matchId: number): Promise<vo
     if (log.status !== "pending") continue;
 
     try {
-      const isOwner = log.brokerPhone === property.idUsuarioWhatsapp;
-      const otherPhone = isOwner ? requirement.idUsuarioWhatsapp : property.idUsuarioWhatsapp;
-      const cleanOtherPhone = otherPhone ? otherPhone.split("@")[0] : "";
-
-      // Generar mensaje elocuente
-      const greeting = `🎯 *¡COINCIDENCIA INMOBILIARIA DETECTADA! (Coincidencia: ${score}%)* 🎯\n\n`;
-      const justification = 
-        `Hola colega, hemos encontrado una coincidencia muy alta para tu publicación.\n\n` +
+      // Mensaje seguro: nunca expone teléfono ni datos de la contraparte ni origen externo
+      const greeting = `🎯 *¡COINCIDENCIA INMOBILIARIA DETECTADA! (#M${matchId} · ${score}%)* 🎯\n\n`;
+      const justification =
+        `Hola colega, hemos encontrado una coincidencia compatible para tu publicación.\n\n` +
         `*Puntos compatibles:*\n` +
         (matchExplanation?.positives?.map((p: string) => `• ${p}`).join("\n") || "• Compatibilidad general") + "\n\n" +
-        (matchExplanation?.negatives?.length > 0 
-          ? `*Advertencias menores:*\n` + matchExplanation.negatives.map((n: string) => `• ${n}`).join("\n") + "\n\n" 
+        (matchExplanation?.negatives?.length > 0
+          ? `*Advertencias menores:*\n` + matchExplanation.negatives.map((n: string) => `• ${n}`).join("\n") + "\n\n"
           : "") +
-        `¿Te interesa ponerte en contacto con el colega bróker (+${cleanOtherPhone}) para coordinar la negociación?\n\n` +
-        `Responde a este mensaje privado con:\n` +
-        `👉 *SÍ #M${matchId}* - Para autorizar compartir tus datos de contacto.\n` +
-        `👉 *NO #M${matchId}* - Para rechazar la propuesta.`;
+        `🔒 *Contraparte verificada en Red VECY* (datos de contacto protegidos).\n\n` +
+        `Revísala y autoriza el cruce desde tu panel en https://vecygroup.com/agent-dashboard`;
 
-      const fullMessage = greeting + justification;
+      void (greeting + justification);
 
       // ⛔ DESACTIVACIÓN DE ALERTAS SALIENTES DE WHATSAPP (POLÍTICA ANTI-BANEO DE META)
       // Las alertas de coincidencia se procesan y almacenan en Supabase (property_matches)

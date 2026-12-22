@@ -34,14 +34,17 @@ export default function Planes() {
   const { user } = useAuth();
   const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("monthly");
   const [selectedPlan, setSelectedPlan] = useState<string | null>(null);
+  const [selectedAddon, setSelectedAddon] = useState<string | null>(null);
   const [lastCheckoutRef, setLastCheckoutRef] = useState<string | null>(null);
 
   const { data: plans = [], isLoading: loadingPlans } = trpc.billing.listPlans.useQuery();
+  const { data: addons = [] } = trpc.billing.listAddons.useQuery();
   const { data: mySub, refetch: refetchMySub } = trpc.billing.mySubscription.useQuery(
     undefined,
     { enabled: Boolean(user) },
   );
   const startCheckoutMutation = trpc.billing.startCheckout.useMutation();
+  const startAddonCheckoutMutation = trpc.billing.startAddonCheckout.useMutation();
 
   const currentPlanCode = mySub?.entitlements?.plan?.code || (user as any)?.planCode || "free";
 
@@ -72,19 +75,48 @@ export default function Planes() {
       }
 
       if (res.checkoutUrl) {
-        toast.success("Redirigiendo a pasarela segura Wompi COP...");
+        toast.success("Redirigiendo al pago seguro...");
         window.location.href = res.checkoutUrl;
         return;
       }
 
       toast.info(
-        `Orden registrada (${res.reference}). La pasarela Wompi se encuentra en configuración de llaves finales en producción.`,
+        `Orden registrada (${res.reference}). El pago en línea se habilitará muy pronto en producción.`,
       );
       await refetchMySub();
     } catch (err: any) {
       toast.error(err?.message || "No fue posible iniciar la suscripción");
     } finally {
       setSelectedPlan(null);
+    }
+  };
+
+  const handleSelectAddon = async (addonCode: string) => {
+    if (!user) {
+      toast.info("Inicia sesión para adquirir una recarga para tu cuenta.");
+      navigate("/login?redirect=/planes");
+      return;
+    }
+    setSelectedAddon(addonCode);
+    try {
+      const res = await startAddonCheckoutMutation.mutateAsync({
+        addonCode,
+        redirectPath: "/planes",
+      });
+      setLastCheckoutRef(res.reference);
+      if (res.checkoutUrl) {
+        toast.success("Redirigiendo al pago seguro...");
+        window.location.href = res.checkoutUrl;
+        return;
+      }
+      toast.info(
+        `Orden de recarga registrada (${res.reference}). El pago en línea se habilitará muy pronto en producción.`,
+      );
+      await refetchMySub();
+    } catch (err: any) {
+      toast.error(err?.message || "No fue posible iniciar la recarga");
+    } finally {
+      setSelectedAddon(null);
     }
   };
 
@@ -153,6 +185,20 @@ export default function Planes() {
               Revisar mi ficha <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </a>
           </div>
+          <div className="mt-4 pt-4 border-t border-white/10 grid gap-3 sm:grid-cols-3 text-xs text-zinc-300">
+            <div>
+              <strong className="text-primary block mb-0.5">1. Plan Vecy Semilla (Gratis)</strong>
+              Hasta 5 fichas activas, 8 ingestas IA/mes y alertas en el Grupo Oficial sin costo.
+            </div>
+            <div>
+              <strong className="text-primary block mb-0.5">2. Vigencia de 15 días en vitrina</strong>
+              Cada oferta o demanda se mantiene vigente 15 días y se renueva al republicarse.
+            </div>
+            <div>
+              <strong className="text-primary block mb-0.5">3. Planes pagos</strong>
+              Activan tu sitio web propio, Agente IA personalizable, Agenda Pro verificada y alertas privadas.
+            </div>
+          </div>
         </section>
 
         {user && mySub?.entitlements && (
@@ -205,7 +251,7 @@ export default function Planes() {
         {lastCheckoutRef && (
           <div className="mb-8 rounded-xl bg-amber-500/10 border border-amber-500/30 p-4 text-xs text-amber-200 flex items-center justify-between gap-4">
             <span>
-              Referencia generada: <strong className="font-mono">{lastCheckoutRef}</strong>. Cuando completes tu pago Wompi, tu plan se activará automáticamente.
+              Referencia generada: <strong className="font-mono">{lastCheckoutRef}</strong>. Cuando se confirme tu pago, tu plan o recarga se activará automáticamente.
             </span>
           </div>
         )}
@@ -255,7 +301,7 @@ export default function Planes() {
                         {displayPrice === 0
                           ? "Gratis para siempre"
                           : billingCycle === "annual"
-                            ? "COP / año · Facturación anual Wompi"
+                            ? "COP / año · 2 meses gratis"
                             : "COP / mes · IVA incluido según normativa"}
                       </div>
                     </div>
@@ -296,12 +342,17 @@ export default function Planes() {
                       ) : plan.monthlyPriceCop === 0 ? (
                         <>
                           <Zap className="w-4 h-4 text-primary" />
-                          Comenzar Gratis
+                          Empezar gratis
+                        </>
+                      ) : isFeatured ? (
+                        <>
+                          <Building2 className="w-4 h-4" />
+                          Elegir este plan
                         </>
                       ) : (
                         <>
                           <Building2 className="w-4 h-4" />
-                          Suscribirme con Wompi
+                          {currentPlanCode === "free" ? "Activar plan" : "Mejorar mi plan"}
                         </>
                       )}
                     </button>
@@ -310,6 +361,54 @@ export default function Planes() {
               );
             })}
           </div>
+        )}
+
+        <p className="mt-6 text-center text-xs text-zinc-400">
+          Métodos aceptados: <strong className="text-zinc-200">PSE · Tarjetas débito y crédito · Nequi</strong> · Pago seguro cifrado. Puedes cambiar o cancelar cuando quieras sin perder tus datos.
+        </p>
+
+        {addons.length > 0 && (
+          <section className="mt-14">
+            <div className="text-center max-w-2xl mx-auto mb-7">
+              <h2 className="text-2xl font-black uppercase tracking-tight text-white">
+                Paquetes de <span className="text-gradient-gold">recarga opcionales</span>
+              </h2>
+              <p className="text-xs sm:text-sm text-zinc-400 mt-2">
+                Si alcanzas el 100 % de tu cuota mensual, suma saldo al instante sin frenar tu operación.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+              {addons.map((addon) => {
+                const isAddonBusy = selectedAddon === addon.code && startAddonCheckoutMutation.isPending;
+                return (
+                  <div
+                    key={addon.code}
+                    className="rounded-2xl bg-zinc-950/90 border border-zinc-800 p-5 flex flex-col justify-between gap-4"
+                  >
+                    <div>
+                      <h3 className="text-base font-black text-white">{addon.name}</h3>
+                      <p className="text-xs text-zinc-400 mt-1.5 leading-relaxed">{addon.description}</p>
+                      <div className="mt-4 text-2xl font-black text-primary">
+                        {formatCop(addon.priceCop)}
+                        <span className="text-[11px] font-semibold text-zinc-400 ml-1.5">
+                          {addon.billingType === "recurring" ? "/ mes" : "pago único"}
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={isAddonBusy}
+                      onClick={() => handleSelectAddon(addon.code)}
+                      className="w-full py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white border border-zinc-700 text-xs font-black uppercase tracking-wider inline-flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      {isAddonBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                      Continuar al pago
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
         )}
       </main>
 

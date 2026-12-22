@@ -1,12 +1,15 @@
 import { TRPCError } from "@trpc/server";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, or, isNull, sql } from "drizzle-orm";
 import { getDb } from "../db";
 import {
   agencies,
+  planAddons,
+  planEntitlements,
   properties,
   requirements,
   subscriptionPlans,
   usageQuotas,
+  userAddonCredits,
   userSubscriptions,
   users,
 } from "../../drizzle/schema";
@@ -15,6 +18,60 @@ export const MAX_MONTHLY_PLAN_PRICE_COP = 200_000;
 
 export type PlanCode = "free" | "agente_pro" | "inmobiliaria_growth" | "elite_ia";
 export type LegalToolType = "ctl_study" | "identity_check" | "valuation";
+export type MatchAlertChannel = "group1" | "whatsapp_dm" | "email" | "priority_desk";
+export type AddonCreditType = "ai_messages" | "agenda_verifications" | "team_seats";
+
+export interface PlanAddonDefinition {
+  code: string;
+  name: string;
+  description: string;
+  priceCop: number;
+  billingType: "one_time" | "recurring";
+  creditType: AddonCreditType;
+  creditAmount: number;
+  eligiblePlanCodes: PlanCode[];
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export const DEFAULT_PLAN_ADDONS: PlanAddonDefinition[] = [
+  {
+    code: "addon_ai_messages_1000",
+    name: "+1.000 mensajes de Agente IA",
+    description: "Se suma de inmediato a tu saldo mensual vigente del Agente IA propio.",
+    priceCop: 24900,
+    billingType: "one_time",
+    creditType: "ai_messages",
+    creditAmount: 1000,
+    eligiblePlanCodes: ["agente_pro", "inmobiliaria_growth", "elite_ia"],
+    isActive: true,
+    sortOrder: 1,
+  },
+  {
+    code: "addon_agenda_verif_50",
+    name: "+50 verificaciones Vecy Agenda Pro",
+    description: "Saldo adicional para consultas de identidad y antecedentes en tus citas.",
+    priceCop: 29900,
+    billingType: "one_time",
+    creditType: "agenda_verifications",
+    creditAmount: 50,
+    eligiblePlanCodes: ["agente_pro", "inmobiliaria_growth", "elite_ia"],
+    isActive: true,
+    sortOrder: 2,
+  },
+  {
+    code: "addon_extra_seat_1",
+    name: "+1 asesor adicional (Growth / Élite)",
+    description: "Cupo recurrente adicional para un miembro activo de tu equipo.",
+    priceCop: 19900,
+    billingType: "recurring",
+    creditType: "team_seats",
+    creditAmount: 1,
+    eligiblePlanCodes: ["inmobiliaria_growth", "elite_ia"],
+    isActive: true,
+    sortOrder: 3,
+  },
+];
 
 export interface SubscriptionPlanDefinition {
   code: PlanCode;
@@ -25,16 +82,23 @@ export interface SubscriptionPlanDefinition {
   maxActiveProperties: number;
   maxActiveRequirements: number;
   maxUrlImportsPerMonth: number;
+  maxJaniaIngestsMonth: number;
   maxTeamSeats: number;
+  customWebsiteEnabled: boolean;
   customDomainEnabled: boolean;
   privateJaniaEnabled: boolean;
   emailCampaignsMonthlyQuota: number;
   maxEmailsPerMonth: number;
   maxAiMessagesMonth: number;
+  maxAiAvatarsMonth: number;
   whatsappCloudByoEnabled: boolean;
   maxCtlStudiesMonth: number;
   maxIdentityChecksMonth: number;
+  maxAgendaVerificationsMonth: number;
   maxValuationsMonth: number;
+  bolsaPromoterLimit: number;
+  bolsaOwnPropertiesLimit: number;
+  matchAlertChannels: MatchAlertChannel[];
   autoRepublishStore: boolean;
   features: string[];
   sortOrder: number;
@@ -46,29 +110,37 @@ export const DEFAULT_PLAN_CATALOG: SubscriptionPlanDefinition[] = [
     code: "free",
     name: "Vecy Semilla (Gratis)",
     description:
-      "Publica ofertas y requerimientos sin costo en VECY TIENDA y conecta con colegas en la red colaborativa 50/50.",
+      "Empieza gratis con vitrina de 15 días, 5 fichas activas, 8 ingestas IA al mes y alertas en el Grupo Oficial.",
     monthlyPriceCop: 0,
     annualPriceCop: 0,
     maxActiveProperties: 5,
-    maxActiveRequirements: 10,
-    maxUrlImportsPerMonth: 3,
+    maxActiveRequirements: 5,
+    maxUrlImportsPerMonth: 8,
+    maxJaniaIngestsMonth: 8,
     maxTeamSeats: 1,
+    customWebsiteEnabled: false,
     customDomainEnabled: false,
     privateJaniaEnabled: false,
     emailCampaignsMonthlyQuota: 0,
     maxEmailsPerMonth: 0,
     maxAiMessagesMonth: 0,
+    maxAiAvatarsMonth: 0,
     whatsappCloudByoEnabled: false,
     maxCtlStudiesMonth: 0,
-    maxIdentityChecksMonth: 3,
+    maxIdentityChecksMonth: 0,
+    maxAgendaVerificationsMonth: 0,
     maxValuationsMonth: 5,
+    bolsaPromoterLimit: 5,
+    bolsaOwnPropertiesLimit: 0,
+    matchAlertChannels: ["group1"],
     autoRepublishStore: true,
     features: [
-      "Hasta 5 inmuebles activos",
-      "Hasta 10 requerimientos en Tienda de Demandas",
-      "3 importaciones inteligentes por URL/mes",
-      "Republicación automática en VECY TIENDA",
-      "Matches automáticos >= 85%",
+      "1 asesor incluido",
+      "5 fichas activas (vitrina 15 días)",
+      "8 ingestas IA con JanIA / mes",
+      "Bolsa Colaborativa: promotor en hasta 5 inmuebles",
+      "Alertas MATCH en el Grupo Oficial",
+      "Agenda básica de solicitudes",
     ],
     sortOrder: 1,
     isActive: true,
@@ -77,30 +149,41 @@ export const DEFAULT_PLAN_CATALOG: SubscriptionPlanDefinition[] = [
     code: "agente_pro",
     name: "Vecy Agente Pro",
     description:
-      "Vitrina marca blanca en <tu-marca>.vecygroup.com, CRM inmobiliario e importador inteligente ampliado.",
+      "Tu sitio web propio, Agente IA personalizable, Vecy Agenda Pro con verificación y alertas por WhatsApp privado y correo.",
     monthlyPriceCop: 69900,
     annualPriceCop: 699000,
     maxActiveProperties: 40,
-    maxActiveRequirements: 50,
-    maxUrlImportsPerMonth: 30,
+    maxActiveRequirements: 40,
+    maxUrlImportsPerMonth: 50,
+    maxJaniaIngestsMonth: 50,
     maxTeamSeats: 1,
-    customDomainEnabled: true,
-    privateJaniaEnabled: false,
+    customWebsiteEnabled: true,
+    customDomainEnabled: false,
+    privateJaniaEnabled: true,
     emailCampaignsMonthlyQuota: 100,
     maxEmailsPerMonth: 100,
-    maxAiMessagesMonth: 0,
+    maxAiMessagesMonth: 500,
+    maxAiAvatarsMonth: 2,
     whatsappCloudByoEnabled: false,
     maxCtlStudiesMonth: 5,
     maxIdentityChecksMonth: 25,
+    maxAgendaVerificationsMonth: 25,
     maxValuationsMonth: 30,
+    bolsaPromoterLimit: 20,
+    bolsaOwnPropertiesLimit: 10,
+    matchAlertChannels: ["group1", "whatsapp_dm", "email"],
     autoRepublishStore: true,
     features: [
-      "Hasta 40 inmuebles activos y 50 requerimientos",
-      "Portal web marca blanca en <slug>.vecygroup.com",
-      "30 importaciones por URL/mes (Wasi, Habi, Fincaraíz, Metrocuadrado, Ciencuadras)",
-      "Republicación automática bidireccional en VECY TIENDA",
-      "Hasta 100 correos CRM/mes con seguimiento de leads",
-      "5 Estudios de Títulos SNR/CTL + 25 verificaciones de identidad/mes",
+      "1 asesor incluido",
+      "40 fichas activas simultáneas",
+      "50 ingestas IA con JanIA / mes",
+      "Sitio web propio personalizado (vecygroup.com/@marca)",
+      "500 mensajes de Agente IA propio / mes",
+      "2 avatares IA / mes (PNG propio ilimitado)",
+      "25 verificaciones Vecy Agenda Pro / mes",
+      "Bolsa: promotor (20) + 10 inmuebles propios",
+      "Alertas en Grupo Oficial, WhatsApp privado y correo",
+      "100 correos CRM/mes + 5 estudios CTL",
     ],
     sortOrder: 2,
     isActive: true,
@@ -109,30 +192,41 @@ export const DEFAULT_PLAN_CATALOG: SubscriptionPlanDefinition[] = [
     code: "inmobiliaria_growth",
     name: "Vecy Inmobiliaria Growth",
     description:
-      "Inventario ilimitado para tu equipo, dominio personalizado, CRM avanzado y Agente JanIA privado.",
+      "Para equipos en crecimiento: hasta 5 asesores, dominio propio, 150 fichas, Agente IA ampliado y Bolsa Colaborativa.",
     monthlyPriceCop: 129900,
     annualPriceCop: 1299000,
-    maxActiveProperties: -1,
-    maxActiveRequirements: -1,
+    maxActiveProperties: 150,
+    maxActiveRequirements: 150,
     maxUrlImportsPerMonth: 150,
+    maxJaniaIngestsMonth: 150,
     maxTeamSeats: 5,
+    customWebsiteEnabled: true,
     customDomainEnabled: true,
     privateJaniaEnabled: true,
     emailCampaignsMonthlyQuota: 500,
     maxEmailsPerMonth: 500,
-    maxAiMessagesMonth: 1000,
+    maxAiMessagesMonth: 1500,
+    maxAiAvatarsMonth: 5,
     whatsappCloudByoEnabled: false,
     maxCtlStudiesMonth: 25,
-    maxIdentityChecksMonth: 100,
+    maxIdentityChecksMonth: 60,
+    maxAgendaVerificationsMonth: 60,
     maxValuationsMonth: 120,
+    bolsaPromoterLimit: 50,
+    bolsaOwnPropertiesLimit: 35,
+    matchAlertChannels: ["group1", "whatsapp_dm", "email"],
     autoRepublishStore: true,
     features: [
-      "Inmuebles y requerimientos ilimitados",
-      "Subdominio vecygroup.com o dominio propio",
-      "Hasta 5 asesores con RBAC multi-tenant",
-      "150 importaciones por URL/mes",
-      "Agente JanIA privado RAG en tu portal (1.000 mensajes IA/mes)",
-      "Hasta 500 correos CRM/mes + 25 Estudios CTL SNR/mes",
+      "Hasta 5 asesores incluidos",
+      "150 fichas activas simultáneas",
+      "150 ingestas IA con JanIA / mes",
+      "Sitio corporativo + dominio propio (CNAME)",
+      "1.500 mensajes de Agente IA propio / mes",
+      "5 avatares IA / mes (PNG propio ilimitado)",
+      "60 verificaciones Vecy Agenda Pro / mes",
+      "Bolsa: promotor (50) + 35 inmuebles propios",
+      "Alertas en Grupo Oficial, WhatsApp privado y correo (equipo)",
+      "500 correos CRM/mes + 25 estudios CTL",
     ],
     sortOrder: 3,
     isActive: true,
@@ -141,29 +235,41 @@ export const DEFAULT_PLAN_CATALOG: SubscriptionPlanDefinition[] = [
     code: "elite_ia",
     name: "Vecy Élite IA",
     description:
-      "Máxima escala con importación por URL ilimitada, 15 asesores, JanIA privada 24/7 y campañas masivas IA.",
+      "Marca blanca total con 10 asesores, dominio propio, 350 fichas, máxima cuota de IA y prioridad en Mesa de Coincidencias.",
     monthlyPriceCop: 189900,
     annualPriceCop: 1899000,
-    maxActiveProperties: -1,
-    maxActiveRequirements: -1,
-    maxUrlImportsPerMonth: -1,
-    maxTeamSeats: 15,
+    maxActiveProperties: 350,
+    maxActiveRequirements: 350,
+    maxUrlImportsPerMonth: 250,
+    maxJaniaIngestsMonth: 250,
+    maxTeamSeats: 10,
+    customWebsiteEnabled: true,
     customDomainEnabled: true,
     privateJaniaEnabled: true,
     emailCampaignsMonthlyQuota: 1500,
     maxEmailsPerMonth: 1500,
-    maxAiMessagesMonth: 5000,
+    maxAiMessagesMonth: 2500,
+    maxAiAvatarsMonth: 10,
     whatsappCloudByoEnabled: true,
     maxCtlStudiesMonth: 100,
-    maxIdentityChecksMonth: 300,
+    maxIdentityChecksMonth: 100,
+    maxAgendaVerificationsMonth: 100,
     maxValuationsMonth: 500,
+    bolsaPromoterLimit: 100,
+    bolsaOwnPropertiesLimit: 100,
+    matchAlertChannels: ["group1", "whatsapp_dm", "email", "priority_desk"],
     autoRepublishStore: true,
     features: [
-      "Todo ilimitado: inmuebles, requerimientos e importaciones por URL",
-      "Hasta 15 asientos de equipo con roles owner/admin/agent",
-      "Agente JanIA privada RAG (5.000 mensajes/mes) + WhatsApp Cloud API propio (BYO-Number)",
-      "Hasta 1.500 correos CRM automatizados con IA al mes",
-      "100 Estudios CTL SNR + 300 verificaciones identidad + 500 avalúos ACM/mes",
+      "Hasta 10 asesores incluidos",
+      "350 fichas activas simultáneas",
+      "250 ingestas IA con JanIA / mes",
+      "Marca blanca completa + dominio propio (CNAME)",
+      "2.500 mensajes de Agente IA propio / mes",
+      "10 avatares IA / mes (PNG propio ilimitado)",
+      "100 verificaciones Vecy Agenda Pro / mes",
+      "Bolsa: promotor (100) + 100 inmuebles propios",
+      "Alertas multicanal + prioridad en Mesa",
+      "1.500 correos CRM/mes + 100 estudios CTL + WhatsApp Cloud propio",
     ],
     sortOrder: 4,
     isActive: true,
@@ -188,10 +294,71 @@ function normalizeFeaturesJson(raw: unknown, fallback: string[]): string[] {
   return fallback;
 }
 
+function normalizeAlertChannels(raw: unknown, fallback: MatchAlertChannel[]): MatchAlertChannel[] {
+  if (Array.isArray(raw)) {
+    const valid = raw
+      .map((item) => String(item))
+      .filter((c): c is MatchAlertChannel =>
+        c === "group1" || c === "whatsapp_dm" || c === "email" || c === "priority_desk",
+      );
+    if (valid.length > 0) return valid;
+  }
+  return fallback;
+}
+
 export async function listSubscriptionPlans(): Promise<SubscriptionPlanDefinition[]> {
   try {
     const db = await getDb();
     if (!db) return DEFAULT_PLAN_CATALOG;
+
+    try {
+      const entRows = await db
+        .select()
+        .from(planEntitlements)
+        .where(eq(planEntitlements.isActive, true))
+        .orderBy(planEntitlements.sortOrder);
+
+      if (entRows && entRows.length > 0) {
+        return entRows.map((row) => {
+          const code = (row.planCode as PlanCode) || "free";
+          const fallback = DEFAULT_PLAN_CATALOG.find((p) => p.code === code) ?? DEFAULT_PLAN_CATALOG[0];
+          return {
+            code,
+            name: row.name,
+            description: row.description ?? fallback.description,
+            monthlyPriceCop: Math.min(row.monthlyPriceCop, MAX_MONTHLY_PLAN_PRICE_COP),
+            annualPriceCop: row.annualPriceCop,
+            maxActiveProperties: row.maxActiveListings,
+            maxActiveRequirements: row.maxActiveListings,
+            maxUrlImportsPerMonth: row.maxJaniaIngestsMonth,
+            maxJaniaIngestsMonth: row.maxJaniaIngestsMonth,
+            maxTeamSeats: row.maxTeamSeats,
+            customWebsiteEnabled: row.customWebsiteEnabled,
+            customDomainEnabled: row.customDomainEnabled,
+            privateJaniaEnabled: row.maxAiAgentMessagesMonth > 0,
+            emailCampaignsMonthlyQuota: row.maxEmailsMonth,
+            maxEmailsPerMonth: row.maxEmailsMonth,
+            maxAiMessagesMonth: row.maxAiAgentMessagesMonth,
+            maxAiAvatarsMonth: row.maxAiAvatarsMonth,
+            whatsappCloudByoEnabled: row.whatsappCloudByoEnabled,
+            maxCtlStudiesMonth: row.maxCtlStudiesMonth,
+            maxIdentityChecksMonth: row.maxAgendaVerificationsMonth,
+            maxAgendaVerificationsMonth: row.maxAgendaVerificationsMonth,
+            maxValuationsMonth: row.maxValuationsMonth,
+            bolsaPromoterLimit: row.bolsaPromoterLimit,
+            bolsaOwnPropertiesLimit: row.bolsaOwnPropertiesLimit,
+            matchAlertChannels: normalizeAlertChannels(row.matchAlertChannels, fallback.matchAlertChannels),
+            autoRepublishStore: true,
+            features: normalizeFeaturesJson(row.featuresJson, fallback.features),
+            sortOrder: row.sortOrder,
+            isActive: row.isActive,
+          };
+        });
+      }
+    } catch {
+      // Fallback limpio si la migración 0022 aún no se ha aplicado en un entorno de prueba
+    }
+
     const rows = await db
       .select()
       .from(subscriptionPlans)
@@ -211,18 +378,18 @@ export async function listSubscriptionPlans(): Promise<SubscriptionPlanDefinitio
         description: row.description ?? fallback.description,
         monthlyPriceCop: Math.min(row.monthlyPriceCop, MAX_MONTHLY_PLAN_PRICE_COP),
         annualPriceCop: row.annualPriceCop,
-        maxActiveProperties: row.maxActiveProperties,
-        maxActiveRequirements: row.maxActiveRequirements,
-        maxUrlImportsPerMonth: row.maxUrlImportsPerMonth,
+        maxActiveProperties: row.maxActiveProperties > 0 ? row.maxActiveProperties : fallback.maxActiveProperties,
+        maxActiveRequirements: row.maxActiveRequirements > 0 ? row.maxActiveRequirements : fallback.maxActiveRequirements,
+        maxUrlImportsPerMonth: row.maxUrlImportsPerMonth > 0 ? row.maxUrlImportsPerMonth : fallback.maxUrlImportsPerMonth,
+        maxJaniaIngestsMonth: row.maxUrlImportsPerMonth > 0 ? row.maxUrlImportsPerMonth : fallback.maxJaniaIngestsMonth,
         maxTeamSeats: row.maxTeamSeats,
-        customDomainEnabled: row.customDomainEnabled,
-        privateJaniaEnabled: row.privateJaniaEnabled,
+        customWebsiteEnabled: fallback.customWebsiteEnabled,
+        customDomainEnabled: fallback.customDomainEnabled,
+        privateJaniaEnabled: fallback.privateJaniaEnabled,
         emailCampaignsMonthlyQuota: row.emailCampaignsMonthlyQuota,
         maxEmailsPerMonth: row.emailCampaignsMonthlyQuota,
-        maxAiMessagesMonth:
-          typeof (row as any).maxAiMessagesMonth === "number"
-            ? (row as any).maxAiMessagesMonth
-            : fallback.maxAiMessagesMonth,
+        maxAiMessagesMonth: fallback.maxAiMessagesMonth,
+        maxAiAvatarsMonth: fallback.maxAiAvatarsMonth,
         whatsappCloudByoEnabled:
           typeof (row as any).whatsappCloudByoEnabled === "boolean"
             ? (row as any).whatsappCloudByoEnabled
@@ -231,14 +398,15 @@ export async function listSubscriptionPlans(): Promise<SubscriptionPlanDefinitio
           typeof (row as any).maxCtlStudiesMonth === "number"
             ? (row as any).maxCtlStudiesMonth
             : fallback.maxCtlStudiesMonth,
-        maxIdentityChecksMonth:
-          typeof (row as any).maxIdentityChecksMonth === "number"
-            ? (row as any).maxIdentityChecksMonth
-            : fallback.maxIdentityChecksMonth,
+        maxIdentityChecksMonth: fallback.maxIdentityChecksMonth,
+        maxAgendaVerificationsMonth: fallback.maxAgendaVerificationsMonth,
         maxValuationsMonth:
           typeof (row as any).maxValuationsMonth === "number"
             ? (row as any).maxValuationsMonth
             : fallback.maxValuationsMonth,
+        bolsaPromoterLimit: fallback.bolsaPromoterLimit,
+        bolsaOwnPropertiesLimit: fallback.bolsaOwnPropertiesLimit,
+        matchAlertChannels: fallback.matchAlertChannels,
         autoRepublishStore: row.autoRepublishStore,
         features: normalizeFeaturesJson(row.featuresJson, fallback.features),
         sortOrder: row.sortOrder,
@@ -248,6 +416,65 @@ export async function listSubscriptionPlans(): Promise<SubscriptionPlanDefinitio
   } catch {
     return DEFAULT_PLAN_CATALOG;
   }
+}
+
+export async function listPlanAddons(): Promise<PlanAddonDefinition[]> {
+  try {
+    const db = await getDb();
+    if (!db) return DEFAULT_PLAN_ADDONS;
+    const rows = await db
+      .select()
+      .from(planAddons)
+      .where(eq(planAddons.isActive, true))
+      .orderBy(planAddons.sortOrder);
+    if (!rows || rows.length === 0) return DEFAULT_PLAN_ADDONS;
+    return rows.map((row) => ({
+      code: row.code,
+      name: row.name,
+      description: row.description ?? "",
+      priceCop: row.priceCop,
+      billingType: row.billingType === "recurring" ? "recurring" : "one_time",
+      creditType: row.creditType as AddonCreditType,
+      creditAmount: row.creditAmount,
+      eligiblePlanCodes: Array.isArray(row.eligiblePlanCodes)
+        ? (row.eligiblePlanCodes.map(String) as PlanCode[])
+        : [],
+      isActive: row.isActive,
+      sortOrder: row.sortOrder,
+    }));
+  } catch {
+    return DEFAULT_PLAN_ADDONS;
+  }
+}
+
+export async function getAddonByCode(code: string): Promise<PlanAddonDefinition | null> {
+  const addons = await listPlanAddons();
+  return addons.find((a) => a.code === code) ?? null;
+}
+
+export async function grantUserAddonCredit(params: {
+  userId: number;
+  addonCode: string;
+  paymentReference: string;
+}): Promise<boolean> {
+  const addon = await getAddonByCode(params.addonCode);
+  if (!addon) return false;
+  const db = await getDb();
+  if (!db) return false;
+  const periodKey = addon.billingType === "recurring" ? null : getPeriodKey();
+  await db
+    .insert(userAddonCredits)
+    .values({
+      userId: params.userId,
+      addonCode: addon.code,
+      creditType: addon.creditType,
+      creditAmount: addon.creditAmount,
+      periodKey,
+      paymentReference: params.paymentReference,
+      status: "active",
+    })
+    .onConflictDoNothing({ target: userAddonCredits.paymentReference });
+  return true;
 }
 
 export async function getPlanByCode(code: string): Promise<SubscriptionPlanDefinition> {
@@ -261,15 +488,30 @@ export interface UserEntitlementsSnapshot {
   plan: SubscriptionPlanDefinition;
   subscriptionStatus: string;
   periodKey: string;
+  addonCredits: {
+    aiMessages: number;
+    agendaVerifications: number;
+    teamSeats: number;
+  };
+  effectiveLimits: {
+    maxAiMessagesMonth: number;
+    maxAgendaVerificationsMonth: number;
+    maxTeamSeats: number;
+    maxJaniaIngestsMonth: number;
+    maxAiAvatarsMonth: number;
+  };
   usage: {
     activeProperties: number;
     activeRequirements: number;
     urlImportsUsed: number;
+    janiaIngestsUsed: number;
     emailCampaignsUsed: number;
     privateJaniaMessagesUsed: number;
     aiMessagesUsed: number;
+    aiAvatarsUsed: number;
     ctlStudiesUsed: number;
     identityChecksUsed: number;
+    agendaVerificationsUsed: number;
     valuationsUsed: number;
   };
   defaultAgencyId: number | null;
@@ -291,15 +533,26 @@ export async function getUserEffectiveEntitlements(
       plan: fallbackPlan,
       subscriptionStatus: "active",
       periodKey,
+      addonCredits: { aiMessages: 0, agendaVerifications: 0, teamSeats: 0 },
+      effectiveLimits: {
+        maxAiMessagesMonth: fallbackPlan.maxAiMessagesMonth,
+        maxAgendaVerificationsMonth: fallbackPlan.maxAgendaVerificationsMonth,
+        maxTeamSeats: fallbackPlan.maxTeamSeats,
+        maxJaniaIngestsMonth: fallbackPlan.maxJaniaIngestsMonth,
+        maxAiAvatarsMonth: fallbackPlan.maxAiAvatarsMonth,
+      },
       usage: {
         activeProperties: 0,
         activeRequirements: 0,
         urlImportsUsed: 0,
+        janiaIngestsUsed: 0,
         emailCampaignsUsed: 0,
         privateJaniaMessagesUsed: 0,
         aiMessagesUsed: 0,
+        aiAvatarsUsed: 0,
         ctlStudiesUsed: 0,
         identityChecksUsed: 0,
+        agendaVerificationsUsed: 0,
         valuationsUsed: 0,
       },
       defaultAgencyId: null,
@@ -323,19 +576,25 @@ export async function getUserEffectiveEntitlements(
   const [activeSub] = await db
     .select()
     .from(userSubscriptions)
-    .where(and(eq(userSubscriptions.userId, userId), eq(userSubscriptions.status, "active")))
+    .where(and(eq(userSubscriptions.userId, userId), or(eq(userSubscriptions.status, "active"), eq(userSubscriptions.status, "past_due"))))
     .orderBy(desc(userSubscriptions.id))
     .limit(1);
 
   const now = new Date();
+  const subInGrace =
+    activeSub?.status === "past_due" &&
+    activeSub.gracePeriodEndsAt &&
+    new Date(activeSub.gracePeriodEndsAt).getTime() >= now.getTime();
   const subIsValid =
-    activeSub &&
-    (!activeSub.currentPeriodEnd || new Date(activeSub.currentPeriodEnd).getTime() >= now.getTime());
+    Boolean(activeSub) &&
+    ((activeSub!.status === "active" &&
+      (!activeSub!.currentPeriodEnd || new Date(activeSub!.currentPeriodEnd).getTime() >= now.getTime())) ||
+      Boolean(subInGrace));
 
   const resolvedPlanCode = effectiveIsAdmin
     ? "elite_ia"
     : subIsValid
-      ? activeSub.planCode
+      ? activeSub!.planCode
       : userRow?.planCode || "free";
 
   const plan = await getPlanByCode(resolvedPlanCode);
@@ -356,6 +615,30 @@ export async function getUserEffectiveEntitlements(
     .where(and(eq(usageQuotas.userId, userId), eq(usageQuotas.periodKey, periodKey)))
     .limit(1);
 
+  const addonCredits = { aiMessages: 0, agendaVerifications: 0, teamSeats: 0 };
+  try {
+    const creditRows = await db
+      .select({
+        creditType: userAddonCredits.creditType,
+        creditAmount: userAddonCredits.creditAmount,
+      })
+      .from(userAddonCredits)
+      .where(
+        and(
+          eq(userAddonCredits.userId, userId),
+          eq(userAddonCredits.status, "active"),
+          or(eq(userAddonCredits.periodKey, periodKey), isNull(userAddonCredits.periodKey)),
+        ),
+      );
+    for (const c of creditRows) {
+      if (c.creditType === "ai_messages") addonCredits.aiMessages += Number(c.creditAmount || 0);
+      else if (c.creditType === "agenda_verifications") addonCredits.agendaVerifications += Number(c.creditAmount || 0);
+      else if (c.creditType === "team_seats") addonCredits.teamSeats += Number(c.creditAmount || 0);
+    }
+  } catch {
+    // Tolerante antes de aplicar migración 0022
+  }
+
   let defaultAgencyId = userRow?.defaultAgencyId ?? null;
   if (!defaultAgencyId) {
     const [ownedAgency] = await db
@@ -366,24 +649,44 @@ export async function getUserEffectiveEntitlements(
     defaultAgencyId = ownedAgency?.id ?? null;
   }
 
+  const janiaIngestsUsed = Math.max(
+    (quotaRow as any)?.janiaIngestsUsed ?? 0,
+    quotaRow?.urlImportsUsed ?? 0,
+  );
+  const agendaVerificationsUsed = Math.max(
+    (quotaRow as any)?.agendaVerificationsUsed ?? 0,
+    quotaRow?.identityChecksUsed ?? 0,
+  );
+
   return {
     userId,
     isAdmin: effectiveIsAdmin,
     plan,
     subscriptionStatus: effectiveIsAdmin ? "active" : userRow?.subscriptionStatus || "active",
     periodKey,
+    addonCredits,
+    effectiveLimits: {
+      maxAiMessagesMonth: plan.maxAiMessagesMonth + addonCredits.aiMessages,
+      maxAgendaVerificationsMonth: plan.maxAgendaVerificationsMonth + addonCredits.agendaVerifications,
+      maxTeamSeats: plan.maxTeamSeats + addonCredits.teamSeats,
+      maxJaniaIngestsMonth: plan.maxJaniaIngestsMonth,
+      maxAiAvatarsMonth: plan.maxAiAvatarsMonth,
+    },
     usage: {
       activeProperties: propCountRow?.count ?? 0,
       activeRequirements: reqCountRow?.count ?? 0,
       urlImportsUsed: quotaRow?.urlImportsUsed ?? 0,
+      janiaIngestsUsed,
       emailCampaignsUsed: quotaRow?.emailCampaignsUsed ?? 0,
       privateJaniaMessagesUsed: quotaRow?.privateJaniaMessagesUsed ?? 0,
       aiMessagesUsed: Math.max(
         quotaRow?.aiMessagesUsed ?? 0,
         quotaRow?.privateJaniaMessagesUsed ?? 0,
       ),
+      aiAvatarsUsed: (quotaRow as any)?.aiAvatarsUsed ?? 0,
       ctlStudiesUsed: quotaRow?.ctlStudiesUsed ?? 0,
       identityChecksUsed: quotaRow?.identityChecksUsed ?? 0,
+      agendaVerificationsUsed,
       valuationsUsed: quotaRow?.valuationsUsed ?? 0,
     },
     defaultAgencyId,
@@ -678,15 +981,124 @@ export async function getAiAndLegalQuotasSummary(userId: number, role?: string) 
   };
 }
 
+export function checkQuotaLimit(params: {
+  isAdmin: boolean;
+  label: string;
+  limit: number;
+  used: number;
+  requestedCount?: number;
+  upgradeHint?: string;
+}): { allowed: boolean; remaining: number; reason?: string } {
+  const requested = Math.max(1, params.requestedCount ?? 1);
+  if (params.isAdmin) {
+    return { allowed: true, remaining: Number.POSITIVE_INFINITY };
+  }
+  if (params.limit <= 0) {
+    return {
+      allowed: false,
+      remaining: 0,
+      reason: `Tu plan actual no incluye ${params.label}. ${params.upgradeHint || "Mejora tu plan en /planes."}`,
+    };
+  }
+  const remaining = Math.max(0, params.limit - Math.max(0, params.used));
+  if (remaining < requested) {
+    return {
+      allowed: false,
+      remaining,
+      reason: `Alcanzaste el 100 % de tu cuota mensual de ${params.label} (${params.used}/${params.limit}). ${params.upgradeHint || "Adquiere una recarga o mejora tu plan en /planes."}`,
+    };
+  }
+  return { allowed: true, remaining };
+}
+
+export async function assertCanUseJaniaIngest(
+  userId: number,
+  role?: string,
+  requestedCount: number = 1,
+): Promise<UserEntitlementsSnapshot> {
+  const ent = await getUserEffectiveEntitlements(userId, role);
+  const check = checkQuotaLimit({
+    isAdmin: ent.isAdmin,
+    label: "ingestas IA con JanIA",
+    limit: ent.effectiveLimits.maxJaniaIngestsMonth,
+    used: ent.usage.janiaIngestsUsed,
+    requestedCount,
+    upgradeHint: "Mejora tu plan en /planes para ampliar tus ingestas mensuales.",
+  });
+  if (!check.allowed) {
+    throw new TRPCError({ code: "FORBIDDEN", message: check.reason || "Cuota de ingestas IA agotada." });
+  }
+  return ent;
+}
+
+export async function assertCanGenerateAiAvatar(
+  userId: number,
+  role?: string,
+): Promise<UserEntitlementsSnapshot> {
+  const ent = await getUserEffectiveEntitlements(userId, role);
+  const check = checkQuotaLimit({
+    isAdmin: ent.isAdmin,
+    label: "avatares generados con IA",
+    limit: ent.effectiveLimits.maxAiAvatarsMonth,
+    used: ent.usage.aiAvatarsUsed,
+    upgradeHint: "Puedes subir tu imagen PNG propia sin costo o mejorar tu plan en /planes.",
+  });
+  if (!check.allowed) {
+    throw new TRPCError({ code: "FORBIDDEN", message: check.reason || "Cuota de avatares IA agotada." });
+  }
+  return ent;
+}
+
+export async function assertCanRunAgendaVerification(
+  userId: number,
+  role?: string,
+): Promise<UserEntitlementsSnapshot> {
+  const ent = await getUserEffectiveEntitlements(userId, role);
+  const check = checkQuotaLimit({
+    isAdmin: ent.isAdmin,
+    label: "verificaciones Vecy Agenda Pro",
+    limit: ent.effectiveLimits.maxAgendaVerificationsMonth,
+    used: ent.usage.agendaVerificationsUsed,
+    upgradeHint: "Recarga +50 verificaciones por $29.900 o mejora tu plan en /planes.",
+  });
+  if (!check.allowed) {
+    throw new TRPCError({ code: "FORBIDDEN", message: check.reason || "Cuota de verificaciones agotada." });
+  }
+  return ent;
+}
+
+export async function assertCanUseAiAgentMessage(
+  userId: number,
+  role?: string,
+  requestedCount: number = 1,
+): Promise<UserEntitlementsSnapshot> {
+  const ent = await getUserEffectiveEntitlements(userId, role);
+  const check = checkQuotaLimit({
+    isAdmin: ent.isAdmin,
+    label: "mensajes de Agente IA propio",
+    limit: ent.effectiveLimits.maxAiMessagesMonth,
+    used: ent.usage.aiMessagesUsed,
+    requestedCount,
+    upgradeHint: "Recarga +1.000 mensajes por $24.900 o mejora tu plan en /planes.",
+  });
+  if (!check.allowed) {
+    throw new TRPCError({ code: "FORBIDDEN", message: check.reason || "Cuota de mensajes IA agotada." });
+  }
+  return ent;
+}
+
 export async function incrementUsageQuota(
   userId: number,
   field:
     | "urlImportsUsed"
+    | "janiaIngestsUsed"
     | "emailCampaignsUsed"
     | "privateJaniaMessagesUsed"
     | "aiMessagesUsed"
+    | "aiAvatarsUsed"
     | "ctlStudiesUsed"
     | "identityChecksUsed"
+    | "agendaVerificationsUsed"
     | "valuationsUsed",
   amount: number = 1,
 ): Promise<void> {
@@ -694,6 +1106,8 @@ export async function incrementUsageQuota(
   if (!db) return;
   const periodKey = getPeriodKey();
   const isAiField = field === "privateJaniaMessagesUsed" || field === "aiMessagesUsed";
+  const isIngestField = field === "urlImportsUsed" || field === "janiaIngestsUsed";
+  const isVerificationField = field === "identityChecksUsed" || field === "agendaVerificationsUsed";
 
   const existing = await db
     .select()
@@ -705,12 +1119,15 @@ export async function incrementUsageQuota(
     await db.insert(usageQuotas).values({
       userId,
       periodKey,
-      urlImportsUsed: field === "urlImportsUsed" ? amount : 0,
+      urlImportsUsed: isIngestField ? amount : 0,
+      janiaIngestsUsed: isIngestField ? amount : 0,
       emailCampaignsUsed: field === "emailCampaignsUsed" ? amount : 0,
       privateJaniaMessagesUsed: isAiField ? amount : 0,
       aiMessagesUsed: isAiField ? amount : 0,
+      aiAvatarsUsed: field === "aiAvatarsUsed" ? amount : 0,
       ctlStudiesUsed: field === "ctlStudiesUsed" ? amount : 0,
-      identityChecksUsed: field === "identityChecksUsed" ? amount : 0,
+      identityChecksUsed: isVerificationField ? amount : 0,
+      agendaVerificationsUsed: isVerificationField ? amount : 0,
       valuationsUsed: field === "valuationsUsed" ? amount : 0,
     });
     return;
@@ -723,23 +1140,33 @@ export async function incrementUsageQuota(
   const nextPrivateJaniaCount = isAiField
     ? Math.max(current.aiMessagesUsed, current.privateJaniaMessagesUsed) + amount
     : current.privateJaniaMessagesUsed;
+  const nextIngests = isIngestField
+    ? Math.max((current as any).janiaIngestsUsed ?? 0, current.urlImportsUsed) + amount
+    : Math.max((current as any).janiaIngestsUsed ?? 0, current.urlImportsUsed);
+  const nextVerifications = isVerificationField
+    ? Math.max((current as any).agendaVerificationsUsed ?? 0, current.identityChecksUsed) + amount
+    : Math.max((current as any).agendaVerificationsUsed ?? 0, current.identityChecksUsed);
 
   await db
     .update(usageQuotas)
     .set({
-      urlImportsUsed:
-        field === "urlImportsUsed" ? current.urlImportsUsed + amount : current.urlImportsUsed,
+      urlImportsUsed: isIngestField ? current.urlImportsUsed + amount : current.urlImportsUsed,
+      janiaIngestsUsed: nextIngests,
       emailCampaignsUsed:
         field === "emailCampaignsUsed" ? current.emailCampaignsUsed + amount : current.emailCampaignsUsed,
       privateJaniaMessagesUsed: nextPrivateJaniaCount,
       aiMessagesUsed: nextAiCount,
+      aiAvatarsUsed:
+        field === "aiAvatarsUsed" ? ((current as any).aiAvatarsUsed ?? 0) + amount : ((current as any).aiAvatarsUsed ?? 0),
       ctlStudiesUsed:
         field === "ctlStudiesUsed" ? current.ctlStudiesUsed + amount : current.ctlStudiesUsed,
-      identityChecksUsed:
-        field === "identityChecksUsed" ? current.identityChecksUsed + amount : current.identityChecksUsed,
+      identityChecksUsed: isVerificationField ? current.identityChecksUsed + amount : current.identityChecksUsed,
+      agendaVerificationsUsed: nextVerifications,
       valuationsUsed:
         field === "valuationsUsed" ? current.valuationsUsed + amount : current.valuationsUsed,
       updatedAt: new Date(),
     })
     .where(eq(usageQuotas.id, current.id));
 }
+
+export const incrementUsageCounter = incrementUsageQuota;
