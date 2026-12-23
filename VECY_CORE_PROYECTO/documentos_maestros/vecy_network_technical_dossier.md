@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 23 de diciembre de 2026 — Fase 4 (Parte A): Wompi retorno instantáneo y diagnóstico seguro (`v35.06.0`)
+
+- `server/_core/wompiBillingService.ts`, `server/routers/billing.ts`, `client/src/pages/Planes.tsx`, `server/__tests__/phase4WompiReturnAndCertificationV35_06.test.ts`: `getWompiGatewayConfigStatus()`, `applyVerifiedWompiTransactionStatus()`, `verifyWompiTransactionAndReconcile()`, `billing.verifyReturnPayment`, `billing.gatewayHealth`, historial reciente de pagos y `WOMPI_UI_REFS=0`.
+
 ### 22 de diciembre de 2026 — Fix sombra de ruta `/:handle` en `App.tsx` (`v35.05.0`)
 
 - `client/src/App.tsx`, `server/__tests__/phase2BrandingAiAgentAndAgendaLey1581V35_03.test.ts`: mueve `<Route path={"/:handle"}>` al final de `<Switch>` (después de `/404`) y verifica orden estricto sobre `/agenda`, `/agendar`, `/bolsa`, `/planes`, `/historia`, `/jania`, `/red-colaboracion`, `/terminos-y-condiciones` y `/politica-privacidad`.

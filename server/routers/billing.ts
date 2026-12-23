@@ -1,7 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
-import { protectedProcedure, publicProcedure, router } from "../_core/trpc";
+import { adminProcedure, protectedProcedure, publicProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
 import {
   agencies,
@@ -20,6 +20,8 @@ import {
 import {
   createAddonCheckoutSession,
   createWompiCheckoutSession,
+  getWompiGatewayConfigStatus,
+  verifyWompiTransactionAndReconcile,
 } from "../_core/wompiBillingService";
 
 function normalizeSlug(raw: string): string {
@@ -177,6 +179,25 @@ export const billingRouter = router({
       .where(eq(paymentTransactions.userId, ctx.user.id))
       .orderBy(desc(paymentTransactions.id))
       .limit(25);
+  }),
+
+  verifyReturnPayment: protectedProcedure
+    .input(
+      z.object({
+        reference: z.string().max(120).optional(),
+        transactionId: z.string().max(160).optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      return await verifyWompiTransactionAndReconcile({
+        userId: ctx.user.id,
+        reference: input.reference ?? null,
+        transactionId: input.transactionId ?? null,
+      });
+    }),
+
+  gatewayHealth: adminProcedure.query(() => {
+    return getWompiGatewayConfigStatus();
   }),
 
   upsertMyAgency: protectedProcedure

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
@@ -36,6 +36,12 @@ export default function Planes() {
   const [selectedPlan, setSelectedPlan] = useState<string | null>(null);
   const [selectedAddon, setSelectedAddon] = useState<string | null>(null);
   const [lastCheckoutRef, setLastCheckoutRef] = useState<string | null>(null);
+  const [paymentReturnBanner, setPaymentReturnBanner] = useState<{
+    status: string;
+    message: string;
+    reference?: string;
+  } | null>(null);
+  const verifiedReturnOnceRef = useRef(false);
 
   const { data: plans = [], isLoading: loadingPlans } = trpc.billing.listPlans.useQuery();
   const { data: addons = [] } = trpc.billing.listAddons.useQuery();
@@ -45,6 +51,46 @@ export default function Planes() {
   );
   const startCheckoutMutation = trpc.billing.startCheckout.useMutation();
   const startAddonCheckoutMutation = trpc.billing.startAddonCheckout.useMutation();
+  const verifyReturnMutation = trpc.billing.verifyReturnPayment.useMutation();
+
+  useEffect(() => {
+    if (!user || verifiedReturnOnceRef.current || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const paymentRef = params.get("payment_ref") || params.get("addon_ref") || "";
+    const txId = params.get("id") || "";
+    if (!paymentRef && !txId) return;
+
+    verifiedReturnOnceRef.current = true;
+    void (async () => {
+      try {
+        const res = await verifyReturnMutation.mutateAsync({
+          reference: paymentRef || undefined,
+          transactionId: txId || undefined,
+        });
+        setPaymentReturnBanner({
+          status: res.status,
+          message: res.message,
+          reference: res.reference || paymentRef || undefined,
+        });
+        if (res.status === "APPROVED") {
+          toast.success(res.message);
+        } else if (res.status === "PENDING") {
+          toast.info(res.message);
+        } else {
+          toast.error(res.message);
+        }
+        await refetchMySub();
+      } catch (err: any) {
+        setPaymentReturnBanner({
+          status: "PENDING",
+          message: err?.message || "Estamos confirmando el estado de tu pago.",
+          reference: paymentRef || undefined,
+        });
+      } finally {
+        window.history.replaceState({}, "", "/planes");
+      }
+    })();
+  }, [user]);
 
   const currentPlanCode = mySub?.entitlements?.plan?.code || (user as any)?.planCode || "free";
 
@@ -248,7 +294,39 @@ export default function Planes() {
           </div>
         )}
 
-        {lastCheckoutRef && (
+        {paymentReturnBanner && (
+          <div
+            data-testid="payment-return-banner"
+            className={`mb-8 rounded-2xl p-4 sm:p-5 border text-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${
+              paymentReturnBanner.status === "APPROVED"
+                ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-100"
+                : paymentReturnBanner.status === "PENDING"
+                  ? "bg-amber-500/15 border-amber-500/40 text-amber-100"
+                  : "bg-red-500/15 border-red-500/40 text-red-100"
+            }`}
+          >
+            <div>
+              <p className="font-bold">{paymentReturnBanner.message}</p>
+              {paymentReturnBanner.reference && (
+                <p className="text-xs opacity-80 font-mono mt-1">
+                  Referencia: {paymentReturnBanner.reference}
+                </p>
+              )}
+            </div>
+            {paymentReturnBanner.status === "APPROVED" && (
+              <button
+                type="button"
+                onClick={() => navigate("/agent-dashboard")}
+                className="btn-gold px-4 py-2 text-xs font-black uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+              >
+                Ir a Mi Panel Agente
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        )}
+
+        {lastCheckoutRef && !paymentReturnBanner && (
           <div className="mb-8 rounded-xl bg-amber-500/10 border border-amber-500/30 p-4 text-xs text-amber-200 flex items-center justify-between gap-4">
             <span>
               Referencia generada: <strong className="font-mono">{lastCheckoutRef}</strong>. Cuando se confirme tu pago, tu plan o recarga se activará automáticamente.
@@ -407,6 +485,61 @@ export default function Planes() {
                   </div>
                 );
               })}
+            </div>
+          </section>
+        )}
+
+        {user && Array.isArray(mySub?.recentTransactions) && mySub.recentTransactions.length > 0 && (
+          <section className="mt-14 rounded-2xl bg-zinc-950/90 border border-zinc-800 p-5 sm:p-6">
+            <h2 className="text-lg font-black uppercase tracking-tight text-white mb-4">
+              Historial reciente de pagos
+            </h2>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="border-b border-zinc-800 text-zinc-400 uppercase tracking-wider">
+                    <th className="py-2 pr-3">Referencia</th>
+                    <th className="py-2 pr-3">Plan / Concepto</th>
+                    <th className="py-2 pr-3">Valor</th>
+                    <th className="py-2 pr-3">Estado</th>
+                    <th className="py-2">Fecha</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {mySub.recentTransactions.map((tx: any) => {
+                    const st = String(tx.status || "PENDING").toUpperCase();
+                    const statusLabel =
+                      st === "APPROVED"
+                        ? "Aprobado"
+                        : st === "PENDING"
+                          ? "Pendiente"
+                          : "Rechazado";
+                    const statusClass =
+                      st === "APPROVED"
+                        ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/30"
+                        : st === "PENDING"
+                          ? "bg-amber-500/20 text-amber-300 border-amber-500/30"
+                          : "bg-red-500/20 text-red-300 border-red-500/30";
+                    return (
+                      <tr key={tx.id} className="border-b border-zinc-900 text-zinc-200">
+                        <td className="py-2.5 pr-3 font-mono text-[11px] text-zinc-400">{tx.reference}</td>
+                        <td className="py-2.5 pr-3 font-semibold uppercase">{tx.planCode}</td>
+                        <td className="py-2.5 pr-3 font-bold text-primary">
+                          {formatCop(Math.round(Number(tx.amountInCents || 0) / 100))}
+                        </td>
+                        <td className="py-2.5 pr-3">
+                          <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${statusClass}`}>
+                            {statusLabel}
+                          </span>
+                        </td>
+                        <td className="py-2.5 text-zinc-400">
+                          {tx.createdAt ? new Date(tx.createdAt).toLocaleDateString("es-CO") : "—"}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           </section>
         )}

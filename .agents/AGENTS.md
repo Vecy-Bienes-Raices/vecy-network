@@ -19,6 +19,10 @@
 
 ---
 
+### 23 de diciembre de 2026 — Fase 4 (Parte A): Retorno instantáneo, reconciliación y diagnóstico seguro de pagos (`v35.06.0`)
+
+- Añade `getWompiGatewayConfigStatus()`, `verifyWompiTransactionAndReconcile()` (`billing.verifyReturnPayment`), `billing.gatewayHealth` (`adminProcedure`), reconciliación al retorno en `Planes.tsx` e historial reciente de pagos, manteniendo `WOMPI_UI_REFS=0` en `client/src/`.
+
 ### 22 de diciembre de 2026 — Fix ruta comodín `/:handle` en `App.tsx` (`v35.05.0`)
 
 - Mueve `<Route path={"/:handle"}>` al final de `<Switch>` (después de `/404`) para que no intercepte `/agenda`, `/agendar`, `/bolsa`, `/planes`, `/historia`, `/jania`, `/red-colaboracion`, `/terminos*` ni `/politica*`. Agrega test anti-sombra en `phase2BrandingAiAgentAndAgendaLey1581V35_03.test.ts`.

@@ -1,3 +1,9 @@
+### 23 de diciembre de 2026 — Fase 4 (Parte A): Activación Wompi completa, retorno instantáneo, diagnóstico seguro y 0 marcas en botones (`v35.06.0`)
+
+- **`server/_core/wompiBillingService.ts` + `server/routers/billing.ts`:** añade `getWompiGatewayConfigStatus()` (auto-detección `production`/`sandbox`, validación de consistencia de prefijos y `webhookUrl`, cero exposición de secretos), `applyVerifiedWompiTransactionStatus()` compartido e idempotente entre webhook y retorno, `verifyWompiTransactionAndReconcile()` (`billing.verifyReturnPayment`) y `billing.gatewayHealth` (`adminProcedure`).
+- **`client/src/pages/Planes.tsx`:** reconciliación automática al volver del checkout (`?payment_ref=...&id=...` o `?addon_ref=...`), banner verde/ámbar/rojo claro e **Historial reciente de pagos**, manteniendo **0** menciones a `"Wompi"` en `client/src/` (`WOMPI_UI_REFS=0`).
+- **Prueba:** `server/__tests__/phase4WompiReturnAndCertificationV35_06.test.ts`.
+
 ### 22 de diciembre de 2026 — Corrección urgente de sombra de ruta `/:handle` sobre `/agenda`, `/planes`, `/bolsa`, `/historia` y `/jania` (`v35.05.0`)
 
 - **Causa raíz (`client/src/App.tsx`):** `<Route path={"/:handle"}>` (introducida en Fase 2 para `/@tu-marca`) quedó antes de las rutas estáticas de 1 segmento en `<Switch>`, por lo que `wouter` interceptaba `/agenda` (y `/agendar`, `/bolsa`, `/planes`, `/historia`, `/jania`, `/red-colaboracion`, `/terminos*`, `/politica*`, `/404`) devolviendo 404.

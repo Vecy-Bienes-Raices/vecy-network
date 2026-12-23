@@ -115,6 +115,98 @@ export function verifyWompiWebhookSignature(params: {
   return match ? { valid: true } : { valid: false, reason: "Firma criptográfica Wompi inválida" };
 }
 
+export interface WompiGatewayConfigStatus {
+  configured: boolean;
+  mode: "production" | "sandbox" | "unconfigured";
+  apiBaseUrl: string;
+  webhookUrl: string;
+  hasPublicKey: boolean;
+  hasPrivateKey: boolean;
+  hasEventsSecret: boolean;
+  hasIntegritySecret: boolean;
+  keysConsistent: boolean;
+  warnings: string[];
+}
+
+export function getWompiGatewayConfigStatus(envOverride?: {
+  publicKey?: string;
+  privateKey?: string;
+  eventsSecret?: string;
+  integritySecret?: string;
+  sandbox?: boolean;
+  publicBaseUrl?: string;
+}): WompiGatewayConfigStatus {
+  const pub = (envOverride?.publicKey ?? ENV.wompiPublicKey ?? "").trim();
+  const prv = (envOverride?.privateKey ?? ENV.wompiPrivateKey ?? "").trim();
+  const evt = (envOverride?.eventsSecret ?? ENV.wompiEventsSecret ?? "").trim();
+  const intg = (envOverride?.integritySecret ?? ENV.wompiIntegritySecret ?? "").trim();
+  const baseUrl = (envOverride?.publicBaseUrl ?? ENV.publicBaseUrl ?? "https://vecygroup.com").replace(/\/$/, "");
+
+  const hasPublicKey = pub.length > 0;
+  const hasPrivateKey = prv.length > 0;
+  const hasEventsSecret = evt.length > 0;
+  const hasIntegritySecret = intg.length > 0;
+
+  let mode: "production" | "sandbox" | "unconfigured" = "unconfigured";
+  if (pub.startsWith("pub_prod_")) mode = "production";
+  else if (pub.startsWith("pub_test_")) mode = "sandbox";
+  else if (hasPublicKey) mode = (envOverride?.sandbox ?? ENV.wompiSandbox) ? "sandbox" : "production";
+
+  const warnings: string[] = [];
+  let keysConsistent = true;
+
+  if (mode === "production") {
+    if (prv.startsWith("prv_test_")) {
+      keysConsistent = false;
+      warnings.push("WOMPI_PRIVATE_KEY corresponde a sandbox mientras WOMPI_PUBLIC_KEY es de producción.");
+    }
+    if (evt.startsWith("test_events_")) {
+      keysConsistent = false;
+      warnings.push("WOMPI_EVENTS_SECRET corresponde a sandbox mientras WOMPI_PUBLIC_KEY es de producción.");
+    }
+    if (intg.startsWith("test_integrity_")) {
+      keysConsistent = false;
+      warnings.push("WOMPI_INTEGRITY_SECRET corresponde a sandbox mientras WOMPI_PUBLIC_KEY es de producción.");
+    }
+  } else if (mode === "sandbox") {
+    if (prv.startsWith("prv_prod_")) {
+      keysConsistent = false;
+      warnings.push("WOMPI_PRIVATE_KEY corresponde a producción mientras WOMPI_PUBLIC_KEY es de sandbox.");
+    }
+    if (evt.startsWith("prod_events_")) {
+      keysConsistent = false;
+      warnings.push("WOMPI_EVENTS_SECRET corresponde a producción mientras WOMPI_PUBLIC_KEY es de sandbox.");
+    }
+    if (intg.startsWith("prod_integrity_")) {
+      keysConsistent = false;
+      warnings.push("WOMPI_INTEGRITY_SECRET corresponde a producción mientras WOMPI_PUBLIC_KEY es de sandbox.");
+    }
+  }
+
+  if (!hasPublicKey) warnings.push("Falta configurar WOMPI_PUBLIC_KEY.");
+  if (!hasIntegritySecret) warnings.push("Falta configurar WOMPI_INTEGRITY_SECRET.");
+  if (!hasEventsSecret) warnings.push("Falta configurar WOMPI_EVENTS_SECRET para validar webhooks.");
+  if (!hasPrivateKey) warnings.push("Falta configurar WOMPI_PRIVATE_KEY para reconciliación activa.");
+
+  const apiBaseUrl =
+    mode === "production"
+      ? "https://production.wompi.co/v1"
+      : "https://sandbox.wompi.co/v1";
+
+  return {
+    configured: hasPublicKey && hasIntegritySecret,
+    mode,
+    apiBaseUrl,
+    webhookUrl: `${baseUrl}/api/webhooks/wompi`,
+    hasPublicKey,
+    hasPrivateKey,
+    hasEventsSecret,
+    hasIntegritySecret,
+    keysConsistent,
+    warnings,
+  };
+}
+
 export interface CheckoutSessionResult {
   activatedImmediately: boolean;
   isSandbox: boolean;
@@ -221,6 +313,9 @@ export async function createWompiCheckoutSession(params: {
   const amountInCents = Math.round(amountCop * 100);
   const reference = generatePaymentReference(params.userId, plan.code, params.billingCycle);
 
+  const gatewayStatus = getWompiGatewayConfigStatus();
+  const isSandboxMode = gatewayStatus.mode === "sandbox" || (gatewayStatus.mode === "unconfigured" && ENV.wompiSandbox);
+
   if (plan.code === "free" || amountInCents <= 0) {
     await activateUserSubscriptionPlan({
       userId: params.userId,
@@ -231,8 +326,8 @@ export async function createWompiCheckoutSession(params: {
     });
     return {
       activatedImmediately: true,
-      isSandbox: ENV.wompiSandbox,
-      wompiConfigured: Boolean(ENV.wompiPublicKey && ENV.wompiIntegritySecret),
+      isSandbox: isSandboxMode,
+      wompiConfigured: gatewayStatus.configured,
       provider: "wompi",
       plan,
       billingCycle: params.billingCycle,
@@ -296,7 +391,7 @@ export async function createWompiCheckoutSession(params: {
 
   return {
     activatedImmediately: false,
-    isSandbox: ENV.wompiSandbox,
+    isSandbox: isSandboxMode,
     wompiConfigured,
     provider: "wompi",
     plan,
@@ -319,6 +414,102 @@ export async function createWompiCheckoutSession(params: {
         }
       : null,
   };
+}
+
+async function applyVerifiedWompiTransactionStatus(params: {
+  db: any;
+  existingTx: any;
+  txStatus: string;
+  providerTransactionId: string | null;
+  paymentMethodType: string | null;
+  rawPayload: Record<string, any>;
+  skipActivateCallForTest?: boolean;
+}): Promise<{ newStatus: string; alreadyProcessed: boolean; subscriptionId: number | null }> {
+  const { db, existingTx, txStatus, providerTransactionId, paymentMethodType, rawPayload } = params;
+  const now = new Date();
+  let subscriptionId: number | null = existingTx.subscriptionId ?? null;
+  const alreadyProcessed = existingTx.status === "APPROVED" && txStatus === "APPROVED";
+
+  if (txStatus === "APPROVED" && existingTx.status !== "APPROVED") {
+    if (!params.skipActivateCallForTest) {
+      if ((existingTx as any).itemType === "addon" && (existingTx as any).addonCode) {
+        await grantUserAddonCredit({
+          userId: existingTx.userId,
+          addonCode: String((existingTx as any).addonCode),
+          paymentReference: existingTx.reference,
+        });
+        void sendBillingNotificationEmail({
+          userId: existingTx.userId,
+          subject: `Comprobante de recarga VECY · ${existingTx.reference}`,
+          heading: "Tu recarga ya está activa",
+          bodyText: `Recibimos tu pago por $${Math.round(existingTx.amountInCents / 100).toLocaleString("es-CO")} COP (referencia ${existingTx.reference}). El saldo adicional ya quedó sumado a tu cuenta.`,
+        });
+      } else {
+        const billingCycle: "monthly" | "annual" = String(existingTx.reference).includes("-A-") ? "annual" : "monthly";
+        subscriptionId = await activateUserSubscriptionPlan({
+          userId: existingTx.userId,
+          planCode: (existingTx.planCode as PlanCode) || "agente_pro",
+          billingCycle,
+          priceCop: Math.round(existingTx.amountInCents / 100),
+          provider: "wompi",
+          providerSubscriptionId: providerTransactionId,
+        });
+        void sendBillingNotificationEmail({
+          userId: existingTx.userId,
+          subject: `Comprobante de pago VECY · Plan ${existingTx.planCode}`,
+          heading: "Tu plan VECY ya está activo",
+          bodyText: `Confirmamos tu pago por $${Math.round(existingTx.amountInCents / 100).toLocaleString("es-CO")} COP (referencia ${existingTx.reference}). Ya puedes usar todas las funciones de tu plan desde tu Panel de Agente.`,
+        });
+      }
+    }
+  } else if (
+    (txStatus === "DECLINED" || txStatus === "ERROR" || txStatus === "VOIDED") &&
+    existingTx.status !== "APPROVED" &&
+    (existingTx as any).itemType !== "addon"
+  ) {
+    // Periodo de gracia de 3 días ante cobro fallido (sin borrar datos del usuario)
+    const graceEnd = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
+    await db
+      .update(userSubscriptions)
+      .set({
+        status: "past_due",
+        lastPaymentFailedAt: now,
+        gracePeriodEndsAt: graceEnd,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(userSubscriptions.userId, existingTx.userId),
+          eq(userSubscriptions.status, "active"),
+          ne(userSubscriptions.planCode, "free"),
+        ),
+      );
+    await db
+      .update(users)
+      .set({ subscriptionStatus: "past_due", updatedAt: now })
+      .where(eq(users.id, existingTx.userId));
+    void sendBillingNotificationEmail({
+      userId: existingTx.userId,
+      subject: "Aviso importante sobre tu renovación VECY",
+      heading: "No pudimos confirmar tu pago",
+      bodyText: `Tu orden ${existingTx.reference} quedó en estado ${txStatus}. Conservas acceso temporal durante 3 días de gracia y tus datos están intactos. Puedes completar el pago en https://vecygroup.com/planes.`,
+    });
+  }
+
+  await db
+    .update(paymentTransactions)
+    .set({
+      status: txStatus,
+      providerTransactionId,
+      paymentMethodType,
+      subscriptionId,
+      rawWebhookPayload: rawPayload,
+      paidAt: txStatus === "APPROVED" ? existingTx.paidAt || now : existingTx.paidAt,
+      updatedAt: now,
+    })
+    .where(eq(paymentTransactions.id, existingTx.id));
+
+  return { newStatus: txStatus, alreadyProcessed, subscriptionId };
 }
 
 export async function processWompiWebhookEvent(params: {
@@ -374,91 +565,199 @@ export async function processWompiWebhookEvent(params: {
     };
   }
 
-  const now = new Date();
-  let subscriptionId = existingTx.subscriptionId;
-
-  if (txStatus === "APPROVED" && existingTx.status !== "APPROVED") {
-    if ((existingTx as any).itemType === "addon" && (existingTx as any).addonCode) {
-      await grantUserAddonCredit({
-        userId: existingTx.userId,
-        addonCode: String((existingTx as any).addonCode),
-        paymentReference: existingTx.reference,
-      });
-      void sendBillingNotificationEmail({
-        userId: existingTx.userId,
-        subject: `Comprobante de recarga VECY · ${existingTx.reference}`,
-        heading: "Tu recarga ya está activa",
-        bodyText: `Recibimos tu pago por $${Math.round(existingTx.amountInCents / 100).toLocaleString("es-CO")} COP (referencia ${existingTx.reference}). El saldo adicional ya quedó sumado a tu cuenta.`,
-      });
-    } else {
-      const billingCycle: "monthly" | "annual" = reference.includes("-A-") ? "annual" : "monthly";
-      subscriptionId = await activateUserSubscriptionPlan({
-        userId: existingTx.userId,
-        planCode: (existingTx.planCode as PlanCode) || "agente_pro",
-        billingCycle,
-        priceCop: Math.round(existingTx.amountInCents / 100),
-        provider: "wompi",
-        providerSubscriptionId: providerTransactionId,
-      });
-      void sendBillingNotificationEmail({
-        userId: existingTx.userId,
-        subject: `Comprobante de pago VECY · Plan ${existingTx.planCode}`,
-        heading: "Tu plan VECY ya está activo",
-        bodyText: `Confirmamos tu pago por $${Math.round(existingTx.amountInCents / 100).toLocaleString("es-CO")} COP (referencia ${existingTx.reference}). Ya puedes usar todas las funciones de tu plan desde tu Panel de Agente.`,
-      });
-    }
-  } else if (
-    (txStatus === "DECLINED" || txStatus === "ERROR" || txStatus === "VOIDED") &&
-    existingTx.status !== "APPROVED" &&
-    (existingTx as any).itemType !== "addon"
-  ) {
-    // Periodo de gracia de 3 días ante cobro fallido (sin borrar datos del usuario)
-    const graceEnd = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
-    await db
-      .update(userSubscriptions)
-      .set({
-        status: "past_due",
-        lastPaymentFailedAt: now,
-        gracePeriodEndsAt: graceEnd,
-        updatedAt: now,
-      })
-      .where(
-        and(
-          eq(userSubscriptions.userId, existingTx.userId),
-          eq(userSubscriptions.status, "active"),
-          ne(userSubscriptions.planCode, "free"),
-        ),
-      );
-    await db
-      .update(users)
-      .set({ subscriptionStatus: "past_due", updatedAt: now })
-      .where(eq(users.id, existingTx.userId));
-    void sendBillingNotificationEmail({
-      userId: existingTx.userId,
-      subject: "Aviso importante sobre tu renovación VECY",
-      heading: "No pudimos confirmar tu pago",
-      bodyText: `Tu orden ${existingTx.reference} quedó en estado ${txStatus}. Conservas acceso temporal durante 3 días de gracia y tus datos están intactos. Puedes completar el pago en https://vecygroup.com/planes.`,
-    });
-  }
-
-  await db
-    .update(paymentTransactions)
-    .set({
-      status: txStatus,
-      providerTransactionId,
-      paymentMethodType,
-      subscriptionId,
-      rawWebhookPayload: params.payload,
-      paidAt: txStatus === "APPROVED" ? existingTx.paidAt || now : existingTx.paidAt,
-      updatedAt: now,
-    })
-    .where(eq(paymentTransactions.id, existingTx.id));
+  await applyVerifiedWompiTransactionStatus({
+    db,
+    existingTx,
+    txStatus,
+    providerTransactionId,
+    paymentMethodType,
+    rawPayload: params.payload,
+  });
 
   return {
     ok: true,
     statusCode: 200,
     message: `Transacción ${reference} actualizada a ${txStatus}`,
     newStatus: txStatus,
+  };
+}
+
+export async function verifyWompiTransactionAndReconcile(params: {
+  userId: number;
+  reference?: string | null;
+  transactionId?: string | null;
+  fetchImpl?: typeof fetch;
+  dbOverride?: any;
+  envOverride?: Parameters<typeof getWompiGatewayConfigStatus>[0];
+  onActivateHook?: (tx: any) => Promise<void>;
+}): Promise<{
+  found: boolean;
+  status: string;
+  alreadyProcessed: boolean;
+  reference?: string;
+  planCode?: string;
+  itemType?: string;
+  addonCode?: string | null;
+  amountCop?: number;
+  message: string;
+}> {
+  const db = params.dbOverride ?? (await getDb());
+  if (!db) {
+    return {
+      found: false,
+      status: "ERROR",
+      alreadyProcessed: false,
+      message: "Servicio de base de datos temporalmente no disponible.",
+    };
+  }
+
+  const cleanRef = (params.reference || "").trim();
+  const cleanTxId = (params.transactionId || "").trim();
+  if (!cleanRef && !cleanTxId) {
+    return {
+      found: false,
+      status: "NOT_FOUND",
+      alreadyProcessed: false,
+      message: "Falta la referencia o el identificador de la transacción.",
+    };
+  }
+
+  const whereClause = cleanRef
+    ? and(eq(paymentTransactions.userId, params.userId), eq(paymentTransactions.reference, cleanRef))
+    : and(eq(paymentTransactions.userId, params.userId), eq(paymentTransactions.providerTransactionId, cleanTxId));
+
+  const rows = await db
+    .select()
+    .from(paymentTransactions)
+    .where(whereClause)
+    .orderBy(desc(paymentTransactions.id))
+    .limit(1);
+
+  const existingTx = rows?.[0];
+  if (!existingTx) {
+    return {
+      found: false,
+      status: "NOT_FOUND",
+      alreadyProcessed: false,
+      message: "No encontramos esa orden de pago en tu cuenta.",
+    };
+  }
+
+  const amountCop = Math.round(Number(existingTx.amountInCents || 0) / 100);
+  if (existingTx.status === "APPROVED") {
+    return {
+      found: true,
+      status: "APPROVED",
+      alreadyProcessed: true,
+      reference: existingTx.reference,
+      planCode: existingTx.planCode,
+      itemType: (existingTx as any).itemType || "plan",
+      addonCode: (existingTx as any).addonCode ?? null,
+      amountCop,
+      message: "¡Pago confirmado! Tu plan o recarga ya está activo.",
+    };
+  }
+
+  const gateway = getWompiGatewayConfigStatus(params.envOverride);
+  if (cleanTxId && gateway.configured) {
+    const fetchFn = params.fetchImpl ?? fetch;
+    const privateKey = (params.envOverride?.privateKey ?? ENV.wompiPrivateKey ?? "").trim();
+    const headers: Record<string, string> = { Accept: "application/json" };
+    if (privateKey) {
+      headers.Authorization = `Bearer ${privateKey}`;
+    }
+
+    try {
+      const resp = await fetchFn(`${gateway.apiBaseUrl}/transactions/${encodeURIComponent(cleanTxId)}`, {
+        method: "GET",
+        headers,
+      });
+      if (resp.ok) {
+        const json: any = await resp.json();
+        const remoteTx = json?.data;
+        if (!remoteTx || typeof remoteTx !== "object") {
+          return {
+            found: true,
+            status: existingTx.status,
+            alreadyProcessed: false,
+            reference: existingTx.reference,
+            planCode: existingTx.planCode,
+            itemType: (existingTx as any).itemType || "plan",
+            addonCode: (existingTx as any).addonCode ?? null,
+            amountCop,
+            message: "Tu pago sigue en confirmación bancaria.",
+          };
+        }
+
+        const remoteRef = String(remoteTx.reference || "").trim();
+        const remoteCurrency = String(remoteTx.currency || "").toUpperCase();
+        const remoteAmount = Number(remoteTx.amount_in_cents || 0);
+        const remoteStatus = String(remoteTx.status || "PENDING").trim().toUpperCase();
+
+        if (
+          remoteRef !== existingTx.reference ||
+          remoteCurrency !== "COP" ||
+          remoteAmount < Number(existingTx.amountInCents)
+        ) {
+          return {
+            found: true,
+            status: "MISMATCH",
+            alreadyProcessed: false,
+            reference: existingTx.reference,
+            amountCop,
+            message: "Los datos recibidos no coinciden con la orden registrada en tu cuenta.",
+          };
+        }
+
+        if (params.onActivateHook && remoteStatus === "APPROVED" && existingTx.status !== "APPROVED") {
+          await params.onActivateHook(existingTx);
+        }
+
+        await applyVerifiedWompiTransactionStatus({
+          db,
+          existingTx,
+          txStatus: remoteStatus,
+          providerTransactionId: remoteTx.id ? String(remoteTx.id) : cleanTxId,
+          paymentMethodType: remoteTx.payment_method_type ? String(remoteTx.payment_method_type) : null,
+          rawPayload: json,
+          skipActivateCallForTest: Boolean(params.onActivateHook),
+        });
+
+        return {
+          found: true,
+          status: remoteStatus,
+          alreadyProcessed: false,
+          reference: existingTx.reference,
+          planCode: existingTx.planCode,
+          itemType: (existingTx as any).itemType || "plan",
+          addonCode: (existingTx as any).addonCode ?? null,
+          amountCop,
+          message:
+            remoteStatus === "APPROVED"
+              ? "¡Pago confirmado! Tu plan o recarga ya está activo."
+              : remoteStatus === "PENDING"
+                ? "Tu pago está en confirmación bancaria. Te avisaremos apenas se apruebe."
+                : "El pago no pudo completarse. Puedes intentarlo nuevamente con otro método.",
+        };
+      }
+    } catch (err: any) {
+      console.warn("[PAYMENT-VERIFY] No se pudo consultar estado remoto:", err?.message || err);
+    }
+  }
+
+  return {
+    found: true,
+    status: existingTx.status,
+    alreadyProcessed: false,
+    reference: existingTx.reference,
+    planCode: existingTx.planCode,
+    itemType: (existingTx as any).itemType || "plan",
+    addonCode: (existingTx as any).addonCode ?? null,
+    amountCop,
+    message:
+      existingTx.status === "PENDING"
+        ? "Tu pago está en confirmación bancaria. Te avisaremos apenas se apruebe."
+        : "El pago no pudo completarse. Puedes intentarlo nuevamente con otro método.",
   };
 }
 
@@ -547,9 +846,10 @@ export async function createAddonCheckoutSession(params: {
     checkoutUrl = `https://checkout.wompi.co/p/?${query.toString()}`;
   }
 
+  const addonGateway = getWompiGatewayConfigStatus();
   return {
     wompiConfigured,
-    isSandbox: ENV.wompiSandbox,
+    isSandbox: addonGateway.mode === "sandbox" || (addonGateway.mode === "unconfigured" && ENV.wompiSandbox),
     addon,
     reference,
     amountCop,

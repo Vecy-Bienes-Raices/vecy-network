@@ -7,6 +7,11 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 23 de diciembre de 2026 — Fase 4 (Parte A): Activación Wompi completa con retorno instantáneo y guía segura `.env` (`v35.06.0`)
+
+- **Solicitud de Eduardo:** iniciar Fase 4 y activar todo lo posible de Wompi (sin poner "Wompi" en los botones), consultando cómo cargar las llaves de forma segura.
+- **Acciones:** auto-detección y validación de prefijos en `getWompiGatewayConfigStatus()`, reconciliación idempotente al volver del checkout (`billing.verifyReturnPayment` + `Planes.tsx`), historial reciente de pagos, `billing.gatewayHealth`, pruebas `$0 COP` (`phase4WompiReturnAndCertificationV35_06.test.ts`), y `WOMPI_UI_REFS=0` en `client/src/`. Se entrega guía segura para guardar las 5 variables en `/var/www/vecy-network/.env` sin exponer secretos en el chat y configurar la URL de Eventos `https://vecygroup.com/api/webhooks/wompi` (sin SFTP/FTPS).
+
 ### 22 de diciembre de 2026 — Fix urgente: restauración de `/agenda`, `/planes`, `/bolsa`, `/historia` y `/jania` (`v35.05.0`)
 
 - **Reporte de Eduardo:** `www.vecygroup.com/agenda` devolvía pantalla `404 PÁGINA NO ENCONTRADA`.
