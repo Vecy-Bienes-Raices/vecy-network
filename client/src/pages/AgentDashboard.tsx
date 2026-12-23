@@ -30,7 +30,7 @@ import {
   type CanonicalVecyTemplateStyle,
 } from "../../../shared/propertyFichaTemplates";
 import { getDisplayPropertyRefCode, matchesPropertyAdminSearch } from "../../../shared/propertyAdminSearch";
-import { evaluateBrandContrast } from "../../../shared/brandContrast";
+import { computeContrastRatio, evaluateBrandContrast, pickReadableTextColor } from "../../../shared/brandContrast";
 import { cropCircularPngAvatar } from "@/lib/imageOptimizer";
 
 type DashboardTab = "properties" | "crm" | "email_automation" | "links" | "branding" | "pro_tools" | "legal_suite" | "analytics" | "claim" | "publish";
@@ -208,10 +208,16 @@ export default function AgentDashboard() {
   }, [myBrand]);
 
   const updateBrandMutation = trpc.agent.updateBrandConfig.useMutation({
-    onSuccess: () => {
-      toast.success("Configuración Guardada", {
-        description: "Tu marca, plantillas web y herramientas Pro se actualizaron en tiempo real.",
-      });
+    onSuccess: (res: any) => {
+      if (res?.contactOnlySaved) {
+        toast.success("Datos de contacto guardados", {
+          description: "Tu sitio gratuito conserva el diseño estándar profesional de VECY. Activa Vecy Agente Pro para publicar tu marca propia.",
+        });
+      } else {
+        toast.success("Configuración Guardada", {
+          description: "Tu marca, plantillas web y herramientas Pro se actualizaron en tiempo real.",
+        });
+      }
       refetchBrand();
     },
     onError: (err) => {
@@ -503,6 +509,69 @@ export default function AgentDashboard() {
   ];
 
   const mySiteSlug = subdomain || (myBrand?.id ? String(myBrand.id) : "");
+  const hasCustomWebsiteAccess =
+    Boolean(mySubSummary?.entitlements?.plan?.customWebsiteEnabled) || isAdminUser(myBrand as any);
+  const hasAiAgentAccess =
+    Number(mySubSummary?.entitlements?.plan?.maxAiMessagesMonth || 0) > 0 || isAdminUser(myBrand as any);
+  const sitePreviewPath =
+    hasCustomWebsiteAccess && subdomain ? `/@${subdomain}` : mySiteSlug ? `/s/${mySiteSlug}` : "";
+
+  const jumpToTab = (tab: DashboardTab, anchorId?: string) => {
+    setActiveTab(tab);
+    if (typeof window !== "undefined") {
+      window.setTimeout(() => {
+        const el = anchorId ? document.getElementById(anchorId) : null;
+        el?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 60);
+    }
+  };
+
+  const TEMPLATE_CARDS: Array<{
+    value: CanonicalVecyTemplateStyle;
+    label: string;
+    desc: string;
+    bg: string;
+    headerBg: string;
+    cardBg: string;
+    textCol: string;
+  }> = [
+    {
+      value: "vecy-executive",
+      label: "VECY Ejecutiva",
+      desc: "Oscura de lujo con acentos metálicos y alto contraste.",
+      bg: "#09090b",
+      headerBg: "#121216",
+      cardBg: "#18181c",
+      textCol: "#ffffff",
+    },
+    {
+      value: "vecy-editorial",
+      label: "VECY Autor",
+      desc: "Estilo editorial de galería, amplio y sofisticado.",
+      bg: "#0c0a09",
+      headerBg: "#161311",
+      cardBg: "#1c1917",
+      textCol: "#fafaf9",
+    },
+    {
+      value: "vecy-minimal",
+      label: "VECY Minimal",
+      desc: "Fondo claro luminoso, limpio y súper legible.",
+      bg: "#fafafa",
+      headerBg: "#ffffff",
+      cardBg: "#ffffff",
+      textCol: "#18181b",
+    },
+    {
+      value: "vecy-crystal",
+      label: "VECY Cristal",
+      desc: "Estética translúcida moderna con destellos de marca.",
+      bg: "#070b14",
+      headerBg: "#111827",
+      cardBg: "#1f2937aa",
+      textCol: "#f8fafc",
+    },
+  ];
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -551,15 +620,33 @@ export default function AgentDashboard() {
                 <span>Redactar Correo</span>
               </button>
 
-              {mySiteSlug && (
+              <button
+                type="button"
+                onClick={() => jumpToTab("branding", "branding-editor-section")}
+                className="px-4 py-3 rounded-xl bg-[#d4af37]/15 hover:bg-[#d4af37]/25 border border-[#d4af37]/45 text-[#fcf6ba] text-xs font-black uppercase tracking-wider flex items-center gap-2 cursor-pointer"
+              >
+                <Palette className="w-4 h-4 text-[#d4af37]" />
+                <span>Personalizar Sitio (4 Plantillas)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => jumpToTab("pro_tools", "agent-ai-config-section")}
+                className="px-4 py-3 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-200 text-xs font-black uppercase tracking-wider flex items-center gap-2 cursor-pointer"
+              >
+                <Bot className="w-4 h-4 text-sky-300" />
+                <span>Configurar Agente IA</span>
+              </button>
+
+              {sitePreviewPath && (
                 <a
-                  href={`/s/${mySiteSlug}`}
+                  href={sitePreviewPath}
                   target="_blank"
                   rel="noreferrer"
                   className="px-4 py-3 rounded-xl bg-[#0a0a0a] hover:bg-[#151515] border border-[#bf953f]/45 hover:border-[#d4af37] text-[#fcf6ba] text-xs font-black uppercase tracking-wider flex items-center gap-2"
                 >
                   <ExternalLink className="w-4 h-4 text-[#d4af37]" />
-                  <span>Ver Mi Sitio Web</span>
+                  <span>{hasCustomWebsiteAccess ? "Ver Mi Sitio Web" : "Ver Mi Sitio Gratis"}</span>
                 </a>
               )}
             </div>
@@ -795,13 +882,33 @@ export default function AgentDashboard() {
           {/* TAB 2: MI SITIO & MARCA (INFRAESTRUCTURA MARCA BLANCA VECY)         */}
           {/* ══════════════════════════════════════════════════════════════════ */}
           {activeTab === "branding" && (
-            <form onSubmit={handleSaveBrandAndTools} className="panel-card p-8 space-y-8 animate-fade-in">
+            <form id="branding-editor-section" onSubmit={handleSaveBrandAndTools} className="panel-card p-6 sm:p-8 space-y-8 animate-fade-in">
+              {!hasCustomWebsiteAccess && (
+                <div className="rounded-2xl border border-[#d4af37]/45 bg-[#d4af37]/10 p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-[#fcf6ba]">
+                      <Sparkles className="w-3.5 h-3.5 text-[#d4af37]" />
+                      Modo Vista Previa Interactiva — Plan Vecy Semilla (Gratis)
+                    </span>
+                    <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed">
+                      Aquí puedes probar libremente las <strong>4 plantillas</strong>, colores, logo y marca en tiempo real para vivir la experiencia completa. Tu sitio gratuito activo mantiene el <strong>diseño estándar profesional de VECY</strong> (elegante y 100 % legible). Para guardar y publicar tu marca propia (<code>/@tu-marca</code>), activa <strong>Vecy Agente Pro</strong>.
+                    </p>
+                  </div>
+                  <a
+                    href="/planes"
+                    className="btn-gold px-5 py-3 text-xs font-black uppercase tracking-widest shrink-0 text-center"
+                  >
+                    Ver Planes y Activar Pro
+                  </a>
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
                 <div>
                   <div className="flex items-center gap-2.5">
                     <Palette className="w-6 h-6 text-primary" />
                     <h2 className="text-2xl font-black text-foreground">
-                      Infraestructura de Marca Propia & Plantillas Web con IA
+                      Infraestructura de Marca Propia & 4 Plantillas Web
                     </h2>
                   </div>
                   <p className="text-sm text-muted-foreground mt-1">
@@ -809,13 +916,13 @@ export default function AgentDashboard() {
                   </p>
                 </div>
 
-                {mySiteSlug && (
+                {sitePreviewPath && (
                   <div className="flex items-center gap-2 bg-secondary/60 px-4 py-2.5 rounded-xl border border-primary/30">
                     <span className="text-xs text-muted-foreground">Tu Sitio Activo:</span>
-                    <code className="text-xs font-mono text-primary font-bold">/s/{mySiteSlug}</code>
+                    <code className="text-xs font-mono text-primary font-bold">{sitePreviewPath}</code>
                     <button
                       type="button"
-                      onClick={() => handleCopyUrl(`/s/${mySiteSlug}`, "mysite", "Enlace de tu Sitio Web")}
+                      onClick={() => handleCopyUrl(sitePreviewPath, "mysite", "Enlace de tu Sitio Web")}
                       className="p-1.5 rounded-lg bg-primary/20 text-primary hover:bg-primary/30 cursor-pointer"
                     >
                       {copiedToken === "mysite" ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
@@ -823,6 +930,186 @@ export default function AgentDashboard() {
                   </div>
                 )}
               </div>
+
+              {/* Galería Visual de las 4 Plantillas Web */}
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs font-black text-foreground uppercase tracking-wider">
+                    Elige tu Plantilla Web (4 diseños profesionales disponibles)
+                  </label>
+                  <span className="text-[11px] text-primary font-semibold">
+                    Seleccionada: {TEMPLATE_CARDS.find((t) => t.value === templateStyle)?.label || "VECY Ejecutiva"}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                  {TEMPLATE_CARDS.map((tpl) => {
+                    const isSelected = templateStyle === tpl.value;
+                    const tplLight = tpl.value === "vecy-minimal";
+                    return (
+                      <button
+                        key={tpl.value}
+                        type="button"
+                        onClick={() => setTemplateStyle(tpl.value)}
+                        className={`rounded-2xl border p-3 text-left transition-all cursor-pointer flex flex-col gap-2.5 ${
+                          isSelected
+                            ? "border-[#d4af37] bg-[#d4af37]/10 ring-1 ring-[#d4af37]/60"
+                            : "border-white/10 bg-[#0d0d10] hover:border-[#bf953f]/50"
+                        }`}
+                      >
+                        {/* Miniatura visual */}
+                        <div
+                          className="w-full h-24 rounded-xl overflow-hidden border border-white/10 flex flex-col justify-between p-2"
+                          style={{ backgroundColor: tpl.bg }}
+                        >
+                          <div
+                            className="h-4 rounded-md flex items-center justify-between px-1.5 border border-white/10"
+                            style={{ backgroundColor: tpl.headerBg }}
+                          >
+                            <span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: primaryColor }} />
+                            <span className="w-8 h-1.5 rounded-full" style={{ backgroundColor: primaryColor, opacity: 0.9 }} />
+                          </div>
+                          <div className="grid grid-cols-3 gap-1.5">
+                            {[0, 1, 2].map((idx) => (
+                              <div
+                                key={idx}
+                                className={`h-10 rounded-md border ${tplLight ? "border-zinc-300" : "border-white/15"}`}
+                                style={{ backgroundColor: tpl.cardBg }}
+                              >
+                                <div className="h-4 rounded-t-md opacity-80" style={{ backgroundColor: primaryColor }} />
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-black text-foreground">{tpl.label}</span>
+                            {isSelected && (
+                              <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-[#d4af37] text-black">
+                                Activa
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-zinc-400 leading-snug mt-0.5">{tpl.desc}</p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Vista Previa en Vivo del Sitio Web */}
+              {(() => {
+                const isPreviewLight = templateStyle === "vecy-minimal";
+                const isPreviewCrystal = templateStyle === "vecy-crystal";
+                const previewTextOnPrimary = pickReadableTextColor(primaryColor);
+                const previewAccent =
+                  computeContrastRatio(primaryColor, isPreviewLight ? "#fafafa" : "#0b0b0e") >= 4.5
+                    ? primaryColor
+                    : (isPreviewLight ? "#92400e" : "#f5d061");
+                const displayAgency = agencyName.trim() || myBrand?.name || "Tu Marca Inmobiliaria";
+                const displaySlogan = slogan.trim() || "Portafolio Inmobiliario Certificado • Asesoría Personalizada";
+                return (
+                  <div className="rounded-2xl border border-white/15 overflow-hidden bg-[#09090b]">
+                    <div className="px-4 py-2 bg-[#141418] border-b border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <div className="flex items-center gap-2 text-zinc-300 font-mono">
+                        <Globe className="w-3.5 h-3.5 text-[#d4af37]" />
+                        <span>vecygroup.com/{subdomain ? `@${subdomain}` : `s/${mySiteSlug || "tu-marca"}`}</span>
+                      </div>
+                      <span className="text-[10px] font-black uppercase tracking-wider text-[#fcf6ba]">
+                        Vista Previa en Vivo · {TEMPLATE_CARDS.find((t) => t.value === templateStyle)?.label}
+                      </span>
+                    </div>
+                    <div
+                      className="p-5 sm:p-6 relative"
+                      style={{
+                        background: isPreviewLight
+                          ? `radial-gradient(circle at top right, ${primaryColor}22 0%, #fafafa 60%, #f4f4f5 100%)`
+                          : isPreviewCrystal
+                            ? `radial-gradient(circle at top left, ${primaryColor}35 0%, ${secondaryColor} 58%, #070b14 100%)`
+                            : `radial-gradient(circle at top right, ${primaryColor}30 0%, ${secondaryColor} 68%, #09090b 100%)`,
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-3 pb-4 border-b border-white/10">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {customLogoUrl ? (
+                            <img src={customLogoUrl} alt={displayAgency} className="w-9 h-9 rounded-lg object-contain bg-black/50 p-0.5 shrink-0" />
+                          ) : (
+                            <div
+                              className="w-9 h-9 rounded-lg flex items-center justify-center font-black text-xs shrink-0"
+                              style={{ backgroundColor: primaryColor, color: previewTextOnPrimary }}
+                            >
+                              {displayAgency.slice(0, 2).toUpperCase()}
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <p className={`text-sm font-black truncate ${isPreviewLight ? "text-zinc-900" : "text-white"}`}>
+                              {displayAgency}
+                            </p>
+                            <p className={`text-[10px] truncate ${isPreviewLight ? "text-zinc-600" : "text-zinc-300"}`}>
+                              {displaySlogan}
+                            </p>
+                          </div>
+                        </div>
+                        <span
+                          className="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider shrink-0"
+                          style={{ backgroundColor: primaryColor, color: previewTextOnPrimary }}
+                        >
+                          Agenda Pro
+                        </span>
+                      </div>
+
+                      <div className="mt-5 grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
+                        <div className="md:col-span-2 space-y-2.5">
+                          <h3 className={`text-lg sm:text-xl font-black leading-tight ${isPreviewLight ? "text-zinc-900" : "text-white"}`}>
+                            Encuentra tu próximo inmueble con{" "}
+                            <span style={{ color: previewAccent }}>{displayAgency}</span>
+                          </h3>
+                          <p className={`text-xs ${isPreviewLight ? "text-zinc-600" : "text-zinc-300"}`}>
+                            {biography.trim() || "Descarga fichas técnicas personalizadas y agenda visitas con validación de seguridad."}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
+                            <span
+                              className="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider"
+                              style={{ backgroundColor: primaryColor, color: previewTextOnPrimary }}
+                            >
+                              Agendar visita
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => jumpToTab("pro_tools", "agent-ai-config-section")}
+                              className={`px-3 py-1.5 rounded-lg text-[10px] font-bold border inline-flex items-center gap-1.5 cursor-pointer ${
+                                isPreviewLight
+                                  ? "border-zinc-300 bg-white text-zinc-900 hover:bg-zinc-100"
+                                  : "border-white/20 bg-white/10 text-white hover:bg-white/20"
+                              }`}
+                            >
+                              <Bot className="w-3.5 h-3.5" style={{ color: previewAccent }} />
+                              Personalizar nombre y avatar de mi Agente IA ({aiAgentName.trim() || "Libre"}) →
+                            </button>
+                          </div>
+                        </div>
+
+                        <div
+                          className={`rounded-xl p-3 border text-xs space-y-2 ${
+                            isPreviewLight
+                              ? "bg-white border-zinc-200 text-zinc-900 shadow-sm"
+                              : isPreviewCrystal
+                                ? "bg-white/10 backdrop-blur-md border-white/20 text-white"
+                                : "bg-zinc-900/90 border-white/15 text-white"
+                          }`}
+                        >
+                          <div className="h-16 rounded-lg opacity-85" style={{ background: `linear-gradient(135deg, ${primaryColor}55, ${secondaryColor})` }} />
+                          <p className="font-bold text-[11px] truncate">Apartamento en Venta · Muestra</p>
+                          <div className="flex items-center justify-between text-[10px]">
+                            <span className={isPreviewLight ? "text-zinc-500" : "text-zinc-400"}>120 m² · 3 hab</span>
+                            <span className="font-black" style={{ color: previewAccent }}>$850M</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 <div className="space-y-2">
@@ -877,6 +1164,9 @@ export default function AgentDashboard() {
                       <option key={opt.value} value={opt.value}>{opt.label}</option>
                     ))}
                   </select>
+                  <p className="text-[11px] text-zinc-400">
+                    También puedes elegir cualquiera de las 4 plantillas en las tarjetas visuales de arriba.
+                  </p>
                 </div>
 
                 <div className="space-y-2">
@@ -1059,14 +1349,44 @@ export default function AgentDashboard() {
                 </div>
               </div>
 
-              <div className="flex justify-end pt-4 border-t border-border">
-                <button
-                  type="submit"
-                  disabled={updateBrandMutation.isPending}
-                  className="btn-gold px-8 py-3.5 text-xs font-black uppercase tracking-widest cursor-pointer"
-                >
-                  {updateBrandMutation.isPending ? "Guardando..." : "Guardar Mi Marca & Actualizar Sitio Web"}
-                </button>
+              <div className="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-border">
+                {hasCustomWebsiteAccess ? (
+                  <button
+                    type="submit"
+                    disabled={updateBrandMutation.isPending}
+                    className="btn-gold px-8 py-3.5 text-xs font-black uppercase tracking-widest cursor-pointer"
+                  >
+                    {updateBrandMutation.isPending ? "Guardando..." : "Guardar Mi Marca & Actualizar Sitio Web"}
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      disabled={updateBrandMutation.isPending}
+                      onClick={() => {
+                        updateBrandMutation.mutate({
+                          contactOnly: true,
+                          phone: contactPhone,
+                          email: contactEmail,
+                          themeConfig: {
+                            agencyName,
+                            contactPhone,
+                            contactEmail,
+                          },
+                        });
+                      }}
+                      className="px-5 py-3.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/15 text-zinc-200 text-xs font-bold uppercase tracking-wider cursor-pointer"
+                    >
+                      {updateBrandMutation.isPending ? "Guardando..." : "Guardar solo mis datos de contacto (Gratis)"}
+                    </button>
+                    <a
+                      href="/planes"
+                      className="btn-gold px-7 py-3.5 text-xs font-black uppercase tracking-widest text-center"
+                    >
+                      Activar Plan Pro para Guardar y Publicar Mi Marca
+                    </a>
+                  </>
+                )}
               </div>
             </form>
           )}
@@ -1166,8 +1486,28 @@ export default function AgentDashboard() {
                 </div>
               </div>
 
-              {/* HERRAMIENTA PRO 2: WIDGET DE AGENTE IA PERSONALIZABLE (6 OPCIONES + VOCES + PERSONALIDADES + PROMPT) */}
-              <div className="panel-card p-8 border border-[#bf953f]/35 space-y-6">
+              {/* HERRAMIENTA PRO 2: WIDGET DE AGENTE IA PERSONALIZABLE (NOMBRE 100 % LIBRE + VOCES + PERSONALIDADES + VISTA PREVIA) */}
+              <div id="agent-ai-config-section" className="panel-card p-6 sm:p-8 border border-[#bf953f]/35 space-y-6">
+                {!hasAiAgentAccess && (
+                  <div className="rounded-2xl border border-[#d4af37]/45 bg-[#d4af37]/10 p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div className="space-y-1">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-[#fcf6ba]">
+                        <Sparkles className="w-3.5 h-3.5 text-[#d4af37]" />
+                        Modo Experiencia en Vivo — Agente IA Propio
+                      </span>
+                      <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed">
+                        Puedes ponerle <strong>el nombre que tú quieras</strong>, elegir género, personalidad, saludo y ver cómo lucirá tu asistente en tiempo real. Para publicarlo 24/7 en tu sitio web (desde 500 mensajes/mes), activa <strong>Vecy Agente Pro</strong>.
+                      </p>
+                    </div>
+                    <a
+                      href="/planes"
+                      className="btn-gold px-5 py-3 text-xs font-black uppercase tracking-widest shrink-0 text-center"
+                    >
+                      Activar Plan Pro
+                    </a>
+                  </div>
+                )}
+
                 <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
                   <div className="flex items-center gap-3">
                     <div className="w-11 h-11 rounded-2xl bg-[#d4af37]/15 border border-[#d4af37]/40 flex items-center justify-center text-[#d4af37]">
@@ -1176,14 +1516,14 @@ export default function AgentDashboard() {
                     <div>
                       <div className="flex items-center gap-2">
                         <h3 className="text-xl font-black text-foreground">
-                          2. Widget de Agente IA Personalizable (Voz, Género y Personalidad)
+                          2. Widget de Agente IA Personalizable (Nombre 100 % Libre)
                         </h3>
                         <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-[#d4af37]/15 text-[#fcf6ba] border border-[#bf953f]/35">
                           IA 24/7 en tu Sitio y Fichas con Marca
                         </span>
                       </div>
                       <p className="text-xs text-muted-foreground mt-0.5">
-                        Elige entre Sofía, Natalia, Juan Pablo, Daniel, María o configura Otro (M/F) con libertad total de nombre, voz y personalidad para tu sitio web y tus fichas con marca.
+                        Tú decides libremente cómo se llama tu asistente (ej. Valeria, Camilo, Aura, Asistente Norte). Los nombres sugeridos abajo son solo atajos opcionales.
                       </p>
                     </div>
                   </div>
@@ -1201,7 +1541,66 @@ export default function AgentDashboard() {
                   </label>
                 </div>
 
-                {/* Selector de 6 identidades de Agente IA */}
+                {/* Campo principal: Nombre 100 % Libre + Vista Previa del Chat */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+                  <div className="space-y-3 rounded-2xl bg-[#0d0d10] border border-[#d4af37]/30 p-4">
+                    <label className="text-xs font-black text-[#fcf6ba] uppercase tracking-wider block">
+                      Ponle el nombre que tú quieras a tu Agente IA (100 % libre)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Ej: Valeria, Camilo, Aura, Asistente Norte..."
+                      value={aiAgentName}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setAiAgentName(val);
+                        setCustomAiIdentityMode(resolveAgentAiPresetId(val) === "otro");
+                      }}
+                      className="w-full bg-[#09090b] border border-[#d4af37]/40 rounded-xl px-4 py-3 text-sm text-white font-semibold outline-none focus:border-[#d4af37]"
+                    />
+                    <p className="text-[11px] text-zinc-400">
+                      Escribe cualquier nombre propio o comercial (ej. Valeria, Camilo, Aura, Asistente Norte). Los nombres sugeridos abajo son solo atajos opcionales.
+                    </p>
+                  </div>
+
+                  {/* Vista Previa en Vivo del Chat del Agente IA */}
+                  <div className="rounded-2xl border border-white/15 bg-[#09090b] overflow-hidden">
+                    <div
+                      className="px-4 py-2.5 flex items-center justify-between gap-2 border-b border-white/10"
+                      style={{ backgroundColor: secondaryColor }}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        {aiAvatarUrl ? (
+                          <img src={aiAvatarUrl} alt={aiAgentName || "Agente IA"} className="w-8 h-8 rounded-full object-cover border border-white/30 shrink-0" />
+                        ) : (
+                          <div
+                            className="w-8 h-8 rounded-full flex items-center justify-center font-black text-xs shrink-0"
+                            style={{ backgroundColor: primaryColor, color: pickReadableTextColor(primaryColor) }}
+                          >
+                            {(aiAgentName.trim() || "IA").slice(0, 2).toUpperCase()}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-xs font-black text-white truncate">
+                            {aiAgentName.trim() || "Tu Agente IA"} · <span className="uppercase text-[9px] opacity-80">{aiPersonality}</span>
+                          </p>
+                          <p className="text-[10px] text-zinc-300 truncate">{agencyName.trim() || myBrand?.name || "Tu Inmobiliaria"}</p>
+                        </div>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-emerald-500/20 text-emerald-300 shrink-0">
+                        Vista Previa
+                      </span>
+                    </div>
+                    <div className="p-3.5 bg-[#0d0d10]">
+                      <div className="rounded-xl bg-white/5 border border-white/10 p-3 text-xs text-zinc-200 leading-relaxed">
+                        {aiWelcomeMessage.trim() ||
+                          `¡Hola! Soy ${aiAgentName.trim() || "tu asistente IA"}, ${aiGender === "male" ? "tu asesor" : "tu asesora"} de inteligencia artificial en ${agencyName.trim() || myBrand?.name || "tu inmobiliaria"}. ¿En qué te ayudo hoy?`}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Selector de 6 identidades de Agente IA (Atajos opcionales) */}
                 {(() => {
                   const resolvedPreset: AgentAiPresetId = customAiIdentityMode
                     ? "otro"
@@ -1209,7 +1608,7 @@ export default function AgentDashboard() {
                   return (
                     <div className="space-y-2.5">
                       <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider block">
-                        Selecciona tu Agente IA (Nombre, Voz y Personalidad)
+                        Atajos opcionales (o usa tu nombre libre arriba)
                       </label>
                       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
                         {AGENT_AI_PRESETS.map((preset) => {
@@ -1598,14 +1997,23 @@ export default function AgentDashboard() {
                 </div>
               </div>
 
-                <div className="flex justify-end">
-                  <button
-                    type="submit"
-                    disabled={updateBrandMutation.isPending}
-                    className="btn-gold px-8 py-3.5 text-xs font-black uppercase tracking-widest cursor-pointer"
-                  >
-                    {updateBrandMutation.isPending ? "Guardando Herramientas..." : "Guardar y Activar Mis 7 Herramientas Pro"}
-                  </button>
+                <div className="flex flex-wrap justify-end gap-3">
+                  {hasAiAgentAccess ? (
+                    <button
+                      type="submit"
+                      disabled={updateBrandMutation.isPending}
+                      className="btn-gold px-8 py-3.5 text-xs font-black uppercase tracking-widest cursor-pointer"
+                    >
+                      {updateBrandMutation.isPending ? "Guardando Herramientas..." : "Guardar y Activar Mis 7 Herramientas Pro"}
+                    </button>
+                  ) : (
+                    <a
+                      href="/planes"
+                      className="btn-gold px-8 py-3.5 text-xs font-black uppercase tracking-widest text-center"
+                    >
+                      Activar Plan Pro para Publicar Mi Agente IA 24/7
+                    </a>
+                  )}
                 </div>
               </form>
 

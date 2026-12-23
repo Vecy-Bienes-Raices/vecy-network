@@ -221,5 +221,28 @@ describe("Fase 4 (v35.06.0) — Wompi config check, retorno instantáneo idempot
     expect(bgSrc).toContain("contentvisibilityautostatechange");
     expect(bgSrc).toContain("IntersectionObserver");
     expect(bgSrc).toContain("FRAME_INTERVAL");
+    expect(bgSrc).not.toContain("contentVisibility: 'auto'");
+    expect(bgSrc).toContain("speedScale");
+  });
+
+  it("verifica sitio gratis de alto contraste, 4 plantillas con vista previa y Agente IA de nombre libre (v35.09)", () => {
+    const agentRouterSrc = fs.readFileSync("server/routers/agent.ts", "utf-8");
+    const micrositeSrc = fs.readFileSync("client/src/pages/AgentMicrosite.tsx", "utf-8");
+    const dashboardSrc = fs.readFileSync("client/src/pages/AgentDashboard.tsx", "utf-8");
+
+    expect(agentRouterSrc).not.toContain('"#0f4c81"');
+    expect(agentRouterSrc).toContain("isFreeStandardSite");
+    expect(agentRouterSrc).toContain("contactOnly");
+
+    expect(micrositeSrc).toContain("pickReadableTextColor");
+    expect(micrositeSrc).toContain("heroAccentColor");
+    expect(micrositeSrc).toContain("aiWidgetEnabled");
+
+    expect(dashboardSrc).toContain("Elige tu Plantilla Web (4 diseños profesionales disponibles)");
+    expect(dashboardSrc).toContain("Vista Previa en Vivo");
+    expect(dashboardSrc).toContain("Ponle el nombre que tú quieras a tu Agente IA (100 % libre)");
+    expect(dashboardSrc).toContain("Modo Vista Previa Interactiva — Plan Vecy Semilla (Gratis)");
+    expect(dashboardSrc).toContain("Personalizar Sitio (4 Plantillas)");
+    expect(dashboardSrc).toContain("Configurar Agente IA");
   });
 });

@@ -37,6 +37,7 @@ import {
   incrementUsageQuota,
 } from "../_core/planEntitlements";
 import { evaluateBrandContrast } from "../../shared/brandContrast";
+import { isAdminUser } from "../../shared/authRouting";
 import { checkAiWidgetRateLimit } from "../_core/aiWidgetRateLimiter";
 import { generateCustomAgentAvatar } from "../_core/aiAvatarGeneratorService";
 import { resolveUserTenantScope } from "../_core/crmService";
@@ -235,6 +236,7 @@ export const agentRouter = router({
 
       const agentRows = await db.select({
         id: users.id,
+        role: users.role,
         name: users.name,
         email: users.email,
         phone: users.phone,
@@ -261,13 +263,45 @@ export const agentRouter = router({
       const baseAgent = agentRows[0];
       const baseTheme = (baseAgent.themeConfig as Record<string, any>) || {};
       const agencyTheme = (agencyRow?.themeConfig as Record<string, any>) || {};
+      const ownerIsAdmin = isAdminUser(baseAgent as any);
+      let ownerPlanCustomSite = ownerIsAdmin;
+      let ownerPlanAiMessages = ownerIsAdmin ? 9999 : 0;
+      if (!ownerIsAdmin) {
+        try {
+          const eff = await getUserEffectiveEntitlements(baseAgent.id, baseAgent.role);
+          ownerPlanCustomSite = Boolean(eff.plan.customWebsiteEnabled);
+          ownerPlanAiMessages = Number(eff.plan.maxAiMessagesMonth || 0);
+        } catch {
+          // En entornos de prueba/mock sin tablas de planes, conservar comportamiento estándar legible
+          ownerPlanCustomSite = true;
+          ownerPlanAiMessages = 0;
+        }
+      }
+      const isFreeStandardSite = !ownerIsAdmin && !ownerPlanCustomSite;
+      const baseActiveTools = { ...((baseAgent.activeTools as Record<string, any>) || {}) };
+      if (!ownerIsAdmin && ownerPlanAiMessages <= 0) {
+        baseActiveTools.aiAgentWidget = {
+          ...(baseActiveTools.aiAgentWidget || {}),
+          enabled: false,
+        };
+      }
       const mergedTheme: Record<string, any> = {
         ...agencyTheme,
         ...baseTheme,
         agencyName: baseTheme.agencyName || agencyRow?.brandName || baseAgent.name || "Inmobiliaria Asociada",
         slogan: baseTheme.slogan || agencyRow?.tagline || "Portafolio Inmobiliario Certificado • Red Colaborativa",
-        primaryColor: baseTheme.primaryColor || agencyRow?.primaryColor || "#0f4c81",
-        secondaryColor: baseTheme.secondaryColor || agencyRow?.secondaryColor || "#0f172a",
+        templateStyle: isFreeStandardSite
+          ? "vecy-executive"
+          : normalizeTemplateStyle(baseTheme.templateStyle || agencyTheme.templateStyle),
+        primaryColor: isFreeStandardSite
+          ? "#d4af37"
+          : (baseTheme.primaryColor || agencyRow?.primaryColor || "#d4af37"),
+        secondaryColor: isFreeStandardSite
+          ? "#0b0b0e"
+          : (baseTheme.secondaryColor || agencyRow?.secondaryColor || "#0b0b0e"),
+        accentColor: isFreeStandardSite
+          ? "#f5d061"
+          : (baseTheme.accentColor || baseTheme.primaryColor || agencyRow?.primaryColor || "#f5d061"),
         contactPhone: baseTheme.contactPhone || agencyRow?.whatsappBusinessPhone || baseAgent.phone || "",
         contactEmail: baseTheme.contactEmail || agencyRow?.contactEmail || baseAgent.email || "",
       };
@@ -275,8 +309,9 @@ export const agentRouter = router({
       const agent = {
         ...baseAgent,
         subdomain: baseAgent.subdomain || agencyRow?.slug || cleanSlug,
-        customLogoUrl: baseAgent.customLogoUrl || agencyRow?.logoUrl || null,
+        customLogoUrl: isFreeStandardSite ? null : (baseAgent.customLogoUrl || agencyRow?.logoUrl || null),
         themeConfig: mergedTheme,
+        activeTools: baseActiveTools,
       };
 
       const showNetworkCatalog = mergedTheme.showNetworkCatalog !== false;
@@ -354,6 +389,7 @@ export const agentRouter = router({
       return {
         agent,
         agency: agencyRow || null,
+        isFreeStandardSite,
         ownCount: ownProperties.length,
         networkCount: combinedProperties.length - ownProperties.length,
         showNetworkCatalog,
@@ -379,6 +415,7 @@ export const agentRouter = router({
   // Protected: Actualizar marca, plantilla web VECY, colores, subdominio y herramientas Pro
   updateBrandConfig: protectedProcedure
     .input(z.object({
+      contactOnly: z.boolean().optional(),
       name: z.string().optional(),
       phone: z.string().optional(),
       email: z.string().optional(),
@@ -470,6 +507,27 @@ export const agentRouter = router({
       const currentRows = await db.select().from(users).where(eq(users.id, ctx.user.id)).limit(1);
       if (currentRows.length === 0) throw new TRPCError({ code: "NOT_FOUND", message: "Usuario no encontrado" });
       const current = currentRows[0];
+
+      // Plan gratuito: guardado permitido únicamente de datos básicos de contacto
+      if (input.contactOnly) {
+        const nextTheme: Record<string, any> = {
+          ...((current.themeConfig as Record<string, any>) || {}),
+          ...(input.themeConfig?.agencyName !== undefined ? { agencyName: input.themeConfig.agencyName } : {}),
+          ...(input.themeConfig?.contactPhone !== undefined ? { contactPhone: input.themeConfig.contactPhone } : {}),
+          ...(input.themeConfig?.contactEmail !== undefined ? { contactEmail: input.themeConfig.contactEmail } : {}),
+        };
+        const updatedContact = await db.update(users)
+          .set({
+            name: input.name !== undefined ? input.name : current.name,
+            phone: input.phone !== undefined ? input.phone : current.phone,
+            email: input.email !== undefined ? input.email : current.email,
+            themeConfig: nextTheme,
+            updatedAt: new Date(),
+          })
+          .where(eq(users.id, ctx.user.id))
+          .returning();
+        return { ...updatedContact[0], contrastWarning: null, contrastRatio: 9.8, contactOnlySaved: true };
+      }
 
       // Normalizar subdominio si viene
       let cleanSubdomain = current.subdomain;

@@ -7,6 +7,11 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 23 de diciembre de 2026 — Animación de red viva, sitio gratis elegante y vista previa de 4 plantillas + Agente IA libre (`v35.09.0`)
+
+- **Reportes de Eduardo con pruebas reales (6 capturas):** (1) animación de red congelada en el Home; (2) correo de seguridad de Google mostrando `knzmpoprlmbonejshfys.supabase.co` al iniciar sesión con Google; (3) confusión en `/agent-dashboard` para encontrar las 4 plantillas y el nombre libre del Agente IA; (4) sitio gratuito `/s/37846` en azul oscuro ilegible `#0f4c81`; y (5) confirmación de correo de transacción rechazada de Wompi (validando pagos en producción).
+- **Cambios desplegados:** desbloqueo de `NetworkBackground.tsx` (`contentVisibility: 'auto'` eliminado + `speedScale` + `IntersectionObserver`), tema estándar profesional AAA (`#d4af37` / `#0b0b0e`) y cumplimiento real de plan gratis en `server/routers/agent.ts` (`isFreeStandardSite`, `contactOnly`, Agente IA apagado sin cuota), contraste automático y diferenciación de las 4 plantillas en `AgentMicrosite.tsx`, y experiencia completa de **Modo Vista Previa Interactiva** en `AgentDashboard.tsx` (accesos directos, galería de 4 plantillas, vista previa del sitio y del chat, y nombre 100 % libre del Agente IA).
+
 ### 23 de diciembre de 2026 — Integración auditada de rangos de demanda y privacidad en grupos/predial (`v35.08.0`)
 
 - **Autorización de Eduardo:** aprobó la Opción 1 (corregir los 3 hallazgos detectados al auditar los 19 archivos locales de Codex, subir todo limpio como `v35.08.0` y continuar hacia el Acta de Certificación End-to-End de Fase 4).

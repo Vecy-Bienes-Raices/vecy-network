@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 23 de diciembre de 2026 — Animación de red viva, sitio gratis AAA y vista previa 4 plantillas + Agente IA libre (`v35.09.0`)
+
+- `client/src/components/NetworkBackground.tsx`, `server/routers/agent.ts`, `client/src/pages/AgentMicrosite.tsx`, `client/src/pages/AgentDashboard.tsx`, `server/__tests__/phase4WompiReturnAndCertificationV35_06.test.ts`: elimina `contentVisibility: 'auto'`, modo suave `speedScale`, contraste AAA en micrositio, `isFreeStandardSite` / `contactOnly` y experiencia de vista previa para Vecy Semilla.
+
 ### 23 de diciembre de 2026 — Integración auditada de rangos de demanda y privacidad de consultas (`v35.08.0`)
 
 - `shared/colombianRealEstateParser.ts`, `server/_core/demandParserService.ts`, `server/_core/matching.ts`, `client/src/components/admin/AdminMatches.tsx`, `server/_core/jania/handlers/{propertiesHandler,consultingHandler,circuloHandler,dmHandler,webChatService}.ts`, `server/_core/jania/{consultationHandoff,parsers,types}.ts`, `server/_core/whatsapp-match.ts`, `server/_core/predialService.ts`, `server/__tests__/{consultationHandoff,listingEvidenceAndMatch,stage1BehaviorIsolationV34_68,regression}.test.ts`: rangos de área/presupuesto en demandas y blindaje de privacidad con 3 fixes de auditoría (Grupo 1/externos protegidos, simulaciones financieras permitidas, tips prediales útiles sin exponer documento).

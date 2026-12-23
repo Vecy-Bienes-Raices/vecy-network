@@ -96,8 +96,8 @@ export default function NetworkBackground() {
     let buildings = buildCity(W, H);
 
     const updateDimensions = () => {
-      W = window.innerWidth;
-      H = window.innerHeight;
+      W = container.clientWidth || window.innerWidth;
+      H = container.clientHeight || window.innerHeight;
       isMobile = W < 768 || isCoarsePointer;
       const dpr = isMobile ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
       canvas.width = Math.floor(W * dpr);
@@ -115,7 +115,7 @@ export default function NetworkBackground() {
       if (resizeTimer) window.clearTimeout(resizeTimer);
       resizeTimer = window.setTimeout(() => {
         updateDimensions();
-        if (prefersReducedMotion) renderFrame();
+        renderFrame();
       }, 150);
     };
     window.addEventListener('resize', handleResize, { passive: true });
@@ -129,7 +129,8 @@ export default function NetworkBackground() {
 
     const NODE_COUNT = isMobile ? 14 : 24;
     const MAX_SPARKS = isMobile ? 8 : 16;
-    const FRAME_INTERVAL = isMobile ? 40 : 33; // ~25 fps móvil, ~30 fps escritorio
+    const FRAME_INTERVAL = prefersReducedMotion ? 55 : isMobile ? 40 : 33; // ~25 fps móvil, ~30 fps escritorio, modo suave si prefers-reduced-motion
+    const speedScale = prefersReducedMotion ? 0.45 : 1;
     const CONNECT_DIST = isMobile ? 140 : 175;
     const CONNECT_DIST_SQ = CONNECT_DIST * CONNECT_DIST;
 
@@ -238,31 +239,29 @@ export default function NetworkBackground() {
         ctx.fill();
       }
 
-      // Actualizar nodos
-      if (!prefersReducedMotion) {
-        for (let i = 0; i < nodes.length; i++) {
-          const n = nodes[i];
-          n.x += n.vx;
-          n.y += n.vy;
-          if (n.x < 0 || n.x > W) n.vx *= -1;
-          if (n.y < 0 || n.y > H) n.vy *= -1;
-          n.pulse += n.pulseSpeed;
+      // Actualizar nodos (siempre vivos; velocidad suave si prefers-reduced-motion)
+      for (let i = 0; i < nodes.length; i++) {
+        const n = nodes[i];
+        n.x += n.vx * speedScale;
+        n.y += n.vy * speedScale;
+        if (n.x < 0 || n.x > W) n.vx *= -1;
+        if (n.y < 0 || n.y > H) n.vy *= -1;
+        n.pulse += n.pulseSpeed * speedScale;
 
-          if (!isMobile) {
-            const dx = n.x - mx;
-            const dy = n.y - my;
-            const distSq = dx * dx + dy * dy;
-            if (distSq > 0 && distSq < 14400) {
-              const dist = Math.sqrt(distSq);
-              n.vx += (dx / dist) * 0.06;
-              n.vy += (dy / dist) * 0.06;
-            }
+        if (!isMobile && !prefersReducedMotion) {
+          const dx = n.x - mx;
+          const dy = n.y - my;
+          const distSq = dx * dx + dy * dy;
+          if (distSq > 0 && distSq < 14400) {
+            const dist = Math.sqrt(distSq);
+            n.vx += (dx / dist) * 0.06;
+            n.vy += (dy / dist) * 0.06;
           }
-          const speedSq = n.vx * n.vx + n.vy * n.vy;
-          if (speedSq > 2.25) {
-            n.vx *= 0.94;
-            n.vy *= 0.94;
-          }
+        }
+        const speedSq = n.vx * n.vx + n.vy * n.vy;
+        if (speedSq > 2.25) {
+          n.vx *= 0.94;
+          n.vy *= 0.94;
         }
       }
 
@@ -377,7 +376,7 @@ export default function NetworkBackground() {
     };
 
     const startLoop = () => {
-      if (prefersReducedMotion || isOffscreen || isDocHidden || isRunning) return;
+      if (isOffscreen || isDocHidden || isRunning) return;
       isRunning = true;
       lastFrameTime = performance.now();
       animFrameRef.current = requestAnimationFrame(tick);
@@ -394,7 +393,7 @@ export default function NetworkBackground() {
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
-    // Modern Web Guidance: pausa automática fuera de pantalla (contentvisibilityautostatechange + fallback IntersectionObserver)
+    // Pausa solo cuando el Hero sale de pantalla usando IntersectionObserver (evita congelar el canvas con content-visibility en Brave/Chromium)
     const handleContentVisibility = (event: Event) => {
       const skipped = Boolean((event as any).skipped);
       isOffscreen = skipped;
@@ -403,9 +402,7 @@ export default function NetworkBackground() {
     };
 
     let observer: IntersectionObserver | null = null;
-    if ('contentVisibility' in document.documentElement.style) {
-      container.addEventListener('contentvisibilityautostatechange', handleContentVisibility);
-    } else if (typeof IntersectionObserver !== 'undefined') {
+    if (typeof IntersectionObserver !== 'undefined') {
       observer = new IntersectionObserver(
         (entries) => {
           const visible = entries.some((entry) => entry.isIntersecting);
@@ -413,10 +410,11 @@ export default function NetworkBackground() {
           if (!visible) stopLoop();
           else startLoop();
         },
-        { rootMargin: '200px' },
+        { threshold: 0, rootMargin: '120px' },
       );
       observer.observe(container);
     }
+    container.addEventListener('contentvisibilityautostatechange', handleContentVisibility);
 
     return () => {
       stopLoop();
@@ -433,11 +431,7 @@ export default function NetworkBackground() {
     <div
       ref={containerRef}
       className="network-background-canvas absolute inset-0 w-full h-full pointer-events-none"
-      style={{
-        zIndex: 0,
-        contentVisibility: 'auto',
-        containIntrinsicSize: 'auto 600px',
-      }}
+      style={{ zIndex: 0 }}
     >
       <canvas ref={canvasRef} className="w-full h-full block" />
     </div>

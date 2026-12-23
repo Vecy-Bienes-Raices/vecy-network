@@ -15,6 +15,7 @@ import ShareModal from '@/components/ShareModal';
 import PropertyShareSheetModal from '@/components/PropertyShareSheetModal';
 import { extractTenantSlugFromHost } from '../../../shared/whitelabel';
 import { buildCardSummaryMetrics, normalizeTemplateStyle, safeEncodeURIComponent } from '../../../shared/propertyFichaTemplates';
+import { computeContrastRatio, pickReadableTextColor } from '../../../shared/brandContrast';
 import { toast } from 'sonner';
 
 interface AgentMicrositeProps {
@@ -72,7 +73,7 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
   const tools = (agent?.activeTools as any) || {};
   const templateStyle = normalizeTemplateStyle(theme.templateStyle);
   const primaryColor = theme.primaryColor || '#d4af37';
-  const secondaryColor = theme.secondaryColor || '#0a0a0a';
+  const secondaryColor = theme.secondaryColor || '#0b0b0e';
   const accentColor = theme.accentColor || primaryColor;
   const agencyName = theme.agencyName || agent?.name || 'Inmobiliaria Asociada';
   const slogan = theme.slogan || 'Portafolio Inmobiliario Profesional • Asesoría Personalizada';
@@ -85,6 +86,13 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
       : rawContactEmail;
   const isMinimalLight = templateStyle === 'vecy-minimal';
   const isEditorial = templateStyle === 'vecy-editorial';
+  const isCrystal = templateStyle === 'vecy-crystal';
+  const textOnPrimary = pickReadableTextColor(primaryColor);
+  const heroAccentColor =
+    computeContrastRatio(primaryColor, isMinimalLight ? '#fafafa' : '#09090b') >= 4.5
+      ? primaryColor
+      : (isMinimalLight ? '#92400e' : '#f5d061');
+  const aiWidgetEnabled = tools?.aiAgentWidget?.enabled !== false;
   const resolvedMicrositeLogo = agent?.customLogoUrl || (isAdminUser(agent as any) ? '/logo-vecy.png' : '');
 
   useEffect(() => {
@@ -152,8 +160,8 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
       {/* CABECERA PERSONALIZADA DEL SUSCRIPTOR                              */}
       {/* ══════════════════════════════════════════════════════════════════ */}
       <header
-        className="sticky top-0 z-40 border-b border-white/10 backdrop-blur-xl"
-        style={{ backgroundColor: `${secondaryColor}f2` }}
+        className={`sticky top-0 z-40 border-b backdrop-blur-xl ${isMinimalLight ? 'border-zinc-200/90' : 'border-white/10'}`}
+        style={{ backgroundColor: isMinimalLight ? '#fffffff2' : `${secondaryColor}f2` }}
       >
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 min-h-16 sm:h-20 py-2 flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
@@ -165,17 +173,17 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
               />
             ) : (
               <div
-                className="w-9 h-9 sm:w-11 sm:h-11 shrink-0 rounded-xl flex items-center justify-center font-black text-sm sm:text-lg text-black shadow-lg"
-                style={{ backgroundColor: primaryColor }}
+                className="w-9 h-9 sm:w-11 sm:h-11 shrink-0 rounded-xl flex items-center justify-center font-black text-sm sm:text-lg shadow-lg"
+                style={{ backgroundColor: primaryColor, color: textOnPrimary }}
               >
                 {agencyName.substring(0, 2).toUpperCase()}
               </div>
             )}
             <div className="min-w-0">
-              <h1 className="text-sm sm:text-xl font-black tracking-tight text-white leading-none truncate">
+              <h1 className={`text-sm sm:text-xl font-black tracking-tight leading-none truncate ${isMinimalLight ? 'text-zinc-900' : 'text-white'}`}>
                 {agencyName}
               </h1>
-              <p className="text-[11px] text-zinc-300 mt-1 hidden sm:block truncate">{slogan}</p>
+              <p className={`text-[11px] mt-1 hidden sm:block truncate ${isMinimalLight ? 'text-zinc-600' : 'text-zinc-300'}`}>{slogan}</p>
             </div>
           </div>
 
@@ -190,7 +198,7 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
                 });
                 setShareOpen(true);
               }}
-              className="px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-xl font-bold text-[11px] sm:text-xs uppercase tracking-wider bg-white/10 hover:bg-white/20 text-white flex items-center gap-1.5 cursor-pointer"
+              className={`px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-xl font-bold text-[11px] sm:text-xs uppercase tracking-wider flex items-center gap-1.5 cursor-pointer ${isMinimalLight ? 'bg-zinc-900/5 hover:bg-zinc-900/10 text-zinc-900' : 'bg-white/10 hover:bg-white/20 text-white'}`}
               title="Compartir enlace marca blanca"
             >
               <Share2 className="w-3.5 h-3.5" />
@@ -199,8 +207,8 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
 
             <a
               href={`/agenda?agentId=${agent.id}`}
-              className="px-2.5 sm:px-4 py-2 sm:py-2.5 rounded-xl font-black text-[11px] sm:text-xs uppercase tracking-wider text-white shadow-lg flex items-center gap-1.5 sm:gap-2 transition-transform hover:scale-105"
-              style={{ backgroundColor: primaryColor }}
+              className="px-2.5 sm:px-4 py-2 sm:py-2.5 rounded-xl font-black text-[11px] sm:text-xs uppercase tracking-wider shadow-lg flex items-center gap-1.5 sm:gap-2 transition-transform hover:scale-105"
+              style={{ backgroundColor: primaryColor, color: textOnPrimary }}
             >
               <CalendarCheck className="w-4 h-4" />
               <span>Agenda Pro</span>
@@ -225,35 +233,39 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
       {/* HERO BANNER CON COLORES DE LA MARCA DEL SUSCRIPTOR                 */}
       {/* ══════════════════════════════════════════════════════════════════ */}
       <section
-        className="py-10 sm:py-14 px-4 border-b border-white/10 relative overflow-hidden"
+        className={`py-10 sm:py-14 px-4 border-b relative overflow-hidden ${isMinimalLight ? 'border-zinc-200' : 'border-white/10'}`}
         style={{
-          background: `radial-gradient(circle at top right, ${primaryColor}45 0%, ${secondaryColor} 70%, #09090b 100%)`,
+          background: isMinimalLight
+            ? `radial-gradient(circle at top right, ${primaryColor}22 0%, #fafafa 60%, #f4f4f5 100%)`
+            : isCrystal
+              ? `radial-gradient(circle at top left, ${primaryColor}35 0%, ${secondaryColor} 55%, #09090b 100%)`
+              : `radial-gradient(circle at top right, ${primaryColor}33 0%, ${secondaryColor} 70%, #09090b 100%)`,
         }}
       >
         <div className="max-w-7xl mx-auto text-center space-y-5">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/10 border border-white/15 text-xs font-bold text-white">
-            <ShieldCheck className="w-4 h-4" style={{ color: primaryColor }} />
+          <div className={`inline-flex items-center gap-2 px-3.5 py-1 rounded-full border text-xs font-bold ${isMinimalLight ? 'bg-white border-zinc-200 text-zinc-800 shadow-sm' : 'bg-white/10 border-white/15 text-white'}`}>
+            <ShieldCheck className="w-4 h-4" style={{ color: heroAccentColor }} />
             <span>Portafolio Inmobiliario Verificado</span>
           </div>
 
-          <h2 className="text-2xl sm:text-5xl font-black tracking-tight max-w-3xl mx-auto leading-tight break-words">
-            Encuentra tu próximo inmueble con <span style={{ color: primaryColor }}>{agencyName}</span>
+          <h2 className={`text-2xl sm:text-5xl font-black tracking-tight max-w-3xl mx-auto leading-tight break-words ${isMinimalLight ? 'text-zinc-900' : 'text-white'}`}>
+            Encuentra tu próximo inmueble con <span style={{ color: heroAccentColor }}>{agencyName}</span>
           </h2>
-          <p className="text-zinc-300 text-sm sm:text-base max-w-2xl mx-auto">
+          <p className={`text-sm sm:text-base max-w-2xl mx-auto ${isMinimalLight ? 'text-zinc-600' : 'text-zinc-300'}`}>
             {theme.biography || "Descarga fichas técnicas personalizadas, simula tu financiación y agenda visitas con validación de seguridad en línea."}
           </p>
 
           <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-            <a href={`/agenda?agentId=${agent.id}&servicio=${safeEncodeURIComponent('Visitar inmueble')}`} className="px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider text-black" style={{ backgroundColor: primaryColor }}>
+            <a href={`/agenda?agentId=${agent.id}&servicio=${safeEncodeURIComponent('Visitar inmueble')}`} className="px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider shadow" style={{ backgroundColor: primaryColor, color: textOnPrimary }}>
               Agendar visita
             </a>
-            <a href={`/agenda?agentId=${agent.id}&servicio=${safeEncodeURIComponent('Solicitar información')}`} className="px-4 py-2 rounded-xl text-xs font-bold border border-white/20 bg-white/5 hover:bg-white/10 text-white">
+            <a href={`/agenda?agentId=${agent.id}&servicio=${safeEncodeURIComponent('Solicitar información')}`} className={`px-4 py-2 rounded-xl text-xs font-bold border ${isMinimalLight ? 'border-zinc-300 bg-white hover:bg-zinc-100 text-zinc-900' : 'border-white/20 bg-white/5 hover:bg-white/10 text-white'}`}>
               Solicitar información
             </a>
-            <a href={`/agenda?agentId=${agent.id}&servicio=${safeEncodeURIComponent('Consultar servicios')}`} className="px-4 py-2 rounded-xl text-xs font-bold border border-white/20 bg-white/5 hover:bg-white/10 text-white">
+            <a href={`/agenda?agentId=${agent.id}&servicio=${safeEncodeURIComponent('Consultar servicios')}`} className={`px-4 py-2 rounded-xl text-xs font-bold border ${isMinimalLight ? 'border-zinc-300 bg-white hover:bg-zinc-100 text-zinc-900' : 'border-white/20 bg-white/5 hover:bg-white/10 text-white'}`}>
               Consultar servicios
             </a>
-            <a href="#contacto-agencia" className="px-4 py-2 rounded-xl text-xs font-bold border border-white/20 bg-white/5 hover:bg-white/10 text-white">
+            <a href="#contacto-agencia" className={`px-4 py-2 rounded-xl text-xs font-bold border ${isMinimalLight ? 'border-zinc-300 bg-white hover:bg-zinc-100 text-zinc-900' : 'border-white/20 bg-white/5 hover:bg-white/10 text-white'}`}>
               Contacto
             </a>
           </div>
@@ -321,12 +333,12 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
                   type="button"
                   onClick={() => setCatalogScope(tab.id as any)}
                   className={`flex-1 sm:flex-none text-center px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${catalogScope === tab.id
-                    ? 'text-white shadow'
+                    ? 'shadow'
                     : isMinimalLight
                       ? 'text-zinc-700 hover:text-zinc-950'
                       : 'text-zinc-400 hover:text-white'
                     }`}
-                  style={catalogScope === tab.id ? { backgroundColor: primaryColor } : undefined}
+                  style={catalogScope === tab.id ? { backgroundColor: primaryColor, color: textOnPrimary } : undefined}
                 >
                   {tab.label}
                 </button>
@@ -358,7 +370,11 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
                   key={prop.id}
                   className={`rounded-3xl overflow-hidden border transition-all flex flex-col justify-between shadow-xl group ${isMinimalLight
                     ? 'bg-white border-zinc-200 hover:border-zinc-400 text-zinc-900'
-                    : 'bg-zinc-900/90 border-white/10 hover:border-white/25 text-white'
+                    : isCrystal
+                      ? 'bg-white/[0.06] backdrop-blur-xl border-white/20 hover:border-white/40 text-white shadow-[0_8px_32px_rgba(0,0,0,0.45)]'
+                      : isEditorial
+                        ? 'bg-[#0d0d10] border-amber-500/20 hover:border-amber-400/50 text-white'
+                        : 'bg-zinc-900/90 border-white/10 hover:border-white/25 text-white'
                     }`}
                 >
                   <div>
@@ -369,8 +385,8 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                       />
                       <div
-                        className="absolute top-3 left-3 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider text-white shadow-lg"
-                        style={{ backgroundColor: primaryColor }}
+                        className="absolute top-3 left-3 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider shadow-lg"
+                        style={{ backgroundColor: primaryColor, color: textOnPrimary }}
                       >
                         {(prop.transactionType || 'venta').replace(/_/g, ' ')}
                       </div>
@@ -410,8 +426,8 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
                         href={brandedFichaUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="py-2 px-2 sm:px-3 text-center rounded-xl text-[10px] font-black uppercase tracking-wider text-white flex items-center justify-center gap-1.5 shadow"
-                        style={{ backgroundColor: primaryColor }}
+                        className="py-2 px-2 sm:px-3 text-center rounded-xl text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 shadow"
+                        style={{ backgroundColor: primaryColor, color: textOnPrimary }}
                         title="Abrir Ficha con Marca y Colores de esta Agencia"
                       >
                         <Download className="w-3.5 h-3.5 shrink-0" />
@@ -570,8 +586,8 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
                   <button
                     type="submit"
                     disabled={captureLeadMutation.isPending}
-                    className="px-6 py-3 rounded-xl font-black text-xs uppercase tracking-wider text-white shadow-lg flex items-center gap-2 cursor-pointer"
-                    style={{ backgroundColor: primaryColor }}
+                    className="px-6 py-3 rounded-xl font-black text-xs uppercase tracking-wider shadow-lg flex items-center gap-2 cursor-pointer"
+                    style={{ backgroundColor: primaryColor, color: textOnPrimary }}
                   >
                     {captureLeadMutation.isPending ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -643,12 +659,12 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
             />
           </div>
         </button>
-      ) : (
+      ) : aiWidgetEnabled ? (
         <AgentProToolsWidget
           agent={agent as any}
           propertyContext={`Sitio web oficial de ${agencyName} con ${filteredProperties.length} inmuebles activos.`}
         />
-      )}
+      ) : null}
 
       <ShareModal
         isOpen={shareOpen}

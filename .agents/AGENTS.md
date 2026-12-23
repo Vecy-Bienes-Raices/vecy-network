@@ -19,6 +19,10 @@
 
 ---
 
+### 23 de diciembre de 2026 — Animación viva, sitio gratis elegante y vista previa de 4 plantillas + Agente IA libre (`v35.09.0`)
+
+- Descongela `NetworkBackground.tsx` (quita `contentVisibility: 'auto'`, modo suave con `prefers-reduced-motion`, `IntersectionObserver`), reemplaza `#0f4c81` por `#d4af37` / `#0b0b0e` AAA en `agent.ts` con cumplimiento real de plan gratis (`isFreeStandardSite`, `contactOnly`), añade contraste dinámico y diferenciación visual de 4 plantillas en `AgentMicrosite.tsx`, y rediseña `AgentDashboard.tsx` con accesos directos, galería de 4 plantillas + Vista Previa en Vivo, nombre 100 % libre para el Agente IA + Vista Previa del Chat y Modo Vista Previa Interactiva para Vecy Semilla (Gratis).
+
 ### 23 de diciembre de 2026 — Integración auditada de rangos de demanda y privacidad de consultas en grupos/predial (`v35.08.0`)
 
 - Integra las mejoras de rangos de demanda (área y presupuesto en arriendo) y el enrutamiento privado de consultas de Codex aplicando 3 correcciones de auditoría: `getGroupConsultationRedirect()` solo en Grupos 2 y 3 (sin descartar ofertas en Grupo 1 ni externos), excepción para simulaciones financieras/pre-liquidaciones sin identificadores (`Suite 201` 5/5) y pistas útiles sin exponer documento en fallback predial junto al handoff a Eduardo. Verificado con 82/82 pruebas dirigidas, 17/17 en `regression.test.ts`, `npm run check`, `npm run build` y `WOMPI_UI_REFS=0`.
