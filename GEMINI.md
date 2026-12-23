@@ -1,3 +1,7 @@
+### 23 de diciembre de 2026 — Fluidez 60 fps con delta-time y puntos fugaces activos en `NetworkBackground` (`v35.10.0`)
+
+- **`client/src/components/NetworkBackground.tsx`:** elimina el cap de 30/18 fps en escritorio (`FRAME_INTERVAL = isMobile ? 24 : 0`), incorpora delta-time (`dt`) para velocidad constante en 60 Hz / 120 Hz / móviles, reactiva siempre los puntos fugaces (`sparks` con 3 iniciales, estela larga luminosa sin `shadowBlur` y `bursts` radiales al llegar), recupera el doble anillo interactivo del cursor y cachea gradientes de fondo/viñeta.
+
 ### 23 de diciembre de 2026 — Animación de red viva, sitio gratis elegante y vista previa de 4 plantillas + Agente IA libre (`v35.09.0`)
 
 - **`client/src/components/NetworkBackground.tsx`:** elimina `contentVisibility: 'auto'`/`containIntrinsicSize` (causa de congelamiento en Brave/Chromium), reemplaza el bloqueo por `prefers-reduced-motion` por modo suave (`FRAME_INTERVAL = 55`, `speedScale = 0.45`) y usa `IntersectionObserver` (`threshold: 0, rootMargin: '120px'`) para pausar únicamente fuera de pantalla.

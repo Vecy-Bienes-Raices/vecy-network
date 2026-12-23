@@ -223,6 +223,10 @@ describe("Fase 4 (v35.06.0) — Wompi config check, retorno instantáneo idempot
     expect(bgSrc).toContain("FRAME_INTERVAL");
     expect(bgSrc).not.toContain("contentVisibility: 'auto'");
     expect(bgSrc).toContain("speedScale");
+    expect(bgSrc).toContain("const dt =");
+    expect(bgSrc).toContain("bursts.push");
+    expect(bgSrc).toContain("sparkAccumulator");
+    expect(bgSrc).not.toMatch(/if\s*\(!prefersReducedMotion\)\s*\{\s*spark/);
   });
 
   it("verifica sitio gratis de alto contraste, 4 plantillas con vista previa y Agente IA de nombre libre (v35.09)", () => {

@@ -7,6 +7,11 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 23 de diciembre de 2026 — Restauración de fluidez 60 fps y puntos fugaces en la red de fondo (`v35.10.0`)
+
+- **Reporte de Eduardo:** tras `v35.09.0`, la red de fondo ya se movía pero demasiado lento/trabada y sin los puntos fugaces dorados.
+- **Causa y solución (`NetworkBackground.tsx`):** se quitó el límite `33/55 ms` en escritorio (`FRAME_INTERVAL = isMobile ? 24 : 0`), se agregó delta-time (`dt`) para movimiento sedoso en cualquier frecuencia de pantalla, se quitó el bloqueo de los puntos fugaces bajo `prefers-reduced-motion`, se añadieron 3 chispas iniciales visibles desde el primer frame + destellos radiales (`bursts`) al llegar + estela larga sin `shadowBlur`, se restauró el doble anillo dorado del cursor y se cachearon los gradientes de fondo/viñeta.
+
 ### 23 de diciembre de 2026 — Animación de red viva, sitio gratis elegante y vista previa de 4 plantillas + Agente IA libre (`v35.09.0`)
 
 - **Reportes de Eduardo con pruebas reales (6 capturas):** (1) animación de red congelada en el Home; (2) correo de seguridad de Google mostrando `knzmpoprlmbonejshfys.supabase.co` al iniciar sesión con Google; (3) confusión en `/agent-dashboard` para encontrar las 4 plantillas y el nombre libre del Agente IA; (4) sitio gratuito `/s/37846` en azul oscuro ilegible `#0f4c81`; y (5) confirmación de correo de transacción rechazada de Wompi (validando pagos en producción).

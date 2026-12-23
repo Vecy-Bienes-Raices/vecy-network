@@ -19,6 +19,10 @@
 
 ---
 
+### 23 de diciembre de 2026 — Fluidez 60 fps con delta-time y puntos fugaces siempre activos (`v35.10.0`)
+
+- Restaura 60 fps nativos en escritorio (`FRAME_INTERVAL = isMobile ? 24 : 0`), física basada en `dt`, chispas fugaces siempre activas (3 iniciales + `sparkAccumulator` + estela larga luminosa + `bursts` radiales al llegar), doble anillo interactivo del cursor y caché de gradientes de fondo/viñeta sin `shadowBlur`.
+
 ### 23 de diciembre de 2026 — Animación viva, sitio gratis elegante y vista previa de 4 plantillas + Agente IA libre (`v35.09.0`)
 
 - Descongela `NetworkBackground.tsx` (quita `contentVisibility: 'auto'`, modo suave con `prefers-reduced-motion`, `IntersectionObserver`), reemplaza `#0f4c81` por `#d4af37` / `#0b0b0e` AAA en `agent.ts` con cumplimiento real de plan gratis (`isFreeStandardSite`, `contactOnly`), añade contraste dinámico y diferenciación visual de 4 plantillas en `AgentMicrosite.tsx`, y rediseña `AgentDashboard.tsx` con accesos directos, galería de 4 plantillas + Vista Previa en Vivo, nombre 100 % libre para el Agente IA + Vista Previa del Chat y Modo Vista Previa Interactiva para Vecy Semilla (Gratis).

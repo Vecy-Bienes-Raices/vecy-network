@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 23 de diciembre de 2026 — Fluidez 60 fps con delta-time y puntos fugaces activos (`v35.10.0`)
+
+- `client/src/components/NetworkBackground.tsx`, `server/__tests__/phase4WompiReturnAndCertificationV35_06.test.ts`: 60 fps nativos en escritorio (`FRAME_INTERVAL = isMobile ? 24 : 0`), física con `dt`, `sparks` siempre activos con 3 iniciales y `bursts` radiales, doble anillo del cursor y gradientes cacheados sin `shadowBlur`.
+
 ### 23 de diciembre de 2026 — Animación de red viva, sitio gratis AAA y vista previa 4 plantillas + Agente IA libre (`v35.09.0`)
 
 - `client/src/components/NetworkBackground.tsx`, `server/routers/agent.ts`, `client/src/pages/AgentMicrosite.tsx`, `client/src/pages/AgentDashboard.tsx`, `server/__tests__/phase4WompiReturnAndCertificationV35_06.test.ts`: elimina `contentVisibility: 'auto'`, modo suave `speedScale`, contraste AAA en micrositio, `isFreeStandardSite` / `contactOnly` y experiencia de vista previa para Vecy Semilla.

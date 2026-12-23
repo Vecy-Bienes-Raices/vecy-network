@@ -24,6 +24,14 @@ interface Spark {
   trail: { x: number; y: number }[];
 }
 
+interface SparkBurst {
+  x: number;
+  y: number;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
 interface Building {
   x: number;
   w: number;
@@ -59,6 +67,9 @@ export default function NetworkBackground() {
     let isRunning = false;
     let lastFrameTime = 0;
 
+    let cachedBgGrad: CanvasGradient | null = null;
+    let cachedVignette: CanvasGradient | null = null;
+
     const buildCity = (w: number, h: number): Building[] => {
       const specs = [
         { x: w * 0.02, w: 50, h: h * 0.2 },
@@ -93,6 +104,19 @@ export default function NetworkBackground() {
       });
     };
 
+    const rebuildGradients = () => {
+      const bgGrad = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.8);
+      bgGrad.addColorStop(0, '#0a0500');
+      bgGrad.addColorStop(0.5, '#050300');
+      bgGrad.addColorStop(1, '#000000');
+      cachedBgGrad = bgGrad;
+
+      const vignette = ctx.createRadialGradient(W / 2, H / 2, H * 0.2, W / 2, H / 2, H * 0.85);
+      vignette.addColorStop(0, 'rgba(0,0,0,0)');
+      vignette.addColorStop(1, 'rgba(0,0,0,0.68)');
+      cachedVignette = vignette;
+    };
+
     let buildings = buildCity(W, H);
 
     const updateDimensions = () => {
@@ -106,6 +130,7 @@ export default function NetworkBackground() {
       canvas.style.height = `${H}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       buildings = buildCity(W, H);
+      rebuildGradients();
     };
 
     updateDimensions();
@@ -115,7 +140,7 @@ export default function NetworkBackground() {
       if (resizeTimer) window.clearTimeout(resizeTimer);
       resizeTimer = window.setTimeout(() => {
         updateDimensions();
-        renderFrame();
+        renderFrame(1);
       }, 150);
     };
     window.addEventListener('resize', handleResize, { passive: true });
@@ -123,15 +148,16 @@ export default function NetworkBackground() {
     const handleMouseMove = (e: MouseEvent) => {
       mouseRef.current = { x: e.clientX, y: e.clientY };
     };
-    if (!isMobile && !prefersReducedMotion) {
+    if (!isMobile) {
       window.addEventListener('mousemove', handleMouseMove, { passive: true });
     }
 
-    const NODE_COUNT = isMobile ? 14 : 24;
-    const MAX_SPARKS = isMobile ? 8 : 16;
-    const FRAME_INTERVAL = prefersReducedMotion ? 55 : isMobile ? 40 : 33; // ~25 fps móvil, ~30 fps escritorio, modo suave si prefers-reduced-motion
-    const speedScale = prefersReducedMotion ? 0.45 : 1;
-    const CONNECT_DIST = isMobile ? 140 : 175;
+    const NODE_COUNT = isMobile ? 16 : 30;
+    const MAX_SPARKS = isMobile ? 12 : 28;
+    const TRAIL_MAX = isMobile ? 10 : 16;
+    const FRAME_INTERVAL = isMobile ? 24 : 0; // 60 fps nativos en escritorio, ~42 fps fluidos en móvil
+    const speedScale = prefersReducedMotion ? 0.75 : 1;
+    const CONNECT_DIST = isMobile ? 150 : 185;
     const CONNECT_DIST_SQ = CONNECT_DIST * CONNECT_DIST;
 
     const colors = ['#f59e0b', '#d97706', '#b45309', '#fcd34d', '#fbbf24'];
@@ -142,35 +168,47 @@ export default function NetworkBackground() {
       nodes.push({
         x: Math.random() * W,
         y: Math.random() * H,
-        vx: (Math.random() - 0.5) * 0.35,
-        vy: (Math.random() - 0.5) * 0.35,
-        radius: Math.random() * 2.8 + 1.4,
-        alpha: Math.random() * 0.55 + 0.3,
+        vx: (Math.random() - 0.5) * 0.42,
+        vy: (Math.random() - 0.5) * 0.42,
+        radius: Math.random() * 2.8 + 1.5,
+        alpha: Math.random() * 0.55 + 0.32,
         pulse: Math.random() * Math.PI * 2,
-        pulseSpeed: 0.02 + Math.random() * 0.02,
+        pulseSpeed: 0.025 + Math.random() * 0.02,
         color: colors[Math.floor(Math.random() * colors.length)],
-        label: !isMobile && Math.random() > 0.65 ? labels[Math.floor(Math.random() * labels.length)] : undefined,
+        label: !isMobile && Math.random() > 0.62 ? labels[Math.floor(Math.random() * labels.length)] : undefined,
       });
     }
 
     const sparks: Spark[] = [];
-    const spawnSpark = (fromIdx: number, toIdx: number) => {
+    const bursts: SparkBurst[] = [];
+
+    const spawnSpark = (fromIdx: number, toIdx: number, initialProgress = 0) => {
       if (sparks.length >= MAX_SPARKS) return;
       const from = nodes[fromIdx];
       const to = nodes[toIdx];
+      if (!from || !to) return;
       sparks.push({
         x: from.x,
         y: from.y,
         targetX: to.x,
         targetY: to.y,
-        progress: 0,
-        speed: 0.008 + Math.random() * 0.007,
-        color: Math.random() > 0.5 ? '#fcd34d' : '#f59e0b',
+        progress: initialProgress,
+        speed: 0.0085 + Math.random() * 0.0075,
+        color: Math.random() > 0.45 ? '#fcd34d' : '#f59e0b',
         trail: [],
       });
     };
 
-    let sparkTimer = 0;
+    // Chispas fugaces iniciales visibles desde el primer instante
+    if (nodes.length >= 2) {
+      [0.05, 0.35, 0.65].forEach((p, idx) => {
+        const i = idx % nodes.length;
+        const j = (idx + 3 + Math.floor(Math.random() * Math.max(1, nodes.length - 4))) % nodes.length;
+        if (i !== j) spawnSpark(i, j, p);
+      });
+    }
+
+    let sparkAccumulator = 0;
 
     const drawBuilding = (b: Building, alpha: number) => {
       ctx.save();
@@ -195,14 +233,17 @@ export default function NetworkBackground() {
       ctx.restore();
     };
 
-    const renderFrame = () => {
-      // Fondo radial oscuro limpio
-      const bgGrad = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.8);
-      bgGrad.addColorStop(0, '#0a0500');
-      bgGrad.addColorStop(0.5, '#050300');
-      bgGrad.addColorStop(1, '#000000');
-      ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, W, H);
+    const renderFrame = (dt: number) => {
+      const step = dt * speedScale;
+
+      // Fondo radial oscuro cacheado
+      if (cachedBgGrad) {
+        ctx.fillStyle = cachedBgGrad;
+        ctx.fillRect(0, 0, W, H);
+      } else {
+        ctx.fillStyle = '#050300';
+        ctx.fillRect(0, 0, W, H);
+      }
 
       // Rejilla sutil
       ctx.globalAlpha = 0.04;
@@ -223,14 +264,14 @@ export default function NetworkBackground() {
 
       // Siluetas de edificios (ventanas pre-calculadas sin Math.random por frame)
       for (let i = 0; i < buildings.length; i++) {
-        drawBuilding(buildings[i], 0.4);
+        drawBuilding(buildings[i], 0.42);
       }
 
       const mx = mouseRef.current.x;
       const my = mouseRef.current.y;
       if (!isMobile && mx > -200 && my > -200) {
         const mouseGlow = ctx.createRadialGradient(mx, my, 0, mx, my, 240);
-        mouseGlow.addColorStop(0, 'rgba(245,158,11,0.12)');
+        mouseGlow.addColorStop(0, 'rgba(245,158,11,0.13)');
         mouseGlow.addColorStop(0.5, 'rgba(180,83,9,0.05)');
         mouseGlow.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = mouseGlow;
@@ -239,23 +280,23 @@ export default function NetworkBackground() {
         ctx.fill();
       }
 
-      // Actualizar nodos (siempre vivos; velocidad suave si prefers-reduced-motion)
+      // Actualizar nodos con delta-time para fluidez constante en 60 Hz / 120 Hz / móviles
       for (let i = 0; i < nodes.length; i++) {
         const n = nodes[i];
-        n.x += n.vx * speedScale;
-        n.y += n.vy * speedScale;
+        n.x += n.vx * step;
+        n.y += n.vy * step;
         if (n.x < 0 || n.x > W) n.vx *= -1;
         if (n.y < 0 || n.y > H) n.vy *= -1;
-        n.pulse += n.pulseSpeed * speedScale;
+        n.pulse += n.pulseSpeed * step;
 
-        if (!isMobile && !prefersReducedMotion) {
+        if (!isMobile) {
           const dx = n.x - mx;
           const dy = n.y - my;
           const distSq = dx * dx + dy * dy;
           if (distSq > 0 && distSq < 14400) {
             const dist = Math.sqrt(distSq);
-            n.vx += (dx / dist) * 0.06;
-            n.vy += (dy / dist) * 0.06;
+            n.vx += (dx / dist) * 0.06 * step;
+            n.vy += (dy / dist) * 0.06 * step;
           }
         }
         const speedSq = n.vx * n.vx + n.vy * n.vy;
@@ -266,7 +307,7 @@ export default function NetworkBackground() {
       }
 
       // Conexiones
-      ctx.lineWidth = 0.8;
+      ctx.lineWidth = 0.85;
       for (let i = 0; i < nodes.length; i++) {
         const a = nodes[i];
         for (let j = i + 1; j < nodes.length; j++) {
@@ -275,7 +316,7 @@ export default function NetworkBackground() {
           const dy = b.y - a.y;
           const distSq = dx * dx + dy * dy;
           if (distSq < CONNECT_DIST_SQ) {
-            const lineAlpha = (1 - Math.sqrt(distSq) / CONNECT_DIST) * 0.5;
+            const lineAlpha = (1 - Math.sqrt(distSq) / CONNECT_DIST) * 0.52;
             ctx.globalAlpha = lineAlpha;
             ctx.strokeStyle = a.color;
             ctx.beginPath();
@@ -287,43 +328,88 @@ export default function NetworkBackground() {
       }
       ctx.globalAlpha = 1;
 
-      // Chispas ligeras (sin shadowBlur de software)
-      if (!prefersReducedMotion) {
-        sparkTimer++;
-        if (sparkTimer % 45 === 0) {
-          const i = Math.floor(Math.random() * nodes.length);
-          const j = Math.floor(Math.random() * nodes.length);
-          if (i !== j) spawnSpark(i, j);
-        }
+      // Puntos fugaces (sparks) siempre activos y luminosos (sin shadowBlur de software)
+      sparkAccumulator += step;
+      if (sparkAccumulator >= 42) {
+        sparkAccumulator = 0;
+        const i = Math.floor(Math.random() * nodes.length);
+        const j = Math.floor(Math.random() * nodes.length);
+        if (i !== j) spawnSpark(i, j);
+      }
 
-        for (let i = sparks.length - 1; i >= 0; i--) {
-          const s = sparks[i];
-          s.progress += s.speed;
-          const px = s.x + (s.targetX - s.x) * s.progress;
-          const py = s.y + (s.targetY - s.y) * s.progress;
-          s.trail.unshift({ x: px, y: py });
-          if (s.trail.length > 10) s.trail.pop();
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const s = sparks[i];
+        s.progress += s.speed * step;
+        const clamped = Math.min(s.progress, 1);
+        const px = s.x + (s.targetX - s.x) * clamped;
+        const py = s.y + (s.targetY - s.y) * clamped;
+        s.trail.unshift({ x: px, y: py });
+        if (s.trail.length > TRAIL_MAX) s.trail.pop();
 
-          ctx.fillStyle = s.color;
-          for (let ti = 0; ti < s.trail.length; ti++) {
-            const pt = s.trail[ti];
-            ctx.globalAlpha = (1 - ti / s.trail.length) * 0.7;
-            ctx.beginPath();
-            ctx.arc(pt.x, pt.y, (1 - ti / s.trail.length) * 2.4, 0, Math.PI * 2);
-            ctx.fill();
-          }
-
-          ctx.globalAlpha = 1;
-          ctx.fillStyle = '#ffffff';
+        // Estela luminosa con doble círculo suave (sin shadowBlur)
+        ctx.fillStyle = s.color;
+        for (let ti = 0; ti < s.trail.length; ti++) {
+          const pt = s.trail[ti];
+          const fade = 1 - ti / s.trail.length;
+          ctx.globalAlpha = fade * 0.25;
           ctx.beginPath();
-          ctx.arc(px, py, 2, 0, Math.PI * 2);
+          ctx.arc(pt.x, pt.y, fade * 5.2, 0, Math.PI * 2);
           ctx.fill();
 
-          if (s.progress >= 1) {
-            sparks.splice(i, 1);
-          }
+          ctx.globalAlpha = fade * 0.85;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, fade * 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Cabeza brillante del punto fugaz
+        ctx.globalAlpha = 0.45;
+        ctx.fillStyle = s.color;
+        ctx.beginPath();
+        ctx.arc(px, py, 6.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(px, py, 2.3, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (s.progress >= 1) {
+          bursts.push({
+            x: s.targetX,
+            y: s.targetY,
+            color: s.color,
+            life: 0,
+            maxLife: 18,
+          });
+          sparks.splice(i, 1);
         }
       }
+
+      // Destellos radiales al llegar una chispa fugaz al nodo destino
+      for (let i = bursts.length - 1; i >= 0; i--) {
+        const burst = bursts[i];
+        burst.life += step;
+        const p = Math.min(burst.life / burst.maxLife, 1);
+        const alpha = (1 - p) * 0.72;
+        const innerR = 3 + p * 8;
+        const outerR = 10 + p * 18;
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = burst.color;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        for (let ray = 0; ray < 6; ray++) {
+          const angle = (Math.PI * 2 * ray) / 6;
+          ctx.moveTo(burst.x + Math.cos(angle) * innerR, burst.y + Math.sin(angle) * innerR);
+          ctx.lineTo(burst.x + Math.cos(angle) * outerR, burst.y + Math.sin(angle) * outerR);
+        }
+        ctx.stroke();
+        if (burst.life >= burst.maxLife) {
+          bursts.splice(i, 1);
+        }
+      }
+      ctx.globalAlpha = 1;
 
       // Nodos (halos suaves con alpha en vez de shadowBlur)
       for (let i = 0; i < nodes.length; i++) {
@@ -331,10 +417,10 @@ export default function NetworkBackground() {
         const pulseFactor = 1 + Math.sin(n.pulse) * 0.25;
         const r = n.radius * pulseFactor;
 
-        ctx.globalAlpha = n.alpha * 0.22;
+        ctx.globalAlpha = n.alpha * 0.24;
         ctx.fillStyle = n.color;
         ctx.beginPath();
-        ctx.arc(n.x, n.y, r * 3.6, 0, Math.PI * 2);
+        ctx.arc(n.x, n.y, r * 3.8, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.globalAlpha = 1;
@@ -344,7 +430,7 @@ export default function NetworkBackground() {
         ctx.fill();
 
         if (n.label && r > 2.4) {
-          ctx.globalAlpha = n.alpha * 0.6;
+          ctx.globalAlpha = n.alpha * 0.65;
           ctx.fillStyle = '#fcd34d';
           ctx.font = `bold ${Math.floor(r * 3)}px "Inter", monospace`;
           ctx.textAlign = 'center';
@@ -353,19 +439,36 @@ export default function NetworkBackground() {
       }
       ctx.globalAlpha = 1;
 
-      // Viñeta final
-      const vignette = ctx.createRadialGradient(W / 2, H / 2, H * 0.2, W / 2, H / 2, H * 0.85);
-      vignette.addColorStop(0, 'rgba(0,0,0,0)');
-      vignette.addColorStop(1, 'rgba(0,0,0,0.68)');
-      ctx.fillStyle = vignette;
-      ctx.fillRect(0, 0, W, H);
+      // Doble anillo interactivo del cursor en escritorio
+      if (!isMobile && mx > -200 && my > -200) {
+        ctx.globalAlpha = 0.35;
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(mx, my, 22, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.globalAlpha = 0.14;
+        ctx.beginPath();
+        ctx.arc(mx, my, 40, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+
+      // Viñeta final cacheada
+      if (cachedVignette) {
+        ctx.fillStyle = cachedVignette;
+        ctx.fillRect(0, 0, W, H);
+      }
     };
 
     const tick = (now: number) => {
       if (!isRunning) return;
-      if (now - lastFrameTime >= FRAME_INTERVAL) {
+      if (FRAME_INTERVAL === 0 || now - lastFrameTime >= FRAME_INTERVAL) {
+        const elapsed = now - lastFrameTime;
+        const dt = lastFrameTime > 0 ? Math.min(Math.max(elapsed / 16.667, 0.5), 2.2) : 1;
         lastFrameTime = now;
-        renderFrame();
+        renderFrame(dt);
       }
       animFrameRef.current = requestAnimationFrame(tick);
     };
@@ -383,7 +486,7 @@ export default function NetworkBackground() {
     };
 
     // Primer frame inmediato
-    renderFrame();
+    renderFrame(1);
     startLoop();
 
     const handleVisibilityChange = () => {
