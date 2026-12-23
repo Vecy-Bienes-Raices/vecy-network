@@ -415,21 +415,22 @@ export default function Login() {
   }
 
   return (
-    <div className="min-h-screen bg-black flex flex-col items-center justify-center p-4">
+    <div className="min-h-screen bg-black flex flex-col items-center justify-center p-4 relative overflow-x-hidden">
       {/* Background decoration */}
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-yellow-900/10 via-black to-black pointer-events-none" />
 
       <div className="w-full max-w-md relative z-10">
         {/* Back to Home or JanIA link */}
         <button
+          type="button"
           onClick={() => navigate(isFromJania ? '/jania' : '/')}
-          className="flex items-center gap-2 text-xs text-muted-foreground hover:text-accent transition-colors mb-8 group"
+          className="flex items-center gap-2 text-xs text-muted-foreground hover:text-accent transition-colors mb-8 group cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" />
           {isFromJania ? 'VOLVER A JANIA WEB' : 'VOLVER AL INICIO'}
         </button>
 
-        <div className="panel-card p-8 border border-white/10 shadow-2xl backdrop-blur-md">
+        <div className="bg-[#09090b] p-6 sm:p-8 rounded-3xl border border-[#bf953f]/30 shadow-[0_12px_40px_rgba(0,0,0,0.65),0_0_28px_rgba(191,149,63,0.1)] relative isolate">
           {/* Logo & Header */}
           <div className="text-center mb-8">
             <div className="w-20 h-20 mx-auto mb-4 flex items-center justify-center transition-all hover:scale-105">
@@ -492,69 +493,89 @@ export default function Login() {
                 {isRegister && (
                   <>
                     <div className="space-y-2">
-                      <label className="text-[10px] text-muted-foreground uppercase tracking-wider block">
+                      <label htmlFor="full-name" className="text-[10px] text-muted-foreground uppercase tracking-wider block">
                         Nombre Completo
                       </label>
                       <input
+                        id="full-name"
+                        name="full-name"
                         type="text"
+                        autoComplete="name"
+                        enterKeyHint="next"
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
                         placeholder="Ej: Eduardo Mendoza"
                         required
-                        className="w-full px-4 py-3 bg-black/40 border border-white/10 rounded-lg text-foreground placeholder-white/20 focus:border-accent outline-none transition-all text-sm"
+                        className="relative z-10 appearance-none w-full px-4 py-3 bg-[#0d0d10] border border-white/15 rounded-lg text-zinc-100 placeholder:text-zinc-500 focus:border-accent outline-none transition-[border-color,box-shadow] text-sm"
                       />
                     </div>
                     <div className="space-y-2">
-                      <label className="text-[10px] text-muted-foreground uppercase tracking-wider block">
+                      <label htmlFor="whatsapp-phone" className="text-[10px] text-muted-foreground uppercase tracking-wider block">
                         WhatsApp (Opcional, formato +57…)
                       </label>
                       <input
+                        id="whatsapp-phone"
+                        name="whatsapp-phone"
                         type="tel"
+                        inputMode="tel"
+                        autoComplete="tel"
+                        enterKeyHint="next"
                         value={whatsappPhone}
                         onChange={(e) => setWhatsappPhone(e.target.value)}
                         placeholder="+57 300 000 0000"
-                        className="w-full px-4 py-3 bg-black/40 border border-white/10 rounded-lg text-foreground placeholder-white/20 focus:border-accent outline-none transition-all text-sm"
+                        className="relative z-10 appearance-none w-full px-4 py-3 bg-[#0d0d10] border border-white/15 rounded-lg text-zinc-100 placeholder:text-zinc-500 focus:border-accent outline-none transition-[border-color,box-shadow] text-sm"
                       />
                     </div>
                   </>
                 )}
 
                 <div className="space-y-2">
-                  <label className="text-[10px] text-muted-foreground uppercase tracking-wider block">
+                  <label htmlFor="email" className="text-[10px] text-muted-foreground uppercase tracking-wider block">
                     Correo Electrónico
                   </label>
                   <div className="relative">
-                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-white/20 w-4 h-4" />
+                    <Mail aria-hidden="true" className="pointer-events-none z-20 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 w-4 h-4" />
                     <input
+                      id="email"
+                      name="email"
                       type="email"
+                      autoComplete="username"
+                      spellCheck={false}
+                      autoCapitalize="none"
+                      enterKeyHint="next"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="tucorreo@ejemplo.com"
                       required
-                      className="w-full pl-10 pr-4 py-3 bg-black/40 border border-white/10 rounded-lg text-foreground placeholder-white/20 focus:border-accent outline-none transition-all text-sm"
+                      className="relative z-10 appearance-none w-full pl-10 pr-4 py-3 bg-[#0d0d10] border border-white/15 rounded-lg text-zinc-100 placeholder:text-zinc-500 focus:border-accent outline-none transition-[border-color,box-shadow] text-sm"
                     />
                   </div>
                 </div>
 
                 <div className="space-y-2">
-                  <label className="text-[10px] text-muted-foreground uppercase tracking-wider block">
+                  <label htmlFor="password" className="text-[10px] text-muted-foreground uppercase tracking-wider block">
                     Contraseña
                   </label>
                   <div className="relative">
-                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-white/20 w-4 h-4" />
+                    <Lock aria-hidden="true" className="pointer-events-none z-20 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 w-4 h-4" />
                     <input
+                      id="password"
+                      name="password"
                       type={showPassword ? 'text' : 'password'}
+                      autoComplete={isRegister ? 'new-password' : 'current-password'}
+                      enterKeyHint="done"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="••••••••"
                       required
                       minLength={6}
-                      className="w-full pl-10 pr-10 py-3 bg-black/40 border border-white/10 rounded-lg text-foreground placeholder-white/20 focus:border-accent outline-none transition-all text-sm"
+                      className="relative z-10 appearance-none w-full pl-10 pr-11 py-3 bg-[#0d0d10] border border-white/15 rounded-lg text-zinc-100 placeholder:text-zinc-500 focus:border-accent outline-none transition-[border-color,box-shadow] text-sm"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-white/20 hover:text-accent transition-colors"
+                      aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                      className="z-20 absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-md text-zinc-400 hover:text-accent transition-colors cursor-pointer"
                     >
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>

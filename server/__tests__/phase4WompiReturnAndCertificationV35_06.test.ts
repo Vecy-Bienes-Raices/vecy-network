@@ -201,4 +201,25 @@ describe("Fase 4 (v35.06.0) — Wompi config check, retorno instantáneo idempot
     }
     expect(hits).toEqual([]);
   });
+
+  it("verifica blindaje visual de Login/Registro, autofill oscuro y fluidez de NetworkBackground (v35.07)", () => {
+    const loginSrc = fs.readFileSync("client/src/pages/Login.tsx", "utf-8");
+    const cssSrc = fs.readFileSync("client/src/index.css", "utf-8");
+    const bgSrc = fs.readFileSync("client/src/components/NetworkBackground.tsx", "utf-8");
+
+    expect(loginSrc).toContain("bg-[#0d0d10]");
+    expect(loginSrc).toContain('autoComplete="username"');
+    expect(loginSrc).toContain("current-password");
+    expect(loginSrc).toContain("new-password");
+    expect(loginSrc).not.toContain("panel-card p-8 border border-white/10 shadow-2xl backdrop-blur-md");
+
+    expect(cssSrc).toContain("color-scheme: dark;");
+    expect(cssSrc).toContain(":is(:autofill, :-webkit-autofill)");
+    expect(cssSrc).toContain("background-image: none;");
+
+    expect(bgSrc).toContain("prefers-reduced-motion");
+    expect(bgSrc).toContain("contentvisibilityautostatechange");
+    expect(bgSrc).toContain("IntersectionObserver");
+    expect(bgSrc).toContain("FRAME_INTERVAL");
+  });
 });

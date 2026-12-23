@@ -1,3 +1,10 @@
+### 23 de diciembre de 2026 — Corrección visual Login/Registro (rayas en contraseña + autofill oscuro), fluidez GPU y llaves Wompi Producción en Contabo (`v35.07.0`)
+
+- **`client/src/pages/Login.tsx`:** elimina doble `backdrop-filter` (`panel-card` + `backdrop-blur-md`) sobre inputs semitransparentes; usa fondo sólido opaco (`bg-[#09090b]` y `bg-[#0d0d10]`), `htmlFor`/`id`/`name` estables, `autoComplete` (`name`, `tel`, `username`, `current-password`, `new-password`), `enterKeyHint`, `pointer-events-none z-20` en íconos y botón táctil `aria-label` para mostrar/ocultar contraseña.
+- **`client/src/index.css`:** añade `color-scheme: dark`, regla global `:is(:autofill, :-webkit-autofill)` sin destello claro ni rayas (`inset` opaco `#0d0d10`), `transition` específicas en vez de `transition: all`, blur reducido en móviles (`@media (max-width: 768px), (hover: none)`) y limpia el duplicado de `dialog:modal`/`::backdrop`.
+- **`client/src/components/NetworkBackground.tsx`:** respeta `prefers-reduced-motion`, reduce densidad/DPR y capa a ~25 fps en móvil / ~30 fps en escritorio, elimina `ctx.shadowBlur` en loop, pre-calcula ventanas de edificios y pausa automáticamente fuera de pantalla (`contentvisibilityautostatechange` + fallback `IntersectionObserver`).
+- **Wompi Producción (Contabo `.env`):** sincronizadas de forma segura las 5 variables (`WOMPI_PUBLIC_KEY`, `WOMPI_PRIVATE_KEY`, `WOMPI_EVENTS_SECRET`, `WOMPI_INTEGRITY_SECRET`, `WOMPI_SANDBOX=false`) con `chmod 600` y reinicio `pm2 restart jania-server --update-env` (cero secretos impresos).
+
 ### 23 de diciembre de 2026 — Fase 4 (Parte A): Activación Wompi completa, retorno instantáneo, diagnóstico seguro y 0 marcas en botones (`v35.06.0`)
 
 - **`server/_core/wompiBillingService.ts` + `server/routers/billing.ts`:** añade `getWompiGatewayConfigStatus()` (auto-detección `production`/`sandbox`, validación de consistencia de prefijos y `webhookUrl`, cero exposición de secretos), `applyVerifiedWompiTransactionStatus()` compartido e idempotente entre webhook y retorno, `verifyWompiTransactionAndReconcile()` (`billing.verifyReturnPayment`) y `billing.gatewayHealth` (`adminProcedure`).

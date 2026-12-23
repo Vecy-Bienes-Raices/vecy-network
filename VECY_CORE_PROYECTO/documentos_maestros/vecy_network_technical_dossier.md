@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 23 de diciembre de 2026 — Fix visual Login/autofill, fluidez GPU y Wompi Producción activo (`v35.07.0`)
+
+- `client/src/pages/Login.tsx`, `client/src/index.css`, `client/src/components/NetworkBackground.tsx`, `server/__tests__/phase4WompiReturnAndCertificationV35_06.test.ts` + sync seguro `WOMPI_*` (`WOMPI_SANDBOX=false`) en Contabo.
+
 ### 23 de diciembre de 2026 — Fase 4 (Parte A): Wompi retorno instantáneo y diagnóstico seguro (`v35.06.0`)
 
 - `server/_core/wompiBillingService.ts`, `server/routers/billing.ts`, `client/src/pages/Planes.tsx`, `server/__tests__/phase4WompiReturnAndCertificationV35_06.test.ts`: `getWompiGatewayConfigStatus()`, `applyVerifiedWompiTransactionStatus()`, `verifyWompiTransactionAndReconcile()`, `billing.verifyReturnPayment`, `billing.gatewayHealth`, historial reciente de pagos y `WOMPI_UI_REFS=0`.

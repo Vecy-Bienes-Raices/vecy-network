@@ -19,6 +19,10 @@
 
 ---
 
+### 23 de diciembre de 2026 — Fix rayas en Contraseña, autofill oscuro, fluidez GPU y sync Wompi Producción (`v35.07.0`)
+
+- Corrige el artefacto visual en Login/Registro (`bg-[#09090b]`/`bg-[#0d0d10]`, `autoComplete` semántico), blinda `:autofill` y `color-scheme: dark` en `index.css`, optimiza `NetworkBackground.tsx` (`~25/30 fps`, sin `shadowBlur`, pausa fuera de pantalla) y sincroniza las 5 llaves `WOMPI_*` de producción (`WOMPI_SANDBOX=false`) en Contabo.
+
 ### 23 de diciembre de 2026 — Fase 4 (Parte A): Retorno instantáneo, reconciliación y diagnóstico seguro de pagos (`v35.06.0`)
 
 - Añade `getWompiGatewayConfigStatus()`, `verifyWompiTransactionAndReconcile()` (`billing.verifyReturnPayment`), `billing.gatewayHealth` (`adminProcedure`), reconciliación al retorno en `Planes.tsx` e historial reciente de pagos, manteniendo `WOMPI_UI_REFS=0` en `client/src/`.

@@ -7,6 +7,16 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 23 de diciembre de 2026 — Privacidad y atención humana en consultas de JanIA
+
+- Los grupos conservan la orientación general y los ejemplos ficticios. Una consulta con datos de un titular, CHIP o documento del consultorio ofrece continuar por privado. La respuesta grupal evita citar el aviso y la ruta de ingreso aplica el filtro antes de guardar los datos detectados o enviarlos a visión. Los grupos externos conservan el silencio.
+- Las consultas prediales de varios predios o vigencias, con intereses de mora o sin factura oficial verificable en el intento, ofrecen la línea de Eduardo. El usuario inicia el contacto y el asesor confirma los honorarios si aplica. Las pruebas usan ejemplos ficticios y proveedores simulados. Pasaron 24 pruebas dirigidas, TypeScript y el empaquetado del servidor. El cambio queda en local. [Enrutamiento de consultas](../../server/_core/jania/consultationHandoff.ts) · [Pruebas](../../server/__tests__/consultationHandoff.test.ts)
+
+### 23 de diciembre de 2026 — Fix visual en Contraseña (Login/Registro), fluidez global y sincronización Wompi Producción (`v35.07.0`)
+
+- **Reporte de Eduardo:** rayas horizontales molestas sobre el campo Contraseña en `/login`, solicitud de optimizar fluidez en todos los dispositivos y ayuda con la terminal SSH para cargar las llaves Wompi.
+- **Acciones:** eliminada la doble capa `backdrop-filter` en `Login.tsx` con inputs opacos `bg-[#0d0d10]` y atributos `autoComplete` estándar; añadido `color-scheme: dark`, estilo `:autofill` oscuro y optimización GPU/móvil en `index.css` y `NetworkBackground.tsx` (~25/30 fps sin `shadowBlur`, pausa fuera de pantalla y respeto a `prefers-reduced-motion`). Sincronizadas de forma cifrada las 5 variables de Wompi Producción (`WOMPI_SANDBOX=false`) desde `.env` local hacia Contabo con `chmod 600` y reinicio de `jania-server` sin exponer secretos.
+
 ### 23 de diciembre de 2026 — Fase 4 (Parte A): Activación Wompi completa con retorno instantáneo y guía segura `.env` (`v35.06.0`)
 
 - **Solicitud de Eduardo:** iniciar Fase 4 y activar todo lo posible de Wompi (sin poner "Wompi" en los botones), consultando cómo cargar las llaves de forma segura.
