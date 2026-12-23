@@ -7,6 +7,15 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 23 de diciembre de 2026 — Integración auditada de rangos de demanda y privacidad en grupos/predial (`v35.08.0`)
+
+- **Autorización de Eduardo:** aprobó la Opción 1 (corregir los 3 hallazgos detectados al auditar los 19 archivos locales de Codex, subir todo limpio como `v35.08.0` y continuar hacia el Acta de Certificación End-to-End de Fase 4).
+- **Correcciones aplicadas antes del despliegue:**
+  1. `server/_core/whatsapp-match.ts`: `getGroupConsultationRedirect()` queda acotado a `isConsultationGroup` (Grupos 2 y 3), evitando descartes silenciosos de inmuebles en Grupo 1 y grupos externos con matrícula, CHIP, NIT o predial; y la guarda de respuesta solo reemplaza si hay identificador privado también en el mensaje/cita de entrada.
+  2. `server/_core/jania/consultationHandoff.ts`: excluye simulaciones financieras/hipotecarias/Cap Rate/pre-liquidaciones sin identificadores privados y evita que `pre-liquida` active el filtro de liquidación real (`Suite 201` en verde).
+  3. `server/_core/predialService.ts`: conserva los tips útiles de diagnóstico (nota NIT sin dígito verificador a 1 de enero de 2026, titular catastral + nota leasing/fiducia, error oficial SDH) junto a `buildEduardoHandoff("unverified-predial")` **sin** exponer el número de documento.
+- **Verificación:** **82/82** pruebas dirigidas (`consultationHandoff.test.ts` **9/9**), **17/17** en `regression.test.ts` (`Suite 201`, `Suite 203` y Predial), `npm run check` (`0` errores), `npm run build` OK y `WOMPI_UI_REFS=0`.
+
 ### 23 de diciembre de 2026 — Privacidad y atención humana en consultas de JanIA
 
 - Los grupos conservan la orientación general y los ejemplos ficticios. Una consulta con datos de un titular, CHIP o documento del consultorio ofrece continuar por privado. La respuesta grupal evita citar el aviso y la ruta de ingreso aplica el filtro antes de guardar los datos detectados o enviarlos a visión. Los grupos externos conservan el silencio.

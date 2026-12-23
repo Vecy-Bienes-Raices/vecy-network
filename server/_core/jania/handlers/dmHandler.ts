@@ -1,3 +1,4 @@
+import { buildEduardoHandoff, requestsLiveConsultation, requiresHumanPredialReview } from "../consultationHandoff";
 import {
   resolveRealName,
   getOrLoadDmHistory,
@@ -1181,8 +1182,9 @@ export async function executeJaniaDmTool(
         resultJson: {
           solicitud: "factura_predial_bogota",
           chip,
-          reporteOficial: res?.reportText || "Factura predial procesada",
-          exitoso: true
+          reporteOficial: res?.reportText || buildEduardoHandoff("unverified-predial"),
+          handoffRequired: res?.handoffRequired || !res?.isPredialRequest,
+          exitoso: Boolean(res?.isPredialRequest && !res.handoffRequired),
         }
       };
     }
@@ -2084,6 +2086,7 @@ export async function synthesizeToolResponseWithGemini(
   const rawReport =
     toolJson.reporteOficial ||
     (toolType === "sondeo" ? toolJson.reporteAcmEstructurado || JSON.stringify(toolJson) : "");
+  if (toolType === "predial" && toolJson.handoffRequired && rawReport) return rawReport;
   if (toolType === "registro_inmueble" && rawReport && !toolJson.esPropietarioDirecto && toolJson.acepta402040 !== false) {
     return rawReport;
   }
@@ -2756,6 +2759,9 @@ export async function processPrivateDmConversationalMessage(
     console.log(`[dmHandler] 📡 Mensaje de operador (${ispMatch.operatorLabel}) retransmitido a +573166569719 en silencio total ($0 COP).`);
     return "";
   }
+
+  if (requiresHumanPredialReview(clean)) return buildEduardoHandoff("complex-predial");
+  if (requestsLiveConsultation(clean)) return buildEduardoHandoff("consultation");
 
   // ⏱️ Consulta rápida de trámite Puppeteer en curso/completado por radicado TRM-... ($0 COP)
   const requestedJobCode = extractAsyncJobCodeFromText(clean);

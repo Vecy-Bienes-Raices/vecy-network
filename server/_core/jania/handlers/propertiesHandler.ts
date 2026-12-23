@@ -38,7 +38,7 @@ import { buscarLugarColombia } from "../../colombia-geography";
 import { isValidFlyerVisionExtraction } from "../vision";
 import { isStandaloneListingLink, reviewListingForClarification, type ListingSource } from "../listingClarification";
 import { settlePrivateMatchRegistration } from "../privateMatchFollowup";
-import { excludesPropertyExchange, hasConditionalParking, hasExplicitHalfBath, parseArea, parseLabeledPropertyAreas, readGarageLayout, readPublishedMatchPrice } from "../../../../shared/colombianRealEstateParser";
+import { excludesPropertyExchange, hasConditionalParking, hasExplicitHalfBath, parseArea, parseLabeledPropertyAreas, readGarageLayout, readPublishedAreaRange, readPublishedBudgetRange, readPublishedMatchPrice } from "../../../../shared/colombianRealEstateParser";
 import {
   filterPublicSafePropertyImages,
   isWhatsAppFlyerImageUrl,
@@ -1502,6 +1502,22 @@ async function saveProperty(
   return result;
 }
 
+function evaluateSavedRequirementCompleteness(requirement: InsertRequirement) {
+  return evaluateRequirementCompleteness({
+    transactionType: requirement.tipoNegocioDeseado,
+    propertyType: requirement.tipoInmuebleDeseado,
+    city: requirement.ciudadDeseada,
+    zone: requirement.zonaDeseada ?? undefined,
+    presupuestoMax: requirement.presupuestoMax ?? undefined,
+    adminFee: requirement.adminFeeMax ?? undefined,
+    rawText: requirement.rawText ?? undefined,
+    areaMin: requirement.areaMin ?? undefined,
+    habitacionesMin: requirement.habitacionesMin ?? undefined,
+    banosMin: requirement.banosMin ?? undefined,
+    garajesMin: requirement.parqueaderosMin ?? undefined,
+  });
+}
+
 async function saveRequirement(
   data: any,
   userId: string,
@@ -1624,6 +1640,9 @@ async function saveRequirement(
 
   const rawCombinedReqText = `${data.rawText || ""} ${data.name || ""}`;
   const fallbackReqD = extractFallbackDataFromText(rawCombinedReqText);
+  const areaRange = readPublishedAreaRange(data.rawText || "");
+  const publishedArea = areaRange && areaRange.min >= 10 && areaRange.max <= 50_000_000 ? areaRange : undefined;
+  const publishedBudget = readPublishedBudgetRange(data.rawText || "");
 
   const resolvedReqCityFallback = data.ciudadDeseada || data.addressCity || data.city || fallbackReqD.city || buscarLugarColombia(rawCombinedReqText)?.nombreCanonico || "Bogotá";
 
@@ -1657,6 +1676,7 @@ async function saveRequirement(
     monedaPresupuesto: sanitizeCurrency(data.monedaPresupuesto || data.currency),
     // Mapear campos con Sanidad Numérica Post-Extracción (Bug #6 Fix)
     presupuestoMin: (() => {
+      if (publishedBudget) return String(publishedBudget.min);
       const raw = data.presupuestoMin !== undefined && data.presupuestoMin !== null ? data.presupuestoMin : null;
       if (raw !== undefined && raw !== null) {
         const v = parseFloat(String(raw));
@@ -1670,7 +1690,7 @@ async function saveRequirement(
       return null;
     })(),
     presupuestoMax: (() => {
-      const published = readPublishedMatchPrice(data.rawText || "", "budget");
+      const published = publishedBudget?.max ?? readPublishedMatchPrice(data.rawText || "", "budget");
       if (published) return String(published);
       const raw = data.presupuestoMax !== undefined && data.presupuestoMax !== null ? data.presupuestoMax : data.price;
       if (raw !== undefined && raw !== null) {
@@ -1686,6 +1706,7 @@ async function saveRequirement(
       return null;
     })(),
     areaMin: (() => {
+      if (publishedArea) return String(publishedArea.min);
       const raw = data.areaMin !== undefined && data.areaMin !== null ? data.areaMin : data.area;
       if (raw !== undefined && raw !== null) {
         const v = parseFloat(String(raw));
@@ -1813,7 +1834,10 @@ async function saveRequirement(
       return null;
     })(),
     userId: owner.ownerId,
-    caracteristicasDeseadas: characteristicsObj,
+    caracteristicasDeseadas: {
+      ...characteristicsObj,
+      ...(publishedArea ? { areaMax: publishedArea.max } : {}),
+    },
     origenTipo: data.origenTipo || (owner.isWebAuthenticated || isAnonymousWeb ? "web_chat_jania" : null),
     origenId: data.origenId || null,
     origenNombre: data.origenNombre || null,
@@ -1847,19 +1871,7 @@ async function saveRequirement(
   }
 
   // 🛡️ FILTRO DE COMPLETITUD Y PROHIBICIÓN DE MATCH VIABLE (v33.34)
-  const completeness = evaluateRequirementCompleteness({
-    transactionType: insertData.tipoNegocioDeseado,
-    propertyType: insertData.tipoInmuebleDeseado,
-    city: insertData.ciudadDeseada,
-    zone: insertData.zonaDeseada,
-    presupuestoMax: insertData.presupuestoMax,
-    adminFee: insertData.adminFeeMax,
-    rawText: insertData.rawText,
-    areaMin: insertData.areaMin,
-    habitacionesMin: insertData.habitacionesMin,
-    banosMin: insertData.banosMin,
-    garajesMin: insertData.parqueaderosMin
-  });
+  const completeness = evaluateSavedRequirementCompleteness(insertData);
 
   // Identificar republicación por texto idéntico o documento de origen del mismo asesor.
   let existing: any[] = [];
@@ -3522,19 +3534,7 @@ Por lo tanto, DEBES hacer lo siguiente:
 
       if (saved) {
         if ((saved as any).calificacion === 'incompleto' || (saved as any).status === 'incompleto') {
-          const completeness = evaluateRequirementCompleteness({
-            transactionType: extracted.transactionType,
-            propertyType: extracted.propertyType,
-            city: extracted.ciudadDeseada || extracted.city,
-            zone: extracted.zonaDeseada || extracted.zone,
-            presupuestoMax: extracted.presupuestoMax || extracted.price,
-            adminFee: extracted.adminFee,
-            rawText: effectiveReqRawText,
-            areaMin: extracted.area,
-            habitacionesMin: extracted.bedrooms,
-            banosMin: extracted.bathrooms,
-            garajesMin: extracted.garages
-          }, realName);
+          const { missingFields } = evaluateSavedRequirementCompleteness(saved);
           result.inserted = false;
           const question = !isGroup && !groupJid
             ? await reviewListingForClarification({
@@ -3544,7 +3544,10 @@ Por lo tanto, DEBES hacer lo siguiente:
             : null;
           result.response = question || "";
           result.listingClarification = question || undefined;
-          result.missingFields = completeness.missingFields;
+          result.missingFields = missingFields;
+          if (observeCapture) {
+            result.captureItems = [{ kind: "requirement", listingId: saved.id, status: "incomplete", missingCount: missingFields.length }];
+          }
           result.dmResponse = "";
           result.shouldSendDM = !isGroup;
           result.reactionEmoji = '📝';
@@ -3774,7 +3777,18 @@ Por lo tanto, DEBES hacer lo siguiente:
           fechaExtraccion: new Date()
         }, userId, realName, undefined, undefined, undefined, { skipBackgroundMatchTrigger: true });
 
-        const privateMatchUpdate = savedReq ? await schedulePostSaveMatch({
+        if (!savedReq) return { classification: "REQUERIMIENTO", inserted: false, response: "" };
+        if (savedReq.calificacion === "incompleto") {
+          const { missingFields } = evaluateSavedRequirementCompleteness(savedReq);
+          return {
+            classification: "REQUERIMIENTO",
+            inserted: false,
+            missingFields,
+            response: "",
+            ...(observeCapture && { captureItems: [{ kind: "requirement", listingId: savedReq.id, status: "incomplete", missingCount: missingFields.length }] }),
+          };
+        }
+        const privateMatchUpdate = await schedulePostSaveMatch({
             isGroup,
             groupJid,
             groupName,
@@ -3782,7 +3796,7 @@ Por lo tanto, DEBES hacer lo siguiente:
             savedRecord: savedReq,
             publisherJid: userId,
             publisherName: realName,
-          }, observeCapture, Boolean(options?.reviewBeforeSave || options?.singleListing)) : undefined;
+          }, observeCapture, Boolean(options?.reviewBeforeSave || options?.singleListing));
 
         console.log(`[JanIA-Fallback] ✅ Requerimiento guardado determinísticamente con emoji ${emoji}`);
         return {
@@ -3790,7 +3804,7 @@ Por lo tanto, DEBES hacer lo siguiente:
           response: "",
           reactionEmoji: emoji,
           inserted: true,
-          savedId: savedReq?.id,
+          savedId: savedReq.id,
           savedType: "requirement",
           privateMatchUpdate,
         };

@@ -29,6 +29,7 @@ import {
 import { invokeLLM, classifyLlmReasoningComplexity } from "../../llm";
 import { LISTING_CLARIFICATION_GUIDANCE } from "../listingClarification";
 import { JanIAResult } from "../types";
+import { getGroupConsultationRedirect, groupConsultationRedirectResult, GROUP_CONSULTATION_GUIDANCE, JANIA_PRIVATE_CONSULTATION_REPLY } from "../consultationHandoff";
 import { VECY_OFFICIAL_GROUPS } from "../../../../shared/const";
 import { enhanceResponseWithCommercialFunnel, COMMERCIAL_CLOSING_CTA, PATRIMONIAL_RISK_ALERT } from "../../commercialFunnelService";
 import { JANIA_ARGON_COGNITIVE_CORE } from "../prompts";
@@ -41,13 +42,7 @@ import {
   generateCustomUserCreativeImage,
   queueCreativeImageForDm,
 } from "./dmOnboardingAndDocsHelper";
-import { executeIduAssistanceFromWhatsApp, isIduInquiry, hasPendingIduSession } from "../../iduValorizacionService";
-import {
-  executeIdentityVerificationFromWhatsApp,
-  extractAllCedulasForVerification,
-  getPendingCedulaSession,
-  isExplicitCompanyRuesQuery,
-} from "../../identityVerificationService";
+import { isExplicitCompanyRuesQuery } from "../../identityVerificationService";
 import {
   executeNotarialAssistanceFromWhatsApp,
   isExplicitNotarialLiquidationRequest,
@@ -147,6 +142,11 @@ export async function processConsultingMessage(
   msgTimestamp?: number,
   quotedContext?: string
 ): Promise<JanIAResult> {
+  const privateReply = getGroupConsultationRedirect({
+    text, quotedText: quotedContext, hasDocument: Boolean(pdfBuffer), hasImage: Boolean(imageBuffer),
+  });
+  if (privateReply) return groupConsultationRedirectResult(privateReply);
+
   try {
     const rawPhone = userId.split('@')[0];
     const realName = await resolveRealName(userId, userName);
@@ -209,6 +209,11 @@ export async function processConsultingMessage(
       }
     }
 
+    if (isFromAudio) {
+      const transcribedReply = getGroupConsultationRedirect({ text: messageToProcess, quotedText: quotedContext });
+      if (transcribedReply) return groupConsultationRedirectResult(transcribedReply);
+    }
+
     if (!isEduardoOrJani(userId)) {
       const detectedGroupRole = detectUserBusinessRoleFromText(messageToProcess);
       if (detectedGroupRole) {
@@ -226,27 +231,8 @@ export async function processConsultingMessage(
     const genderTerm = targetName ? (isFemale ? `estimada ${targetName}` : `estimado ${targetName}`) : "colega";
     const alreadyGreeted = await checkAlreadyGreeted(userId);
 
-    // 🤝 INTERCEPTOR GUÍA DE SERVICIOS (PREDIAL / CÉDULA)
-    const { isServiceHelpRequest, PREDIAL_HELP_TEXT, CEDULA_HELP_TEXT } = await import('../../predialService');
-    const helpType = isServiceHelpRequest(messageToProcess);
-    if (helpType === 'predial') {
-      return {
-        classification: "CONSULTA_GENERAL",
-        response: PREDIAL_HELP_TEXT,
-        reactionEmoji: "🏛️",
-        wantsVoice: false,
-        voiceResponse: ""
-      };
-    }
-    if (helpType === 'cedula') {
-      return {
-        classification: "CONSULTA_GENERAL",
-        response: CEDULA_HELP_TEXT,
-        reactionEmoji: "🪪",
-        wantsVoice: false,
-        voiceResponse: ""
-      };
-    }
+    const { isServiceHelpRequest } = await import('../../predialService');
+    if (isServiceHelpRequest(messageToProcess)) return groupConsultationRedirectResult(JANIA_PRIVATE_CONSULTATION_REPLY);
 
     // 📚 BIBLIOTECA DE TUTORIALES PASO A PASO ($0 COP — v34.61)
     const { detectInteractiveTutorialRequest, formatInteractiveTutorialReply } = await import(
@@ -269,8 +255,6 @@ export async function processConsultingMessage(
     const isReviewLinkReq = isExplicitReviewLinkRequest(messageToProcess);
     const isCreativeImgReq = isExplicitCreativeImageRequest(messageToProcess);
     const isOtherToolRequest =
-      isIduInquiry(messageToProcess) ||
-      hasPendingIduSession(userId) ||
       isExplicitCompanyRuesQuery(messageToProcess) ||
       isExplicitNotarialLiquidationRequest(messageToProcess, userId) ||
       isExplicitGroupAcmRequest(messageToProcess) ||
@@ -284,8 +268,7 @@ export async function processConsultingMessage(
       isPropiedadHorizontalRequest(messageToProcess, Boolean(imageBuffer || pdfBuffer)) ||
       hasPhDocumentMarkers(messageToProcess) ||
       isCreativeImgReq ||
-      isExplicitLegalPdfRequest(messageToProcess) ||
-      extractAllCedulasForVerification(messageToProcess, false).length > 0;
+      isExplicitLegalPdfRequest(messageToProcess);
     const consultingHistoryTurns = await getOrLoadConsultingHistory(userId);
     const lastConsultingAssistantText =
       consultingHistoryTurns.slice().reverse().find((t) => t.role === "assistant")?.content || "";
@@ -530,73 +513,7 @@ export async function processConsultingMessage(
       }
     }
 
-    // 🏛️ INTERCEPTOR DIRECTO 1: PAZ Y SALVO VALORIZACIÓN IDU BOGOTÁ + PDF OFICIAL (PRIORIDAD SOBRE PREDIAL)
-    if (isIduInquiry(messageToProcess) || hasPendingIduSession(userId)) {
-      const iduCheck = await executeIduAssistanceFromWhatsApp(messageToProcess, userId, false);
-      if (iduCheck.isIduRequest && iduCheck.reportText) {
-        const finalIduResp = appendGroupSatisfactionClosing(iduCheck.reportText);
-        console.log(`[JanIA-IduCheck] Paz y Salvo IDU ejecutado en grupo para ${userId} (CHIP: ${iduCheck.chip || "Pendiente"})`);
-        appendConsultingHistory(userId, "user", text);
-        appendConsultingHistory(userId, "assistant", finalIduResp);
-        markUserGreetedToday(userId);
-        return {
-          classification: "CONSULTA_GENERAL",
-          response: finalIduResp,
-          reactionEmoji: "📄",
-          wantsVoice: false,
-          voiceResponse: "",
-          document: iduCheck.pdfBuffer,
-          fileName: iduCheck.pdfFileName,
-        };
-      }
-    }
-
-    // 🏛️ INTERCEPTOR DIRECTO 2: ASISTENCIA Y GESTIÓN DE PREDIALES BOGOTÁ (CHIP + CÉDULA/NIT)
-    const { executePredialAssistanceFromWhatsApp } = await import('../../predialService');
-    const predialCheck = await executePredialAssistanceFromWhatsApp(messageToProcess, userId, false);
-    if (predialCheck.isPredialRequest && predialCheck.reportText) {
-      const finalPredialResp = appendGroupSatisfactionClosing(predialCheck.reportText);
-      console.log(`[JanIA-PredialCheck] Asistencia de predial Bogotá ejecutada para ${userId} (CHIP: ${predialCheck.chip || 'General'}): isPredialRequest=true`);
-      appendConsultingHistory(userId, "user", text);
-      appendConsultingHistory(userId, "assistant", finalPredialResp);
-      markUserGreetedToday(userId);
-      return {
-        classification: "CONSULTA_GENERAL",
-        response: finalPredialResp,
-        reactionEmoji: "📄",
-        wantsVoice: false,
-        voiceResponse: "",
-        document: predialCheck.pdfBuffer,
-        fileName: predialCheck.pdfFileName
-      };
-    }
-
-    // 🛡️ INTERCEPTOR DIRECTO 3: VERIFICACIÓN OFICIAL DE CÉDULA (ADRES/PONAL/PGN/CGR) Y EMPRESAS RUES (NIT / RAZÓN SOCIAL)
-    const extractedIdItems = extractAllCedulasForVerification(messageToProcess, false);
-    const hasOversizedOrValidId = extractedIdItems.length > 0;
-    const isCompanyRuesReq = isExplicitCompanyRuesQuery(messageToProcess);
-    if (hasOversizedOrValidId || isCompanyRuesReq || Boolean(getPendingCedulaSession(userId))) {
-      const idCheck = await executeIdentityVerificationFromWhatsApp(
-        messageToProcess,
-        false,
-        userId,
-        extractedIdItems.length > 0 ? extractedIdItems : undefined
-      );
-      if (idCheck.isVerificationRequest && idCheck.reportText) {
-        const finalIdResp = appendGroupSatisfactionClosing(idCheck.reportText);
-        console.log(`[JanIA-IdentityCheck] Verificación de identidad/RUES ejecutada en grupo para ${userId} (${idCheck.tipoDoc}: ${idCheck.cedula}): success=${idCheck.success}`);
-        appendConsultingHistory(userId, "user", text);
-        appendConsultingHistory(userId, "assistant", finalIdResp);
-        markUserGreetedToday(userId);
-        return {
-          classification: "CONSULTA_GENERAL",
-          response: finalIdResp,
-          reactionEmoji: idCheck.success ? "🛡️" : "⚠️",
-          wantsVoice: false,
-          voiceResponse: ""
-        };
-      }
-    }
+    if (isExplicitCompanyRuesQuery(messageToProcess)) return groupConsultationRedirectResult(JANIA_PRIVATE_CONSULTATION_REPLY);
 
     // ⚖️ INTERCEPTOR DIRECTO 4: LIQUIDACIÓN EXACTA DE GASTOS NOTARIALES, RETENCIÓN Y REGISTRO
     if (isExplicitNotarialLiquidationRequest(messageToProcess, userId)) {
@@ -799,7 +716,7 @@ export async function processConsultingMessage(
       2. PROHIBIDO repetir su nombre dos veces en el mismo mensaje ni incluir apellidos.
   * REGLA DOCTRINAL "CERO BIBLIAS" Y MENTORÍA PASO A PASO (v34.27 — Doctrina Eduardo A. Rivera):
     - En WhatsApp responde SIEMPRE en español cotidiano, claro, cálido y sin jerga jurídica ni médica enredada, evitando "biblias" largas que activen el botón "Leer más" cuando el tema no lo exija.
-    - Si un usuario pregunta cómo usar JanIA o cómo hacer consultas a VECY (ej. "cómo realizar consultas a vecy"), enséñale con mucha paciencia en 4 o 5 renglones claros: qué puede preguntarte (arriendos, contratos, avalúos virtuales, predial, antecedentes, estudios de títulos), que puede enviarte texto, nota de voz o foto/PDF, y que para datos privados o verificaciones te escriba por DM al +57 319 291 9978.
+    - Si un usuario pregunta cómo usar JanIA o cómo hacer consultas a VECY, explica los servicios con ejemplos ficticios. ${GROUP_CONSULTATION_GUIDANCE}
     - Si te falta algún dato para resolver una consulta, haz UNA SOLA pregunta puntual a la vez, llevando tú el control y guiando paso a paso al usuario sin abrumarlo con listas de 6 preguntas juntas.
     - Si el usuario envía un número suelto sin decir qué es, salúdalo con buenos modales y pregúntale sutilmente en 1 línea qué quiere hacer con ese número.
   * DOCTRINA DE ARRENDAMIENTOS COLOMBIA (SIN PÓLIZA, DEPÓSITO, DOCUMENTOS Y ADMINISTRACIÓN):
@@ -816,7 +733,7 @@ export async function processConsultingMessage(
 ${lateReplyNote}`;
 
     if (imageBuffer) {
-      messageToProcess += `\n[SISTEMA: IMAGEN ADJUNTA DETECTADA. Analiza la imagen con tu visión multimodal (documento, certificado de tradición, impuesto predial, recibo, plano, avalúo, contrato o flyer publicitario) y responde a la consulta del usuario de forma exhaustiva, estructurada y precisa.]`;
+      messageToProcess += `\n[SISTEMA: IMAGEN ADJUNTA. Si contiene datos de un titular o un predio concreto, usa únicamente esta orientación: ${JANIA_PRIVATE_CONSULTATION_REPLY} Para imágenes comerciales o didácticas, atiende la consulta según corresponda.]`;
     }
 
     if (pdfBuffer) {

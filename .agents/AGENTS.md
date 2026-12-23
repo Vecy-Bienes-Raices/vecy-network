@@ -19,6 +19,10 @@
 
 ---
 
+### 23 de diciembre de 2026 — Integración auditada de rangos de demanda y privacidad de consultas en grupos/predial (`v35.08.0`)
+
+- Integra las mejoras de rangos de demanda (área y presupuesto en arriendo) y el enrutamiento privado de consultas de Codex aplicando 3 correcciones de auditoría: `getGroupConsultationRedirect()` solo en Grupos 2 y 3 (sin descartar ofertas en Grupo 1 ni externos), excepción para simulaciones financieras/pre-liquidaciones sin identificadores (`Suite 201` 5/5) y pistas útiles sin exponer documento en fallback predial junto al handoff a Eduardo. Verificado con 82/82 pruebas dirigidas, 17/17 en `regression.test.ts`, `npm run check`, `npm run build` y `WOMPI_UI_REFS=0`.
+
 ### 23 de diciembre de 2026 — Fix rayas en Contraseña, autofill oscuro, fluidez GPU y sync Wompi Producción (`v35.07.0`)
 
 - Corrige el artefacto visual en Login/Registro (`bg-[#09090b]`/`bg-[#0d0d10]`, `autoComplete` semántico), blinda `:autofill` y `color-scheme: dark` en `index.css`, optimiza `NetworkBackground.tsx` (`~25/30 fps`, sin `shadowBlur`, pausa fuera de pantalla) y sincroniza las 5 llaves `WOMPI_*` de producción (`WOMPI_SANDBOX=false`) en Contabo.

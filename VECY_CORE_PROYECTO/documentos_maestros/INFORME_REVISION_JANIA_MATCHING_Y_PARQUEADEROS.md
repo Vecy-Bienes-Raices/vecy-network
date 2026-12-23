@@ -15,6 +15,16 @@
 
 [Bitácora de las versiones posteriores](HISTORIAL_CONVERSACIONES_MAESTRO.md) · [Recálculo nocturno](../../server/jobs/nightlyRematch.ts)
 
+## Incidente de captura de rangos en Grupo 1 · 22 de diciembre de 2026
+
+- En producción (`8c04738b`), la Bandeja marcó como incompleta una demanda recibida a las 11:08 de Bogotá. PostgreSQL conservó la ficha con estado `expired`, el mínimo de área en 150 m² y el presupuesto máximo en $5 millones. En una reproducción aislada, el extractor interpretó «entre 80 y 150 metros» como 150 m² y leyó solo el primer importe de «Presupuesto 5 mm y 10 mm».
+- Se corrigió en el VPS la ficha existente a 80–150 m² y $5–10 millones. Se conservó el texto original y su fecha. La revisión de inventario vigente encontró cero oficinas de arriendo con North Point mencionado en la ficha. La validación de completitud deja la demanda pendiente hasta aclarar la administración. La operación fue puntual y silenciosa.
+- La corrección local comparte la lectura de rangos explícitos entre extracción, guardado, Match Rápido, motor y Mesa. El aviso original prevalece cuando trae ambos límites. La Bandeja conserva el ID y la cantidad de campos pendientes aunque falte un dato indispensable. La ruta de respaldo confirma la captura comercial únicamente si la ficha se guardó completa.
+- La prueba de ingreso de WhatsApp simulado conserva el aviso, ambos rangos y el ID tanto en la ruta directa como en la de respaldo. En el cotejo de oficina se verifican los extremos de 80 y 150 m² y el tope de $10 millones. El corredor financiero vigente se aplica después de extraer ambos importes. La corrección queda en revisión local, con despliegue pendiente.
+- Pasaron 85 pruebas dirigidas, el chequeo de TypeScript y las compilaciones del cliente y del servidor. La suite general tiene 26 fallos que se reprodujeron también en la base `8c04738b` bajo el mismo entorno aislado. Una prueba adicional esperaba una captura exitosa con la base de datos inaccesible. Se actualizó para verificar que el aviso sea reconocido sin confirmar su guardado, y pasó por separado con el fallo simulado.
+
+[Extractor](../../server/_core/jania/parsers.ts) · [Validador de completitud](../../server/_core/jania/prompts.ts) · [Lectura de rangos](../../shared/colombianRealEstateParser.ts) · [Prueba de ingreso](../../server/__tests__/stage1BehaviorIsolationV34_68.test.ts) · [Prueba de cotejo](../../server/__tests__/listingEvidenceAndMatch.test.ts)
+
 ## Cierre de continuación en Antigravity (`v34.97.0`) — 22 de diciembre de 2026
 
 Se consolida `v34.96.0` (`8974b982`) junto con las correcciones pendientes identificadas en el informe y las capturas de Codex:

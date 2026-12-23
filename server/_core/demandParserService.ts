@@ -7,6 +7,7 @@
 
 import { normalizarTextoGeografico } from "./geography";
 import { parseStreetCarreraBoundaries, esFormatoCuadrante } from "./matching";
+import { readPublishedAreaRange, readPublishedBudgetRange } from "../../shared/colombianRealEstateParser";
 
 export interface ParsedDemand {
   rawText: string;
@@ -92,6 +93,18 @@ export function extractDemandBudget(text: string, isRent: boolean): {
 } {
   const isUSD = /\b(?:usd|dolares|dólares|\$us)\b/i.test(text);
   const isCashPayment = /\b(?:en\s+efectivo|de\s+contado|contado|efectivo|cash|recursos\s+propios)\b/i.test(text);
+  const publishedBudget = readPublishedBudgetRange(text);
+  if (publishedBudget) {
+    const { min, max } = publishedBudget;
+    const currency = isUSD ? "USD" : "COP";
+    return {
+      budgetMin: min,
+      budgetMax: max,
+      budgetFormatted: `$${min.toLocaleString("es-CO")} a $${max.toLocaleString("es-CO")} ${currency}`,
+      isCashPayment,
+      currency,
+    };
+  }
   
   // 1. Rango explícito con MM o Millones: "$650–670 MM", "$650 - $670 MM", "650 a 670 MM", "entre 600 y 700 millones"
   const rangePattern = /(?:presupuesto|valor|hasta|entre)?\s*\$?\s*(\d{1,4}(?:[.,]\d{3})*|\d+(?:[.,]\d+)?)\s*(?:a|y|–|-|hasta)\s*\$?\s*(\d{1,4}(?:[.,]\d{3})*|\d+(?:[.,]\d+)?)\s*(?:mm|millones?|millón|m\b)/i;
@@ -301,19 +314,15 @@ export function extractDemandFeatures(text: string): {
   let areaMin: number | undefined;
   let areaMax: number | undefined;
 
-  const areaRangeMatch = text.match(/(\d{2,4})\s*(?:a|–|-|hasta)\s*(\d{2,4})\s*(?:m2|mts2?|metros)/i);
-  if (areaRangeMatch) {
-    areaMin = parseInt(areaRangeMatch[1], 10);
-    areaMax = parseInt(areaRangeRange_fix(areaRangeMatch[2]), 10);
+  const publishedArea = readPublishedAreaRange(text);
+  if (publishedArea) {
+    areaMin = publishedArea.min;
+    areaMax = publishedArea.max;
   } else {
     const singleAreaMatch = text.match(/(?:m[ií]nimo|desde|superior\s+a|mayor\s+a)?\s*(\d{2,4})\s*(?:m2|mts2?|metros)/i);
     if (singleAreaMatch) {
       areaMin = parseInt(singleAreaMatch[1], 10);
     }
-  }
-
-  function areaRangeRange_fix(s: string): string {
-    return s;
   }
 
   // Garajes / Parqueaderos

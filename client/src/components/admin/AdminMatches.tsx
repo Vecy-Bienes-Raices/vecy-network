@@ -40,6 +40,7 @@ import {
   excludesFirstFloor,
   excludesLastFloor,
   formatRentAdminBreakdown,
+  readPublishedBudgetRange,
   readPublishedMatchPrice,
   readPublishedBaths,
   parseOutdoorAreas,
@@ -1667,7 +1668,8 @@ export function scoreRows(req: any, prop: any, editFormData?: any) {
     hasBudget: hasReqBudgetForArea,
   });
   const areaP = getOfferedMatchArea(editFormData?.propArea ? "" : propTextLower, Number(prop.areaTotal || prop.area));
-  const budgetMin = parseSafePrice(req.presupuestoMin, req.rawText);
+  const publishedBudget = editFormData ? undefined : readPublishedBudgetRange(reqTextLower);
+  const budgetMin = publishedBudget?.min ?? parseSafePrice(req.presupuestoMin, req.rawText);
   const offerRawForPrice = prop.rawText || prop.description || "";
   const segmentSaleCheck = checkFinancialSegmentCoherence({
     budgetMax: reqSaleBudget,

@@ -35,6 +35,7 @@ export type JanIAResult = {
   reactionEmoji?: string;  // Emoji que la IA recomienda para reaccionar al mensaje original
   extraDMs?: { jid: string; message: string; viaMainBot?: boolean }[];
   wantsVoice?: boolean;
+  privateConsultationRedirect?: boolean;
   voiceResponse?: string;
   sendReputationHook?: boolean;
   inserted?: boolean;

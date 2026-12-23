@@ -1,3 +1,12 @@
+### 23 de diciembre de 2026 — Integración auditada de rangos de demanda y privacidad de consultas en grupos/predial (`v35.08.0`)
+
+- **Rangos exactos de demanda (`colombianRealEstateParser.ts`, `demandParserService.ts`, `matching.ts`, `AdminMatches.tsx`, `propertiesHandler.ts`, `parsers.ts`):** conserva límites mínimos y máximos de área y presupuesto en arriendos (ej. 80–150 m² y \$5–\$10M) en captura, guardado, Match Rápido y Mesa (`listingEvidenceAndMatch.test.ts` **29/29**, `stage1BehaviorIsolationV34_68.test.ts` **22/22**).
+- **Privacidad de consultas con 3 correcciones de auditoría (`whatsapp-match.ts`, `consultationHandoff.ts`, `predialService.ts`, `consultingHandler.ts`, `circuloHandler.ts`, `dmHandler.ts`, `webChatService.ts`):**
+  1. `processGroupBuffer()` ejecuta `getGroupConsultationRedirect()` **solo** en Grupos 2 y 3 (`isConsultationGroup`), protegiendo ofertas/demandas de Grupo 1 y grupos externos que mencionen matrícula, CHIP, NIT o predial; y la guarda de salida solo intercepta respuestas con identificadores si la entrada también traía uno.
+  2. Excluye simulaciones financieras/hipotecarias/leasing/Cap Rate/pre-liquidaciones sin identificadores privados (`(?<!pre-)(?<!pre)\bliquid\w*`), restaurando `Suite 201` (**5/5**).
+  3. Preserva en el fallback DM de `predialService.ts` las pistas útiles (NIT sin dígito verificador, titular/leasing/fiducia y mensaje oficial SDH) junto a `buildEduardoHandoff("unverified-predial")` **sin** exponer el número de documento.
+- **Pruebas:** **82/82** en 7 suites dirigidas + **17/17** focalizadas en `regression.test.ts` (`Suite 201`, `Suite 203` y Predial), `npm run check`, `npm run build` y `WOMPI_UI_REFS=0`.
+
 ### 23 de diciembre de 2026 — Corrección visual Login/Registro (rayas en contraseña + autofill oscuro), fluidez GPU y llaves Wompi Producción en Contabo (`v35.07.0`)
 
 - **`client/src/pages/Login.tsx`:** elimina doble `backdrop-filter` (`panel-card` + `backdrop-blur-md`) sobre inputs semitransparentes; usa fondo sólido opaco (`bg-[#09090b]` y `bg-[#0d0d10]`), `htmlFor`/`id`/`name` estables, `autoComplete` (`name`, `tel`, `username`, `current-password`, `new-password`), `enterKeyHint`, `pointer-events-none z-20` en íconos y botón táctil `aria-label` para mostrar/ocultar contraseña.

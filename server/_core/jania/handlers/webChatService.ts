@@ -45,6 +45,7 @@ import {
   buildAutonomousGoogleReviewInvitation,
 } from "../../politenessService";
 import { isServiceHelpRequest, PREDIAL_HELP_TEXT, CEDULA_HELP_TEXT, executePredialAssistanceFromWhatsApp } from "../../predialService";
+import { buildEduardoHandoff, requestsLiveConsultation, requiresHumanPredialReview } from "../consultationHandoff";
 import { extractAcmAttributesFromText } from "./dmHandler";
 import {
   appendGroupSatisfactionClosing,
@@ -521,6 +522,8 @@ export async function evaluateWebDeterministicSkills(params: {
   const { message, userId, userName, isAdmin, hasActiveHistory, lastAssistantText, formatRawListingGuide } = params;
   const clean = (message || "").trim();
   if (!clean) return { handled: false };
+  if (requiresHumanPredialReview(clean)) return { handled: true, replyText: buildEduardoHandoff("complex-predial") };
+  if (requestsLiveConsultation(clean)) return { handled: true, replyText: buildEduardoHandoff("consultation") };
 
   // 0. Seguimiento instantáneo de trámites asíncronos (radicado TRM-XXXXXX)
   const requestedJobCode = extractAsyncJobCodeFromText(clean);
@@ -820,6 +823,7 @@ export async function evaluateWebDeterministicSkills(params: {
     predialCheck = await executePredialAssistanceFromWhatsApp(clean, userId, true);
   }
   if (predialCheck?.isPredialRequest && predialCheck?.reportText) {
+    if (predialCheck.handoffRequired) return { handled: true, replyText: predialCheck.reportText };
     const pdfUrl = persistWebGeneratedPdf(predialCheck.pdfBuffer, predialCheck.pdfFileName, userId);
     const reply = appendGroupSatisfactionClosing(predialCheck.reportText) +
       (pdfUrl ? `\n\n📥 *Descargar Factura Predial PDF:* ${pdfUrl}` : "");

@@ -10,6 +10,8 @@
  * - Los links de descarga SIEMPRE apuntan al portal oficial real de la SDH.
  */
 
+import { buildEduardoHandoff, getGroupConsultationRedirect, requiresHumanPredialReview } from "./jania/consultationHandoff";
+
 export const VIRAL_LOOP_MESSAGE = 
   `😃 ¿Qué tanto nos recomendarías?\n👎 | 👍 | ❤️`;
 
@@ -36,6 +38,7 @@ export interface PredialDetectionResult {
 
 export interface PredialReportResult {
   isPredialRequest: boolean;
+  handoffRequired?: boolean;
   chip?: string;
   cedula?: string;
   reportText?: string;
@@ -805,6 +808,13 @@ export async function executePredialAssistanceFromWhatsApp(
   isPrivateDm?: boolean,
   options?: { skipDownload?: boolean }
 ): Promise<PredialReportResult> {
+  if (isPrivateDm === false) {
+    const redirect = getGroupConsultationRedirect({ text });
+    return redirect ? { isPredialRequest: true, reportText: redirect } : { isPredialRequest: false };
+  }
+  if (requiresHumanPredialReview(text)) {
+    return { isPredialRequest: true, handoffRequired: true, reportText: buildEduardoHandoff("complex-predial") };
+  }
   let detection = extractChipAndCedulaForPredial(text);
 
   // Si no se encontró CHIP en el texto actual, pero el usuario tiene una sesión pendiente de CHIP
@@ -947,39 +957,31 @@ export async function executePredialAssistanceFromWhatsApp(
       };
     }
 
-    // Fallback: URL OFICIAL REAL de la SDH Bogotá — portal de descarga de factura predial:
-    // Este es el único portal que permite descargar el PDF con código de barras sin registro previo.
-    const urlOficialSdh = `https://nuevaoficinavirtual.shd.gov.co/bogota/es/descargaFacturaVA`;
-
-    // Determinar el tipo de documento para las instrucciones del formulario
-    const tipoDocFormulario = detection.tipoDoc === 'NIT' ? 'NIT (sin dígito de verificación)' : (detection.tipoDoc === 'CE' ? 'Cédula de Extranjería' : 'Cédula de Ciudadanía');
-
-    // Advertencia especial si el documento es NIT (puede tener 9 o 10 dígitos después de limpiar)
-    const nitWarning = detection.tipoDoc === 'NIT'
-      ? `\n⚠️ *Nota sobre el NIT:* El portal de hacienda pide el NIT *sin el dígito de verificación*. Por ejemplo, si tu NIT es *${docNumber}-X*, debes ingresar solo *${docNumber}*. Si el resultado dice que no encuentra el predio, verifica que el NIT corresponda al propietario registrado a *1 de enero de 2026*.\n`
-      : '';
-
-    const contribuyenteInfo = downloadResult?.nombreContribuyente
-      ? `🏛️ *Titular registrado en Catastro/Hacienda:* ${downloadResult.nombreContribuyente}\n` +
-        `💡 _Si el predio está en leasing habitacional o fiducia mercantil, se debe ingresar el NIT de la entidad bancaria o la cédula del locatario registrado._\n\n`
-      : '';
-
-    const errorPrefix = downloadResult?.errorMessage
-      ? `⚠️ *Respuesta oficial de la Secretaría de Hacienda:* ${downloadResult.errorMessage}\n\n`
-      : '';
-
-    const reportText =
-      `🛡️ *CONSULTA PREDIAL BOGOTÁ — VECY BIENES RAÍCES* 🇨🇴\n\n` +
-      `🏠 *CHIP del predio:* ${chip}\n` +
-      `🪪 *${docLabel}:* ${docNumber}\n` +
-      nitWarning + `\n` +
-      contribuyenteInfo +
-      errorPrefix +
-      `🤝 *Para entregarte tu PDF directamente aquí en el chat:*\n` +
-      `Por favor facilítame el documento del titular catastral o el NIT de la entidad financiera (si es leasing o fiducia). Con ese dato yo misma gestiono de inmediato el trámite con 2Captcha y la Secretaría de Hacienda para entregarte el archivo PDF aquí mismo. 📲✨`;
+    const diagnosticTips: string[] = [];
+    if (detection.tipoDoc === 'NIT') {
+      diagnosticTips.push(
+        `⚠️ *Nota sobre el NIT:* El portal de la Secretaría de Hacienda exige el NIT *sin el dígito de verificación*, correspondiente al propietario registrado a *1 de enero de 2026*.`
+      );
+    }
+    if (downloadResult?.nombreContribuyente) {
+      diagnosticTips.push(
+        `🏛️ *Titular registrado en Catastro/Hacienda:* ${downloadResult.nombreContribuyente}\n` +
+        `💡 _Si el predio está en leasing habitacional o fiducia mercantil, se debe ingresar el NIT de la entidad bancaria o la cédula del locatario registrado._`
+      );
+    }
+    if (downloadResult?.errorMessage) {
+      diagnosticTips.push(
+        `⚠️ *Respuesta oficial de la Secretaría de Hacienda:* ${downloadResult.errorMessage}`
+      );
+    }
+    const baseHandoff = buildEduardoHandoff("unverified-predial");
+    const reportText = diagnosticTips.length > 0
+      ? `${baseHandoff}\n\n${diagnosticTips.join('\n\n')}`
+      : baseHandoff;
 
     return {
       isPredialRequest: true,
+      handoffRequired: true,
       chip,
       cedula: docNumber,
       reportText

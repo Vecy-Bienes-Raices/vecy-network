@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 23 de diciembre de 2026 — Integración auditada de rangos de demanda y privacidad de consultas (`v35.08.0`)
+
+- `shared/colombianRealEstateParser.ts`, `server/_core/demandParserService.ts`, `server/_core/matching.ts`, `client/src/components/admin/AdminMatches.tsx`, `server/_core/jania/handlers/{propertiesHandler,consultingHandler,circuloHandler,dmHandler,webChatService}.ts`, `server/_core/jania/{consultationHandoff,parsers,types}.ts`, `server/_core/whatsapp-match.ts`, `server/_core/predialService.ts`, `server/__tests__/{consultationHandoff,listingEvidenceAndMatch,stage1BehaviorIsolationV34_68,regression}.test.ts`: rangos de área/presupuesto en demandas y blindaje de privacidad con 3 fixes de auditoría (Grupo 1/externos protegidos, simulaciones financieras permitidas, tips prediales útiles sin exponer documento).
+
 ### 23 de diciembre de 2026 — Fix visual Login/autofill, fluidez GPU y Wompi Producción activo (`v35.07.0`)
 
 - `client/src/pages/Login.tsx`, `client/src/index.css`, `client/src/components/NetworkBackground.tsx`, `server/__tests__/phase4WompiReturnAndCertificationV35_06.test.ts` + sync seguro `WOMPI_*` (`WOMPI_SANDBOX=false`) en Contabo.

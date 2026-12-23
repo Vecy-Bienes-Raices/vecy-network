@@ -1356,6 +1356,33 @@ describe("Etapa 1 — Pruebas Reales de Comportamiento Aislado ($0 COP, BD simul
   });
 
   it.each([
+    ["ruta directa", "BUSCO EN ARRIENDO\nOficinas entre", false],
+    ["ruta de respaldo", "Me piden dúplex en arriendo. Área entre", true],
+  ] as const)("conserva el ID de una demanda de arriendo incompleta en la %s", async (_route, start, useFallback) => {
+    memDbState.properties = [];
+    memDbState.requirements = [];
+    const observeCapture = vi.fn();
+    const source = `${start} 80 y 150 metros\nPresupuesto 5 mm y 10 mm\nSector: NORTH POINT\nURGENTE PARA VER EL 28 de diciembre.`;
+    const invokeLlm = vi.spyOn(llmModule, "invokeLLM").mockRejectedValue(new Error("Proveedor simulado no disponible"));
+    const result = await processWhatsAppMessage(
+      source, "573000000045@s.whatsapp.net", "Colega ficticio", false, [],
+      undefined, undefined, true, undefined, undefined,
+      VECY_OFFICIAL_GROUPS.grupo1.id, VECY_OFFICIAL_GROUPS.grupo1.name, undefined, observeCapture,
+    );
+
+    expect(memDbState.requirements).toEqual([expect.objectContaining({
+      rawText: source, areaMin: "80", presupuestoMin: "5000000", presupuestoMax: "10000000",
+      caracteristicasDeseadas: expect.objectContaining({ areaMax: 150 }), status: "expired",
+    })]);
+    expect(result).toMatchObject({
+      inserted: false, missingFields: ["Aclaración de cuota de administración"],
+      captureItems: [{ kind: "requirement", listingId: memDbState.requirements[0].id, status: "incomplete", missingCount: 1 }],
+    });
+    expect(observeCapture).not.toHaveBeenCalled();
+    expect(invokeLlm).toHaveBeenCalledTimes(Number(useFallback));
+  });
+
+  it.each([
     { classification: "INMUEBLE", text: "Vendo casa en Cedritos, Bogotá por $840 millones. Área 150 m², 3 habitaciones, 2 baños y 1 garaje.", detail: "Incluye aspiración central." },
     { classification: "REQUERIMIENTO", text: "Busco casa en Cedritos, Bogotá para compra hasta $860 millones. Área mínima 140 m², 3 habitaciones, 2 baños y 1 garaje.", detail: "Se aceptan mascotas de raza grande." },
   ] as const)("registra el flyer de $classification junto con las condiciones del texto adjunto", async ({ classification, text, detail }) => {

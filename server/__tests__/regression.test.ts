@@ -1621,10 +1621,9 @@ Ed del 2014.
       const predialConCedula = await executePredialAssistanceFromWhatsApp("43403545", testSenderId, true);
       expect(predialConCedula.isPredialRequest).toBe(true);
       expect(predialConCedula.chip).toBe("AAA0123ABCD");
-      expect(predialConCedula.reportText).toContain("CONSULTA PREDIAL BOGOTÁ — VECY BIENES RAÍCES");
-      expect(predialConCedula.reportText).toContain("CHIP del predio:* AAA0123ABCD");
-      expect(predialConCedula.reportText).toContain("43403545");
-      expect(predialConCedula.reportText).toContain("Para entregarte tu PDF directamente aquí en el chat");
+      expect(predialConCedula.handoffRequired).toBe(true);
+      expect(predialConCedula.reportText).toContain("Eduardo Rivera");
+      expect(predialConCedula.reportText).not.toContain("43403545");
 
       // 8. Verificación de entrega de PDF adjunto en Predial Bogotá (Doctrina v32.19)
       const { downloadPredialInvoicePdf } = await import("../_core/predialService");
@@ -1639,7 +1638,8 @@ Ed del 2014.
       expect(predialFallback.isPredialRequest).toBe(true);
       expect(predialFallback.chip).toBe("AAA0058EEXS");
       expect(predialFallback.cedula).toBe("890300279");
-      expect(predialFallback.reportText).toContain("PREDIAL BOGOTÁ — VECY BIENES RAÍCES");
+      expect(predialFallback.handoffRequired).toBe(true);
+      expect(predialFallback.reportText).toContain("https://wa.me/573166569719");
     });
 
     it("Debe generar el reporte oficial con marca blanca 100% de VECY Bienes Raíces para la cédula 43403545", async () => {
@@ -6280,8 +6280,10 @@ Aliados Inmobiliarios COMPRA CASA EXTERNA Norte y  Oeste hasta $700.000.000`;
       expect(blocks[0]).toContain("4.500.000");
     });
 
-    it("2. processWhatsAppMessage ingesta el requerimiento sin emitir amonestación fuera de tema ni violación de normas", async () => {
+    it("2. reconoce el requerimiento sin amonestar ni confirmar una captura cuando la base de datos no está disponible", async () => {
       const { processWhatsAppMessage } = await import("../_core/janIA");
+      const database = await import("../db");
+      const llm = await import("../_core/llm");
       const singleListingWithBorders = `========================
 🔑 EN ARRENDAMIENTO BUSCO
 🏢 Apto o Casa
@@ -6300,25 +6302,33 @@ Aliados Inmobiliarios COMPRA CASA EXTERNA Norte y  Oeste hasta $700.000.000`;
 🤝 ¡Hagámos negocios!
 ========================`;
 
-      const res = await processWhatsAppMessage(
-        singleListingWithBorders,
-        "573112557269@s.whatsapp.net",
-        "Asesora Inmobiliaria",
-        false,
-        undefined,
-        undefined,
-        undefined,
-        true,
-        undefined,
-        undefined,
-        "120363260108880069@g.us",
-        "VECY INMO OFERTAS Y DEMANDAS"
-      );
+      const getDb = vi.spyOn(database, "getDb").mockResolvedValue(null);
+      const invokeLLM = vi.spyOn(llm, "invokeLLM").mockRejectedValue(new Error("Proveedor simulado no disponible"));
+      try {
+        const res = await processWhatsAppMessage(
+          singleListingWithBorders,
+          "573112557269@s.whatsapp.net",
+          "Asesora Inmobiliaria",
+          false,
+          undefined,
+          undefined,
+          undefined,
+          true,
+          undefined,
+          undefined,
+          "120363260108880069@g.us",
+          "VECY INMO OFERTAS Y DEMANDAS"
+        );
 
-      expect(res.classification).toBe("REQUERIMIENTO");
-      expect(res.reactionEmoji).toBe("✏️");
-      expect(res.response).toBe(""); // Cero mensajes o amonestaciones en Grupo 1
-      expect(res.inserted).toBe(true);
+        expect(res.classification).toBe("REQUERIMIENTO");
+        expect(res.response).toBe("");
+        expect(res.inserted).toBe(false);
+        expect(res.savedId).toBeUndefined();
+        expect(res.reactionEmoji).toBeUndefined();
+      } finally {
+        getDb.mockRestore();
+        invokeLLM.mockRestore();
+      }
     });
 
     it("3. extractFallbackDataFromText deduce Bogotá, D.C. a partir de barrios como Sotileza o Colina Campestre", async () => {
@@ -12392,7 +12402,7 @@ Ana Morales Castillo
   // SUITE 198: PARIDAD TOTAL DE @JanIA EN GRUPOS (IDU, RUES, NOTARIAL, ACM, MARKETING, IMÁGENES) v34.12
   // =========================================================================
   describe("SUITE 198: Paridad Total de @JanIA en Grupos con Motores Determinísticos (IDU, RUES, Notarial, ACM Fitto y Corvini, Marketing Audit e Imágenes Creativas 1080x1080) v34.12", () => {
-    it("1. Interceptor IDU en grupo corre ANTES que Predial para CHIPs AAA sin colisionar y pregunta satisfacción", async () => {
+    it("1. Deriva al privado una factura o paz y salvo solicitado con CHIP en el grupo", async () => {
       const { processConsultingMessage } = await import("../_core/jania/handlers/consultingHandler");
       const iduRes = await processConsultingMessage(
         "@573192919978 @JanIA descárgame el paz y salvo IDU del CHIP AAA0092NBEA",
@@ -12401,10 +12411,10 @@ Ana Morales Castillo
       );
 
       expect(iduRes.classification).toBe("CONSULTA_GENERAL");
-      expect(iduRes.response).toContain("PAZ Y SALVO DE VALORIZACIÓN IDU");
-      expect(iduRes.response).toContain("AAA0092NBEA");
-      expect(iduRes.response).not.toContain("FACTURA PREDIAL BOGOTÁ");
-      expect(iduRes.response).toMatch(/satisfecho\(a\)/i);
+      expect(iduRes.privateConsultationRedirect).toBe(true);
+      expect(iduRes.response).toContain("https://wa.me/573192919978");
+      expect(iduRes.response).not.toContain("AAA0092NBEA");
+      expect(iduRes.document).toBeUndefined();
     });
 
     it("2. Blindaje anti-LID en @mentions (@573192919978/@167108705018103) y Verificación de Empresas RUES en grupo", async () => {
@@ -12428,8 +12438,8 @@ Ana Morales Castillo
       );
 
       expect(ruesRes.classification).toBe("CONSULTA_GENERAL");
-      expect(ruesRes.response).toMatch(/RUES|EMPRESA|860\.002\.523|NIT/i);
-      expect(ruesRes.response).toMatch(/satisfecho\(a\)/i);
+      expect(ruesRes.response).toContain("https://wa.me/573192919978");
+      expect(ruesRes.response).not.toContain("860002523");
     });
 
     it("3. Liquidación Exacta de Gastos Notariales y Registro en grupo sin interceptar disputas generales de arras", async () => {
@@ -12799,7 +12809,7 @@ A: BANCO DE BOGOTA
       expect(dmPdf?.pdfFileName).toMatch(/^Concepto_Estudio_Titulos_VECY_.*\.pdf$/);
       expect(dmPdf?.pdfBuffer.subarray(0, 5).toString("latin1")).toBe("%PDF-");
 
-      // C) Integración en Grupos (@JanIA) con adjunto PDF nativo y cierre de satisfacción
+      // C) El grupo deriva el documento al chat privado.
       const groupUser = `573158889902_${Date.now()}@s.whatsapp.net`;
       const groupRes = await processConsultingMessage(
         `@JanIA analízame este certificado de tradición:\n${ctlPayload}`,
@@ -12807,10 +12817,9 @@ A: BANCO DE BOGOTA
         "Diana Suárez"
       );
       expect(groupRes.classification).toBe("CONSULTA_GENERAL");
-      expect(groupRes.response).toContain("ESTUDIO DE TÍTULOS SNR");
-      expect(groupRes.response).toMatch(/satisfecho\(a\)/i);
-      expect(Buffer.isBuffer(groupRes.document)).toBe(true);
-      expect(groupRes.fileName).toMatch(/^Concepto_Estudio_Titulos_VECY_.*\.pdf$/);
+      expect(groupRes.privateConsultationRedirect).toBe(true);
+      expect(groupRes.response).toContain("https://wa.me/573192919978");
+      expect(groupRes.document).toBeUndefined();
 
       // D) Cobertura de consultas CTL en grupos externos y verificación de semilla + versión v34.13
       expect(isRealEstateConsultationForGroup("@JanIA revisa este CTL", undefined, false)).toBe(true);
@@ -12942,24 +12951,14 @@ A: BANCO DE BOGOTA
       expect(dmPdf?.pdfFileName).toMatch(/^Concepto_Norma_Urbana_POT_VECY_.*\.pdf$/);
       expect(dmPdf?.pdfBuffer.subarray(0, 5).toString("latin1")).toBe("%PDF-");
 
-      // C) Integración en Grupos (@JanIA) con adjunto PDF nativo y cierre de Satisfacción + Google Reviews
+      // C) El grupo protege el CHIP y deriva el caso al chat privado.
       const groupUser = `573158889912_${Date.now()}@s.whatsapp.net`;
       const groupRes = await processConsultingMessage(`@JanIA ${potQuery}`, groupUser, "Felipe Inversionista");
       expect(groupRes.classification).toBe("CONSULTA_GENERAL");
-      expect(groupRes.reactionEmoji).toBe("📐");
-      expect(groupRes.response).toContain("ANÁLISIS POT");
-      expect(groupRes.response).toContain("AAA0058EEXS");
-      expect(groupRes.response).toMatch(/satisfecho\(a\)/i);
-      expect(Buffer.isBuffer(groupRes.document)).toBe(true);
-      expect(groupRes.fileName).toMatch(/^Concepto_Norma_Urbana_POT_VECY_.*\.pdf$/);
-
-      // Seguimiento de satisfacción positivo -> entrega enlace Google Reviews por libre albedrío
-      const groupFollowUp = await processConsultingMessage(
-        "@JanIA muchas gracias, quedé muy satisfecho con ese análisis POT",
-        groupUser,
-        "Felipe Inversionista"
-      );
-      expect(groupFollowUp.response).toContain("https://g.page/r/CctNbwU6UpX5EBM/review");
+      expect(groupRes.privateConsultationRedirect).toBe(true);
+      expect(groupRes.response).toContain("https://wa.me/573192919978");
+      expect(groupRes.response).not.toContain("AAA0058EEXS");
+      expect(groupRes.document).toBeUndefined();
 
       // D) WhatsApp Match, Politeness, Semilla v34.14 y Versionamiento
       expect(

@@ -27,6 +27,7 @@ import {
   readMatchFloor,
   readMinimumMatchFloor,
   excludesFirstFloor,
+  readPublishedBudgetRange,
   readPublishedMatchPrice,
   readPublishedBaths,
   parseAdminFee,
@@ -1893,7 +1894,9 @@ export function explicarMatch(
     }
   }
   const isReqOpenBudget = /(?:ppto|presupuesto|canon|precio|valor)\s*(?:es\s*)?:?\s*(?:abierto|sin\s*l[ií]mite|ilimitado|negociable\s*sin\s*tope)\b/i.test(reqTextLow);
-  budgetMaxCheck = readPublishedMatchPrice(reqRawString, "budget") ?? budgetMaxCheck;
+  const publishedBudgetRange = readPublishedBudgetRange(reqRawString);
+  const publishedBudgetMax = publishedBudgetRange?.max ?? readPublishedMatchPrice(reqRawString, "budget");
+  budgetMaxCheck = publishedBudgetMax ?? budgetMaxCheck;
   if (budgetMaxCheck > 50_000_000_000) budgetMaxCheck = 0;
   const hasReqBudget = budgetMaxCheck > 0 || isReqOpenBudget;
 
@@ -2208,7 +2211,7 @@ export function explicarMatch(
 
   let price = parseFloat(String(property.price || "0"));
   let budgetMax = parseFloat(String(requirement.presupuestoMax || "0"));
-  const budgetMin = parseFloat(String(requirement.presupuestoMin || "0"));
+  const budgetMin = publishedBudgetRange?.min ?? parseFloat(String(requirement.presupuestoMin || "0"));
 
   // Descartar valores astronómicos imposibles en BD (ej. 900.000.000.000 por coma/ceros extra en ingesta previa)
   if (!Number.isFinite(price) || price > 50_000_000_000) price = 0;
@@ -2271,7 +2274,7 @@ export function explicarMatch(
 
   const propArea = getOfferedMatchArea(propRawString, Number(property.areaTotal || property.area));
   price = readPublishedMatchPrice(propRawString, "sale") ?? (price || fbProp.price || 0);
-  budgetMax = readPublishedMatchPrice(reqRawString, "budget") ?? budgetMax;
+  budgetMax = publishedBudgetMax ?? budgetMax;
   if (fbProp.bedrooms || fbProp.bathrooms || fbProp.garages) {
     if (pBedrooms <= 0 && fbProp.bedrooms) pBedrooms = fbProp.bedrooms;
     if (pBathrooms <= 0 && fbProp.bathrooms) pBathrooms = fbProp.bathrooms;

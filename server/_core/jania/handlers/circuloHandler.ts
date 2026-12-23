@@ -1,4 +1,5 @@
 import { JanIAResult } from "../types";
+import { getGroupConsultationRedirect, groupConsultationRedirectResult, GROUP_CONSULTATION_GUIDANCE, JANIA_PRIVATE_CONSULTATION_REPLY } from "../consultationHandoff";
 import {
   resolveRealName,
   checkAlreadyGreeted,
@@ -35,13 +36,7 @@ import {
 import { executeMarketValuationSurvey } from "../../valuation";
 import { auditPropertyListing, buildRealEstateIcp } from "../../realEstateMarketing";
 import { extractStickerTagFromReply, getJaniaStickerByKey } from "../stickerService";
-import { executeIduAssistanceFromWhatsApp, isIduInquiry, hasPendingIduSession } from "../../iduValorizacionService";
-import {
-  executeIdentityVerificationFromWhatsApp,
-  extractAllCedulasForVerification,
-  getPendingCedulaSession,
-  isExplicitCompanyRuesQuery,
-} from "../../identityVerificationService";
+import { isExplicitCompanyRuesQuery } from "../../identityVerificationService";
 import {
   executeNotarialAssistanceFromWhatsApp,
   isExplicitNotarialLiquidationRequest,
@@ -63,6 +58,11 @@ export async function processCirculoMessage(
   pdfMimeType?: string,
   quotedContext?: string
 ): Promise<JanIAResult> {
+  const privateReply = getGroupConsultationRedirect({
+    text, quotedText: quotedContext, hasDocument: Boolean(pdfBuffer), hasImage: Boolean(imageBuffer),
+  });
+  if (privateReply) return groupConsultationRedirectResult(privateReply);
+
   try {
     const rawPhone = userId.split('@')[0];
     const realName = await resolveRealName(userId, userName);
@@ -100,27 +100,8 @@ export async function processCirculoMessage(
 
     const alreadyGreeted = await checkAlreadyGreeted(userId);
 
-    // 🤝 INTERCEPTOR GUÍA DE SERVICIOS (PREDIAL / CÉDULA)
-    const { isServiceHelpRequest, PREDIAL_HELP_TEXT, CEDULA_HELP_TEXT } = await import('../../predialService');
-    const helpType = isServiceHelpRequest(text);
-    if (helpType === 'predial') {
-      return {
-        classification: "CONSULTA_GENERAL",
-        response: PREDIAL_HELP_TEXT,
-        reactionEmoji: "🏛️",
-        wantsVoice: false,
-        voiceResponse: ""
-      };
-    }
-    if (helpType === 'cedula') {
-      return {
-        classification: "CONSULTA_GENERAL",
-        response: CEDULA_HELP_TEXT,
-        reactionEmoji: "🪪",
-        wantsVoice: false,
-        voiceResponse: ""
-      };
-    }
+    const { isServiceHelpRequest } = await import('../../predialService');
+    if (isServiceHelpRequest(text)) return groupConsultationRedirectResult(JANIA_PRIVATE_CONSULTATION_REPLY);
 
     // ⚖️ INTERCEPTOR PRIORITARIO: ESTUDIO DE TÍTULOS SNR + PDF MEMBRETADO (v34.13 — ANTES DE IDU/PREDIAL POR CHIP/MATRÍCULA)
     const ctlCirculoText =
@@ -283,58 +264,7 @@ export async function processCirculoMessage(
       }
     }
 
-    // 🏛️ INTERCEPTOR DIRECTO 1: PAZ Y SALVO IDU BOGOTÁ + PDF OFICIAL (PRIORIDAD SOBRE PREDIAL)
-    if (isIduInquiry(text) || hasPendingIduSession(userId)) {
-      const iduCheck = await executeIduAssistanceFromWhatsApp(text, userId, false);
-      if (iduCheck.isIduRequest && iduCheck.reportText) {
-        return {
-          classification: "CONSULTA_GENERAL",
-          response: appendGroupSatisfactionClosing(iduCheck.reportText),
-          reactionEmoji: "📄",
-          wantsVoice: false,
-          voiceResponse: "",
-          document: iduCheck.pdfBuffer,
-          fileName: iduCheck.pdfFileName,
-        };
-      }
-    }
-
-    // 🏛️ INTERCEPTOR DIRECTO 2: ASISTENCIA Y GESTIÓN DE PREDIALES BOGOTÁ (CHIP + CÉDULA/NIT)
-    const { executePredialAssistanceFromWhatsApp } = await import('../../predialService');
-    const predialCheck = await executePredialAssistanceFromWhatsApp(text, userId, false);
-    if (predialCheck.isPredialRequest && predialCheck.reportText) {
-      console.log(`[JanIA-Circulo-PredialCheck] Asistencia de predial Bogotá ejecutada para ${userId} (CHIP: ${predialCheck.chip || 'General'}): isPredialRequest=true`);
-      return {
-        classification: "CONSULTA_GENERAL",
-        response: appendGroupSatisfactionClosing(predialCheck.reportText),
-        reactionEmoji: "📄",
-        wantsVoice: false,
-        voiceResponse: "",
-        document: predialCheck.pdfBuffer,
-        fileName: predialCheck.pdfFileName
-      };
-    }
-
-    // 🛡️ INTERCEPTOR DIRECTO 3: VERIFICACIÓN OFICIAL DE CÉDULA Y EMPRESAS RUES
-    const circuloIdItems = extractAllCedulasForVerification(text, false);
-    if (circuloIdItems.length > 0 || isExplicitCompanyRuesQuery(text) || Boolean(getPendingCedulaSession(userId))) {
-      const idCheck = await executeIdentityVerificationFromWhatsApp(
-        text,
-        false,
-        userId,
-        circuloIdItems.length > 0 ? circuloIdItems : undefined
-      );
-      if (idCheck.isVerificationRequest && idCheck.reportText) {
-        console.log(`[JanIA-Circulo-IdentityCheck] Verificación de identidad ejecutada para ${userId} (${idCheck.tipoDoc}: ${idCheck.cedula}): success=${idCheck.success}`);
-        return {
-          classification: "CONSULTA_GENERAL",
-          response: appendGroupSatisfactionClosing(idCheck.reportText),
-          reactionEmoji: idCheck.success ? "🛡️" : "⚠️",
-          wantsVoice: false,
-          voiceResponse: ""
-        };
-      }
-    }
+    if (isExplicitCompanyRuesQuery(text)) return groupConsultationRedirectResult(JANIA_PRIVATE_CONSULTATION_REPLY);
 
     // ⚖️ INTERCEPTOR DIRECTO 4: LIQUIDACIÓN EXACTA DE GASTOS NOTARIALES Y REGISTRO
     if (isExplicitNotarialLiquidationRequest(text, userId)) {
@@ -444,6 +374,7 @@ export async function processCirculoMessage(
       `- **Cómo participar y mejorar el Match (>= 85%)**: En Grupo 2 y Grupo 3 puedes consultar citando o arrobando a **@JanIA** (ej. @JanIA). Invita a publicar requerimientos completos (tipo, negocio, ciudad + barrio, presupuesto máximo COP, área mínima m², habitaciones exactas, baños, garajes y forma de pago) para maximizar la precisión del Match.\n` +
       `- **Complementariedad de Grupos Oficiales y Externos**: Grupo 1 y grupos externos alimentan en silencio la base central y las tiendas para generar cruces sin ruido comercial; Grupo 2 resuelve derecho notarial, tributario, avalúos ACM y marketing; Grupo 3 es el foro abierto de comunidad y evolución PropTech.\n` +
       `- **𝗩𝗘𝗖𝗬 𝗜𝗡𝗠𝗢🏠 𝗢𝗙𝗘𝗥𝗧𝗔𝗦🏷️ 𝗬 𝗗𝗘𝗠𝗔𝗡𝗗𝗔𝗦📝 𝗖𝗢𝗟𝗢𝗠𝗕𝗜𝗔🇨🇴 es el canal oficial de Ofertas y Demandas en WhatsApp**: Redirecciona allá con cortesía cualquier publicación comercial.\n\n` +
+      `${GROUP_CONSULTATION_GUIDANCE}\n\n` +
       `## LÓGICA DE CLASIFICACIÓN Y REDIRECCIÓN:\n` +
       `1. **DEBATE_COMPETIDOR**: Si mencionan a Ubicapp o Cristian Samboni. Debate con altura técnica, datos y cortesía.\n` +
       `2. **INMUEBLE o REQUERIMIENTO**: Redirecciona a 𝗩𝗘𝗖𝗬 𝗜𝗡𝗠𝗢🏠 𝗢𝗙𝗘𝗥𝗧𝗔𝗦🏷️ 𝗬 𝗗𝗘𝗠𝗔𝗡𝗗𝗔𝗦📝 𝗖𝗢𝗟𝗢𝗠𝗕𝗜𝗔🇨🇴 con amabilidad.\n` +

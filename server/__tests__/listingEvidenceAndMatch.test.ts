@@ -2,12 +2,31 @@ import { describe, expect, it } from "vitest";
 import { extractFallbackDataFromText } from "../_core/jania/parsers";
 import { scoreRows } from "../../client/src/components/admin/AdminMatches";
 import { explicarMatch } from "../_core/matching";
+import { parseDemandText } from "../_core/demandParserService";
 import { buildConsolidatedRequirementText, previewRequirementQuestion } from "../_core/jania/requirementDraftService";
-import { hasExplicitHalfBath, parseLabeledPropertyAreas, readGarageLayout } from "../../shared/colombianRealEstateParser";
+import { getMatchAreaBounds, hasExplicitHalfBath, parseLabeledPropertyAreas, readGarageLayout, readPublishedMatchPrice } from "../../shared/colombianRealEstateParser";
 
 const saleWithoutPrice = "Venta de apartamento en Madrid Cundinamarca. No permutas. 57 m². 3 alcobas, 1 baño terminado. Sorteo de parqueadero cada 6 meses. +57 315 880 20 59. Precio negociable.";
+const officeDemand = "BUSCO EN ARRIENDO\nOficinas entre 80 y 150 metros\nPresupuesto 5 mm y 10 mm\nSector: NORTH POINT\nURGENTE PARA VER EL 28 de diciembre.";
 
 describe("Evidencia comercial de una oferta o demanda", () => {
+  it("conserva ambos límites de área y presupuesto del mensaje de oficina", () => {
+    expect(extractFallbackDataFromText(officeDemand)).toMatchObject({
+      propertyType: "office", transactionType: "arriendo", areaMin: 80, areaMax: 150,
+      presupuestoMin: 5_000_000, presupuestoMax: 10_000_000,
+    });
+    expect(getMatchAreaBounds(officeDemand, 150)).toMatchObject({ min: 80, max: 150, isExplicitRange: true });
+    expect(readPublishedMatchPrice(officeDemand, "budget")).toBe(10_000_000);
+    expect(parseDemandText(officeDemand)).toMatchObject({ areaMin: 80, areaMax: 150, budgetMin: 5_000_000, budgetMax: 10_000_000 });
+  });
+
+  it("distingue un rango en pesos de una superficie y el área de terraza de la construida", () => {
+    const text = "Busco oficina en arriendo. Terraza entre 20 y 30 m². Área construida entre 80 y 150 metros. Ppto: entre $5.000.000 y $10.000.000.";
+    expect(getMatchAreaBounds(text, 150)).toMatchObject({ min: 80, max: 150, isExplicitRange: true });
+    expect(readPublishedMatchPrice(text, "budget")).toBe(10_000_000);
+    expect(readPublishedMatchPrice("Presupuesto por confirmar. Oficinas entre 80 y 150 metros.", "budget")).toBeUndefined();
+  });
+
   it("conserva una venta sin precio ni garaje garantizado cuando el anuncio pone el contacto bajo la etiqueta de precio", () => {
     expect(extractFallbackDataFromText(saleWithoutPrice)).toMatchObject({
       transactionType: "venta",
@@ -92,6 +111,27 @@ describe("Compatibilidad con condiciones indispensables", () => {
 
 
 describe("Cotejo con el presupuesto, metraje y baños publicados", () => {
+  it.each([[79, 9_500_000, false], [80, 9_500_000, true], [150, 10_000_000, true], [151, 9_500_000, false], [100, 10_000_001, false]])(
+    "coteja %i metros por %i COP contra el rango original de oficina", (area, rent, allowed) => {
+      const demand = {
+        tipoInmuebleDeseado: "office", tipoNegocioDeseado: "arriendo", ciudadDeseada: "Bogotá", zonaDeseada: "North Point",
+        areaMin: "150", presupuestoMax: "5000000", rawText: `${officeDemand}\nPresupuesto con administración incluida.`,
+      };
+      const property = {
+        propertyType: "office", transactionType: "arriendo", city: "Bogotá", zone: "North Point",
+        areaTotal: String(area), rentPrice: String(rent),
+        rawText: `Arriendo oficina en North Point, Bogotá. Área ${area} m². Canon $${rent.toLocaleString("es-CO")} con administración incluida. Oficina disponible con dos baños, recepción y sala de reuniones.`,
+      };
+      const result = explicarMatch(demand, property);
+      expect(result.score >= 80, result.blockers.join(" | ") || String(result.score)).toBe(allowed);
+      const { rows } = scoreRows(demand, property);
+      expect(rows.find(r => r.label === "Área Total")?.reqVal).toBe("80 – 150 m²");
+      expect(rows.find(r => r.label === "Precio de Arriendo / Canon")).toMatchObject({
+        reqVal: "$5.000.000 – $10.000.000", status: rent <= 10_000_000 ? "exact" : "missing",
+      });
+    },
+  );
+
   const req = {
     id: 106, tipoInmuebleDeseado: "apartment", tipoNegocioDeseado: "venta",
     ciudadDeseada: "Bogotá", zonaDeseada: "Cedritos", presupuestoMax: "950000000", areaMin: "90",

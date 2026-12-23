@@ -869,8 +869,42 @@ export function isPhoneNumberLikePrice(val: number | string | null | undefined, 
   return false;
 }
 
+const budgetRangeAmount = String.raw`(\d{1,3}(?:[.'’ ]\d{3})+|\d+(?:[.,]\d+)?)(?:[ \t]*(mil[ \t]+millones?|millones?|mill[oó]n|mm|mil|k|m)(?![\p{L}\d²]))?`;
+const budgetRangePattern = new RegExp(
+  String.raw`(?<!\p{L})(?:presupuesto|prespuesto|ppto\.?)(?:[ \t]+para[ \t]+(?:compra|arriendo|alquiler))?[ \t]*[:=]?[ \t]*(?:(?:entre|de)[ \t]+)?(?:COP[ \t]*)?\$?[ \t]*${budgetRangeAmount}[ \t]*(?:[-–—]|a\b|hasta\b|y\b|o\b)[ \t]*(?:COP[ \t]*)?\$?[ \t]*${budgetRangeAmount}(?![\p{L}\d²]|[.,]\d)`,
+  "iu",
+);
+
+/** Conserva ambos extremos cuando el aviso publica un rango monetario explícito. */
+export function readPublishedBudgetRange(text: string): { min: number; max: number } | undefined {
+  const clean = stripInvisibleWhatsAppChars(text).replace(/[*_~]/g, "");
+  const range = clean.match(budgetRangePattern);
+  if (!range) return undefined;
+
+  const trailing = clean.slice((range.index ?? 0) + range[0].length);
+  if (/^[ \t]*(?:m²|m2|mts2?|metros|baños?|alcobas?|habitaciones?|años?|pisos?)(?!\p{L})/iu.test(trailing)) return undefined;
+
+  const [, firstAmount, firstUnit, lastAmount, lastUnit] = range;
+  const readAmount = (amount: string, unit?: string, sharedUnit?: string) => {
+    if (!unit) {
+      const pesos = Number(amount.replace(/[.'’ ]/g, ""));
+      if (/^(?:\d{6,}|\d{1,3}(?:[.'’ ]\d{3})+)$/u.test(amount) && pesos >= 100_000) return pesos;
+    }
+    return unit || sharedUnit ? parseColombianCurrency(`${amount} ${unit || sharedUnit}`) : null;
+  };
+  const first = readAmount(firstAmount, firstUnit, lastUnit);
+  const last = readAmount(lastAmount, lastUnit, firstUnit);
+  if (!first || !last || Math.max(first, last) > 50_000_000_000
+    || isPhoneNumberLikePrice(first, text) || isPhoneNumberLikePrice(last, text)) return undefined;
+  return { min: Math.min(first, last), max: Math.max(first, last) };
+}
+
 /** Valores publicados con etiqueta comercial y unidades inequívocas. */
 export function readPublishedMatchPrice(text: string, kind: "sale" | "rent" | "budget"): number | undefined {
+  if (kind === "budget") {
+    const range = readPublishedBudgetRange(text);
+    if (range) return range.max;
+  }
   const cleaned = stripInvisibleWhatsAppChars(text).replace(/[*_~]/g, "");
   const label = kind === "sale"
     ? "(?:precio(?:[ \\t]+de[ \\t]+venta)?|valor[ \\t]+de[ \\t]+venta|pv(?=[ \\t]*[:$])|ventas?(?=[ \\t]*[:$]))"
@@ -940,6 +974,21 @@ function parseMatchArea(text: string): number | null {
   return parseArea(text.replace(/(\d)[ \t]*m(?![\p{L}\d²])/giu, "$1"));
 }
 
+/** Lee rangos de superficie sin confundir terraza, balcón o patio con el área interior. */
+export function readPublishedAreaRange(text: string): { min: number; max: number } | undefined {
+  const clean = stripInvisibleWhatsAppChars(text).replace(/[*_~]/g, "").replace(/[–—]/g, "-");
+  const ranges = clean.matchAll(/(?<![\p{L}\d$.,])(?:(entre)[ \t]+)?(\d+(?:[.,]\d+)?)[ \t]*(?:m²|m2|mts2?|mt2|metros(?: cuadrados)?)?[ \t]*(-|a|hasta|y)[ \t]*(\d+(?:[.,]\d+)?)[ \t]*(?:m²|m2|mts2?|mt2|metros(?: cuadrados)?)(?![\p{L}\d])/giu);
+  for (const range of ranges) {
+    const [, between, first, separator, last] = range;
+    if (separator.toLowerCase() === "y" && !between) continue;
+    if (isOutdoorAreaPreceding(clean.slice(Math.max(0, range.index - 48), range.index))) continue;
+    const a = Number(first.replace(",", "."));
+    const b = Number(last.replace(",", "."));
+    if (a > 0 && b > 0) return { min: Math.min(a, b), max: Math.max(a, b) };
+  }
+  return undefined;
+}
+
 /** El rango publicado es literal. Un metraje único admite hasta +30 % con presupuesto definido, o sin techo con presupuesto abierto. */
 export function getMatchAreaBounds(
   text: string,
@@ -950,13 +999,8 @@ export function getMatchAreaBounds(
   if (/(?:área|metraje)\s*:?[ \t]*(?:flexible|sin\s+m[ií]nimo|indiferente)\b/i.test(clean)) {
     return { min: 0, max: 0, isExplicitRange: false, isUnbounded: false };
   }
-  const areaRanges = clean.matchAll(/(?:(?:[aá]rea|metraje|superficie)[ \t]*:?[ \t]*|(?<![\d$.,]))(\d+(?:[.,]\d+)?)[ \t]*(?:m²|m2|mts2?|metros(?: cuadrados)?)?[ \t]*(?:-|a|hasta)[ \t]*(\d+(?:[.,]\d+)?)[ \t]*(?:m²|m2|mts2?|metros(?: cuadrados)?)(?!\p{L})/giu);
-  for (const range of areaRanges) {
-    if (isOutdoorAreaPreceding(clean.slice(Math.max(0, range.index - 48), range.index))) continue;
-    const a = Number(range[1].replace(",", "."));
-    const b = Number(range[2].replace(",", "."));
-    if (a > 0 && b > 0) return { min: Math.min(a, b), max: Math.max(a, b), isExplicitRange: true, isUnbounded: false };
-  }
+  const range = readPublishedAreaRange(clean);
+  if (range) return { ...range, isExplicitRange: true, isUnbounded: false };
   const upper = clean.match(/(?:[aá]rea|metraje|superficie)?[ \t]*:?[ \t]*(?:hasta|m[aá]xim[oa]|no\s+m[aá]s\s+de)[ \t]+(\d+(?:[.,]\d+)?)[ \t]*(?:m²|m2|mts2?|metros(?: cuadrados)?)(?!\p{L})/iu);
   if (upper && !isOutdoorAreaPreceding(clean.slice(Math.max(0, (upper.index ?? 0) - 48), upper.index))) {
     return { min: 0, max: Number(upper[1].replace(",", ".")), isExplicitRange: true, isUnbounded: false };

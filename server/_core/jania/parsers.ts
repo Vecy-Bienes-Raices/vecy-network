@@ -7,7 +7,7 @@ import crypto from "crypto";
 import { getDb } from "../../db";
 import { inmobiliarioLexicon, users } from "../../../drizzle/schema";
 import { sql, eq } from "drizzle-orm";
-import { excludesPropertyExchange, hasBathroomPerBedroom, hasConditionalParking, parseColombianListing, parseLabeledPropertyAreas, parseOutdoorAreas, isOutdoorAreaPreceding, parseArea, readExplicitStratum, readGarageLayout } from "../../../shared/colombianRealEstateParser";
+import { excludesPropertyExchange, hasBathroomPerBedroom, hasConditionalParking, parseColombianListing, parseLabeledPropertyAreas, parseOutdoorAreas, isOutdoorAreaPreceding, parseArea, readExplicitStratum, readGarageLayout, readPublishedAreaRange, readPublishedBudgetRange } from "../../../shared/colombianRealEstateParser";
 import { buscarLugarColombia } from "../colombia-geography";
 import { findVeredaInText } from "../veredas-lookup";
 import { detectParkingListingType, getPropertyCategoryGroup } from "../../../shared/colombiaCatalog";
@@ -1208,16 +1208,20 @@ export function extractFallbackDataFromText(text: string): any {
 
   // 4. Rango de Presupuesto en Demanda (ej: "Presupuesto 1.300 - 1.400", "de 14 o 15 millones", "entre 800 y 900 millones", "ppto 1200 a 1400", "800 a 1.200 millones")
   if (price === 0 && rentPrice === 0) {
-    const rangeMatch = moneyTextForPrice.match(/(?:presupuesto|prespuesto|ppto|inversi[oó]n|compra)\s*:?\s*(?:entre\s+)?\$?\s*([\d][\d., \t']*)\s*(?:a|hasta|-|y|o|u)\s*\$?\s*([\d][\d., \t']*)[ \t]*(mil\s*millones?|millones?|millon|millón|mll|mlls|mill|mills|mm|mil|k|m)?\b/i)
-      || moneyTextForPrice.match(/(?:entre|de)\s+\$?\s*([\d][\d., \t']*)\s*(?:a|hasta|-|y|o|u)\s*\$?\s*([\d][\d., \t']*)[ \t]*(mil\s*millones?|millones?|millon|millón|mll|mlls|mill|mills|mm|mil|k|m)\b/i);
-    if (rangeMatch) {
-      const isSale = transactionType !== "arriendo";
+    const publishedRange = readPublishedBudgetRange(moneyTextForPrice);
+    const rangeMatch = !publishedRange && (moneyTextForPrice.match(/(?:presupuesto|prespuesto|ppto|inversi[oó]n|compra)\s*:?\s*(?:entre\s+)?\$?\s*([\d][\d., \t']*)\s*(?:a|hasta|-|y|o|u)\s*\$?\s*([\d][\d., \t']*)[ \t]*(mil\s*millones?|millones?|millon|millón|mll|mlls|mill|mills|mm|mil|k|m)?\b/i)
+      || moneyTextForPrice.match(/(?:entre|de)\s+\$?\s*([\d][\d., \t']*)\s*(?:a|hasta|-|y|o|u)\s*\$?\s*([\d][\d., \t']*)[ \t]*(mil\s*millones?|millones?|millon|millón|mll|mlls|mill|mills|mm|mil|k|m)\b/i));
+    const isSale = transactionType !== "arriendo";
+    if (publishedRange) {
+      presupuestoMin = publishedRange.min;
+      presupuestoMax = publishedRange.max;
+    } else if (rangeMatch) {
       presupuestoMin = parseColombianPriceOrBudget(rangeMatch[1], rangeMatch[3] || "", isSale);
       presupuestoMax = parseColombianPriceOrBudget(rangeMatch[2], rangeMatch[3] || "", isSale);
+    }
+    if (presupuestoMax > 0) {
       price = presupuestoMax;
-      if (transactionType === "arriendo") {
-        rentPrice = presupuestoMax;
-      }
+      if (!isSale) rentPrice = presupuestoMax;
     }
   }
 
@@ -1322,6 +1326,13 @@ export function extractFallbackDataFromText(text: string): any {
   let areaMin = 0;
   let areaMax = 0;
 
+  const publishedAreaRange = readPublishedAreaRange(text);
+  if (publishedAreaRange && publishedAreaRange.min >= 15 && publishedAreaRange.max <= 50_000_000) {
+    area = publishedAreaRange.min;
+    areaMin = publishedAreaRange.min;
+    areaMax = publishedAreaRange.max;
+  }
+
   // 0. Captura dimensiones multiplicadas (ej: "8*25 MTS2", "8x25 m2", "10*30 mts")
   const dimMultMatch = (text || "").match(/(\d+(?:[.,]\d+)?)\s*[*xX]\s*(\d+(?:[.,]\d+)?)\s*(?:m2|mts2|mts|mt2|metros(?:\s+cuadrados)?|m²)?/i);
   if (area === 0 && dimMultMatch) {
@@ -1352,6 +1363,9 @@ export function extractFallbackDataFromText(text: string): any {
       }
     }
 
+  }
+
+  if (area === 0) {
     // B. Captura área simple con prefijos: "📐 183 m²", "M2: 180", "Area: 180 Mts", "Mínimo 150m2", "Mínimo 160m"
     const outdoor = parseOutdoorAreas(clean);
     const areaMatches = Array.from(clean.matchAll(/(?:(?:📐|area|área|superficie)\s*:?\s*(?:(?:m[ií]nimo|min|m[aá]ximo|max|de|área\s*(?:m[ií]nima)?|area\s*(?:minima)?)\s+)?(\d+(?:[.,]\d+)?)\s*(?:m2|mts2|mts|mt2|metros(?:\s+cuadrados)?|m²|m\b)?)|(?:(?:(?:m[ií]nimo|min|m[aá]ximo|max|de)\s+)?(\d+(?:[.,]\d+)?)\s*(?:m2|mts2|mts|mt2|metros(?:\s+cuadrados)?|m²)\b)/gi));

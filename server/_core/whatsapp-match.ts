@@ -40,6 +40,7 @@ import { isNonRealEstateText } from './matching';
 import { VECY_OFFICIAL_GROUPS, VECY_BRAND, resolveOfficialVecyGroupKey } from '../../shared/const';
 import { sanitizeResponseMarkdown } from './jania/parsers';
 import { describePublicationCapture, type JanIAResult, type PublicationCaptureObserver } from './jania/types';
+import { getGroupConsultationRedirect, hasPrivateConsultationIdentifier, JANIA_PRIVATE_CONSULTATION_REPLY } from './jania/consultationHandoff';
 import type { PublicationProcessing, recordWhatsAppPublicationProgress } from './whatsappInboxService';
 import { cleanRawUserName } from './nameAndGenderResolver';
 import { getDmHistory, isEduardoOrJani } from './jania/sessionManager';
@@ -2836,7 +2837,7 @@ export class JaniaMatchBot {
                   const transcription = await transcribeAudioBuffer(audioBuffer, mimeType);
                   if (transcription && transcription.trim() !== '') {
                     body = transcription.trim();
-                    console.log(`[JANIA-MATCH] Transcripción exitosa: "${body.substring(0, 80)}..."`);
+                    console.log('[JANIA-MATCH] Transcripción de audio grupal exitosa.');
                   } else {
                     body = '[audio-vacío]';
                   }
@@ -2901,7 +2902,7 @@ export class JaniaMatchBot {
                   const mimeType = quotedAudioMsg.mimetype || 'audio/ogg; codecs=opus';
                   const transcription = await transcribeAudioBuffer(audioBuffer, mimeType);
                   if (transcription && transcription.trim() !== '') {
-                    console.log(`[JANIA-MATCH] Transcripción de audio citado exitosa: "${transcription.substring(0, 80)}..."`);
+                    console.log('[JANIA-MATCH] Transcripción de audio citado exitosa.');
                     const quotedNote = `[Consulta en audio citada de +${quotedPhone}]: "${transcription.trim()}"`;
                     body = body ? `${body}\n\n${quotedNote}` : quotedNote;
                   }
@@ -2971,6 +2972,31 @@ export class JaniaMatchBot {
             // Si es una publicación comercial, procesar con el buffer extractor (Modo Silencioso)
             const hasRawMedia = !!rawMsg?.imageMessage || !!rawMsg?.documentMessage || !!rawMsg?.videoMessage || isAudioPTT;
             const isReactionMessage = !!rawMsg?.reactionMessage;
+
+            // Resolver consultas privadas antes de guardar el texto, enviarlo a visión o iniciar una consulta.
+            const quotedForPrivacy = unwrapMessage(
+              (rawMsg?.extendedTextMessage?.contextInfo || rawMsg?.imageMessage?.contextInfo || rawMsg?.documentMessage?.contextInfo)?.quotedMessage,
+            );
+            const quotedPrivateText = quotedForPrivacy?.conversation || quotedForPrivacy?.extendedTextMessage?.text
+              || quotedForPrivacy?.imageMessage?.caption || quotedForPrivacy?.documentMessage?.caption
+              || quotedForPrivacy?.documentMessage?.fileName || undefined;
+            const consultationReply = !isReactionMessage && getGroupConsultationRedirect({
+              text: body,
+              quotedText: quotedPrivateText,
+              hasDocument: (isBuzonGroup || isCirculoGroup) && Boolean(rawMsg?.documentMessage || quotedForPrivacy?.documentMessage),
+              hasImage: Boolean(rawMsg?.imageMessage || quotedForPrivacy?.imageMessage),
+              identifiersOnly: !isOfficialGroup,
+            });
+            if (consultationReply) {
+              const isConversationalGroup = isBuzonGroup || isCirculoGroup;
+              const isGroupAdmin = isEduardoOrJani(senderId)
+                || isSenderGroupAdmin(meta?.participants, senderId, this.resolvePhoneForLid(senderId));
+              if (isOfficialGroup && (hasDirectMention || (isConversationalGroup && !isGroupAdmin))
+                && !this.isGroupInManualTakeover(chatId)) {
+                await this.queuedSend(chatId, consultationReply, { allowGroupMessage: true });
+              }
+              continue;
+            }
 
             // 🛡️ DESCARTAR MENSAJES VACÍOS SIN TEXTO NI MULTIMEDIA:
             if (!body.trim() && !hasRawMedia) {
@@ -4587,22 +4613,6 @@ export class JaniaMatchBot {
         }
       }
 
-      // 🛡️ INTERCEPTOR DIRECTO: VERIFICACIÓN OFICIAL DE CÉDULA (2CAPTCHA + POLICÍA NACIONAL)
-      const { executeIdentityVerificationFromWhatsApp } = await import('./identityVerificationService');
-      const idCheck = await executeIdentityVerificationFromWhatsApp(bodyText, true, resolvedSenderId);
-      if (idCheck.isVerificationRequest && idCheck.reportText) {
-        console.log(`[JANIA-MATCH] [Group ${chatId}] Verificación de identidad atendida para ${resolvedSenderId} (C.C. ${idCheck.cedula})`);
-        await this.queuedSend(chatId, idCheck.reportText, { mentions: groupMentions, quoted: msg });
-        await this.logToDb(chatId, 'janIA', idCheck.reportText);
-        if (idCheck.followUpQuestionText) {
-          await new Promise(r => setTimeout(r, 900));
-          await this.queuedSend(chatId, idCheck.followUpQuestionText, { mentions: groupMentions });
-          await this.logToDb(chatId, 'janIA', idCheck.followUpQuestionText);
-        }
-        await this.sock.sendPresenceUpdate('paused', chatId);
-        return;
-      }
-
       // 📇 INTERCEPTOR DIRECTO: SOLICITUD DE CONTACTO / NÚMERO DE JANIA O DEL BRÓKER (v32.60)
       const isContactRequest = /(contacto|n[uú]mero|whatsapp|tel[eé]fono).*(jania|vecy|broker|eduardo|jani|direcci[oó]n)|(p[aá]same|dame|reg[aá]lame|comp[aá]rteme).*(contacto|n[uú]mero|telefono|teléfono)/i.test(bodyText);
       if (isContactRequest) {
@@ -4633,6 +4643,7 @@ export class JaniaMatchBot {
       }
 
       let result;
+      let inboundQuotedContext = '';
       const isBuzonGroup = chatId === this.buzonGroupId;
       const isCirculoGroup = chatId === this.circuloGroupId;
 
@@ -4707,6 +4718,7 @@ export class JaniaMatchBot {
 
         const quotedMeta = await this.extractQuotedContextAndMedia(msg, rawMsg);
         const quotedContext = quotedMeta.quotedContext;
+        inboundQuotedContext = quotedContext || '';
         if (!imageBuffer && quotedMeta.quotedImageBuffer) {
           imageBuffer = quotedMeta.quotedImageBuffer;
         }
@@ -4796,6 +4808,13 @@ export class JaniaMatchBot {
       if ((this.groupHumanTakeoverMap.get(chatId) || 0) >= questionStartedAt) {
         console.log(`[JANIA-HUMAN-TAKEOVER] 🛡️ Intervención manual detectada en ${chatId} mientras se procesaba la respuesta. Abortando envío automático.`);
         await this.sock.sendPresenceUpdate('paused', chatId).catch(() => {});
+        return;
+      }
+
+      const inboundPrivateContext = `${bodyText}\n${inboundQuotedContext}`;
+      if (result?.privateConsultationRedirect || (result && hasPrivateConsultationIdentifier(result.response) && hasPrivateConsultationIdentifier(inboundPrivateContext))) {
+        const reply = result.privateConsultationRedirect ? result.response : JANIA_PRIVATE_CONSULTATION_REPLY;
+        await this.queuedSend(chatId, reply, { allowGroupMessage: true });
         return;
       }
 
@@ -5470,6 +5489,21 @@ export class JaniaMatchBot {
     const senderId = bufferKey.split('_')[1];
     const chatId = buffer.chatId;
     const userName = buffer.userName;
+    const isConsultationGroup = chatId === this.buzonGroupId || chatId === this.circuloGroupId
+      || ['grupo2', 'grupo3'].includes(resolveOfficialVecyGroupKey(chatId) || '');
+    if (isConsultationGroup) {
+      const privateReply = getGroupConsultationRedirect({
+        text: buffer.messages.map(message => message.body).filter(Boolean).join('\n'),
+        hasDocument: buffer.messages.some(message => Boolean(unwrapMessage(message.originalMsg.message)?.documentMessage)),
+        identifiersOnly: false,
+      });
+      if (privateReply) {
+        if (!this.isGroupInManualTakeover(chatId)) {
+          await this.queuedSend(chatId, privateReply, { allowGroupMessage: true });
+        }
+        return;
+      }
+    }
     let progressWrites = Promise.resolve();
     const recordProgress = (
       entries: BufferedMessage[],
@@ -5688,30 +5722,6 @@ export class JaniaMatchBot {
 
       const { sendAdminNotification } = await import('./whatsapp-utils');
 
-      // 🤝 INTERCEPTOR GRUPOS 2/3: PREGUNTAS DE AYUDA SOBRE SERVICIOS DE JANIA
-      // Si alguien pregunta "¿cómo verifico un documento?" o "¿cómo pido el predial?"
-      // JanIA responde directamente con la guía, sin pasar por el motor LLM general.
-      // Límite: solo en grupos 2 y 3 donde JanIA tiene conversación activa.
-      if (
-        (chatId === '120363417740040773@g.us' || chatId === '120363403507276533@g.us') &&
-        fullText && fullText.trim().length > 0
-      ) {
-        const { isServiceHelpRequest: isHelpReq, PREDIAL_HELP_TEXT: predialHelp, CEDULA_HELP_TEXT: cedulaHelp } = await import('./predialService');
-        const helpKind = isHelpReq(fullText);
-        if (helpKind === 'predial') {
-          console.log(`[JANIA-MATCH] [GRUPO] Guía PREDIAL enviada a ${resolvedSenderId} en ${chatId}`);
-          await this.queuedSend(chatId, predialHelp, { allowGroupMessage: true });
-          await this.logToDb(resolvedSenderId, 'janIA', predialHelp);
-          return;
-        }
-        if (helpKind === 'cedula') {
-          console.log(`[JANIA-MATCH] [GRUPO] Guía CÉDULA enviada a ${resolvedSenderId} en ${chatId}`);
-          await this.queuedSend(chatId, cedulaHelp, { allowGroupMessage: true });
-          await this.logToDb(resolvedSenderId, 'janIA', cedulaHelp);
-          return;
-        }
-      }
-
       // Procesar mediante JanIA (guardará en DB de forma automática)
       let result;
       if (chatId === '120363417740040773@g.us') {
@@ -5773,6 +5783,12 @@ export class JaniaMatchBot {
         ));
       }
 
+      if (result?.privateConsultationRedirect && isConsultationGroup) {
+        if (!this.isGroupInManualTakeover(chatId)) {
+          await this.queuedSend(chatId, result.response, { allowGroupMessage: true });
+        }
+        return;
+      }
       const isOfficialGroup = this.isOfficialGroupJid(chatId);
       const original = (imageMsg || pdfMsg || buffer.messages[buffer.messages.length - 1])?.originalMsg;
       if (result && original?.key) {
