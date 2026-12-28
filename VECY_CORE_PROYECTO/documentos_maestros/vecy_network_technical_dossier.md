@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 28 de diciembre de 2026 — Blindaje anti-publicidad en Grupo 3 y grupos oficiales (`v35.11.0`)
+
+- `server/_core/jania/groupModerationService.ts`, `server/_core/jania/heuristics.ts`, `server/_core/whatsapp-match.ts`, `server/__tests__/group3PromoModerationFix.test.ts`: compuerta unificada `esMensajeSpamOBasura` + LID reincidente en Grupos 1, 2 y 3 (texto e imagen/flyer) antes de chat/stickers.
+
 ### 23 de diciembre de 2026 — Fluidez 60 fps con delta-time y puntos fugaces activos (`v35.10.0`)
 
 - `client/src/components/NetworkBackground.tsx`, `server/__tests__/phase4WompiReturnAndCertificationV35_06.test.ts`: 60 fps nativos en escritorio (`FRAME_INTERVAL = isMobile ? 24 : 0`), física con `dt`, `sparks` siempre activos con 3 iniciales y `bursts` radiales, doble anillo del cursor y gradientes cacheados sin `shadowBlur`.

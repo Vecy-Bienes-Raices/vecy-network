@@ -8,7 +8,7 @@
  * - Eliminación de ipso facto para autopromoción de servicios, marketing, política, ventas ajenas y spam.
  */
 import { VECY_OFFICIAL_GROUPS } from "../../../shared/const";
-import { checkStrictOffTopic, hasStrongRealEstateListingSignals } from "./heuristics";
+import { checkStrictOffTopic, esMensajeSpamOBasura, hasStrongRealEstateListingSignals } from "./heuristics";
 
 export type OfficialGroupKey = "grupo1" | "grupo2" | "grupo3";
 
@@ -401,8 +401,8 @@ export function detectServiceSelfPromotion(text: string): { isSelfPromotion: boo
     },
     {
       regex:
-        /\b(?:agencia\s+de\s+marketing|marketing\s+inmobiliario|pauta\s+(?:en\s+)?(?:meta|facebook|instagram|tiktok|google)|tr[aá]fico\s+pago|generamos\s+leads|conseguimos\s+clientes\s+potenciales|dise[ñn]o\s+(?:de\s+)?(?:flyers?|videos?|renders?|recorridos?\s+virtuales?)|fotograf[ií]a\s+y\s+video\s+(?:con\s+dron|inmobiliari[ao])|community\s+manager|embudo\s+de\s+ventas|funnel\s+inmobiliario|crm\s+inmobiliario)\b/i,
-      reason: "publicidad de servicios de marketing, diseño, leads o software",
+        /\b(?:agencia\s+de\s+marketing|marketing\s+inmobiliario|marketing\s+digital|servicios?\s+de\s+marketing|hacer\s+campa[ñn]as\s+conmigo|campa[ñn]as\s+(?:conmigo|publicitarias|de\s+marketing|en\s+meta)|implemento\s+tus\s+campa[ñn]as|manejo\s+de\s+redes|manejamos\s+tus\s+redes|mi\s+algoritmo\s+est[aá]|pauta\s+(?:en\s+)?(?:meta|facebook|instagram|tiktok|google)|tr[aá]fico\s+pago|trafficker|media\s+buyer|generamos\s+leads|generaci[oó]n\s+de\s+leads|prospectos\s+calificados|conseguimos\s+clientes\s+potenciales|dise[ñn]o\s+(?:de\s+)?(?:flyers?|videos?|renders?|recorridos?\s+virtuales?)|fotograf[ií]a\s+y\s+video\s+(?:con\s+dron|inmobiliari[ao])|community\s+manager|embudo\s+de\s+ventas|funnel\s+inmobiliario|crm\s+inmobiliario)\b/i,
+      reason: "publicidad de servicios de marketing, campañas, diseño, leads o software",
     },
     {
       regex:
@@ -423,8 +423,18 @@ export function detectServiceSelfPromotion(text: string): { isSelfPromotion: boo
 
   for (const rule of explicitServicePromoRules) {
     if (rule.regex.test(clean)) {
+      // No castigar consultas genuinas dirigidas a JanIA pidiendo asesoría (sin autopromoción ni pauta propia)
+      const isDirectQuestionToJania =
+        /^\s*(?:¡?\s*(?:hola|buen(?:os|as)\s+(?:d[ií]as|tardes|noches))\s*,?\s*)?@?jania\b/i.test(clean) &&
+        /(?:\?|\b(?:c[oó]mo|dame|ay[uú]dame|qu[eé]\s+opinas|recomiendas|ideas?)\b)/i.test(clean) &&
+        !/\b(?:ofrezco|ofrecemos|prestamos|conmigo|implemento|manejamos|contrat[aá]|inscr[ií]bete|cupos|precio\s+de\s+oferta)\b/i.test(
+          clean,
+        );
+      if (isDirectQuestionToJania) {
+        return { isSelfPromotion: false };
+      }
       // Si simultáneamente es una ficha inmobiliaria real con precio/área (no agencia de marketing/curso), permitirla
-      const isHardNonListing = /agencia\s+de\s+marketing|pauta|tr[aá]fico\s+pago|masterclass|webinar|curso|mentor[ií]a|community\s+manager|crm\s+inmobiliario/i.test(
+      const isHardNonListing = /agencia\s+de\s+marketing|pauta|tr[aá]fico\s+pago|masterclass|webinar|curso|mentor[ií]a|community\s+manager|crm\s+inmobiliario|hacer\s+campa[ñn]as\s+conmigo|implemento\s+tus\s+campa[ñn]as/i.test(
         clean,
       );
       if (!isHardNonListing && concreteListingOperation && hasStrongRealEstateListingSignals(clean)) {
@@ -779,6 +789,57 @@ export function evaluateGroupModerationPolicy(params: {
   const selfPromo = detectServiceSelfPromotion(textWithoutAtAll);
   if (selfPromo.isSelfPromotion) {
     const reason = selfPromo.reason || "autopromoción o publicidad de servicios no autorizada";
+    return {
+      action: "DELETE_AND_WARN",
+      shouldDelete: true,
+      reactionEmoji: "🚫",
+      reason,
+      warningMessage: buildDeletedOffTopicWarning({
+        groupKey: params.groupKey,
+        participantJid: params.participantJid,
+        reason,
+        fallbackName: params.fallbackName,
+      }),
+    };
+  }
+
+  // Respaldo unificado: todo mensaje clasificado como spam/marketing/cursos por heuristics.ts
+  // también debe eliminarse en los 3 Grupos Oficiales (Grupo 1, 2 y 3) antes de pasar a handlers o stickers.
+  const isDirectJaniaQuestion =
+    /^\s*(?:¡?\s*(?:hola|buen(?:os|as)\s+(?:d[ií]as|tardes|noches))\s*,?\s*)?@?jania\b/i.test(textWithoutAtAll) &&
+    /(?:\?|\b(?:c[oó]mo|dame|ay[uú]dame|recomiendas|ideas?)\b)/i.test(textWithoutAtAll) &&
+    !/\b(?:conmigo|ofrezco|ofrecemos|implemento|manejamos|inscr[ií]bete|cupos|precio\s+de\s+oferta)\b/i.test(
+      textWithoutAtAll,
+    );
+  const heuristicSpam = esMensajeSpamOBasura(textWithoutAtAll);
+  if (heuristicSpam.isSpam && !isDirectJaniaQuestion) {
+    const reason = heuristicSpam.reason || "publicidad de marketing, cursos o servicios externos no autorizados";
+    return {
+      action: "DELETE_AND_WARN",
+      shouldDelete: true,
+      reactionEmoji: "🚫",
+      reason,
+      warningMessage: buildDeletedOffTopicWarning({
+        groupKey: params.groupKey,
+        participantJid: params.participantJid,
+        reason,
+        fallbackName: params.fallbackName,
+      }),
+    };
+  }
+
+  // Reincidentes conocidos de publicidad/marketing externos (incluyendo su WhatsApp LID verificado)
+  const rawParticipantDigits = String(params.participantJid || "").split("@")[0].replace(/\D/g, "");
+  const isKnownPromoRecidivist =
+    rawParticipantDigits.includes("573212857044") ||
+    rawParticipantDigits.includes("3212857044") ||
+    rawParticipantDigits === "6206244520102";
+  if (
+    isKnownPromoRecidivist &&
+    textWithoutAtAll.length >= 15 &&
+    !hasStrongRealEstateListingSignals(textWithoutAtAll)
+  ) {
+    const reason = "publicidad o promoción de servicios de marketing/cursos no autorizada";
     return {
       action: "DELETE_AND_WARN",
       shouldDelete: true,

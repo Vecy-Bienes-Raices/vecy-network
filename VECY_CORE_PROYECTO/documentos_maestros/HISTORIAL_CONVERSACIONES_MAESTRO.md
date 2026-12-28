@@ -7,6 +7,11 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 28 de diciembre de 2026 — Blindaje anti-publicidad en Grupo 3 (caso Carolina Rodríguez) (`v35.11.0`)
+
+- **Causa raíz:** Carolina Rodríguez (`6206244520102@lid`) ofreció servicios de campañas/marketing inmobiliario en Grupo 3; `isPromotionalAd()` solo verificaba teléfono y no LID, y la compuerta no frenaba el chat conversacional ni el sticker de agradecimiento.
+- **Solución desplegada (`groupModerationService.ts`, `heuristics.ts`, `whatsapp-match.ts`):** respaldo unificado con `esMensajeSpamOBasura`, nuevas frases de marketing/campañas/redes/algoritmo y bloqueo de LID reincidente en los 3 grupos oficiales (texto e imágenes/flyers), eliminando el mensaje, reaccionando `🚫`, advirtiendo y cortando el flujo antes de cualquier respuesta o sticker. Protege preguntas legítimas a JanIA y comunicados del fundador.
+
 ### 23 de diciembre de 2026 — Restauración de fluidez 60 fps y puntos fugaces en la red de fondo (`v35.10.0`)
 
 - **Reporte de Eduardo:** tras `v35.09.0`, la red de fondo ya se movía pero demasiado lento/trabada y sin los puntos fugaces dorados.

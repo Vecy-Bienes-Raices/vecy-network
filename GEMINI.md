@@ -1,3 +1,8 @@
+### 28 de diciembre de 2026 — Blindaje anti-publicidad en Grupo 3 y grupos oficiales (`v35.11.0`)
+
+- **`server/_core/jania/groupModerationService.ts`, `heuristics.ts`, `whatsapp-match.ts`:** conecta `esMensajeSpamOBasura` y patrones de autopromoción de marketing/campañas/algoritmo/manejo de redes (incluyendo el LID `6206244520102@lid` de Carolina Rodríguez) como compuerta obligatoria antes del chat y stickers en Grupos 1, 2 y 3 (incluyendo flyers/imágenes con visión). Preserva preguntas legítimas a JanIA y comunicados del fundador.
+- **Pruebas:** `server/__tests__/group3PromoModerationFix.test.ts` (**4/4**).
+
 ### 23 de diciembre de 2026 — Fluidez 60 fps con delta-time y puntos fugaces activos en `NetworkBackground` (`v35.10.0`)
 
 - **`client/src/components/NetworkBackground.tsx`:** elimina el cap de 30/18 fps en escritorio (`FRAME_INTERVAL = isMobile ? 24 : 0`), incorpora delta-time (`dt`) para velocidad constante en 60 Hz / 120 Hz / móviles, reactiva siempre los puntos fugaces (`sparks` con 3 iniciales, estela larga luminosa sin `shadowBlur` y `bursts` radiales al llegar), recupera el doble anillo interactivo del cursor y cachea gradientes de fondo/viñeta.

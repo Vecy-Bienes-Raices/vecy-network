@@ -3283,7 +3283,7 @@ export class JaniaMatchBot {
               }
 
               if (
-                resolvedOfficialKey === 'grupo1' &&
+                (resolvedOfficialKey === 'grupo1' || resolvedOfficialKey === 'grupo2' || resolvedOfficialKey === 'grupo3') &&
                 !isVideoMessage &&
                 imageBufferImmediate &&
                 !hasStrongRealEstateListingSignals(body)
@@ -3294,7 +3294,7 @@ export class JaniaMatchBot {
                   const imgCtx = (rawMsg?.imageMessage as any)?.contextInfo;
                   const g1Forwarded = Boolean(imgCtx?.isForwarded || (imgCtx?.forwardingScore || 0) > 0);
                   const g1MediaMod = evaluateGroupMediaModerationDecision({
-                    groupKey: 'grupo1',
+                    groupKey: resolvedOfficialKey,
                     captionText: body,
                     visionResult: g1Vision,
                     isForwardedMedia: g1Forwarded,
@@ -3309,7 +3309,7 @@ export class JaniaMatchBot {
                       quoted: msg,
                       allowGroupMessage: true,
                     });
-                    await this.logToDb(chatId, 'janIA', `[GRUPO1-MEDIA-MODERATION] ${g1MediaMod.warningMessage}`);
+                    await this.logToDb(chatId, 'janIA', `[${resolvedOfficialKey.toUpperCase()}-MEDIA-MODERATION] ${g1MediaMod.warningMessage}`);
                     this.deleteGroupMessageAsAdmin(chatId, msg.key, participantJidForMention, 1200).catch(() => {});
                     continue;
                   }
@@ -4969,8 +4969,11 @@ export class JaniaMatchBot {
     const cleanLower = (bodyText || '').toLowerCase();
     const rawPhone = (senderId || '').split('@')[0].replace(/[^0-9]/g, '');
 
-    // Contacto específico de publicidad / cursos: Carolina Rodríguez (+573212857044)
-    const isCarolina = rawPhone.includes("573212857044") || rawPhone.includes("3212857044");
+    // Contacto específico de publicidad / cursos: Carolina Rodríguez (+573212857044 y su LID 6206244520102)
+    const isCarolina =
+      rawPhone.includes("573212857044") ||
+      rawPhone.includes("3212857044") ||
+      rawPhone === "6206244520102";
 
     // Frases y patrones de publicidad de capacitaciones, cursos, libros, entrenamientos o servicios no inmobiliarios
     const promoPhrases = [
@@ -5001,6 +5004,14 @@ export class JaniaMatchBot {
       "campana en meta",
       "campañas en meta",
       "campanas en meta",
+      "hacer campañas conmigo",
+      "hacer campanas conmigo",
+      "campañas conmigo",
+      "campanas conmigo",
+      "campañas publicitarias",
+      "campanas publicitarias",
+      "manejo de redes",
+      "manejamos tus redes",
       "yo implemento tus campañas",
       "yo implemento tus campanas",
       "implemento tus campañas",
@@ -5018,6 +5029,7 @@ export class JaniaMatchBot {
       "pauta digital",
       "agencia de marketing",
       "agencia digital",
+      "marketing inmobiliario",
       "marketing digital",
       "servicio de marketing",
       "servicios de marketing",

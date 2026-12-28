@@ -19,6 +19,10 @@
 
 ---
 
+### 28 de diciembre de 2026 — Blindaje anti-publicidad en Grupo 3 y grupos oficiales (`v35.11.0`)
+
+- Conecta `esMensajeSpamOBasura`, patrones de marketing/campañas/algoritmo y el LID `6206244520102@lid` como compuerta obligatoria antes del chat y stickers en Grupos 1, 2 y 3 (también para imágenes/flyers). Validado con `group3PromoModerationFix.test.ts` (4/4), sin bloquear preguntas legítimas a JanIA ni mensajes del fundador.
+
 ### 23 de diciembre de 2026 — Fluidez 60 fps con delta-time y puntos fugaces siempre activos (`v35.10.0`)
 
 - Restaura 60 fps nativos en escritorio (`FRAME_INTERVAL = isMobile ? 24 : 0`), física basada en `dt`, chispas fugaces siempre activas (3 iniciales + `sparkAccumulator` + estela larga luminosa + `bursts` radiales al llegar), doble anillo interactivo del cursor y caché de gradientes de fondo/viñeta sin `shadowBlur`.
