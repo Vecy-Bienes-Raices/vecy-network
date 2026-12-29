@@ -14,11 +14,11 @@
 
 ## Día 1 — Martes 29 de diciembre · La Barra Mágica de MATCH con JanIA
 
-**Activos ya guardados en el proyecto:**
-- Imagen: `client/public/assets/jania/lanzamiento-2027/dia01-barra-magica.jpg` (`1080×1080`, `226,2 KB`)
-- Video: `client/public/assets/jania/lanzamiento-2027/dia01-barra-magica.mp4` (`5,98 MB`)
+**Activos ya guardados en el proyecto (versión corregida):**
+- Imagen: `client/public/assets/jania/lanzamiento-2027/dia01-barra-magica.jpg` (`1080×1080`, `222,2 KB`)
+- Video: `client/public/assets/jania/lanzamiento-2027/dia01-barra-magica.mp4` (`5,61 MB`)
 
-> **Nota importante sobre la imagen/video actual:** el texto incrustado dentro de la pieza gráfica dice *"PEGA UN WHATSAPP, LINK O FLYER..."*. Puedes usarla mañana sin problema acompañándola del texto aclaratorio de abajo, o regenerarla cambiando esa frase por *"PEGA TU PUBLICACIÓN, ENLACE O FLYER"* para que quede 100 % impecable.
+> **Confirmado:** ambos archivos ya muestran el texto corregido *"PEGA TU PUBLICACIÓN, LINK O FLYER..."*, alineado al 100 % con los copys de abajo.
 
 ### Copy A — Para Colegas / Agentes Inmobiliarios (Grupos 1, 2, 3 y Canal Oficial)
 ```text
@@ -272,7 +272,7 @@ Conoce nuestra historia y empieza gratis hoy:
 ## Checklist rápida de activos por entregar
 | Día | Fecha | Tema | Imagen/Video |
 | :--- | :--- | :--- | :--- |
-| Día 1 | Mar 29 dic | Barra Mágica de MATCH | ✅ Ya guardada (`dia01-barra-magica.jpg` + `.mp4`) — *opcional cambiar texto interno `"WHATSAPP"` → `"PUBLICACIÓN"`* |
+| Día 1 | Mar 29 dic | Barra Mágica de MATCH | ✅ Corregida y lista (`dia01-barra-magica.jpg` `222,2 KB` + `.mp4` `5,61 MB`) |
 | Día 2 | Mié 30 dic | Dos Tiendas Vivas (15 días) | ⏳ Pendiente por preparar |
 | Día 3 | Jue 31 dic | Sitio Web + CRM + Agente IA | ⏳ Pendiente por preparar |
 | Día 4 | Vie 1 ene | Talentos de JanIA | ⏳ Pendiente por preparar |
