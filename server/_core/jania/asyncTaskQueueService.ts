@@ -154,6 +154,12 @@ export async function getAsyncTaskStatus(
   return null;
 }
 
+export function isAsyncJobAlreadySettled(jobId: string): boolean {
+  const clean = String(jobId || "").trim().toUpperCase();
+  const rec = asyncJobsMap.get(clean);
+  return Boolean(rec && (rec.status === "completed" || rec.status === "failed"));
+}
+
 export async function getLatestAsyncTaskForUser(userId: string): Promise<AsyncTaskRecord | null> {
   const latestId = userLatestJobIdMap.get(userId);
   if (!latestId) return null;
@@ -291,6 +297,7 @@ export async function runHeavyTaskWithFastRace<
 
   const jobId = generateAsyncJobCode();
   const now = Date.now();
+  const deferredAt = now;
   const label = TASK_TYPE_LABELS[params.taskType] || "Trámite Oficial";
 
   const initialRecord: AsyncTaskRecord = {
@@ -305,6 +312,14 @@ export async function runHeavyTaskWithFastRace<
   };
   setBoundedJobEntry(jobId, initialRecord);
   await persistAsyncJobToDb(initialRecord, params.dbOverride);
+
+  const ensureAckSentFirst = async () => {
+    if (process.env.NODE_ENV === "test") return;
+    const elapsed = Date.now() - deferredAt;
+    if (elapsed < 1500) {
+      await new Promise((r) => setTimeout(r, 1500 - elapsed));
+    }
+  };
 
   void taskPromise
     .then(async (rawResult) => {
@@ -324,6 +339,7 @@ export async function runHeavyTaskWithFastRace<
       setBoundedJobEntry(jobId, completedRecord);
       await persistAsyncJobToDb(completedRecord, params.dbOverride);
       if (params.onBackgroundComplete) {
+        await ensureAckSentFirst();
         await params.onBackgroundComplete(completedRecord, rawResult);
       }
     })
@@ -338,6 +354,7 @@ export async function runHeavyTaskWithFastRace<
       setBoundedJobEntry(jobId, failedRecord);
       await persistAsyncJobToDb(failedRecord, params.dbOverride);
       if (params.onBackgroundComplete) {
+        await ensureAckSentFirst();
         await params.onBackgroundComplete(failedRecord);
       }
     });

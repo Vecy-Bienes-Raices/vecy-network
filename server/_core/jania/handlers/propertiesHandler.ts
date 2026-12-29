@@ -1430,7 +1430,12 @@ async function saveProperty(
 
     invalidateListingMatchCooldown(true, updated.id);
     vrifEvents.emit("listing:updated");
-    await rememberGroup1Publication(true, updated, { publisherJid: userId, publisherName: realName });
+    await rememberGroup1Publication(true, updated, {
+      publisherJid: userId,
+      publisherName: realName,
+      waMessageId: data?._sourceWaMessageId || null,
+      messageSnippet: String(data?.rawText || data?.name || "").trim().slice(0, 160) || null,
+    });
     console.log(`[Deduplication] Propiedad existente detectada (${canonicalExternalId || 'Comercial'}). Actualizando datos (ID: ${updated.id}, Republicado: ${updatedCount}, Asesor: ${updated.nombreUsuarioWhatsapp || 'N/A'} - Tel: ${updated.idUsuarioWhatsapp || 'N/A'})`);
 
     // Insertar auditoría histórica de la republicación
@@ -1459,7 +1464,12 @@ async function saveProperty(
 
   // Creación de propiedad nueva
   const [result] = await db.insert(properties).values(insertDataWithCalif).returning();
-  await rememberGroup1Publication(true, result, { publisherJid: userId, publisherName: realName });
+  await rememberGroup1Publication(true, result, {
+    publisherJid: userId,
+    publisherName: realName,
+    waMessageId: data?._sourceWaMessageId || null,
+    messageSnippet: String(data?.rawText || data?.name || "").trim().slice(0, 160) || null,
+  });
 
   // Disparar motor de matching instantáneo para propiedad nueva
   if (!options?.skipBackgroundMatchTrigger) {
@@ -1939,7 +1949,12 @@ async function saveRequirement(
       .returning();
     invalidateListingMatchCooldown(false, updated.id);
     vrifEvents.emit("listing:updated");
-    await rememberGroup1Publication(false, updated, { publisherJid: userId, publisherName: realName });
+    await rememberGroup1Publication(false, updated, {
+      publisherJid: userId,
+      publisherName: realName,
+      waMessageId: data?._sourceWaMessageId || null,
+      messageSnippet: String(data?.rawText || data?.name || "").trim().slice(0, 160) || null,
+    });
     console.log(`[Deduplication] Requerimiento existente detectado y reactivado (ID: ${updated.id}, Republicaciones: ${repCount}, Asesor: ${updated.nombreUsuarioWhatsapp || 'N/A'} - Tel: ${updated.idUsuarioWhatsapp || 'N/A'})`);
     if (!options?.skipBackgroundMatchTrigger) {
       findMatchesForRequirement(updated.id).catch((mErr: any) => console.error("[JanIA-MatchingTrigger] Error recalculando matches para requerimiento:", mErr));
@@ -1954,7 +1969,12 @@ async function saveRequirement(
     republicacionesCount: 0
   };
   const [result] = await db.insert(requirements).values(insertDataFinal).returning();
-  await rememberGroup1Publication(false, result, { publisherJid: userId, publisherName: realName });
+  await rememberGroup1Publication(false, result, {
+    publisherJid: userId,
+    publisherName: realName,
+    waMessageId: data?._sourceWaMessageId || null,
+    messageSnippet: String(data?.rawText || data?.name || "").trim().slice(0, 160) || null,
+  });
   if (!completeness.isIncomplete && !options?.skipBackgroundMatchTrigger) {
     findMatchesForRequirement(result.id).catch((mErr: any) => console.error("[JanIA-MatchingTrigger] Error calculando matches para requerimiento:", mErr));
   }

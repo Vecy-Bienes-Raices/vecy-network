@@ -5,8 +5,11 @@ import { explicarMatch } from "../_core/matching";
 import { extractFallbackDataFromText } from "../_core/jania/parsers";
 import {
   buildGroup1CounterpartMatchAlertPayload,
+  buildMemberListingSummaryLine,
   isQuietNightHourForGroup1Alerts,
 } from "../_core/jania/group1CommunityService";
+import { resolveQuotedForGroup1MatchAlert } from "../_core/whatsapp-match";
+import { shouldDirectBypassToolResponse, synthesizeToolResponseWithGemini } from "../_core/jania/handlers/dmHandler";
 
 describe("v35.16.0 — Guardas multi-barrio, extracción limpia, anti-rebote Grupo 1 y barrido 8:00 a. m.", () => {
   it("1. Caso real #5103 (Santa Bárbara + Virrey) vs #8188 (Santa Bárbara) produce MATCH real >= 90 % sin bloqueos", () => {
@@ -203,7 +206,9 @@ describe("v35.16.0 — Guardas multi-barrio, extracción limpia, anti-rebote Gru
       path.resolve("server/_core/jania/handlers/propertiesHandler.ts"),
       "utf-8",
     );
-    expect(handlerSrc).toContain("{ publisherJid: userId, publisherName: realName }");
+    expect(handlerSrc).toContain("publisherJid: userId,");
+    expect(handlerSrc).toContain("publisherName: realName,");
+    expect(handlerSrc).toContain("waMessageId: data?._sourceWaMessageId || null,");
 
     const waSrc = fs.readFileSync(path.resolve("server/_core/whatsapp-match.ts"), "utf-8");
     expect(waSrc).toContain("this.resolvePhoneForLid(idOrLid)");
@@ -237,5 +242,95 @@ describe("v35.16.0 — Guardas multi-barrio, extracción limpia, anti-rebote Gru
     expect(payload!.mentions).toEqual(["247463264915529@lid"]);
     expect(payload!.text).toContain("@247463264915529");
     expect(payload!.text).toContain("#M16519");
+  });
+
+  it("6. v35.21.0: replica ficha propia del miembro en alertas G1, cita mensaje verificado, corta desorden TRM y paraleliza verificación", async () => {
+    const summary = buildMemberListingSummaryLine(
+      {
+        id: 5103,
+        tipoInmuebleDeseado: "apartment",
+        tipoNegocioDeseado: "arriendo",
+        zonaDeseada: "Santa Bárbara",
+        areaMin: "150",
+        habitacionesMin: 3,
+        banosMin: 3,
+        parqueaderosMin: 2,
+        presupuestoMax: "8500000",
+      },
+      false,
+    );
+    expect(summary).toContain("📌 *Sobre tu Demanda (#D5103):*");
+    expect(summary).toContain("Apartamento en Arriendo");
+    expect(summary).toContain("Santa Bárbara");
+    expect(summary).toContain("≥ 150 m²");
+    expect(summary).toContain("hasta $8.500.000 COP");
+
+    const payload = buildGroup1CounterpartMatchAlertPayload({
+      isIncomingProperty: true,
+      incomingRecord: {
+        id: 8188,
+        propertyType: "apartment",
+        transactionType: "arriendo",
+        zone: "Santa Bárbara",
+        rentPrice: "8500000",
+        idUsuarioWhatsapp: "573013774318",
+      },
+      memberRecordMatches: [
+        {
+          id: 5103,
+          matchId: 16519,
+          score: 97.49,
+          origenId: "120363260108880069@g.us",
+          tipoInmuebleDeseado: "apartment",
+          tipoNegocioDeseado: "arriendo",
+          zonaDeseada: "Santa Bárbara",
+          areaMin: "150",
+          habitacionesMin: 3,
+          banosMin: 3,
+          parqueaderosMin: 2,
+          presupuestoMax: "8500000",
+        },
+      ],
+      memberWhatsappId: "247463264915529@lid",
+      memberFallbackName: "Patty",
+      groupParticipants: [{ id: "247463264915529@lid" }],
+    });
+    expect(payload!.text).toContain("📌 *Sobre tu Demanda (#D5103):*");
+    expect(payload!.text).toContain("https://vecygroup.com/planes");
+    expect(payload!.text).not.toContain("573013774318");
+
+    const verifiedQuote = { key: { id: "WA_ORIG_5103", remoteJid: "120363260108880069@g.us" } };
+    expect(
+      resolveQuotedForGroup1MatchAlert(
+        { isCounterpartAlert: true, publisherJid: "247463264915529@lid", memberQuotedMsg: verifiedQuote },
+        () => undefined,
+      ),
+    ).toBe(verifiedQuote);
+    expect(
+      resolveQuotedForGroup1MatchAlert(
+        { isCounterpartAlert: true, publisherJid: "247463264915529@lid" },
+        () => verifiedQuote,
+      ),
+    ).toBeUndefined();
+
+    const ackMsg = "⏳ *CONSULTA OFICIAL EN PROCESO — RADICADO TRM-TEST12*";
+    expect(
+      shouldDirectBypassToolResponse("cedula", { enProcesoAsincrono: true, reporteOficial: ackMsg }, "Verificar CC 1019010406"),
+    ).toBe(true);
+    const directReply = await synthesizeToolResponseWithGemini(
+      "test-user-trm",
+      "Test",
+      "cedula",
+      { enProcesoAsincrono: true, jobId: "TRM-TEST12", reporteOficial: ackMsg, exitoso: true },
+      "Verificar CC 1019010406",
+      false,
+      false,
+      "Test",
+    );
+    expect(directReply).toBe(ackMsg);
+
+    const idSrc = fs.readFileSync(path.resolve("server/_core/identityVerificationService.ts"), "utf-8");
+    expect(idSrc).toContain("Promise.allSettled([");
+    expect(idSrc).toContain("Intermitencia temporal en los portales estatales");
   });
 });

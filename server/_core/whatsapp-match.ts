@@ -29,8 +29,8 @@ import qrcodeTerminal from 'qrcode-terminal';
 import fs from 'fs';
 import path from 'path';
 import { getDb } from '../db';
-import { conversations, messages as dbMessages, users, propertyMatches, properties, requirements, pendingSessions } from '../../drizzle/schema';
-import { eq, and } from 'drizzle-orm';
+import { conversations, messages as dbMessages, users, propertyMatches, properties, requirements, pendingSessions, whatsappInboxMessages } from '../../drizzle/schema';
+import { eq, and, desc, gte } from 'drizzle-orm';
 import { esDominioPermitido, scrapePropertyLink } from './scraper';
 import QRCode from 'qrcode';
 import { extractFirstName, getGreetingByTime, startContinuousPresence } from './whatsapp-utils';
@@ -2498,7 +2498,10 @@ export class JaniaMatchBot {
           } catch (_) {}
           const payload = buildPayload(participants);
           if (!payload) return null;
-          const quotedMsg = resolveQuotedForGroup1MatchAlert(payload, () => {
+          const dbQuoted = await this.resolveGroup1MemberQuotedMsgFromDb(targetG1, payload, participants).catch(() => undefined);
+          const quotedMsg = resolveQuotedForGroup1MatchAlert(
+            dbQuoted ? { ...payload, memberQuotedMsg: dbQuoted } : payload,
+            () => {
             const lookupCandidates: string[] = [];
             if (payload.publisherJid) lookupCandidates.push(payload.publisherJid);
             if (Array.isArray(participants) && payload.publisherJid) {
@@ -5487,6 +5490,126 @@ export class JaniaMatchBot {
     }
   }
 
+  private async resolveGroup1MemberQuotedMsgFromDb(
+    groupId: string,
+    payload: {
+      publisherJid?: string;
+      memberListingSnippet?: string;
+      memberQuotedMsgRef?: { waMessageId: string; participantJid?: string; snippet?: string };
+    },
+    participants?: any[],
+  ): Promise<any | undefined> {
+    if (payload.memberQuotedMsgRef?.waMessageId) {
+      return {
+        key: {
+          remoteJid: groupId,
+          fromMe: false,
+          id: payload.memberQuotedMsgRef.waMessageId,
+          participant: payload.memberQuotedMsgRef.participantJid || payload.publisherJid,
+        },
+        message: {
+          conversation: String(payload.memberQuotedMsgRef.snippet || payload.memberListingSnippet || "").slice(0, 220),
+        },
+      };
+    }
+    if (process.env.NODE_ENV === "test" || !payload.publisherJid) return undefined;
+    const db = await getDb();
+    if (!db) return undefined;
+
+    const cutoff = new Date(Date.now() - 15 * 24 * 60 * 60 * 1000);
+    const rows = await db
+      .select({
+        waMessageId: whatsappInboxMessages.waMessageId,
+        senderJid: whatsappInboxMessages.senderJid,
+        senderPhone: whatsappInboxMessages.senderPhone,
+        body: whatsappInboxMessages.body,
+      })
+      .from(whatsappInboxMessages)
+      .where(
+        and(
+          eq(whatsappInboxMessages.chatJid, groupId),
+          eq(whatsappInboxMessages.direction, "inbound"),
+          gte(whatsappInboxMessages.createdAt, cutoff),
+        ),
+      )
+      .orderBy(desc(whatsappInboxMessages.createdAt))
+      .limit(80);
+
+    const targetDigits = new Set<string>();
+    const addDigits = (raw?: string | null) => {
+      if (!raw) return;
+      const d = cleanJid(raw).split('@')[0].split(':')[0].replace(/\D/g, '');
+      if (d.length >= 7) targetDigits.add(d);
+      if (d.length >= 10 && d.length <= 12) targetDigits.add(d.slice(-10));
+    };
+    addDigits(payload.publisherJid);
+    if (Array.isArray(participants)) {
+      const pubDigits = cleanJid(payload.publisherJid).split('@')[0].split(':')[0].replace(/\D/g, '');
+      for (const p of participants) {
+        const cands = [p?.id, p?.lid, p?.phoneNumber].filter(Boolean) as string[];
+        if (cands.some((c) => {
+          const cd = cleanJid(c).split('@')[0].split(':')[0].replace(/\D/g, '');
+          return Boolean(cd && (cd === pubDigits || (pubDigits.length >= 10 && pubDigits.length <= 12 && cd.length >= 10 && cd.length <= 12 && pubDigits.slice(-10) === cd.slice(-10))));
+        })) {
+          for (const c of cands) addDigits(c);
+          break;
+        }
+      }
+    }
+
+    const authorMsgs = rows.filter((r) => {
+      if (!r.waMessageId || !r.body) return false;
+      const sd = r.senderJid ? cleanJid(r.senderJid).split('@')[0].split(':')[0].replace(/\D/g, '') : '';
+      const pd = r.senderPhone ? r.senderPhone.replace(/\D/g, '') : '';
+      return (
+        (sd && (targetDigits.has(sd) || (sd.length >= 10 && sd.length <= 12 && targetDigits.has(sd.slice(-10))))) ||
+        (pd && (targetDigits.has(pd) || (pd.length >= 10 && pd.length <= 12 && targetDigits.has(pd.slice(-10)))))
+      );
+    }).slice(0, 12);
+
+    if (authorMsgs.length === 0) return undefined;
+
+    const normTokens = (text: string) =>
+      new Set(
+        text
+          .toLowerCase()
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .replace(/[^a-z0-9\s]/g, " ")
+          .split(/\s+/)
+          .filter((t) => t.length >= 4 && !["para", "busco", "apto", "casa", "venta", "arriendo", "metros", "banos", "aprox", "ppto", "admon", "con", "sin"].includes(t)),
+      );
+
+    const snippetTokens = normTokens(payload.memberListingSnippet || "");
+    if (snippetTokens.size === 0) return undefined;
+
+    let best: { msg: (typeof authorMsgs)[number]; overlap: number } | null = null;
+    for (const msg of authorMsgs) {
+      const msgTokens = normTokens(msg.body || "");
+      let overlap = 0;
+      for (const tok of snippetTokens) {
+        if (msgTokens.has(tok)) overlap++;
+      }
+      if (overlap > 0 && (!best || overlap > best.overlap)) {
+        best = { msg, overlap };
+      }
+    }
+    const minRequired = authorMsgs.length === 1 && (best?.msg.body?.length || 0) >= 25 ? 1 : 2;
+    if (!best || best.overlap < minRequired) return undefined;
+
+    return {
+      key: {
+        remoteJid: groupId,
+        fromMe: false,
+        id: best.msg.waMessageId,
+        participant: best.msg.senderJid || payload.publisherJid,
+      },
+      message: {
+        conversation: String(best.msg.body || "").slice(0, 220),
+      },
+    };
+  }
+
   private findRecentGroup1OriginalMsg(jids: Array<string | null | undefined>): any | undefined {
     const now = Date.now();
     const TTL_MS = 5 * 60 * 1000;
@@ -7554,13 +7677,20 @@ export function getPassiveGroupContextSummary(chatId: string): string {
 
 /**
  * Resuelve si la alerta de MATCH del Grupo 1 debe citar el mensaje original del publicador.
- * Las alertas bidireccionales de contraparte (`isCounterpartAlert: true`) NO deben citar un mensaje ajeno.
+ * Las alertas bidireccionales de contraparte (`isCounterpartAlert: true`) NO deben citar un mensaje ajeno;
+ * solo citan si ya traen una referencia verificada (`memberQuotedMsg`) a la propia ficha del miembro.
  */
 export function resolveQuotedForGroup1MatchAlert(
-  payload: { isCounterpartAlert?: boolean; publisherJid?: string } | null | undefined,
+  payload: { isCounterpartAlert?: boolean; publisherJid?: string; memberQuotedMsg?: any } | null | undefined,
   lookupOriginalMsg: (publisherJid?: string) => any | undefined,
 ): any | undefined {
-  if (!payload || payload.isCounterpartAlert || !payload.publisherJid) {
+  if (!payload || !payload.publisherJid) {
+    return undefined;
+  }
+  if (payload.memberQuotedMsg?.key?.id) {
+    return payload.memberQuotedMsg;
+  }
+  if (payload.isCounterpartAlert) {
     return undefined;
   }
   return lookupOriginalMsg(payload.publisherJid);

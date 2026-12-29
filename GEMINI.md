@@ -1,3 +1,8 @@
+### 29 de diciembre de 2026 — Alertas MATCH Grupo 1 citando y replicando ficha propia + Verificación de identidad paralela sin desorden `TRM-...` (`v35.21.0`)
+
+- **Alertas MATCH Grupo 1 (`group1MatchAuditService.ts`, `propertiesHandler.ts`, `group1CommunityService.ts`, `whatsapp-match.ts`):** agrega `buildMemberListingSummaryLine()` para replicar en la tarjeta la ficha propia del miembro (`📌 *Sobre tu Demanda/Oferta (#D.../#O...)*`), persiste `waMessageId`/`messageSnippet` y busca el mensaje original en `whatsapp_inbox_messages` (`direction = 'inbound'`) para citarlo directamente (`resolveQuotedForGroup1MatchAlert` soporta `memberQuotedMsg` sin citar mensajes ajenos), y añade CTA discreta a `https://vecygroup.com/planes`.
+- **Verificación de identidad y orden `TRM-...` (`asyncTaskQueueService.ts`, `dmHandler.ts`, `agenda.ts`, `identityVerificationService.ts`):** cortocircuita `enProcesoAsincrono: true` sin pasar por Gemini (`isAsyncJobAlreadySettled` + margen `1,5 s`), ejecuta ADRES/Procuraduría (`maxAttempts = 2`)/Contraloría/Policía (`timeout 65 s`) en paralelo (`Promise.allSettled`), reintenta 2Captcha (`50 s` × 2) y reporta honestamente *"Intermitencia temporal en los portales estatales"* en lugar de *"Documento no localizado"* ante fallos de red.
+
 ### 29 de diciembre de 2026 — Identidad real `publisherJid` en Grupo 1, `@lid ↔ PN`, saneamiento `#5103` (Patty) y despacho `#M16519` (`v35.20.0`)
 
 - **Causa raíz corregida del `no_recipient` en el barrido `11:30 a. m.`:** en `advisors` `#188` (*Inm Zulma Sandoval*, `573128157999`) había quedado mezclado el LID real de **Patty** (`247463264915529`, celular `573202347401`), por lo que `#5103` quedó con teléfono ajeno no perteneciente al Grupo 1.

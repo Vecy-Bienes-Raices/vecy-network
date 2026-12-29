@@ -29,7 +29,12 @@ function publicationKey(isProperty: boolean, id: number) {
 export async function rememberGroup1Publication(
   isProperty: boolean,
   listing: ListingSource,
-  publisher?: { publisherJid?: string | null; publisherName?: string | null },
+  publisher?: {
+    publisherJid?: string | null;
+    publisherName?: string | null;
+    waMessageId?: string | null;
+    messageSnippet?: string | null;
+  },
 ): Promise<void> {
   if (resolveOfficialVecyGroupKey(listing.origenId ?? undefined) !== "grupo1" || process.env.NODE_ENV === "test") return;
   try {
@@ -38,9 +43,13 @@ export async function rememberGroup1Publication(
     const publishedAt = listing.fechaUltimaPublicacion ?? listing.createdAt ?? new Date();
     const cleanJid = typeof publisher?.publisherJid === "string" ? publisher.publisherJid.trim() : "";
     const cleanName = typeof publisher?.publisherName === "string" ? publisher.publisherName.trim() : "";
+    const cleanWaMsgId = typeof publisher?.waMessageId === "string" ? publisher.waMessageId.trim() : "";
+    const cleanSnippet = typeof publisher?.messageSnippet === "string" ? publisher.messageSnippet.trim().slice(0, 160) : "";
     const sessionData: Record<string, any> = { groupId: listing.origenId };
     if (cleanJid) sessionData.publisherJid = cleanJid;
     if (cleanName) sessionData.publisherName = cleanName;
+    if (cleanWaMsgId) sessionData.waMessageId = cleanWaMsgId;
+    if (cleanSnippet) sessionData.messageSnippet = cleanSnippet;
     const jid = `${publicationKey(isProperty, listing.id)}:${publishedAt.toISOString()}`;
     await db
       .insert(pendingSessions)

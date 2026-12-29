@@ -7,6 +7,12 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 29 de diciembre de 2026 — Alertas MATCH Grupo 1 citando y replicando ficha propia + blindaje de verificación de identidad (`v35.21.0`)
+
+- **Solicitud de Eduardo:** que las alertas de MATCH del Grupo 1 respondan citando y replicando la Oferta/Demanda exacta del miembro (para no confundirse cuando publican varias), potenciarlas para atraer usuarios a la Barra Mágica y los planes, y corregir los fallos de JanIA vistos en la captura de ayer (`CC 1019010406`: `TRM-Y39L3U`/`TRM-5AT3RJ` llegando después del reporte y mensaje falso de *"Documento no localizado"*).
+- **Diagnóstico real en Contabo:** 2Captcha sí tenía saldo (`$2,04 USD`), pero las consultas de identidad corrían **en serie** (ADRES → Procuraduría 6 intentos → Contraloría → Policía `35 s` sin reintento de 2Captcha), disparando el timeout diferido `TRM-...` de `8,5 s` que luego pasaba por Gemini y salía en orden invertido.
+- **Cambios ejecutados:** `group1MatchAuditService.ts`, `propertiesHandler.ts`, `group1CommunityService.ts`, `whatsapp-match.ts`, `asyncTaskQueueService.ts`, `dmHandler.ts`, `agenda.ts`, `identityVerificationService.ts`, `group1MultiBarrioMatchAndMorningSweepV35_16.test.ts`, `package.json` (`35.21.0`), `shared/const.ts` (`v35.21`) y bitácoras.
+
 ### 29 de diciembre de 2026 — Identidad real `publisherJid` en Grupo 1, saneamiento de `#5103` (Patty) y despacho `#M16519` (`v35.20.0`)
 
 - **Solicitud de Eduardo:** aplicar las dos mejoras estructurales, sanear el registro mezclado de Patty (`#5103`) y disparar de inmediato `#M16519` más cualquier otro MATCH real del Grupo 1.

@@ -247,7 +247,7 @@ export function parsePoliceAntecedentesFullName(rawFullName: string): string {
 export async function queryPoliciaNacional(
   tipoDocInput: string,
   cleanDoc: string
-): Promise<{ success: boolean; officialName?: string; source?: string; cedula?: string; tipoDoc?: string; hasAntecedentes?: boolean; antecedentesDetalle?: string; message?: string }> {
+): Promise<{ success: boolean; officialName?: string; source?: string; cedula?: string; tipoDoc?: string; hasAntecedentes?: boolean; antecedentesDetalle?: string; message?: string; isNetworkError?: boolean }> {
   let tipoDoc = 'cc';
   const t = (tipoDocInput || '').toLowerCase();
   if (t.includes('extranjer') || t === 'ce' || t === 'cx') tipoDoc = 'cx';
@@ -298,7 +298,7 @@ export async function queryPoliciaNacional(
       if (!vs1) {
         console.warn(`[queryPoliciaNacional] Intento ${attempt}: vs1 no encontrado en index.xhtml`);
         if (attempt < 2) { await new Promise(r => setTimeout(r, 1500)); continue; }
-        return { success: false };
+        return { success: false, isNetworkError: true, cedula: sanitizedDoc, tipoDoc };
       }
 
       // 2. Aceptar términos AJAX en PrimeFaces
@@ -340,17 +340,17 @@ export async function queryPoliciaNacional(
       if (!vs3) {
         console.warn(`[queryPoliciaNacional] Intento ${attempt}: vs3 no encontrado en antecedentes.xhtml`);
         if (attempt < 2) { await new Promise(r => setTimeout(r, 1500)); continue; }
-        return { success: false };
+        return { success: false, isNetworkError: true, cedula: sanitizedDoc, tipoDoc };
       }
 
-      // 4. Resolver reCAPTCHA v2 con 2Captcha con timeout controlado (máx 35s)
-      console.log(`[queryPoliciaNacional] Intento ${attempt}: Resolviendo captcha (timeout máx 35s)...`);
+      // 4. Resolver reCAPTCHA v2 con 2Captcha con timeout controlado (máx 50s)
+      console.log(`[queryPoliciaNacional] Intento ${attempt}: Resolviendo captcha (timeout máx 50s)...`);
       const captchaPromise = solver.recaptcha({
         googlekey: '6LcsIwQaAAAAAFCsaI-dkR6hgKsZwwJRsmE0tIJH',
         pageurl: 'https://antecedentes.policia.gov.co:7005/WebJudicial/antecedentes.xhtml',
       });
       const timeoutPromise = new Promise<{ data?: string }>((_, reject) =>
-        setTimeout(() => reject(new Error('Timeout de 35s en 2Captcha')), 35000)
+        setTimeout(() => reject(new Error('Timeout de 50s en 2Captcha')), 50000)
       );
       const captcha = await Promise.race([captchaPromise, timeoutPromise]).catch((cErr: any) => {
         console.warn(`[queryPoliciaNacional] Intento ${attempt}: Error o timeout en 2Captcha:`, cErr?.message || cErr);
@@ -359,7 +359,8 @@ export async function queryPoliciaNacional(
 
       if (!captcha || !captcha.data) {
         console.warn(`[queryPoliciaNacional] Intento ${attempt}: 2Captcha no retornó token`);
-        return { success: false, cedula: sanitizedDoc, tipoDoc };
+        if (attempt < 2) { await new Promise(r => setTimeout(r, 1500)); continue; }
+        return { success: false, isNetworkError: true, cedula: sanitizedDoc, tipoDoc };
       }
 
       // 5. POST consulta antecedentes con token de captcha y cédula
@@ -437,15 +438,15 @@ export async function queryPoliciaNacional(
 
       console.warn(`[queryPoliciaNacional] Intento ${attempt}: No se detectaron nombres en la respuesta HTML. Texto: ${text.substring(0, 300)}`);
       if (attempt < 2) { await new Promise(r => setTimeout(r, 1500)); continue; }
-      return { success: false, cedula: sanitizedDoc, tipoDoc };
+      return { success: false, isNetworkError: true, cedula: sanitizedDoc, tipoDoc };
     } catch (err: any) {
       console.warn(`[queryPoliciaNacional] Error en intento ${attempt}:`, err?.message);
       if (attempt < 2) { await new Promise(r => setTimeout(r, 1500)); continue; }
-      return { success: false, cedula: sanitizedDoc, tipoDoc };
+      return { success: false, isNetworkError: true, cedula: sanitizedDoc, tipoDoc };
     }
   }
 
-  return { success: false, cedula: sanitizedDoc, tipoDoc };
+  return { success: false, isNetworkError: true, cedula: sanitizedDoc, tipoDoc };
 }
 
 async function queryOfficialAdres(tipoDocInput: string, cleanDoc: string): Promise<{ success: boolean; officialName?: string; eps?: string; estado?: string; regimen?: string }> {

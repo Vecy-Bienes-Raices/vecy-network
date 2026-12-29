@@ -3314,20 +3314,42 @@ export async function executeIdentityVerificationFromWhatsApp(
     let currentTipoDoc = tipoDoc;
     let isAutoDetectedCe = false;
 
-    // 1° PASO: ADRES (BDUA) - Validación de existencia real, nombres y apellidos oficiales, EPS, régimen y estado
-    if (isAdresSupported) {
-      adresRes = await queryAdres(tipoDoc, cedula).catch(() => null);
-    }
+    // 🚀 Ejecución paralela real desde el segundo 0 (ADRES + Procuraduría + Contraloría + Policía Nacional)
+    // Evita sumar esperas seriales y reduce drásticamente las consultas diferidas TRM-XXXXXX.
+    const [adresSettled, pgnSettled, cgrSettled, ponalSettled] = await Promise.allSettled([
+      isAdresSupported ? queryAdres(tipoDoc, cedula) : Promise.resolve(null),
+      isProcuraduriaSupported ? queryProcuraduria(tipoDoc, cedula, 2) : Promise.resolve(null),
+      queryContraloria(currentTipoDoc, cedula),
+      isPoliciaSupported
+        ? Promise.race([
+            agendaRouter.queryPoliciaNacional(currentTipoDoc, cedula),
+            new Promise<any>((resolve) =>
+              setTimeout(() => resolve({ success: false, isNetworkError: true }), 65000),
+            ),
+          ])
+        : Promise.resolve(null),
+    ]);
 
-    // 2° PASO: Procuraduría General de la Nación (SIRI) - Inhabilidades y antecedentes disciplinarios
-    if (isProcuraduriaSupported) {
-      pgnRes = await queryProcuraduria(tipoDoc, cedula).catch(() => null);
-    }
+    adresRes = adresSettled.status === "fulfilled" ? adresSettled.value : null;
+    pgnRes = pgnSettled.status === "fulfilled" ? pgnSettled.value : null;
+    cgrRes = cgrSettled.status === "fulfilled" ? cgrSettled.value : null;
+    ponalRes = ponalSettled.status === "fulfilled" ? ponalSettled.value : null;
 
     // 🔍 Fallback automático a Cédula de Extranjería (CE) si no aparece como CC
-    if (!adresRes?.officialName && !pgnRes?.officialName && tipoDoc.toLowerCase() === 'cc' && cedula.length >= 4 && cedula.length <= 8) {
-      const cePgn = await queryProcuraduria('ce', cedula).catch(() => null);
-      const ceAdres = (!cePgn?.officialName) ? await queryAdres('ce', cedula).catch(() => null) : null;
+    if (
+      !adresRes?.officialName &&
+      !pgnRes?.officialName &&
+      !ponalRes?.officialName &&
+      tipoDoc.toLowerCase() === 'cc' &&
+      cedula.length >= 4 &&
+      cedula.length <= 8
+    ) {
+      const [cePgnSettled, ceAdresSettled] = await Promise.allSettled([
+        queryProcuraduria('ce', cedula, 2),
+        queryAdres('ce', cedula),
+      ]);
+      const cePgn = cePgnSettled.status === "fulfilled" ? cePgnSettled.value : null;
+      const ceAdres = ceAdresSettled.status === "fulfilled" ? ceAdresSettled.value : null;
       if (cePgn?.officialName || ceAdres?.officialName) {
         currentTipoDoc = 'ce';
         item.tipoDoc = 'ce';
@@ -3340,44 +3362,6 @@ export async function executeIdentityVerificationFromWhatsApp(
     const officialName = (adresRes?.officialName ? formatTitleCase(adresRes.officialName) : null) ||
       (pgnRes?.officialName ? formatTitleCase(pgnRes.officialName) : null) ||
       (ruesVerifiedNames.get(cedula) ? formatTitleCase(ruesVerifiedNames.get(cedula)!) : null);
-
-    // 🛡️ DOCTRINA DE RESCATE OBLIGATORIO DE IDENTIDAD ANTE LA POLICÍA NACIONAL (Doctrina Eduardo A. Rivera — v33.90):
-    // Jamás descartar una cédula ni afirmar que "no se encuentra en las bases censales" por fallas de red o timeouts.
-    // La Policía Nacional opera 24/7 de forma directa e independiente de túneles y resuelve nombres y antecedentes penales.
-    const isCc = currentTipoDoc.toLowerCase() === 'cc';
-    const isExplicitlyNotFoundInBothCivilBases = Boolean(adresRes?.isExplicitlyNotFound && pgnRes?.isExplicitlyNotFound);
-    const hasCivilNetworkOrTimeoutError = Boolean(adresRes?.isNetworkError || pgnRes?.isNetworkError || (!adresRes && !pgnRes));
-
-    // Consultar Policía Nacional si:
-    // 1. Ya se obtuvo el nombre en ADRES/PGN/RUES (para verificar antecedentes judiciales).
-    // 2. Hubo intermitencia/timeout de red en ADRES o PGN (Policía es el salvavidas indispensable para resolver la identidad).
-    // 3. No se ha confirmado de forma fehaciente y explícita por ambas entidades civiles que el documento no existe.
-    // 4. O si el documento es extranjero (CE, Pasaporte, etc.).
-    const shouldQueryPolicia = isPoliciaSupported && (
-      !isCc ||
-      Boolean(officialName) ||
-      hasCivilNetworkOrTimeoutError ||
-      !isExplicitlyNotFoundInBothCivilBases ||
-      process.env.NODE_ENV === 'test'
-    );
-
-    if (shouldQueryPolicia) {
-      // 3° PASO: Contraloría General de la República (SIRECI - Boletín de Responsables Fiscales)
-      cgrRes = await queryContraloria(currentTipoDoc, cedula).catch(() => null);
-
-      // 4° PASO: Policía Nacional (PONAL) - Antecedentes penales/judiciales con Promise.race (35s timeout)
-      const ponalPromise = agendaRouter.queryPoliciaNacional(currentTipoDoc, cedula);
-      const timeoutPromise = new Promise<any>((resolve) => setTimeout(() => resolve(null), 35000));
-      ponalRes = await Promise.race([ponalPromise, timeoutPromise]).catch(() => null);
-    } else {
-      // Documento CC inexistente en el censo: evitar llamar a queryPoliciaNacional para ahorrar 2Captcha
-      ponalRes = {
-        valid: false,
-        success: false,
-        message: 'Sin antecedentes judiciales reportados o documento no indexado.'
-      };
-      cgrRes = await queryContraloria(currentTipoDoc, cedula).catch(() => null);
-    }
 
     const finalOfficialName = officialName || (ponalRes?.officialName ? formatTitleCase(ponalRes.officialName) : undefined);
     const activeDocLabel = getDocumentTypeLabel(currentTipoDoc);
@@ -3444,7 +3428,24 @@ export async function executeIdentityVerificationFromWhatsApp(
           `📌 Para operaciones inmobiliarias o contratos con extranjeros, este cotejo documental presencial es el camino legal y aceptado en notarías y aseguradoras.\n\n` +
           HABEAS_DATA_CLAUSE;
       } else {
-        const securityLine = ponalRes?.message || 'Sin antecedentes judiciales reportados o documento no indexado.';
+        const isExplicitlyNotFound = Boolean(
+          adresRes?.isExplicitlyNotFound &&
+          pgnRes?.isExplicitlyNotFound &&
+          ponalRes &&
+          !(ponalRes as any).isNetworkError
+        );
+        const hadStateIntermittency = !isExplicitlyNotFound && Boolean(
+          !ponalRes ||
+          (ponalRes as any).isNetworkError ||
+          adresRes?.isNetworkError ||
+          pgnRes?.isNetworkError
+        );
+
+        const securityLine = ponalRes?.message || (
+          (ponalRes as any)?.isNetworkError
+            ? 'Consulta temporalmente diferida por intermitencia en el portal de Policía Nacional.'
+            : 'Sin antecedentes judiciales reportados o documento no indexado.'
+        );
         const pgnLine = pgnRes?.statusText || 'El documento no se encuentra registrado en el sistema de información SIRI de la Procuraduría.';
         const cgrLine = cgrRes?.statusText || 'No registra reporte en el Boletín de Responsables Fiscales (SIRECI) de la Contraloría General de la República.';
         let epsLine = '';
@@ -3455,14 +3456,20 @@ export async function executeIdentityVerificationFromWhatsApp(
         }
 
         let customGuidance = '';
-        if (currentTipoDoc.toLowerCase() === 'cc') {
+        if (hadStateIntermittency) {
+          customGuidance =
+            `\n• 🔁 Por favor vuelve a enviarme *Verificar ${currentTipoDoc.toUpperCase()} ${formattedCedula}* en 1 minuto para reintentar automáticamente.\n` +
+            `• 🌐 Enlaces oficiales directos: Policía (https://antecedentes.policia.gov.co:7005/WebJudicial/) · ADRES (${ADRES_OFFICIAL_SELF_CHECK_URL}) · Procuraduría (https://www.procuraduria.gov.co/Pages/Generacion-de-antecedentes.aspx)`;
+        } else if (currentTipoDoc.toLowerCase() === 'cc') {
           customGuidance = `\n• 🌐 *¿Es un documento de extranjería?:* Si este número corresponde a una persona extranjera con Cédula de Extranjería (C.E.) o Pasaporte, puedes verificarlo indicando *"Verificar CE ${formattedCedula}"* o *"Verificar Pasaporte ${formattedCedula}"*.`;
         }
 
         reportText = `🛡️ *VERIFICACIÓN OFICIAL DE IDENTIDAD — VECY BIENES RAÍCES* 🇨🇴\n\n`;
         reportText += `🆔 *DATOS DE IDENTIDAD*\n`;
         reportText += `🪪 *${activeDocLabel}:* ${formattedCedula}\n`;
-        reportText += `⚠️ *Estado:* Documento no localizado en las bases censales en línea.\n\n`;
+        reportText += hadStateIntermittency
+          ? `⏳ *Estado:* Intermitencia temporal en los portales estatales (no fue posible validar el nombre en este intento).\n\n`
+          : `⚠️ *Estado:* Documento no localizado en las bases censales en línea.\n\n`;
         reportText += `⚖️ *ANTECEDENTES*\n`;
         reportText += `🚓 *POLICÍA:* ${securityLine}\n`;
         reportText += `🏛️ *PROCURADURÍA:* ${pgnLine}\n`;

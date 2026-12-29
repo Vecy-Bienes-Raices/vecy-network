@@ -59,6 +59,15 @@ export interface Group1MatchAlertPayload {
   matchCodes: string[];
   publisherJid?: string;
   isCounterpartAlert?: boolean;
+  memberListingId?: number;
+  memberListingKind?: "offer" | "requirement";
+  memberListingSnippet?: string;
+  memberQuotedMsgRef?: {
+    waMessageId: string;
+    participantJid?: string;
+    snippet?: string;
+  };
+  memberQuotedMsg?: any;
 }
 
 export type Group1MatchAlertSender = (
@@ -721,6 +730,73 @@ export function buildGroup1MatchedCriteriaChips(params: {
 }
 
 /**
+ * Resume de forma segura y clara la propia Oferta o Demanda del miembro del Grupo 1
+ * para que nunca haya confusión cuando un colega publica varias fichas seguidas.
+ */
+export function buildMemberListingSummaryLine(record: any, isProperty: boolean): string {
+  if (!record || typeof record !== "object") return "";
+  const idNum = Number(record.id);
+  const codePart = Number.isSafeInteger(idNum) && idNum > 0
+    ? ` (${isProperty ? "#O" : "#D"}${idNum})`
+    : "";
+  const label = isProperty ? "Oferta" : "Demanda";
+  const parts: string[] = [];
+
+  const typeLabel = formatPropertyTypeLabelForGroup1(
+    record.propertyType || record.tipoInmuebleDeseado,
+  );
+  const txLabel = formatTransactionLabelForGroup1(
+    record.transactionType || record.tipoNegocioDeseado,
+  );
+  if (typeLabel && txLabel) parts.push(`${typeLabel} en ${txLabel}`);
+  else if (typeLabel) parts.push(typeLabel);
+  else if (txLabel) parts.push(txLabel);
+
+  const zone = sanitizePublicSnippet(
+    record.addressNeighborhood ||
+      record.zone ||
+      record.zonaDeseada ||
+      record.addressCity ||
+      record.city ||
+      record.ciudadDeseada,
+    40,
+  );
+  if (zone) parts.push(zone);
+
+  const areaRaw = isProperty
+    ? Number(record.areaTotal || record.areaConstruida || 0)
+    : Number(record.areaMin || 0);
+  if (Number.isFinite(areaRaw) && areaRaw > 0) {
+    parts.push(`${isProperty ? "" : "≥ "}${Math.round(areaRaw)} m²`);
+  }
+
+  const beds = Number(isProperty ? record.bedrooms || 0 : record.habitacionesMin || 0);
+  if (Number.isFinite(beds) && beds > 0) parts.push(`${beds} hab`);
+  const baths = Number(isProperty ? record.bathrooms || 0 : record.banosMin || 0);
+  if (Number.isFinite(baths) && baths > 0) parts.push(`${baths} baños`);
+  const garages = Number(isProperty ? record.garages || 0 : record.parqueaderosMin || 0);
+  if (Number.isFinite(garages) && garages > 0) parts.push(`${garages} gar`);
+
+  const priceVal = isProperty
+    ? Number(record.price || 0) > 0 ? record.price : record.rentPrice
+    : record.presupuestoMax || record.price;
+  const priceNum = Number(priceVal || 0);
+  if (Number.isFinite(priceNum) && priceNum > 0) {
+    parts.push(isProperty ? formatCopLabel(priceNum) : `hasta ${formatCopLabel(priceNum)}`);
+  }
+
+  if (parts.length >= 2) {
+    return `📌 *Sobre tu ${label}${codePart}:* ${parts.join(" · ")}`;
+  }
+
+  const fallbackSnippet = sanitizePublicSnippet(record.name || record.rawText, 90);
+  if (fallbackSnippet) {
+    return `📌 *Sobre tu ${label}${codePart}:* ${fallbackSnippet}`;
+  }
+  return "";
+}
+
+/**
  * Construye una sola tarjeta consolidada de alerta MATCH (#M...) para Grupo 1 (≥ 85%),
  * con menciones azules seguras (@lid + PN), saludo horario Colombia y cero contactos externos expuestos.
  */
@@ -789,14 +865,18 @@ export function buildGroup1MatchAlertPayload(params: {
 
   const pubKindLabel = params.isProperty ? "tu Oferta" : "tu Demanda";
   const pubTitle = sanitizePublicSnippet(params.savedRecord?.name || params.savedRecord?.rawText, 75);
+  const memberSummaryLine = buildMemberListingSummaryLine(params.savedRecord, params.isProperty);
+  const memberContextBlock = memberSummaryLine ? `${memberSummaryLine}\n\n` : "";
   const greeting = getGreetingByTime();
 
   const text =
     `🎯 *¡MATCH DETECTADO POR JANIA!* 🎯\n\n` +
     `¡${greeting}, ${pubTag.mentionText}! 👋🏻 Encontré *${uniqueMatches.length} coincidencia(s) ≥ 85%* para ${pubKindLabel}${pubTitle ? ` (*${pubTitle}*)` : ""}:\n\n` +
+    memberContextBlock +
     `${matchLines.join("\n\n")}\n\n` +
     `📲 *¿Cómo conectar de inmediato?*\n` +
-    `Escribe ahora mismo a *Eduardo Rivera o Jani Alves al ${OFFICIAL_BROKER_PHONE_DISPLAY}* indicando el código (${matchCodes.join(", ")}) para validar disponibilidad, agendar por *Vecy Agenda Pro* y coordinar el cierre (*40/20/40* colaborativo o *50/50* en directos VECY). 🤝✨`;
+    `Escribe ahora mismo a *Eduardo Rivera o Jani Alves al ${OFFICIAL_BROKER_PHONE_DISPLAY}* indicando el código (${matchCodes.join(", ")}) para validar disponibilidad, agendar por *Vecy Agenda Pro* y coordinar el cierre (*40/20/40* colaborativo o *50/50* en directos VECY). 🤝✨\n\n` +
+    `✨ _¿Quieres probar cruces al instante en la Barra Mágica o activar alertas privadas y tu propio sitio web? 👉 https://vecygroup.com/planes_`;
 
   return {
     text,
@@ -804,6 +884,9 @@ export function buildGroup1MatchAlertPayload(params: {
     matchCodes,
     publisherJid: pubTag.mentionJid || resolvedPublisherJid,
     isCounterpartAlert: false,
+    memberListingId: Number(params.savedRecord?.id) || undefined,
+    memberListingKind: params.isProperty ? "offer" : "requirement",
+    memberListingSnippet: sanitizePublicSnippet(params.savedRecord?.rawText || params.savedRecord?.name, 120) || undefined,
   };
 }
 
@@ -1009,13 +1092,29 @@ export function buildGroup1CounterpartMatchAlertPayload(params: {
     );
   }
 
+  const isMemberProperty = !params.isIncomingProperty;
+  const memberSummaryLines: string[] = [];
+  const seenMemberIds = new Set<string>();
+  for (const m of uniqueMatches) {
+    const key = String(m?.id || m?.matchId);
+    if (seenMemberIds.has(key)) continue;
+    seenMemberIds.add(key);
+    const line = buildMemberListingSummaryLine(m, isMemberProperty);
+    if (line && !memberSummaryLines.includes(line)) memberSummaryLines.push(line);
+    if (memberSummaryLines.length >= 2) break;
+  }
+  const memberContextBlock = memberSummaryLines.length > 0 ? `${memberSummaryLines.join("\n")}\n\n` : "";
+  const primaryMemberRecord = uniqueMatches[0];
+
   const greeting = getGreetingByTime();
   const text =
     `🎯 *¡NUEVO MATCH EN LA RED VECY!* 🎯\n\n` +
     `¡${greeting}, ${memberTag.mentionText}! 👋🏻 Acaba de ingresar una *${incomingKindLabel}* compatible (*≥ 85%*) con ${memberKindLabel}:\n\n` +
+    memberContextBlock +
     `${matchLines.join("\n\n")}\n\n` +
     `📲 *¿Cómo conectar de inmediato?*\n` +
-    `Escribe ahora mismo a *Eduardo Rivera o Jani Alves al ${OFFICIAL_BROKER_PHONE_DISPLAY}* indicando el código (${matchCodes.join(", ")}) para validar disponibilidad, agendar por *Vecy Agenda Pro* y coordinar el cierre (*40/20/40* colaborativo o *50/50* en directos VECY). 🤝✨`;
+    `Escribe ahora mismo a *Eduardo Rivera o Jani Alves al ${OFFICIAL_BROKER_PHONE_DISPLAY}* indicando el código (${matchCodes.join(", ")}) para validar disponibilidad, agendar por *Vecy Agenda Pro* y coordinar el cierre (*40/20/40* colaborativo o *50/50* en directos VECY). 🤝✨\n\n` +
+    `✨ _¿Quieres probar cruces al instante en la Barra Mágica o activar alertas privadas y tu propio sitio web? 👉 https://vecygroup.com/planes_`;
 
   return {
     text,
@@ -1023,6 +1122,10 @@ export function buildGroup1CounterpartMatchAlertPayload(params: {
     matchCodes,
     publisherJid: memberTag.mentionJid,
     isCounterpartAlert: true,
+    memberListingId: Number(primaryMemberRecord?.id) || undefined,
+    memberListingKind: isMemberProperty ? "offer" : "requirement",
+    memberListingSnippet: sanitizePublicSnippet(primaryMemberRecord?.rawText || primaryMemberRecord?.name, 120) || undefined,
+    ...(primaryMemberRecord?.memberQuotedMsgRef ? { memberQuotedMsgRef: primaryMemberRecord.memberQuotedMsgRef } : {}),
   };
 }
 
@@ -1403,8 +1506,14 @@ export async function dispatchPendingGroup1MatchAlerts(options?: {
       .orderBy(pendingSessions.updatedAt);
     const g1OfferIds = new Set<number>();
     const g1ReqIds = new Set<number>();
-    const g1OfferPublishers = new Map<number, { publisherJid?: string; publisherName?: string }>();
-    const g1ReqPublishers = new Map<number, { publisherJid?: string; publisherName?: string }>();
+    type G1PublisherMeta = {
+      publisherJid?: string;
+      publisherName?: string;
+      waMessageId?: string;
+      messageSnippet?: string;
+    };
+    const g1OfferPublishers = new Map<number, G1PublisherMeta>();
+    const g1ReqPublishers = new Map<number, G1PublisherMeta>();
     for (const row of g1PubRows) {
       const parts = String(row.jid || "").split(":");
       const kind = parts[1];
@@ -1415,23 +1524,21 @@ export async function dispatchPendingGroup1MatchAlerts(options?: {
         : null;
       const pubJid = typeof sd?.publisherJid === "string" ? sd.publisherJid.trim() : "";
       const pubName = typeof sd?.publisherName === "string" ? sd.publisherName.trim() : "";
-      if (kind === "offer") {
-        g1OfferIds.add(listingId);
-        if (pubJid && !isBotCoreJid(pubJid)) {
-          g1OfferPublishers.set(listingId, {
-            publisherJid: pubJid,
-            ...(pubName ? { publisherName: pubName } : {}),
-          });
-        }
-      } else if (kind === "requirement") {
-        g1ReqIds.add(listingId);
-        if (pubJid && !isBotCoreJid(pubJid)) {
-          g1ReqPublishers.set(listingId, {
-            publisherJid: pubJid,
-            ...(pubName ? { publisherName: pubName } : {}),
-          });
-        }
-      }
+      const waMessageId = typeof sd?.waMessageId === "string" ? sd.waMessageId.trim() : "";
+      const messageSnippet = typeof sd?.messageSnippet === "string" ? sd.messageSnippet.trim() : "";
+      const prevMap = kind === "offer" ? g1OfferPublishers : g1ReqPublishers;
+      if (kind === "offer") g1OfferIds.add(listingId);
+      else if (kind === "requirement") g1ReqIds.add(listingId);
+      else continue;
+      const prev = prevMap.get(listingId) || {};
+      const next: G1PublisherMeta = {
+        ...prev,
+        ...(pubJid && !isBotCoreJid(pubJid) ? { publisherJid: pubJid } : {}),
+        ...(pubName ? { publisherName: pubName } : {}),
+        ...(waMessageId ? { waMessageId } : {}),
+        ...(messageSnippet ? { messageSnippet } : {}),
+      };
+      if (Object.keys(next).length > 0) prevMap.set(listingId, next);
     }
 
     // Matches vigentes ≥ 85 %
@@ -1530,6 +1637,15 @@ export async function dispatchPendingGroup1MatchAlerts(options?: {
         score,
         origenId: targetGroupId,
         matchedPositives: positives,
+        ...(g1Pub?.waMessageId
+          ? {
+              memberQuotedMsgRef: {
+                waMessageId: g1Pub.waMessageId,
+                participantJid: g1Pub.publisherJid || memberWa,
+                snippet: g1Pub.messageSnippet,
+              },
+            }
+          : {}),
       };
 
       const existing = grouped.get(identityKey);

@@ -40,6 +40,7 @@ import {
   formatAsyncTaskStatusReply,
   getAsyncTaskStatus,
   getLatestAsyncTaskForUser,
+  isAsyncJobAlreadySettled,
   resolveOwnedAsyncTaskPdf,
   isAsyncJobStatusQuery,
   runHeavyTaskWithFastRace,
@@ -2021,6 +2022,10 @@ export function shouldDirectBypassToolResponse(
     toolJson?.reporteOficial ||
     (toolType === "sondeo" ? toolJson?.reporteAcmEstructurado || JSON.stringify(toolJson) : "");
 
+  if (Boolean(toolJson?.enProcesoAsincrono && rawReport)) {
+    return true;
+  }
+
   const isDirectDocumentLookup =
     (toolType === "cedula" || toolType === "empresa") &&
     Boolean(rawReport) &&
@@ -2067,7 +2072,11 @@ export async function synthesizeToolResponseWithGemini(
         (toolJson?.reporteOficial &&
           String(toolJson.reporteOficial).includes("VERIFICACIÓN OFICIAL DE IDENTIDAD"))
     );
-  const isGenuineResolvedDelivery = isFreeTool && toolSucceeded && hasRealIdentityResult;
+  const isGenuineResolvedDelivery =
+    isFreeTool &&
+    toolSucceeded &&
+    !toolJson?.enProcesoAsincrono &&
+    hasRealIdentityResult;
 
   if (isGenuineResolvedDelivery) {
     await incrementFreeServicesCount(userId);
@@ -2086,6 +2095,12 @@ export async function synthesizeToolResponseWithGemini(
   const rawReport =
     toolJson.reporteOficial ||
     (toolType === "sondeo" ? toolJson.reporteAcmEstructurado || JSON.stringify(toolJson) : "");
+  if (toolJson?.enProcesoAsincrono && rawReport) {
+    if (toolJson.jobId && isAsyncJobAlreadySettled(String(toolJson.jobId))) {
+      return "";
+    }
+    return rawReport;
+  }
   if (toolType === "predial" && toolJson.handoffRequired && rawReport) return rawReport;
   if (toolType === "registro_inmueble" && rawReport && !toolJson.esPropietarioDirecto && toolJson.acepta402040 !== false) {
     return rawReport;
@@ -5086,7 +5101,7 @@ DIRECTIVAS OBLIGATORIAS:
       break;
     }
 
-    if (!reply && lastToolExecution) {
+    if (!reply && lastToolExecution && !(lastToolExecution.resultJson?.enProcesoAsincrono && lastToolExecution.resultJson?.jobId && isAsyncJobAlreadySettled(String(lastToolExecution.resultJson.jobId)))) {
       reply = await synthesizeToolResponseWithGemini(
         userId,
         userName || displayName || realName,

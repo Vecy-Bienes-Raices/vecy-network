@@ -19,6 +19,10 @@
 
 ---
 
+### 29 de diciembre de 2026 — Alertas MATCH Grupo 1 citando ficha propia e identidad paralela sin desorden `TRM-...` (`v35.21.0`)
+
+- Replica la ficha propia (`buildMemberListingSummaryLine`) y cita el mensaje original verificado del miembro en Grupo 1 (`waMessageId`/`messageSnippet` + respaldo `whatsapp_inbox_messages` `inbound` + CTA a `/planes`). Blindaje de identidad: cortocircuito `enProcesoAsincrono` en `dmHandler.ts`, `isAsyncJobAlreadySettled` + espera `1,5 s` en `asyncTaskQueueService.ts`, consultas en paralelo (`Promise.allSettled`), reintento 2Captcha (`50 s` × 2) y mensaje honesto de intermitencia estatal.
+
 ### 29 de diciembre de 2026 — Identidad real `publisherJid` en Grupo 1 y despacho `#M16519` (`v35.20.0`)
 
 - Corrige el `no_recipient` del barrido `11:30 a. m.` (`#5103` atribuido erróneamente a `573128157999` por LID `247463264915529` de Patty mezclado en `advisors` `#188`): persiste `publisherJid`/`publisherName` en `rememberGroup1Publication()`, los prioriza con log `skippedDetails` en `dispatchPendingGroup1MatchAlerts()`, enriquece `participants` vía `resolvePhoneForLid`/`resolveLidForPhone` en `whatsapp-match.ts` y expone `bolsaPilot.adminDispatchPendingGroup1MatchAlerts`.

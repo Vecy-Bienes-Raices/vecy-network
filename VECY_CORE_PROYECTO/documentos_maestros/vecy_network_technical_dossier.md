@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 29 de diciembre de 2026 — Citado/réplica en alertas G1 e identidad paralela sin desorden `TRM-...` (`v35.21.0`)
+
+- `group1MatchAuditService.ts`, `propertiesHandler.ts`, `group1CommunityService.ts`, `whatsapp-match.ts`, `asyncTaskQueueService.ts`, `dmHandler.ts`, `agenda.ts`, `identityVerificationService.ts`: `buildMemberListingSummaryLine()`, citado verificado vía `waMessageId`/`whatsapp_inbox_messages` (`inbound`), CTA discreta `/planes`, cortocircuito `enProcesoAsincrono` + `isAsyncJobAlreadySettled`, paralelización `Promise.allSettled` de ADRES/PGN/CGR/PONAL, reintento 2Captcha (`50 s` × 2) y honestidad ante intermitencia estatal.
+
 ### 29 de diciembre de 2026 — Identidad real `publisherJid` en Grupo 1 y `@lid ↔ PN` (`v35.20.0`)
 
 - `group1MatchAuditService.ts`, `propertiesHandler.ts`, `group1CommunityService.ts`, `whatsapp-match.ts`, `bolsaPilot.ts`, `group1MultiBarrioMatchAndMorningSweepV35_16.test.ts`: persiste y prioriza `publisherJid`/`publisherName` en `group1-publication:*`, añade `skippedDetails` en barrido Grupo 1, enriquece `participants` con `lidToPhoneMap`/`phoneToLidMap` y expone `adminDispatchPendingGroup1MatchAlerts`.
