@@ -25,7 +25,7 @@ export default function Group1MatchAudit() {
   });
 
   return (
-    <details className="mb-6 rounded-2xl border border-white/10 bg-white/5 p-4" onToggle={event => setExpanded(event.currentTarget.open)}>
+    <details className="mb-6 rounded-2xl border border-[#d4af37]/22 bg-[#0a0a0f]/74 backdrop-blur-md p-4" onToggle={event => setExpanded(event.currentTarget.open)}>
       <summary className="cursor-pointer font-semibold text-white">Alertas del Grupo 1</summary>
       {expanded && (
         <div className="mt-3 space-y-3 text-sm">

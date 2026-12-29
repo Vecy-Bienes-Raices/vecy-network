@@ -80,13 +80,13 @@ function BotStatusWidget({ onOpenInbox }: { onOpenInbox?: () => void }) {
         type="button"
         onClick={onOpenInbox}
         title="Abrir Bandeja JanIA (WhatsApp Live)"
-        className="flex items-center gap-2 bg-zinc-900/90 border border-[#00ff66]/20 hover:border-[#00ff66]/50 px-3 py-1.5 rounded-xl text-xs backdrop-blur-md shadow-[0_0_10px_rgba(0,255,102,0.1)] shrink-0 transition-colors cursor-pointer"
+        className="flex items-center gap-2 bg-[#0a0a0f]/80 border border-[#d4af37]/30 hover:border-emerald-400/50 px-3 py-1.5 rounded-xl text-xs backdrop-blur-md shadow-[0_0_10px_rgba(0,255,102,0.08)] shrink-0 transition-colors cursor-pointer"
       >
         <span className={`w-2.5 h-2.5 rounded-full ${status.isReady ? 'bg-[#00ff66] shadow-[0_0_12px_#00ff66] animate-pulse' : 'bg-red-500 shadow-[0_0_10px_#ef4444]'}`} />
         <span className={`font-bold ${status.isReady ? 'text-[#00ff66] drop-shadow-[0_0_6px_rgba(0,255,102,0.6)]' : 'text-red-400 drop-shadow-[0_0_6px_rgba(239,68,68,0.6)]'}`}>
           JanIA {status.isReady ? '' : '(Desconectada)'}
         </span>
-        <span className="text-[10px] text-amber-400 font-mono font-black border-l border-white/10 pl-2">
+        <span className="text-[10px] text-[#f5d77f] font-mono font-black border-l border-white/10 pl-2">
           {VECY_VERSION}
         </span>
       </button>

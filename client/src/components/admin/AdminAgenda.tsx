@@ -277,7 +277,7 @@ Sistema: Vecy Bienes Raíces — Red Inmobiliaria Colaborativa`;
 
       {/* KPI METRICS */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="p-4 rounded-2xl bg-zinc-900/60 border border-white/5 backdrop-blur-md relative overflow-hidden">
+        <div className="p-4 rounded-2xl bg-[#0a0a0f]/74 border border-[#d4af37]/22 backdrop-blur-md relative overflow-hidden">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest">Total Solicitudes</span>
             <div className="p-2 rounded-xl bg-primary/10 text-primary">
@@ -290,7 +290,7 @@ Sistema: Vecy Bienes Raíces — Red Inmobiliaria Colaborativa`;
           <p className="text-[10px] text-primary/80 mt-1">Histórico completo unificado</p>
         </div>
 
-        <div className="p-4 rounded-2xl bg-zinc-900/60 border border-white/5 backdrop-blur-md relative overflow-hidden">
+        <div className="p-4 rounded-2xl bg-[#0a0a0f]/74 border border-[#d4af37]/22 backdrop-blur-md relative overflow-hidden">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest">Agentes / Contrato</span>
             <div className="p-2 rounded-xl bg-amber-500/10 text-amber-400">
@@ -303,7 +303,7 @@ Sistema: Vecy Bienes Raíces — Red Inmobiliaria Colaborativa`;
           <p className="text-[10px] text-amber-400/80 mt-1">Puntas compartidas (50/50)</p>
         </div>
 
-        <div className="p-4 rounded-2xl bg-zinc-900/60 border border-white/5 backdrop-blur-md relative overflow-hidden">
+        <div className="p-4 rounded-2xl bg-[#0a0a0f]/74 border border-[#d4af37]/22 backdrop-blur-md relative overflow-hidden">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest">Clientes Directos</span>
             <div className="p-2 rounded-xl bg-blue-500/10 text-blue-400">
@@ -316,7 +316,7 @@ Sistema: Vecy Bienes Raíces — Red Inmobiliaria Colaborativa`;
           <p className="text-[10px] text-blue-400/80 mt-1">Prospectos interesados</p>
         </div>
 
-        <div className="p-4 rounded-2xl bg-zinc-900/60 border border-white/5 backdrop-blur-md relative overflow-hidden">
+        <div className="p-4 rounded-2xl bg-[#0a0a0f]/74 border border-[#d4af37]/22 backdrop-blur-md relative overflow-hidden">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest">Firmas Auditadas</span>
             <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400">
@@ -331,7 +331,7 @@ Sistema: Vecy Bienes Raíces — Red Inmobiliaria Colaborativa`;
       </div>
 
       {/* ===== SEARCH & FILTERS BAR ===== */}
-      <div className="p-4 rounded-2xl bg-zinc-900/60 border border-white/5 flex flex-col sm:flex-row gap-3 items-center justify-between">
+      <div className="p-4 rounded-2xl bg-[#0a0a0f]/74 border border-[#d4af37]/22 backdrop-blur-md flex flex-col sm:flex-row gap-3 items-center justify-between">
         <div className="relative w-full sm:w-96">
           <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <input
@@ -358,7 +358,7 @@ Sistema: Vecy Bienes Raíces — Red Inmobiliaria Colaborativa`;
       </div>
 
       {/* ===== TABLE OF SOLICITUDES ===== */}
-      <div className="rounded-2xl border border-white/5 bg-zinc-900/40 overflow-hidden backdrop-blur-md">
+      <div className="rounded-2xl border border-[#d4af37]/22 bg-[#0a0a0f]/74 overflow-hidden backdrop-blur-md">
         {agendaLoading ? (
           <div className="py-16 text-center text-muted-foreground flex flex-col items-center justify-center gap-3">
             <div className="w-8 h-8 rounded-full border-2 border-primary/20 border-t-primary animate-spin" />

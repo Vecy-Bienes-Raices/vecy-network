@@ -350,7 +350,7 @@ export default function AdminBolsaPilot() {
 
   return (
     <div className="space-y-6 p-4 sm:p-6">
-      <div className="rounded-2xl border border-amber-500/30 bg-zinc-900 p-4 space-y-3">
+      <div className="rounded-2xl border border-[#d4af37]/30 bg-[#0a0a0f]/74 backdrop-blur-md p-4 space-y-3 shadow-[0_10px_28px_rgba(0,0,0,0.45)]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-amber-400 font-bold text-sm">
             <ShieldCheck className="w-4 h-4" />
@@ -367,28 +367,28 @@ export default function AdminBolsaPilot() {
           JanIA revisa y aprueba automáticamente Ofertas, Demandas y fotos de usuarios registrados y ofertas limpias del Grupo 1. Aquí solo atiendes excepciones, citas pendientes o comunicados.
         </p>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-xs">
-          <div className="rounded-xl bg-zinc-950/80 border border-emerald-500/20 p-2.5">
+          <div className="rounded-xl bg-[#0a0a0f]/68 border border-emerald-500/25 p-2.5">
             <div className="text-zinc-400 text-[10px] uppercase">Ofertas Auto-Aprobadas</div>
             <div className="text-emerald-400 font-black text-base flex items-center gap-1"><Bot className="w-3.5 h-3.5" /> {alertsSummary.autoApprovedOffersCount}</div>
           </div>
-          <div className="rounded-xl bg-zinc-950/80 border border-emerald-500/20 p-2.5">
+          <div className="rounded-xl bg-[#0a0a0f]/68 border border-emerald-500/25 p-2.5">
             <div className="text-zinc-400 text-[10px] uppercase">Demandas Auto-Aprobadas</div>
             <div className="text-emerald-400 font-black text-base flex items-center gap-1"><Bot className="w-3.5 h-3.5" /> {alertsSummary.autoApprovedDemandsCount}</div>
           </div>
-          <div className="rounded-xl bg-zinc-950/80 border border-amber-500/20 p-2.5">
+          <div className="rounded-xl bg-[#0a0a0f]/68 border border-[#d4af37]/25 p-2.5">
             <div className="text-zinc-400 text-[10px] uppercase">Excepciones Pendientes</div>
-            <div className="text-amber-300 font-black text-base">{alertsSummary.pendingExceptionsCount}</div>
+            <div className="text-[#f5d77f] font-black text-base">{alertsSummary.pendingExceptionsCount}</div>
           </div>
-          <div className="rounded-xl bg-zinc-950/80 border border-amber-500/20 p-2.5">
+          <div className="rounded-xl bg-[#0a0a0f]/68 border border-[#d4af37]/25 p-2.5">
             <div className="text-zinc-400 text-[10px] uppercase">Citas por Confirmar</div>
-            <div className="text-amber-300 font-black text-base">{alertsSummary.pendingVisitsCount}</div>
+            <div className="text-[#f5d77f] font-black text-base">{alertsSummary.pendingVisitsCount}</div>
           </div>
         </div>
       </div>
 
       {/* 🚀 Campaña Lanzamiento VECY 2027 — 9:00 a. m. y 6:00 p. m. (Incl. Especial 31 Dic) */}
       {launch2027Query.data && (
-        <section className="rounded-2xl border border-emerald-500/35 bg-zinc-900/85 p-4 space-y-4 shadow-[0_0_25px_rgba(16,185,129,0.08)]">
+        <section className="rounded-2xl border border-emerald-500/35 bg-[#0a0a0f]/74 backdrop-blur-md p-4 space-y-4 shadow-[0_0_25px_rgba(16,185,129,0.08)]">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
@@ -460,8 +460,8 @@ export default function AdminBolsaPilot() {
                   key={ep.episode}
                   className={`rounded-xl border p-3 flex items-center gap-3 ${
                     ep.isSpecial
-                      ? "border-[#d4af37]/60 bg-gradient-to-br from-[#d4af37]/10 to-zinc-950"
-                      : "border-zinc-800 bg-zinc-950/90"
+                      ? "border-[#d4af37]/60 bg-gradient-to-br from-[#d4af37]/12 to-[#0a0a0f]/72 backdrop-blur-sm"
+                      : "border-[#d4af37]/20 bg-[#0a0a0f]/68 backdrop-blur-sm"
                   }`}
                 >
                   <button
@@ -709,7 +709,7 @@ export default function AdminBolsaPilot() {
 
       {/* Serie Evolutiva VECY — 10 Capítulos (Lunes a Viernes · 10:15 a. m. y 7:15 p. m.) */}
       {evolutionSeriesQuery.data && (
-        <section className="rounded-2xl border border-[#d4af37]/35 bg-zinc-900/80 p-4 space-y-4">
+        <section className="rounded-2xl border border-[#d4af37]/30 bg-[#0a0a0f]/74 backdrop-blur-md p-4 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
@@ -768,7 +768,7 @@ export default function AdminBolsaPilot() {
               return (
                 <div
                   key={ch.chapter}
-                  className="rounded-xl border border-zinc-800 bg-zinc-950/90 p-3 flex items-center gap-3"
+                  className="rounded-xl border border-[#d4af37]/20 bg-[#0a0a0f]/68 backdrop-blur-sm p-3 flex items-center gap-3"
                 >
                   <button
                     type="button"
@@ -987,7 +987,7 @@ export default function AdminBolsaPilot() {
       )}
 
       {/* Comunicado + Encuesta Grupo 1 y Difusión en Grupo 2, 3 y Canal */}
-      <section className="rounded-2xl border border-[#d4af37]/30 bg-zinc-900/70 p-4 space-y-3">
+      <section className="rounded-2xl border border-[#d4af37]/30 bg-[#0a0a0f]/74 backdrop-blur-md p-4 space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 className="text-sm font-bold text-white flex items-center gap-2">
@@ -1063,7 +1063,7 @@ export default function AdminBolsaPilot() {
           1. Fichas candidatas / aprobadas ({data.offers.length})
         </h3>
         <form
-          className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-3"
+          className="rounded-xl border border-[#d4af37]/22 bg-[#0a0a0f]/68 backdrop-blur-md p-4 space-y-3"
           onSubmit={(event) => {
             event.preventDefault();
             if (!authorized || !sourceUrl.trim() || prepareDraft.isPending) return;
@@ -1113,7 +1113,7 @@ export default function AdminBolsaPilot() {
           return (
           <div
             key={o.propertyId}
-            className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            className="rounded-xl border border-[#d4af37]/20 bg-[#0a0a0f]/68 backdrop-blur-md p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
           >
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-amber-300">
@@ -1228,7 +1228,7 @@ export default function AdminBolsaPilot() {
             return (
               <div
                 key={d.requirementId}
-                className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                className="rounded-xl border border-[#d4af37]/20 bg-[#0a0a0f]/68 backdrop-blur-md p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
               >
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-amber-300">
@@ -1282,7 +1282,7 @@ export default function AdminBolsaPilot() {
         {data.desk.visitRequests.map((vr) => (
           <div
             key={vr.visitRequestId}
-            className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            className="rounded-xl border border-[#d4af37]/20 bg-[#0a0a0f]/68 backdrop-blur-md p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
           >
             <div className="space-y-1 text-xs">
               <div className="text-amber-300 font-mono">
@@ -1368,7 +1368,7 @@ export default function AdminBolsaPilot() {
           {data.desk.simulations.map((sim) => (
             <div
               key={sim.simulationId}
-              className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-1 text-xs"
+              className="rounded-xl border border-[#d4af37]/20 bg-[#0a0a0f]/68 backdrop-blur-md p-4 space-y-1 text-xs"
             >
               <div className="font-mono text-amber-300">
                 {sim.simulationId} · Propiedad #{sim.propertyId} ·{" "}

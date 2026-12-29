@@ -4922,7 +4922,7 @@ export default function AdminMatches() {
       {/* Ribbon Maestro Unificado: Marcadores KPI de Alto Nivel y Estación de Acciones */}
       <div className="mb-6 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         {/* Marcador 1: Matches Detectados */}
-        <div className="bg-gradient-to-b from-[#16161b] to-black/80 border border-[#bf953f]/30 p-3 rounded-2xl flex items-center gap-3 shadow-md hover:border-[#bf953f]/60 transition-all">
+        <div className="bg-[#0a0a0f]/74 backdrop-blur-md border border-[#d4af37]/30 p-3 rounded-2xl flex items-center gap-3 shadow-md hover:border-[#d4af37]/60 transition-all">
           <div className="w-10 h-10 rounded-xl bg-[#bf953f]/10 border border-[#bf953f]/30 flex items-center justify-center shrink-0">
             <Sparkles className="w-5 h-5 text-[#bf953f]" />
           </div>
@@ -4948,7 +4948,7 @@ export default function AdminMatches() {
         </div>
 
         {/* Marcador 2: Matches Perfectos (≥95%) */}
-        <div className="bg-gradient-to-b from-[#0f1f17] to-black/80 border border-emerald-500/30 p-3 rounded-2xl flex items-center gap-3 shadow-md hover:border-emerald-500/60 transition-all">
+        <div className="bg-[#0a0a0f]/74 backdrop-blur-md border border-emerald-500/30 p-3 rounded-2xl flex items-center gap-3 shadow-md hover:border-emerald-500/60 transition-all">
           <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center shrink-0">
             <CheckCircle2 className="w-5 h-5 text-emerald-400" />
           </div>
@@ -4974,7 +4974,7 @@ export default function AdminMatches() {
         </div>
 
         {/* Marcador 3: Total Ofertas */}
-        <div className="bg-gradient-to-b from-[#1d170a] to-black/80 border border-amber-500/30 p-3 rounded-2xl flex items-center gap-3 shadow-md hover:border-amber-500/60 transition-all">
+        <div className="bg-[#0a0a0f]/74 backdrop-blur-md border border-[#d4af37]/30 p-3 rounded-2xl flex items-center gap-3 shadow-md hover:border-[#d4af37]/60 transition-all">
           <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center shrink-0">
             <Building2 className="w-5 h-5 text-[#bf953f]" />
           </div>
@@ -4993,7 +4993,7 @@ export default function AdminMatches() {
         </div>
 
         {/* Marcador 4: Total Demandas */}
-        <div className="bg-gradient-to-b from-[#0a171d] to-black/80 border border-cyan-500/30 p-3 rounded-2xl flex items-center gap-3 shadow-md hover:border-cyan-500/60 transition-all">
+        <div className="bg-[#0a0a0f]/74 backdrop-blur-md border border-cyan-500/30 p-3 rounded-2xl flex items-center gap-3 shadow-md hover:border-cyan-500/60 transition-all">
           <div className="w-10 h-10 rounded-xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center shrink-0">
             <ClipboardList className="w-5 h-5 text-cyan-400" />
           </div>
@@ -5012,21 +5012,21 @@ export default function AdminMatches() {
         </div>
 
         {/* Módulo 5: Acciones Rápidas (Refrescar en vivo y Exportar reporte CSV) */}
-        <div className="col-span-2 sm:col-span-3 lg:col-span-1 bg-gradient-to-b from-[#141418] to-black/80 border border-white/10 p-2.5 rounded-2xl flex flex-row lg:flex-col justify-center gap-1.5 shadow-md hover:border-[#bf953f]/40 transition-all">
+        <div className="col-span-2 sm:col-span-3 lg:col-span-1 bg-[#0a0a0f]/74 backdrop-blur-md border border-[#d4af37]/25 p-2.5 rounded-2xl flex flex-row lg:flex-col justify-center gap-1.5 shadow-md hover:border-[#d4af37]/55 transition-all">
           <Button 
             onClick={() => { refetch(); refetchBotStatus(); }} 
             variant="outline" 
-            className="flex-1 lg:flex-initial h-7 border-white/15 bg-white/5 hover:bg-white/10 hover:border-[#bf953f]/40 text-zinc-200 hover:text-white text-xs px-2.5 rounded-xl font-bold transition-all gap-1.5 cursor-pointer justify-center"
+            className="btn-gold-outline flex-1 lg:flex-initial h-8 min-h-0 text-xs px-2.5 py-1 rounded-xl gap-1.5 justify-center"
             title="Consultar la base de datos para cargar nuevas coincidencias detectadas por JanIA al instante sin recargar la página"
           >
-            <RotateCcw className={`w-3.5 h-3.5 text-[#bf953f] ${isLoading ? 'animate-spin' : ''}`} />
+            <RotateCcw className={`w-3.5 h-3.5 text-[#d4af37] ${isLoading ? 'animate-spin' : ''}`} />
             <span>Refrescar</span>
           </Button>
 
           <Button 
             disabled={filteredMatches.length === 0}
             onClick={exportData} 
-            className="flex-1 lg:flex-initial h-7 flex items-center justify-center gap-1.5 text-xs px-2.5 rounded-xl cursor-pointer"
+            className="btn-gold flex-1 lg:flex-initial h-8 min-h-0 text-xs px-2.5 py-1 rounded-xl gap-1.5 justify-center"
             title="Descargar reporte en formato Excel (.CSV) con los datos, teléfonos y porcentajes de las coincidencias filtradas"
           >
             <Download className="w-3.5 h-3.5 stroke-[2.5]" />
@@ -5038,7 +5038,7 @@ export default function AdminMatches() {
       <Group1MatchAudit />
 
       {/* ===== ⚡ MATCH RÁPIDO / PEGAR REQUERIMIENTO (v33.02) ===== */}
-      <div className="mb-6 bg-gradient-to-r from-[#181308] via-black to-[#131108] border border-[#bf953f]/40 rounded-2xl p-4 sm:p-5 shadow-[0_10px_30px_rgba(0,0,0,0.8)] relative overflow-hidden">
+      <div className="mb-6 bg-[#0a0a0f]/78 backdrop-blur-md border border-[#d4af37]/35 rounded-2xl p-4 sm:p-5 shadow-[0_10px_30px_rgba(0,0,0,0.6)] relative overflow-hidden">
         {/* Glow de fondo */}
         <div className="absolute -top-12 -right-12 w-48 h-48 bg-[#bf953f]/10 rounded-full blur-3xl pointer-events-none" />
         
@@ -5070,7 +5070,7 @@ export default function AdminMatches() {
                 onClick={() => setAdhocChannelMode('admin')}
                 className={`px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer ${
                   adhocChannelMode === 'admin'
-                    ? 'bg-[#bf953f] text-black shadow-sm'
+                    ? 'btn-gold px-2.5 py-1 text-[11px] min-h-0'
                     : 'text-zinc-400 hover:text-white'
                 }`}
                 title="Ver teléfonos y nombres directos de colegas"
@@ -5344,7 +5344,7 @@ export default function AdminMatches() {
       </div>
 
       {/* ===== BARRA DE BÚSQUEDA Y FILTROS FIJA (STICKY COMMAND TOOLBAR) ===== */}
-      <div className="sticky top-0 z-30 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-3 bg-[#09090c] border-b border-[#bf953f]/40 shadow-[0_15px_35px_rgba(0,0,0,0.95)] transition-all">
+      <div className="sticky top-0 z-30 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-3 bg-[#09090f]/82 backdrop-blur-xl border-b border-[#d4af37]/30 shadow-[0_15px_35px_rgba(0,0,0,0.75)] transition-all">
         {/* VISTA COMPUTADORA (>= lg: Una sola fila continua, amplia, ultra-elegante y proporcionada) */}
         <div className="hidden lg:flex items-center justify-between gap-4 w-full">
           {/* Buscador amplio */}
@@ -5701,8 +5701,8 @@ export default function AdminMatches() {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.3, delay: Math.min(idx * 0.03, 0.3) }}
-                  className={`bg-[#0b0b0b] border rounded-3xl overflow-hidden shadow-xl transition-all duration-300 relative group cv-auto-card ${
-                    isEditingThisCard ? 'border-emerald-500/50 ring-2 ring-emerald-500/20' : 'border-white/5 hover:border-[#bf953f]/25'
+                  className={`bg-[#0a0a0f]/76 backdrop-blur-md border rounded-3xl overflow-hidden shadow-xl transition-all duration-300 relative group cv-auto-card ${
+                    isEditingThisCard ? 'border-emerald-500/50 ring-2 ring-emerald-500/20' : 'border-[#d4af37]/22 hover:border-[#d4af37]/45'
                   }`}
                 >
                   <div className="absolute left-0 top-0 bottom-0 w-[4px] bg-gradient-to-b from-[#bf953f] to-[#a67d32] opacity-50 group-hover:opacity-100 transition-opacity" />
@@ -8008,7 +8008,7 @@ export default function AdminMatches() {
 
         {/* Barra de Paginación Ultra-Rápida */}
         {totalPages > 1 && (
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 rounded-2xl bg-[#0c0c0c] border border-white/5 shadow-xl">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 rounded-2xl bg-[#0a0a0f]/76 backdrop-blur-md border border-[#d4af37]/22 shadow-xl">
             <div className="text-xs text-zinc-400 text-center sm:text-left">
               Mostrando <span className="text-white font-bold">{(currentPage - 1) * pageSize + 1}</span> a <span className="text-white font-bold">{Math.min(currentPage * pageSize, filteredMatches.length)}</span> de <span className="text-[#bf953f] font-bold">{filteredMatches.length}</span> coincidencias calificadas
             </div>

@@ -1,3 +1,9 @@
+### 29 de diciembre de 2026 — Botones `135deg` unificados (sin franja blanca 3D) y vidrio esmerilado real en `/admin` (`v35.25.0`)
+
+- **Causa raíz de botones antiguos:** `client/src/components/ui/button.tsx` (variantes `default`/`gold` y `outline`/`glass`) y `client/src/components/FloatingScrollToTop.tsx` conservaban el viejo gradiente vertical `180deg` de 6 paradas con franja blanca (visible en `Exportar CSV` y todos los `<Button>`). Reemplazados por oro metálico diagonal `135deg` y vidrio esmerilado idénticos a `.btn-gold` / `.btn-gold-outline`.
+- **Vidrio esmerilado real en submódulos Admin (`AdminMatches.tsx`, `AdminBolsaPilot.tsx`, `Group1MatchAudit.tsx`, `AdminProperties.tsx`, `AdminRequirements.tsx`, `AdminAgenda.tsx`, `Admin.tsx`):** elimina fondos opacos (`bg-gradient-to-b from-[#16161b]`, `bg-zinc-900`, `bg-[#09090c]`, `bg-[#0b0b0b]`, `bg-[#0c0c0c]`) para dejar ver el fondo animado `NetworkBackground` en las pestañas internas.
+- **Diagnóstico alerta `1` en producción:** corresponde a `VCY-DM-5143` (Lia Janeth Rivas, `29 dic 2026 4:11 p. m.`), bloqueada en vitrina pública por Opción B al no tener plan pago activo (`status: blocked_contaminated`).
+
 ### 29 de diciembre de 2026 — Unificación visual total, vidrio esmerilado y botones móviles compactos (`v35.24.0`)
 
 - **Base CSS y anti-botones gordos (`client/src/index.css`):** agrega `text-wrap: balance/pretty`, `.panel-card` en vidrio esmerilado (`rgba(10,10,15,0.78)` + `blur(14px)` / `8px` en móvil), `.vecy-modal-shell` para `<dialog>` nativos y `@media screen and (max-width: 639px)` compactando `.btn-gold`, `.btn-gold-outline`, `.btn-glass`, `.btn-electric` y `.btn-ficha-pdf`.

@@ -7,6 +7,12 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 29 de diciembre de 2026 — Botones `135deg` unificados, vidrio esmerilado interno en Admin y diagnóstico de alerta `VCY-DM-5143` (`v35.25.0`)
+
+- **Solicitud de Eduardo:** preguntar qué hacer con la alerta `1` en *Portero IA y Bolsa* y señalar que el botón superior de `/admin` (`Exportar CSV`) y los paneles internos seguían con el estilo anterior.
+- **Diagnóstico alerta `1` (BD Contabo `bolsa_pilot:clean_listings_v1`):** demanda `VCY-DM-5143` (`requirementId: 5143`, Lia Janeth Rivas, arriendo máx. `$7M`), retenida por la regla Opción B (`blocked_contaminated`: cuenta sin plan pago activo). Eduardo decide pulsar **Retirar** (mantener Opción B) o **Aprobar** (excepción manual).
+- **Cambios ejecutados:** reemplazado gradiente viejo `180deg` con franja blanca por `135deg` en `ui/button.tsx` y `FloatingScrollToTop.tsx`; convertidos a vidrio esmerilado los paneles internos opacos de `AdminMatches.tsx`, `AdminBolsaPilot.tsx`, `Group1MatchAudit.tsx`, `AdminProperties.tsx`, `AdminRequirements.tsx`, `AdminAgenda.tsx` y `Admin.tsx` (`BotStatusWidget`).
+
 ### 29 de diciembre de 2026 — Unificación visual total, panel Admin, modales Bolsa y adaptación móvil (`v35.24.0`)
 
 - **Solicitud de Eduardo:** revisar hasta el último rincón de `client/src/` porque el rediseño previo quedó a medias (botones altos/gordos en móvil, `Admin` sin adaptar, popup de unirse a la Bolsa con diseño viejo y botón naranja) y no dejar ninguna página, card o modal inconsistente.

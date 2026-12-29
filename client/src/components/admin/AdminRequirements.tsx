@@ -116,7 +116,7 @@ export default function AdminRequirements() {
             <p className="text-[10px] text-rose-400 uppercase tracking-widest font-semibold">🔴 OUT / Vencidos</p>
             <p className="text-xl font-black text-rose-400">{isLoading ? '...' : expiredCount}</p>
           </div>
-          <div className="bg-zinc-900 border border-white/5 px-3 py-2 rounded-xl text-center">
+          <div className="bg-[#0a0a0f]/74 backdrop-blur-md border border-[#d4af37]/25 px-3 py-2 rounded-xl text-center">
             <p className="text-[10px] text-zinc-500 uppercase tracking-widest font-semibold">Total Histórico</p>
             <p className="text-xl font-black text-white">{isLoading ? '...' : totalCount}</p>
           </div>
@@ -189,15 +189,15 @@ export default function AdminRequirements() {
 
       {/* CONTENIDO PRINCIPAL */}
       {isLoading ? (
-        <div className="bg-zinc-900/30 border border-white/5 rounded-2xl p-12 text-center text-zinc-500 text-xs">
+        <div className="bg-[#0a0a0f]/74 backdrop-blur-md border border-[#d4af37]/20 rounded-2xl p-12 text-center text-zinc-400 text-xs">
           Cargando requerimientos de la base de datos...
         </div>
       ) : filteredReqs.length === 0 ? (
-        <div className="bg-zinc-900/30 border border-white/5 rounded-2xl p-12 text-center text-zinc-500 text-xs">
+        <div className="bg-[#0a0a0f]/74 backdrop-blur-md border border-[#d4af37]/20 rounded-2xl p-12 text-center text-zinc-400 text-xs">
           No se encontraron requerimientos registrados con los criterios seleccionados.
         </div>
       ) : (
-        <div className="bg-zinc-900/30 border border-white/5 rounded-2xl overflow-hidden">
+        <div className="bg-[#0a0a0f]/74 backdrop-blur-md border border-[#d4af37]/22 rounded-2xl overflow-hidden">
           {/* VISTA ESCRITORIO (TABLE) */}
           <div className="hidden md:block overflow-x-auto scrollbar-thin">
             <table className="w-full border-collapse text-left min-w-[650px]">
@@ -303,7 +303,7 @@ export default function AdminRequirements() {
               const daysAgo = Math.max(0, Math.floor((Date.now() - new Date(r.createdAt).getTime()) / (1000 * 60 * 60 * 24)));
               const isOut = daysAgo > 10 || r.status === 'expired';
               return (
-                <div key={r.id} className="bg-zinc-900/80 border border-white/5 p-4 rounded-2xl space-y-3 shadow-md cv-auto-card">
+                <div key={r.id} className="bg-[#0a0a0f]/76 backdrop-blur-md border border-[#d4af37]/20 p-4 rounded-2xl space-y-3 shadow-md cv-auto-card">
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <div className="flex items-center gap-2 mb-1">

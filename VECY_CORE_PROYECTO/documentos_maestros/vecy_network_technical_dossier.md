@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 29 de diciembre de 2026 — Botones `135deg` unificados y vidrio esmerilado interno en Admin (`v35.25.0`)
+
+- `ui/button.tsx`, `FloatingScrollToTop.tsx`, `AdminMatches.tsx`, `AdminBolsaPilot.tsx`, `Group1MatchAudit.tsx`, `AdminProperties.tsx`, `AdminRequirements.tsx`, `AdminAgenda.tsx`, `Admin.tsx`: erradica el gradiente `180deg` de 6 paradas con franja blanca horizontal (0 ocurrencias en `client/src/`), unifica `<Button>` con `.btn-gold`/`.btn-gold-outline` (`135deg`) y pasa KPIs, Match Rápido, sticky toolbar, tarjetas de cruce y bloques de *Portero IA y Bolsa* a vidrio esmerilado `bg-[#0a0a0f]/74`–`/82` sobre `NetworkBackground`.
+
 ### 29 de diciembre de 2026 — Unificación visual total, vidrio esmerilado y responsividad móvil (`v35.24.0`)
 
 - `client/src/index.css` + 34 páginas/componentes/modales (`BolsaJoinModal.tsx`, `BolsaCleanFichaView.tsx`, `BolsaPilot.tsx`, `PropertyDetail.tsx`, `PropertyCard.tsx`, `UnbrandedFicha.tsx`, `Admin.tsx`, `AdminMatches.tsx`, `AdminBolsaPilot.tsx`, `AdminAgenda.tsx`, `AdminProperties.tsx`, `AdminWhatsAppInbox.tsx`, `AgentDashboard.tsx`, `Agenda.tsx`, `GraciasScreen.jsx`, `AuthModal.jsx`, `Login.tsx`, `FirmaMatch.tsx`, `StealthPropertyView.tsx`, `NotFound.tsx`, `AgentMicrosite.tsx`, `JanIAConsole.tsx`, `RequirementsMarketplace.tsx`, `NuestraHistoria.tsx`, `Contact.tsx`, `Services.tsx`, `Properties.tsx`, `SmartMatchSearchBar.tsx`, `Home.tsx`, `UnifiedPublishModal.tsx`, `ShareModal.tsx`, `PropertyShareSheetModal.tsx`, `TaxCalculatorModal.tsx`, `Blog.tsx`, `CaseStudyCarousel.tsx`): vidrio esmerilado sobre `NetworkBackground`, `.vecy-modal-shell`, regla móvil anti-botones gordos, `SmartMatchSearchBar` grid en `360px`, fix `btn-gold-subtle` en `Services.tsx`, `overflow-x-clip` en `Properties.tsx` y cero estilos legacy sólidos (`bg-amber-500`/`bg-blue-600`). Verificado con Puppeteer/Chromium (`0 px` overflow en `360/390/768/1440`), `29/29` tests, `tsc --noEmit`, `npm run build` y `WOMPI_UI_REFS=0`.

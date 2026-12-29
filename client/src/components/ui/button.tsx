@@ -10,15 +10,15 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-[linear-gradient(180deg,#ffe89c_0%,#d4af37_22%,#fff6c4_48%,#f3c442_53%,#b38118_82%,#7f5405_100%)] hover:brightness-105 text-[#120e03] font-black border-t border-white/75 border-b border-black/55 shadow-[0_4px_14px_rgba(0,0,0,0.5),0_2px_8px_rgba(212,175,55,0.35),inset_0_1px_1px_rgba(255,255,255,0.8),inset_0_-2px_3px_rgba(0,0,0,0.45)] hover:shadow-[0_6px_22px_rgba(212,175,55,0.65),inset_0_1px_2px_rgba(255,255,255,0.95)]",
+          "bg-[linear-gradient(135deg,#fcf6ba_0%,#ebd074_28%,#d4af37_64%,#b68923_100%)] hover:bg-[linear-gradient(135deg,#fff9d6_0%,#f5da7c_30%,#e0b842_68%,#c4962c_100%)] text-[#120e03] font-black border border-[#fcf6ba]/65 shadow-[0_4px_14px_rgba(0,0,0,0.45),0_2px_10px_rgba(212,175,55,0.32),inset_0_1px_0_rgba(255,255,255,0.65)] hover:shadow-[0_6px_20px_rgba(212,175,55,0.52),0_2px_10px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.85)]",
         gold:
-          "bg-[linear-gradient(180deg,#ffe89c_0%,#d4af37_22%,#fff6c4_48%,#f3c442_53%,#b38118_82%,#7f5405_100%)] hover:brightness-105 text-[#120e03] font-black border-t border-white/75 border-b border-black/55 shadow-[0_4px_14px_rgba(0,0,0,0.5),0_2px_8px_rgba(212,175,55,0.35),inset_0_1px_1px_rgba(255,255,255,0.8),inset_0_-2px_3px_rgba(0,0,0,0.45)] hover:shadow-[0_6px_22px_rgba(212,175,55,0.65),inset_0_1px_2px_rgba(255,255,255,0.95)]",
+          "bg-[linear-gradient(135deg,#fcf6ba_0%,#ebd074_28%,#d4af37_64%,#b68923_100%)] hover:bg-[linear-gradient(135deg,#fff9d6_0%,#f5da7c_30%,#e0b842_68%,#c4962c_100%)] text-[#120e03] font-black border border-[#fcf6ba]/65 shadow-[0_4px_14px_rgba(0,0,0,0.45),0_2px_10px_rgba(212,175,55,0.32),inset_0_1px_0_rgba(255,255,255,0.65)] hover:shadow-[0_6px_20px_rgba(212,175,55,0.52),0_2px_10px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.85)]",
         destructive:
           "bg-destructive text-white hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/60",
         outline:
-          "bg-[#0c0c0c]/90 hover:bg-[#181818]/95 border border-[#bf953f]/40 border-t-[#bf953f]/60 text-white backdrop-blur-xl hover:border-[#bf953f]/80 shadow-[0_4px_18px_rgba(0,0,0,0.45),0_0_15px_rgba(191,149,63,0.15)]",
+          "bg-[#0a0a0f]/82 hover:bg-[#16161d]/92 border border-[#d4af37]/38 border-t-[#fcf6ba]/45 text-white backdrop-blur-md hover:border-[#d4af37]/80 shadow-[0_4px_18px_rgba(0,0,0,0.45),0_0_15px_rgba(212,175,55,0.14)]",
         glass:
-          "bg-[#0c0c0c]/90 hover:bg-[#181818]/95 border border-[#bf953f]/40 border-t-[#bf953f]/60 text-white backdrop-blur-xl hover:border-[#bf953f]/80 shadow-[0_4px_18px_rgba(0,0,0,0.45),0_0_15px_rgba(191,149,63,0.15)]",
+          "bg-[#0a0a0f]/82 hover:bg-[#16161d]/92 border border-[#d4af37]/38 border-t-[#fcf6ba]/45 text-white backdrop-blur-md hover:border-[#d4af37]/80 shadow-[0_4px_18px_rgba(0,0,0,0.45),0_0_15px_rgba(212,175,55,0.14)]",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-secondary/80",
         ghost:

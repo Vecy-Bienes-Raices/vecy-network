@@ -197,7 +197,7 @@ export default function AdminProperties() {
           <p className="text-sm text-muted-foreground">Catálogo de inmuebles en venta y arriendo</p>
         </div>
         <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 bg-zinc-900 border border-white/5 px-4 py-2 rounded-xl text-center">
+          <div className="flex items-center gap-2 bg-[#0a0a0f]/74 backdrop-blur-md border border-[#d4af37]/25 px-4 py-2 rounded-xl text-center">
             <div>
               <p className="text-[10px] text-zinc-500 uppercase tracking-widest font-semibold">Total Inmuebles</p>
               <p className="text-xl font-black text-white">{isLoading ? '...' : (properties || []).length}</p>
@@ -220,7 +220,7 @@ export default function AdminProperties() {
             className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 ${
               statusFilter === 'all'
                 ? 'bg-[#d4af37] text-black font-bold shadow-[0_0_12px_rgba(212,175,55,0.4)]'
-                : 'bg-zinc-900 border border-white/10 text-zinc-400 hover:text-white hover:border-white/20'
+                : 'bg-[#0a0a0f]/74 border border-white/10 text-zinc-300 hover:text-white hover:border-[#d4af37]/40'
             }`}
           >
             <span>Todos</span>
@@ -232,7 +232,7 @@ export default function AdminProperties() {
             className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 ${
               statusFilter === 'mine'
                 ? 'bg-[#d4af37] text-black font-bold shadow-[0_0_12px_rgba(212,175,55,0.4)]'
-                : 'bg-zinc-900 border border-[#d4af37]/30 text-[#fcf6ba] hover:text-white hover:border-[#d4af37]/60'
+                : 'bg-[#0a0a0f]/74 border border-[#d4af37]/30 text-[#fcf6ba] hover:text-white hover:border-[#d4af37]/60'
             }`}
             title="Ver únicamente los inmuebles registrados a nombre de tu cuenta"
           >
@@ -245,7 +245,7 @@ export default function AdminProperties() {
             className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 ${
               statusFilter === 'available'
                 ? 'bg-emerald-500 text-black font-bold shadow-[0_0_12px_rgba(16,185,129,0.4)]'
-                : 'bg-zinc-900 border border-white/10 text-zinc-400 hover:text-white hover:border-white/20'
+                : 'bg-[#0a0a0f]/74 border border-white/10 text-zinc-300 hover:text-white hover:border-[#d4af37]/40'
             }`}
           >
             <span>Disponibles</span>

@@ -61,7 +61,7 @@ export default function FloatingScrollToTop() {
           whileHover={{ scale: 1.08 }}
           whileTap={{ scale: 0.92 }}
           onClick={scrollToTop}
-          className="fixed bottom-6 left-6 md:bottom-8 md:left-8 w-13 h-13 sm:w-14 sm:h-14 rounded-full flex items-center justify-center z-40 bg-[linear-gradient(180deg,#ffe89c_0%,#d4af37_22%,#fff6c4_48%,#f3c442_53%,#b38118_82%,#7f5405_100%)] text-[#120e03] border-t border-white/80 border-b border-black/60 shadow-[0_6px_20px_rgba(0,0,0,0.6),0_2px_10px_rgba(212,175,55,0.45),inset_0_1px_1px_rgba(255,255,255,0.9),inset_0_-2px_4px_rgba(0,0,0,0.5)] hover:shadow-[0_8px_28px_rgba(212,175,55,0.7),inset_0_1px_2px_rgba(255,255,255,1)] cursor-pointer group transition-all"
+          className="fixed bottom-6 left-6 md:bottom-8 md:left-8 w-13 h-13 sm:w-14 sm:h-14 rounded-full flex items-center justify-center z-40 bg-[linear-gradient(135deg,#fcf6ba_0%,#ebd074_28%,#d4af37_64%,#b68923_100%)] hover:bg-[linear-gradient(135deg,#fff9d6_0%,#f5da7c_30%,#e0b842_68%,#c4962c_100%)] text-[#120e03] border border-[#fcf6ba]/65 shadow-[0_6px_20px_rgba(0,0,0,0.55),0_2px_10px_rgba(212,175,55,0.4),inset_0_1px_0_rgba(255,255,255,0.65)] hover:shadow-[0_8px_28px_rgba(212,175,55,0.65),inset_0_1px_0_rgba(255,255,255,0.85)] cursor-pointer group transition-all"
           title="Volver arriba"
         >
           <ArrowUp className="w-6 h-6 sm:w-6.5 sm:h-6.5 text-[#120e03] stroke-[3] group-hover:-translate-y-1 transition-transform" />
