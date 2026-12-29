@@ -19,6 +19,10 @@
 
 ---
 
+### 29 de diciembre de 2026 — Identidad real `publisherJid` en Grupo 1 y despacho `#M16519` (`v35.20.0`)
+
+- Corrige el `no_recipient` del barrido `11:30 a. m.` (`#5103` atribuido erróneamente a `573128157999` por LID `247463264915529` de Patty mezclado en `advisors` `#188`): persiste `publisherJid`/`publisherName` en `rememberGroup1Publication()`, los prioriza con log `skippedDetails` en `dispatchPendingGroup1MatchAlerts()`, enriquece `participants` vía `resolvePhoneForLid`/`resolveLidForPhone` en `whatsapp-match.ts` y expone `bolsaPilot.adminDispatchPendingGroup1MatchAlerts`.
+
 ### 29 de diciembre de 2026 — Episodio 2 (`6:00 p. m.`) listo con multimedia real y copy claro ≤ 15 días (`v35.19.0`)
 
 - Instala `dia02-dos-tiendas-15-dias.jpg` (`1080×1080` progresivo) y `dia02-dos-tiendas-15-dias.mp4` (`5,9 MB`), amplía el copy explicativo del Episodio 2 en `launch2027CampaignService.ts` (Dos Tiendas Vivas + vigencia máxima de 15 días evitando inmuebles vendidos/arrendados y requerimientos ya cerrados + encuesta en Canal y Grupos 1, 2 y 3) y actualiza `launch2027CampaignV35_15.test.ts`.

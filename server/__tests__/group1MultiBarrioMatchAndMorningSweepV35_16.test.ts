@@ -3,7 +3,10 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { explicarMatch } from "../_core/matching";
 import { extractFallbackDataFromText } from "../_core/jania/parsers";
-import { isQuietNightHourForGroup1Alerts } from "../_core/jania/group1CommunityService";
+import {
+  buildGroup1CounterpartMatchAlertPayload,
+  isQuietNightHourForGroup1Alerts,
+} from "../_core/jania/group1CommunityService";
 
 describe("v35.16.0 — Guardas multi-barrio, extracción limpia, anti-rebote Grupo 1 y barrido 8:00 a. m.", () => {
   it("1. Caso real #5103 (Santa Bárbara + Virrey) vs #8188 (Santa Bárbara) produce MATCH real >= 90 % sin bloqueos", () => {
@@ -185,5 +188,54 @@ describe("v35.16.0 — Guardas multi-barrio, extracción limpia, anti-rebote Gru
       "utf-8",
     );
     expect(handlerSrc).toContain("returnExistingOnDebounce: true");
+  });
+
+  it("5. Persiste publisherJid real en Grupo 1, enriquece LID↔PN y resuelve @Patty para #M16519", () => {
+    const auditSrc = fs.readFileSync(
+      path.resolve("server/_core/jania/group1MatchAuditService.ts"),
+      "utf-8",
+    );
+    expect(auditSrc).toContain("publisherJid");
+    expect(auditSrc).toContain("publisherName");
+    expect(auditSrc).toContain("onConflictDoUpdate");
+
+    const handlerSrc = fs.readFileSync(
+      path.resolve("server/_core/jania/handlers/propertiesHandler.ts"),
+      "utf-8",
+    );
+    expect(handlerSrc).toContain("{ publisherJid: userId, publisherName: realName }");
+
+    const waSrc = fs.readFileSync(path.resolve("server/_core/whatsapp-match.ts"), "utf-8");
+    expect(waSrc).toContain("this.resolvePhoneForLid(idOrLid)");
+    expect(waSrc).toContain("this.resolveLidForPhone(p?.phoneNumber || p?.id)");
+
+    const payload = buildGroup1CounterpartMatchAlertPayload({
+      isIncomingProperty: true,
+      incomingRecord: {
+        id: 8188,
+        propertyType: "apartment",
+        transactionType: "arriendo",
+        zone: "Santa Bárbara",
+        rentPrice: "8500000",
+        idUsuarioWhatsapp: "573013774318",
+      },
+      memberRecordMatches: [
+        {
+          id: 5103,
+          matchId: 16519,
+          score: 97.49,
+          origenId: "120363260108880069@g.us",
+          tipoInmuebleDeseado: "apartment",
+          tipoNegocioDeseado: "arriendo",
+        },
+      ],
+      memberWhatsappId: "247463264915529@lid",
+      memberFallbackName: "Patty",
+      groupParticipants: [{ id: "247463264915529@lid" }],
+    });
+    expect(payload).not.toBeNull();
+    expect(payload!.mentions).toEqual(["247463264915529@lid"]);
+    expect(payload!.text).toContain("@247463264915529");
+    expect(payload!.text).toContain("#M16519");
   });
 });

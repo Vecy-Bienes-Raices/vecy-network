@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 29 de diciembre de 2026 — Identidad real `publisherJid` en Grupo 1 y `@lid ↔ PN` (`v35.20.0`)
+
+- `group1MatchAuditService.ts`, `propertiesHandler.ts`, `group1CommunityService.ts`, `whatsapp-match.ts`, `bolsaPilot.ts`, `group1MultiBarrioMatchAndMorningSweepV35_16.test.ts`: persiste y prioriza `publisherJid`/`publisherName` en `group1-publication:*`, añade `skippedDetails` en barrido Grupo 1, enriquece `participants` con `lidToPhoneMap`/`phoneToLidMap` y expone `adminDispatchPendingGroup1MatchAlerts`.
+
 ### 29 de diciembre de 2026 — Episodio 2 (`6:00 p. m.`) multimedia real y copy explicativo ≤ 15 días (`v35.19.0`)
 
 - `client/public/assets/jania/lanzamiento-2027/dia02-dos-tiendas-15-dias.{jpg,mp4}`, `launch2027CampaignService.ts`, `launch2027CampaignV35_15.test.ts`: carga de activos reales del Episodio 2 (`1080×1080` progresivo + video `5,9 MB`), redacción didáctica sobre Dos Tiendas Vivas (`Ofertas` / `Demandas`) y vigencia máxima de 15 días, `pollTargets` en Canal y Grupos 1–3, listo para disparo único a las `18:00` Bogotá bajo el triple candado `v35.18.0`.

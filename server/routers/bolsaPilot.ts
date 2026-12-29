@@ -595,6 +595,25 @@ export const bolsaPilotRouter = router({
       }
     }),
 
+  adminDispatchPendingGroup1MatchAlerts: adminProcedure
+    .input(
+      z
+        .object({
+          forceQuietHours: z.boolean().optional(),
+          maxBatches: z.number().int().min(1).max(20).optional(),
+        })
+        .optional(),
+    )
+    .mutation(async ({ input }) => {
+      const { dispatchPendingGroup1MatchAlerts } = await import(
+        "../_core/jania/group1CommunityService"
+      );
+      return await dispatchPendingGroup1MatchAlerts({
+        forceQuietHours: Boolean(input?.forceQuietHours),
+        maxBatches: input?.maxBatches ?? 10,
+      });
+    }),
+
   adminConfirmVisit: adminProcedure
     .input(
       z.object({

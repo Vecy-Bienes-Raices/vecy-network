@@ -26,17 +26,29 @@ function publicationKey(isProperty: boolean, id: number) {
   return `${publicationPrefix}${isProperty ? "offer" : "requirement"}:${id}`;
 }
 
-export async function rememberGroup1Publication(isProperty: boolean, listing: ListingSource): Promise<void> {
+export async function rememberGroup1Publication(
+  isProperty: boolean,
+  listing: ListingSource,
+  publisher?: { publisherJid?: string | null; publisherName?: string | null },
+): Promise<void> {
   if (resolveOfficialVecyGroupKey(listing.origenId ?? undefined) !== "grupo1" || process.env.NODE_ENV === "test") return;
   try {
     const db = await getDb();
     if (!db) throw new Error("PostgreSQL no disponible");
     const publishedAt = listing.fechaUltimaPublicacion ?? listing.createdAt ?? new Date();
-    await db.insert(pendingSessions).values({
-      jid: `${publicationKey(isProperty, listing.id)}:${publishedAt.toISOString()}`,
-      sessionData: { groupId: listing.origenId },
-      updatedAt: publishedAt,
-    }).onConflictDoNothing();
+    const cleanJid = typeof publisher?.publisherJid === "string" ? publisher.publisherJid.trim() : "";
+    const cleanName = typeof publisher?.publisherName === "string" ? publisher.publisherName.trim() : "";
+    const sessionData: Record<string, any> = { groupId: listing.origenId };
+    if (cleanJid) sessionData.publisherJid = cleanJid;
+    if (cleanName) sessionData.publisherName = cleanName;
+    const jid = `${publicationKey(isProperty, listing.id)}:${publishedAt.toISOString()}`;
+    await db
+      .insert(pendingSessions)
+      .values({ jid, sessionData, updatedAt: publishedAt })
+      .onConflictDoUpdate({
+        target: pendingSessions.jid,
+        set: { sessionData, updatedAt: publishedAt },
+      });
   } catch {
     console.warn("[Grupo 1] No se pudo conservar la procedencia de una publicación");
   }

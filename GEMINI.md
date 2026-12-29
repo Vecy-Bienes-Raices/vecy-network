@@ -1,3 +1,8 @@
+### 29 de diciembre de 2026 — Identidad real `publisherJid` en Grupo 1, `@lid ↔ PN`, saneamiento `#5103` (Patty) y despacho `#M16519` (`v35.20.0`)
+
+- **Causa raíz corregida del `no_recipient` en el barrido `11:30 a. m.`:** en `advisors` `#188` (*Inm Zulma Sandoval*, `573128157999`) había quedado mezclado el LID real de **Patty** (`247463264915529`, celular `573202347401`), por lo que `#5103` quedó con teléfono ajeno no perteneciente al Grupo 1.
+- **Blindaje (`group1MatchAuditService.ts`, `propertiesHandler.ts`, `group1CommunityService.ts`, `whatsapp-match.ts`, `bolsaPilot.ts`):** `rememberGroup1Publication()` ahora persiste `publisherJid` y `publisherName` reales; `dispatchPendingGroup1MatchAlerts()` los prioriza y registra `skippedDetails` en log; `registerGroup1MatchAlertSender()` enriquece `participants` con `resolvePhoneForLid` / `resolveLidForPhone`; y se añade `bolsaPilot.adminDispatchPendingGroup1MatchAlerts`.
+
 ### 29 de diciembre de 2026 — Preparación del Episodio 2 (`6:00 p. m.`): multimedia real y copy explicativo de vigencia ≤ 15 días (`v35.19.0`)
 
 - **Activos instalados (`client/public/assets/jania/lanzamiento-2027/`):** `dia02-dos-tiendas-15-dias.jpg` (optimizada a `1080×1080` JPEG progresivo) y `dia02-dos-tiendas-15-dias.mp4` (`5,9 MB`, añadida con `git add -f` por `.gitignore`).

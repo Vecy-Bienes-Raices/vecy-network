@@ -2483,7 +2483,18 @@ export class JaniaMatchBot {
           let participants: any[] | undefined;
           try {
             const meta = await this.getCachedGroupMetadata(targetG1);
-            participants = meta?.participants;
+            if (Array.isArray(meta?.participants)) {
+              participants = meta.participants.map((p: any) => {
+                const idOrLid = p?.id || p?.lid;
+                const mappedPhone = !p?.phoneNumber && idOrLid ? this.resolvePhoneForLid(idOrLid) : null;
+                const mappedLid = !p?.lid && (p?.phoneNumber || p?.id) ? this.resolveLidForPhone(p?.phoneNumber || p?.id) : null;
+                return {
+                  ...p,
+                  ...(mappedPhone ? { phoneNumber: `${mappedPhone}@s.whatsapp.net` } : {}),
+                  ...(mappedLid ? { lid: mappedLid } : {}),
+                };
+              });
+            }
           } catch (_) {}
           const payload = buildPayload(participants);
           if (!payload) return null;

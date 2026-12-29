@@ -7,6 +7,12 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 29 de diciembre de 2026 — Identidad real `publisherJid` en Grupo 1, saneamiento de `#5103` (Patty) y despacho `#M16519` (`v35.20.0`)
+
+- **Solicitud de Eduardo:** aplicar las dos mejoras estructurales, sanear el registro mezclado de Patty (`#5103`) y disparar de inmediato `#M16519` más cualquier otro MATCH real del Grupo 1.
+- **Diagnóstico confirmado:** en `advisors` `#188` (*Inm Zulma Sandoval*, `573128157999`) figuraba mezclado el LID `247463264915529` de **Patty** (`573202347401`), autora real de `#5103` en el Grupo 1 (`whatsapp_inbox_messages` id `12647`). Al no encontrar a `573128157999` en el Grupo 1, el barrido `11:30 a. m.` detuvo `#M16519` con `no_recipient`.
+- **Cambios ejecutados:** `group1MatchAuditService.ts`, `propertiesHandler.ts`, `group1CommunityService.ts`, `whatsapp-match.ts`, `bolsaPilot.ts`, `group1MultiBarrioMatchAndMorningSweepV35_16.test.ts`, `package.json` (`35.20.0`), `shared/const.ts` (`v35.20`) y bitácoras; saneamiento BD Contabo, recálculo silencioso de fichas Grupo 1 (15d) y despacho en vivo sobre `jania-server`.
+
 ### 29 de diciembre de 2026 — Preparación del Episodio 2 (`6:00 p. m.`): multimedia real y copy explicativo ≤ 15 días (`v35.19.0`)
 
 - **Solicitud de Eduardo:** cargar la imagen y el video del Episodio 2 para hoy a las `6:00 p. m.`, redactar explicaciones claras y detalladas para el público (sin lenguaje telegráfico), recalcando que en las tiendas solo se aceptan publicaciones no mayores a 15 días para evitar inmuebles ya vendidos/arrendados y demandas cuyo cliente ya consiguió, y cuidar que no salga duplicado.

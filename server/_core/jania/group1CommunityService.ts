@@ -1358,6 +1358,7 @@ export async function dispatchPendingGroup1MatchAlerts(options?: {
   candidateMatches: number;
   dispatchedCodes: string[];
   skippedInFlight?: boolean;
+  skippedDetails?: Array<{ status: string; member: string; matchIds: number[] }>;
 }> {
   const now = options?.now ?? new Date();
   if (!options?.forceQuietHours && isQuietNightHourForGroup1Alerts(now)) {
@@ -1387,23 +1388,50 @@ export async function dispatchPendingGroup1MatchAlerts(options?: {
 
     // Cargar publicaciones recientes del Grupo 1 (directas o republicadas) en últimos 15 días
     const g1PubRows = await db
-      .select({ jid: pendingSessions.jid })
+      .select({
+        jid: pendingSessions.jid,
+        sessionData: pendingSessions.sessionData,
+        updatedAt: pendingSessions.updatedAt,
+      })
       .from(pendingSessions)
       .where(
         and(
           sql`${pendingSessions.jid} LIKE 'group1-publication:%'`,
           sql`${pendingSessions.updatedAt} >= NOW() - INTERVAL '15 days'`,
         ),
-      );
+      )
+      .orderBy(pendingSessions.updatedAt);
     const g1OfferIds = new Set<number>();
     const g1ReqIds = new Set<number>();
+    const g1OfferPublishers = new Map<number, { publisherJid?: string; publisherName?: string }>();
+    const g1ReqPublishers = new Map<number, { publisherJid?: string; publisherName?: string }>();
     for (const row of g1PubRows) {
       const parts = String(row.jid || "").split(":");
       const kind = parts[1];
       const listingId = Number(parts[2]);
       if (!Number.isSafeInteger(listingId) || listingId <= 0) continue;
-      if (kind === "offer") g1OfferIds.add(listingId);
-      else if (kind === "requirement") g1ReqIds.add(listingId);
+      const sd = (row.sessionData && typeof row.sessionData === "object")
+        ? (row.sessionData as Record<string, any>)
+        : null;
+      const pubJid = typeof sd?.publisherJid === "string" ? sd.publisherJid.trim() : "";
+      const pubName = typeof sd?.publisherName === "string" ? sd.publisherName.trim() : "";
+      if (kind === "offer") {
+        g1OfferIds.add(listingId);
+        if (pubJid && !isBotCoreJid(pubJid)) {
+          g1OfferPublishers.set(listingId, {
+            publisherJid: pubJid,
+            ...(pubName ? { publisherName: pubName } : {}),
+          });
+        }
+      } else if (kind === "requirement") {
+        g1ReqIds.add(listingId);
+        if (pubJid && !isBotCoreJid(pubJid)) {
+          g1ReqPublishers.set(listingId, {
+            publisherJid: pubJid,
+            ...(pubName ? { publisherName: pubName } : {}),
+          });
+        }
+      }
     }
 
     // Matches vigentes ≥ 85 %
@@ -1453,7 +1481,7 @@ export async function dispatchPendingGroup1MatchAlerts(options?: {
       return { sentAlerts: 0, skippedQuietHours: false, candidateMatches: 0, dispatchedCodes: [] };
     }
 
-    // Agrupar por miembro autor del Grupo 1 (priorizando el autor de la ficha en G1)
+    // Agrupar por miembro autor del Grupo 1 (priorizando el autor real de la publicación en G1)
     type PendingGroupEntry = {
       memberWhatsappId: string;
       memberFallbackName?: string;
@@ -1473,13 +1501,20 @@ export async function dispatchPendingGroup1MatchAlerts(options?: {
         : [];
 
       // Si la demanda está en G1 (o ambas), avisamos al autor de la demanda sobre la oferta compatible
-      const targetIsDemandAuthor = reqInG1 && Boolean(row.req.idUsuarioWhatsapp);
-      const memberWa = targetIsDemandAuthor
-        ? String(row.req.idUsuarioWhatsapp || "").trim()
-        : String(row.prop.idUsuarioWhatsapp || "").trim();
-      const memberName = targetIsDemandAuthor
-        ? row.req.nombreUsuarioWhatsapp || undefined
-        : row.prop.nombreUsuarioWhatsapp || undefined;
+      const targetIsDemandAuthor = reqInG1 && Boolean(g1ReqPublishers.get(row.req.id)?.publisherJid || row.req.idUsuarioWhatsapp);
+      const g1Pub = targetIsDemandAuthor
+        ? g1ReqPublishers.get(row.req.id)
+        : g1OfferPublishers.get(row.prop.id);
+      const memberWa = g1Pub?.publisherJid
+        ? g1Pub.publisherJid
+        : targetIsDemandAuthor
+          ? String(row.req.idUsuarioWhatsapp || "").trim()
+          : String(row.prop.idUsuarioWhatsapp || "").trim();
+      const memberName = g1Pub?.publisherName
+        ? g1Pub.publisherName
+        : targetIsDemandAuthor
+          ? (row.req as any).nombreUsuarioWhatsapp || undefined
+          : (row.prop as any).nombreUsuarioWhatsapp || undefined;
       if (!memberWa || isBotCoreJid(memberWa)) continue;
 
       const identityKey = getMemberIdentityKey(memberWa);
@@ -1493,7 +1528,7 @@ export async function dispatchPendingGroup1MatchAlerts(options?: {
         ...counterpartRecord,
         matchId: row.matchId,
         score,
-        origenId: counterpartRecord.origenId || targetGroupId,
+        origenId: targetGroupId,
         matchedPositives: positives,
       };
 
@@ -1522,6 +1557,7 @@ export async function dispatchPendingGroup1MatchAlerts(options?: {
 
     let sentAlerts = 0;
     const dispatchedCodes: string[] = [];
+    const skippedDetails: Array<{ status: string; member: string; matchIds: number[] }> = [];
     const orderedGroups = [...grouped.values()].sort((a, b) => b.maxScore - a.maxScore);
 
     for (const grp of orderedGroups) {
@@ -1542,6 +1578,15 @@ export async function dispatchPendingGroup1MatchAlerts(options?: {
         if (sentAlerts < maxBatches) {
           await new Promise((r) => setTimeout(r, 2800));
         }
+      } else {
+        skippedDetails.push({
+          status: result.status,
+          member: grp.memberWhatsappId,
+          matchIds: result.matchIds,
+        });
+        console.warn(
+          `[GROUP1-SWEEP] ⚠️ Lote omitido (status=${result.status}, member=${grp.memberWhatsappId}, matches=${result.matchIds.map((id) => `#M${id}`).join(",")})`,
+        );
       }
     }
 
@@ -1550,6 +1595,7 @@ export async function dispatchPendingGroup1MatchAlerts(options?: {
       skippedQuietHours: false,
       candidateMatches: unsentCandidates.length,
       dispatchedCodes,
+      ...(skippedDetails.length > 0 ? { skippedDetails } : {}),
     };
   } finally {
     group1SweepInFlight = false;
