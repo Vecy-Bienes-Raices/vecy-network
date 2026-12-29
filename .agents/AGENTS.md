@@ -19,6 +19,10 @@
 
 ---
 
+### 29 de diciembre de 2026 — Episodio 2 (`6:00 p. m.`) listo con multimedia real y copy claro ≤ 15 días (`v35.19.0`)
+
+- Instala `dia02-dos-tiendas-15-dias.jpg` (`1080×1080` progresivo) y `dia02-dos-tiendas-15-dias.mp4` (`5,9 MB`), amplía el copy explicativo del Episodio 2 en `launch2027CampaignService.ts` (Dos Tiendas Vivas + vigencia máxima de 15 días evitando inmuebles vendidos/arrendados y requerimientos ya cerrados + encuesta en Canal y Grupos 1, 2 y 3) y actualiza `launch2027CampaignV35_15.test.ts`.
+
 ### 29 de diciembre de 2026 — Triple candado anti-duplicados concurrentes en campañas y barrido Grupo 1 (`v35.18.0`)
 
 - Corrige de raíz el doble envío del Ep. 1 de las `9:00 a. m.` (causado por el failsafe de `09:01` solapándose con los `2m 08s` de despacho antes de guardar `sentEpisodes["1"]`): añade candado sincrónico en memoria + reclamo `inFlightEpisodes`/`inFlightChapters` en PostgreSQL (TTL 15 min, `finally` garantizado) en `launch2027CampaignService.ts` y `evolutionSeriesCampaignService.ts`, `group1SweepInFlight` en `group1CommunityService.ts`, guarda `cronSchedulerInitialized` y holgura en ventanas failsafe de `cronService.ts` (`09:08–09:25`, `18:08–18:25`, `11:36–11:55`).

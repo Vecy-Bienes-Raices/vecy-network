@@ -7,6 +7,11 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 29 de diciembre de 2026 — Preparación del Episodio 2 (`6:00 p. m.`): multimedia real y copy explicativo ≤ 15 días (`v35.19.0`)
+
+- **Solicitud de Eduardo:** cargar la imagen y el video del Episodio 2 para hoy a las `6:00 p. m.`, redactar explicaciones claras y detalladas para el público (sin lenguaje telegráfico), recalcando que en las tiendas solo se aceptan publicaciones no mayores a 15 días para evitar inmuebles ya vendidos/arrendados y demandas cuyo cliente ya consiguió, y cuidar que no salga duplicado.
+- **Cambios ejecutados:** `client/public/assets/jania/lanzamiento-2027/dia02-dos-tiendas-15-dias.jpg` (`1080×1080` JPEG progresivo), `dia02-dos-tiendas-15-dias.mp4` (`5,9 MB`, `git add -f`), `server/_core/jania/launch2027CampaignService.ts` (textos completos de Canal, Grupos, Redes y encuesta en los 4 destinos), `server/__tests__/launch2027CampaignV35_15.test.ts`, `package.json` (`35.19.0`), `shared/const.ts` (`v35.19`) y bitácoras. Se reporta además un pequeño typo de IA en la pared de la imagen (*"La firal Inmotalleria Intoligente"*) por si Eduardo desea corregirla antes de las `6:00 p. m.`.
+
 ### 29 de diciembre de 2026 — Triple candado anti-duplicados concurrentes en campañas y barrido Grupo 1 (`v35.18.0`)
 
 - **Solicitud de Eduardo:** revisar y corregir de inmediato el doble envío de la primera publicación de hoy (`Ep. 1`, `9:00 a. m.`) para que no se repita en las siguientes entregas.

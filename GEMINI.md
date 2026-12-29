@@ -1,3 +1,8 @@
+### 29 de diciembre de 2026 — Preparación del Episodio 2 (`6:00 p. m.`): multimedia real y copy explicativo de vigencia ≤ 15 días (`v35.19.0`)
+
+- **Activos instalados (`client/public/assets/jania/lanzamiento-2027/`):** `dia02-dos-tiendas-15-dias.jpg` (optimizada a `1080×1080` JPEG progresivo) y `dia02-dos-tiendas-15-dias.mp4` (`5,9 MB`, añadida con `git add -f` por `.gitignore`).
+- **Copy didáctico y encuesta en los 4 destinos (`launch2027CampaignService.ts`):** explica en lenguaje claro y paso a paso cómo operan las dos tiendas (`Ofertas` y `Demandas`), por qué solo se aceptan y mantienen publicaciones no mayores a **15 días** (evitar inmuebles ya vendidos/arrendados y búsquedas donde el cliente ya encontró), cómo se renuevan y la diferencia entre Plan Gratis y planes pagos (Opción B). Actualiza `launch2027CampaignV35_15.test.ts` y despliega bajo el triple candado anti-duplicados `v35.18.0`.
+
 ### 29 de diciembre de 2026 — Triple candado anti-duplicados concurrentes en campañas y barrido Grupo 1 (`v35.18.0`)
 
 - **Causa raíz corregida del doble envío del Ep. 1 (`9:00 → 9:01 a. m.`):** el envío completo de 12 entregas (imagen + video `5,61 MB` + encuesta × 4 destinos) tardó `2m 08s` (`09:00:00 → 09:02:08 a. m.`) y `sentEpisodes["1"]` solo se guardaba al final, por lo que el failsafe minutero (`min >= 1`) lanzó una segunda ejecución paralela a las `09:01:00 a. m.`.

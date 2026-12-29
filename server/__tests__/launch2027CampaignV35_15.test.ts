@@ -52,7 +52,7 @@ describe("v35.15.0 — Campaña Lanzamiento VECY 2027 (9:00 a. m. y 6:00 p. m. +
     expect(getBogotaDateStr(new Date("2026-12-29T14:00:00Z"))).toBe("2026-12-29");
   });
 
-  it("2. Ep. 1 detecta imagen y video reales listos; episodios sin archivo se omiten con media_pending_upload", async () => {
+  it("2. Ep. 1 y Ep. 2 detectan imagen y video reales listos (con explicación <= 15 días); episodios sin archivo se omiten con media_pending_upload", async () => {
     const ep1 = LAUNCH_2027_EPISODES[0];
     expect(inspectEpisodeMediaAvailability(ep1)).toEqual({
       hasImage: true,
@@ -61,15 +61,26 @@ describe("v35.15.0 — Campaña Lanzamiento VECY 2027 (9:00 a. m. y 6:00 p. m. +
     });
 
     const ep2 = LAUNCH_2027_EPISODES[1];
-    expect(inspectEpisodeMediaAvailability(ep2).mediaReady).toBe(false);
+    expect(inspectEpisodeMediaAvailability(ep2)).toEqual({
+      hasImage: true,
+      hasVideo: true,
+      mediaReady: true,
+    });
+    expect(ep2.channelFullText).toContain("15 días");
+    expect(ep2.channelFullText).toContain("ya se vendió");
+    expect(ep2.channelFullText).toContain("ya consiguió");
+    expect(ep2.pollTargets).toEqual(["canal", "grupo1", "grupo2", "grupo3"]);
 
-    // Mar 29 dic 2026 6:00 p. m. Bogotá = 23:00 UTC
-    const resEp2 = await dispatchScheduledLaunch2027Slot(
-      "evening",
-      new Date("2026-12-29T23:00:00Z"),
+    const ep3 = LAUNCH_2027_EPISODES[2];
+    expect(inspectEpisodeMediaAvailability(ep3).mediaReady).toBe(false);
+
+    // Mié 30 dic 2026 9:00 a. m. Bogotá = 14:00 UTC
+    const resEp3 = await dispatchScheduledLaunch2027Slot(
+      "morning",
+      new Date("2026-12-30T14:00:00Z"),
       async () => ({ ok: true, detail: "no-debe-llamarse" }),
     );
-    expect(resEp2).toEqual({ executed: false, reason: "media_pending_upload", episode: 2 });
+    expect(resEp3).toEqual({ executed: false, reason: "media_pending_upload", episode: 3 });
   });
 
   it("3. Ep. 1 despacha imagen + video + encuesta al Canal (sin @todos) y Grupos 1, 2 y 3 (con @todos) e idempotencia", async () => {

@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 29 de diciembre de 2026 — Episodio 2 (`6:00 p. m.`) multimedia real y copy explicativo ≤ 15 días (`v35.19.0`)
+
+- `client/public/assets/jania/lanzamiento-2027/dia02-dos-tiendas-15-dias.{jpg,mp4}`, `launch2027CampaignService.ts`, `launch2027CampaignV35_15.test.ts`: carga de activos reales del Episodio 2 (`1080×1080` progresivo + video `5,9 MB`), redacción didáctica sobre Dos Tiendas Vivas (`Ofertas` / `Demandas`) y vigencia máxima de 15 días, `pollTargets` en Canal y Grupos 1–3, listo para disparo único a las `18:00` Bogotá bajo el triple candado `v35.18.0`.
+
 ### 29 de diciembre de 2026 — Triple candado anti-duplicados concurrentes (`v35.18.0`)
 
 - `launch2027CampaignService.ts`, `evolutionSeriesCampaignService.ts`, `group1CommunityService.ts`, `cronService.ts`: candado sincrónico pre-`await`, reserva `inFlightEpisodes`/`inFlightChapters` en `pendingSessions` (TTL 15 min + liberación en `finally`), `group1SweepInFlight` para el barrido de las `11:30 a. m.`, guarda `cronSchedulerInitialized`, y ventanas failsafe separadas (`09:08–09:25`, `18:08–18:25`, `11:36–11:55`). Pruebas `Promise.all` en `launch2027CampaignV35_15.test.ts` y `evolutionSeriesCampaignV34_72.test.ts`.

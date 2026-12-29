@@ -109,61 +109,87 @@ Probar el buscador inteligente es GRATIS y sin crear cuenta:
     dayLabel: "Mar 29 dic",
     slot: "evening",
     timeLabel: "6:00 p. m.",
-    title: "Dos Tiendas Vivas (Ofertas + Demandas) y Vigencia Real de 15 Días",
-    hookBadge: "CERO FANTASMAS",
+    title: "Dos Tiendas Vivas (Ofertas y Demandas) · Solo Publicaciones ≤ 15 Días",
+    hookBadge: "VIGENCIA ≤ 15 DÍAS",
     imagePath: "client/public/assets/jania/lanzamiento-2027/dia02-dos-tiendas-15-dias.jpg",
     imageUrl: "/assets/jania/lanzamiento-2027/dia02-dos-tiendas-15-dias.jpg",
     videoPath: "client/public/assets/jania/lanzamiento-2027/dia02-dos-tiendas-15-dias.mp4",
     videoUrl: "/assets/jania/lanzamiento-2027/dia02-dos-tiendas-15-dias.mp4",
     mediaBrief:
-      "JanIA en oficina negro/oro señalando dos pantallas: 'TIENDA DE OFERTAS' y 'TIENDA DE DEMANDAS' + sello verde 'VIGENCIA 15 DÍAS · CERO FANTASMAS' (1080×1080).",
-    channelFullText: `🏪⏳ *EPISODIO 2 — DOS TIENDAS VIVAS + CERO INMUEBLES FANTASMA*
+      "Imagen 1080×1080 ('DOS TIENDAS VIVAS · OFERTAS Y DEMANDAS REALES · PUBLICACIONES FRESCAS CON VIGENCIA NO MAYOR A 15 DÍAS') + Video MP4 'Tiendas Mágicas con Match'.",
+    channelFullText: `🏪⏳ *EPISODIO 2 — DOS TIENDAS VIVAS Y SOLO PUBLICACIONES FRESCAS (MÁXIMO 15 DÍAS)*
 
-¿Por qué pagar en portales que solo muestran inmuebles viejos vendidos hace meses?
-En *VECY Bienes Raíces* tienes *dos vitrinas vivas trabajando al tiempo*:
+¿Te ha pasado que ves un inmueble ideal en un portal o en un chat, llamas, ilusionas a tu cliente… y te responden *«ese apartamento ya se vendió hace meses»* o *«ya se arrendó»*?
+¿O que ves un requerimiento de un comprador, te tomas el trabajo de buscar fotos, fichas y enviarle opciones… y te dicen *«gracias, mi cliente ya consiguió lo que buscaba hace semanas»*?
 
-1️⃣ *Tienda de Ofertas (/ofertas):* inmuebles reales, limpios y vigentes.
-2️⃣ *Tienda de Demandas (/demandas):* clientes con necesidad y presupuesto real buscando inmueble hoy.
+Ese es el mayor desperdicio de tiempo en el sector inmobiliario, y en *VECY Bienes Raíces* lo eliminamos de raíz con *dos tiendas reales trabajando al mismo tiempo*:
 
-⏳ *Regla de oro — Vigencia real de 15 días:* si una ficha no se renueva, sale automáticamente de la vitrina. ¡Cero pérdida de tiempo!
+1️⃣ *Tienda de Ofertas (/ofertas):*
+Aquí encuentras los inmuebles realmente disponibles hoy (apartamentos, casas, bodegas, locales, oficinas, lotes, fincas y más) para venta, arriendo o permuta.
 
-🎁 *Plan Gratis ($0 COP):* hasta 5 inmuebles o búsquedas en el motor privado de MATCH con JanIA y avisos en el Grupo Oficial.
-🚀 *Planes pagos (desde Profesional):* tus fichas también se publican en la *Tienda pública web* para toda la red y compradores.
+2️⃣ *Tienda de Demandas (/demandas):*
+Aquí no publicamos inmuebles, sino *clientes reales que están buscando hoy*, con el tipo de inmueble, la zona, el área y el presupuesto que necesitan. Si tú tienes un inmueble, entras aquí y ves quién ya lo está buscando.
 
-Explora ambas tiendas:
+⏳ *Nuestra regla de oro — Solo publicaciones no mayores a 15 días:*
+En las tiendas de *VECY* *solo se aceptan y permanecen visibles publicaciones con máximo 15 días de vigencia*.
+• Si un inmueble ya se vendió o se arrendó, no se queda meses haciéndote perder tiempo.
+• Si un comprador ya encontró lo que buscaba, su búsqueda no sigue circulando como si estuviera activa.
+• Si el negocio sigue vigente, su autor la renueva en segundos y continúa visible. Así sabes que todo lo que ves está fresco y disponible hoy.
+
+🎁 *¿Cómo funciona tu cuenta?*
+• *Plan Gratis ($0 COP, sin tarjeta):* subes hasta 5 inmuebles o búsquedas al motor privado de *MATCH con JanIA* y recibes avisos de coincidencia en nuestro Grupo Oficial.
+• *Planes pagos (desde Plan Profesional):* tus inmuebles y búsquedas además se publican en las *Tiendas públicas web* para toda la red y clientes interesados.
+
+🔎 *Entra gratis ahora mismo (sin crear cuenta) y conoce las dos tiendas:*
+👉 Tienda de Ofertas: https://vecygroup.com/ofertas
+👉 Tienda de Demandas: https://vecygroup.com/demandas
+👉 Crea tu cuenta o mira los planes: https://vecygroup.com/planes
+
+☀️ *Mañana miércoles a las 9:00 a. m. (Ep. 3):* Tu propio Sitio Web personalizable (4 plantillas), CRM «Mis Inmuebles» y tu propio Agente IA 24/7.`,
+    groupPreambleText: `@todos
+
+🏪⏳ *EPISODIO 2: DOS TIENDAS VIVAS Y SOLO PUBLICACIONES DE MÁXIMO 15 DÍAS*
+
+En *VECY Bienes Raíces* acabamos con la pérdida de tiempo en anuncios viejos. En *vecygroup.com* trabajan juntas dos tiendas reales:
+
+1️⃣ *Tienda de Ofertas (/ofertas):* inmuebles disponibles hoy para venta, arriendo o permuta.
+2️⃣ *Tienda de Demandas (/demandas):* compradores, arrendatarios y colegas que ya tienen un cliente buscando inmueble hoy.
+
+⏳ *Regla de oro (vigencia no mayor a 15 días):*
+En nuestras tiendas solo se aceptan y mantienen publicaciones frescas de máximo *15 días*, para que nunca más te encuentres con que el inmueble que querías gestionar *ya se vendió o se arrendó*, ni con un requerimiento donde *el cliente ya encontró lo que buscaba*. Si sigue disponible, se renueva; si no, sale automáticamente.
+
+• *Plan Gratis ($0):* motor privado de MATCH con JanIA + avisos en el Grupo Oficial.
+• *Planes pagos:* publicación directa en las Tiendas públicas web.
+
+📖 Lee la guía completa en nuestro Canal Oficial 👉 ${VECY_OFFICIAL_CHANNEL_LINK}
+🔎 Explora gratis: https://vecygroup.com/ofertas | https://vecygroup.com/demandas
+
+👇 *Cuéntanos en la encuesta qué te ha hecho perder más tiempo:*`,
+    publicSocialCopy: `⏳🏡 ¿Cansado de llamar por inmuebles que ya se vendieron o ya se arrendaron hace meses?
+
+En VECY Bienes Raíces creamos dos tiendas vivas pensadas para ahorrarte tiempo real:
+🔹 Tienda de Ofertas: inmuebles realmente disponibles hoy para comprar, arrendar o permutar.
+🔹 Tienda de Demandas: personas y familias que nos cuentan exactamente qué están buscando para que los propietarios e inmobiliarios con el inmueble indicado los encuentren rápido.
+
+✅ Nuestra regla de oro: solo aceptamos y mantenemos visibles publicaciones con máximo 15 días de vigencia. Así garantizamos que cada inmueble y cada búsqueda estén frescos y realmente disponibles hoy, sin hacerte perder tiempo con negocios que ya se cerraron.
+
+Entra gratis y pruébalo sin registrarte:
 👉 https://vecygroup.com/ofertas
 👉 https://vecygroup.com/demandas
 
-☀️ *Mañana miércoles 9:00 a. m. (Ep. 3):* Tu propio Sitio Web personalizable + CRM + Agente IA 24/7.`,
-    groupPreambleText: `@todos
-
-🏪⏳ *EPISODIO 2: DOS TIENDAS VIVAS + VIGENCIA REAL DE 15 DÍAS*
-
-En *vecygroup.com* no solo hay *Tienda de Ofertas*: también hay *Tienda de Demandas* con compradores reales. Y toda publicación vence a los *15 días* si no se renueva (¡cero anuncios fantasma!).
-
-• *Plan Gratis ($0):* motor privado de MATCH + avisos en el Grupo Oficial.
-• *Planes pagos:* publicación directa en la Tienda pública web.
-
-📖 Lee todo en el Canal Oficial 👉 ${VECY_OFFICIAL_CHANNEL_LINK}
-
-👇 *Vota abajo:*`,
-    publicSocialCopy: `⏳🏠 ¿Cansado de llamar por inmuebles que ya se vendieron hace meses?
-
-En VECY Bienes Raíces todas las publicaciones tienen vigencia real de 15 días. Así solo ves oportunidades vivas y verificadas, tanto en nuestra Tienda de Ofertas como en la Tienda de Demandas donde personas reales publican lo que necesitan.
-
-Empieza gratis buscando tu próximo hogar o crea tu cuenta en:
+¿Quieres publicar tu inmueble o crear tu cuenta gratis?
 👉 https://vecygroup.com/planes`,
     groupPoll: {
-      question: "¿Qué te ahorra más tiempo al buscar o vender un inmueble? ⏳",
+      question: "¿Qué te ha hecho perder más tiempo en otros portales o chats? ⏳",
       options: [
-        "📝 Ver la Tienda de Demandas con clientes reales",
-        "⏳ Que no existan anuncios vendidos hace meses",
-        "🏠 Subir mis inmuebles con renovación cada 15 días",
-        "🔥 ¡Las dos tiendas trabajando juntas!",
+        "🏠 Llamar por inmuebles que ya se vendieron o arrendaron",
+        "📝 Enviar opciones a búsquedas donde el cliente ya compró",
+        "🔎 No tener una Tienda de Demandas organizada",
+        "🔥 ¡Me encanta la regla de vigencia máxima de 15 días!",
       ],
       selectableCount: 1,
     },
-    pollTargets: ["grupo1", "grupo2", "grupo3"],
+    pollTargets: ["canal", "grupo1", "grupo2", "grupo3"],
   },
   {
     episode: 3,
