@@ -601,6 +601,47 @@ export const JANIA_DM_TOOLS = [
           },
           required: ["consultaPropiedadHorizontal"]
         }
+      },
+      {
+        name: "consultar_procesos_judiciales_y_catastro",
+        description: "Consulta registros públicos oficiales de Colombia vía Croma: (1) procesos judiciales en Rama Judicial por radicado (23 dígitos), número de documento (cédula o NIT) o nombre/razón social; (2) procesos de insolvencia, reorganización o liquidación en Supersociedades por NIT o razón social; (3) historial catastral/registral de transacciones IGAC por folio de matrícula inmobiliaria (ej. 50N-20123456). REGLA INMUTABLE: jamás inventes números de documento, radicados ni matrículas, ni uses teléfonos/LIDs de WhatsApp como cédula.",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            tipoConsulta: {
+              type: "STRING",
+              description: "Tipo de consulta: 'rama_judicial', 'insolvencia_supersociedades' o 'igac_folio'"
+            },
+            numeroDocumento: {
+              type: "STRING",
+              description: "Cédula o NIT del sujeto/empresa (solo si fue provisto explícitamente por el usuario)"
+            },
+            tipoDocumento: {
+              type: "STRING",
+              description: "Tipo de documento: CC, CE, NIT, PA, TI"
+            },
+            nombreOEmpresa: {
+              type: "STRING",
+              description: "Nombre completo o razón social a consultar"
+            },
+            radicado: {
+              type: "STRING",
+              description: "Número de radicado judicial (generalmente 23 dígitos)"
+            },
+            matriculaInmobiliaria: {
+              type: "STRING",
+              description: "Folio de matrícula inmobiliaria (ej. 50N-20123456)"
+            },
+            entityType: {
+              type: "STRING",
+              description: "'natural' o 'juridical' para búsquedas por nombre en Rama Judicial"
+            },
+            activeOnly: {
+              type: "BOOLEAN",
+              description: "Si es true, filtra solo procesos con actuación en los últimos 30 días"
+            }
+          }
+        }
       }
     ]
   }
@@ -630,7 +671,8 @@ export type JaniaDmToolType =
   | "norma_urbana_pot"
   | "financiero_tributario"
   | "minuta_auditoria_contractual"
-  | "propiedad_horizontal";
+  | "propiedad_horizontal"
+  | "consulta_publica_judicial_catastro";
 
 export function extractAcmAttributesFromText(rawText: string): {
   zonaOBarrio?: string;
@@ -1345,6 +1387,120 @@ export async function executeJaniaDmTool(
         }
       };
     }
+    case "consultar_procesos_judiciales_y_catastro": {
+      const {
+        isCromaConfigured,
+        queryCromaIgacFolioHistory,
+        queryCromaRamaJudicial,
+        queryCromaSupersociedadesInsolvency,
+      } = await import("../../cromaPublicDataService");
+
+      const rawTipo = String(args.tipoConsulta || "").trim().toLowerCase();
+      const rawDoc = String(args.numeroDocumento || args.documento || args.nit || "").trim();
+      const cleanDocDigits = rawDoc.split("-")[0].replace(/\D/g, "");
+      const docType = String(args.tipoDocumento || (cleanDocDigits.length === 9 && /^[89]/.test(cleanDocDigits) ? "NIT" : "CC")).trim();
+      const nombreOEmpresa = String(args.nombreOEmpresa || args.nombre || args.empresa || args.razonSocial || "").trim();
+      const radicado = String(args.radicado || "").replace(/\D/g, "");
+      const matricula = String(args.matriculaInmobiliaria || args.matricula || args.folio || "").trim();
+      const entityType = args.entityType === "juridical" ? "juridical" : "natural";
+      const activeOnly = Boolean(args.activeOnly);
+
+      // Guardarraíl anti-LID / anti-teléfono
+      const isUserLidOrPhone = Boolean(cleanDocDigits.length >= 6 && userId && userId.includes(cleanDocDigits));
+      if (isUserLidOrPhone) {
+        return {
+          toolType: "consulta_publica_judicial_catastro",
+          resultJson: {
+            solicitud: "consultar_procesos_judiciales_y_catastro",
+            tipoConsulta: rawTipo || "rama_judicial",
+            exitoso: false,
+            reporteOficial:
+              "Para consultar procesos judiciales o registros oficiales necesito el número de documento (cédula o NIT), radicado o matrícula inmobiliaria exacto enviado por el usuario.",
+          },
+        };
+      }
+
+      if (!isCromaConfigured()) {
+        return {
+          toolType: "consulta_publica_judicial_catastro",
+          resultJson: {
+            solicitud: "consultar_procesos_judiciales_y_catastro",
+            tipoConsulta: rawTipo || "rama_judicial",
+            exitoso: false,
+            reporteOficial:
+              "Esta consulta avanzada de fuentes públicas no está disponible temporalmente en este instante. Si requieres revisión jurídica inmediata, comunícate con Eduardo y Jani al +57 316 656 9719.",
+          },
+        };
+      }
+
+      let resolvedTipo: "rama_judicial" | "insolvencia_supersociedades" | "igac_folio";
+      if (rawTipo === "igac_folio" || (!rawTipo && matricula)) {
+        resolvedTipo = "igac_folio";
+      } else if (rawTipo === "insolvencia_supersociedades" || /insolv|supersoc|reorganiz|liquidaci/.test(rawTipo)) {
+        resolvedTipo = "insolvencia_supersociedades";
+      } else {
+        resolvedTipo = "rama_judicial";
+      }
+
+      if (resolvedTipo === "igac_folio") {
+        const igacRes = await queryCromaIgacFolioHistory(matricula);
+        return {
+          toolType: "consulta_publica_judicial_catastro",
+          resultJson: {
+            solicitud: "consultar_procesos_judiciales_y_catastro",
+            tipoConsulta: resolvedTipo,
+            exitoso: igacRes.success,
+            matriculaInmobiliaria: igacRes.registrationNumber,
+            total: igacRes.count,
+            reporteOficial:
+              igacRes.formattedReport ||
+              "No fue posible consultar el historial catastral IGAC en este intento. Intenta nuevamente en unos segundos.",
+          },
+        };
+      }
+
+      if (resolvedTipo === "insolvencia_supersociedades") {
+        const insRes = await queryCromaSupersociedadesInsolvency({
+          nit: cleanDocDigits || undefined,
+          query: nombreOEmpresa || (!cleanDocDigits ? rawUserText : undefined),
+        });
+        return {
+          toolType: "consulta_publica_judicial_catastro",
+          resultJson: {
+            solicitud: "consultar_procesos_judiciales_y_catastro",
+            tipoConsulta: resolvedTipo,
+            exitoso: insRes.success,
+            total: insRes.total,
+            hasActiveInsolvency: insRes.hasActiveInsolvency,
+            reporteOficial:
+              insRes.formattedReport ||
+              "No fue posible consultar Supersociedades en este intento. Intenta nuevamente en unos segundos.",
+          },
+        };
+      }
+
+      const ramaRes = await queryCromaRamaJudicial({
+        radicado: radicado || undefined,
+        documentNumber: cleanDocDigits || undefined,
+        documentType: docType,
+        name: nombreOEmpresa || undefined,
+        entityType,
+        activeOnly,
+      });
+      return {
+        toolType: "consulta_publica_judicial_catastro",
+        resultJson: {
+          solicitud: "consultar_procesos_judiciales_y_catastro",
+          tipoConsulta: resolvedTipo,
+          exitoso: ramaRes.success,
+          total: ramaRes.total,
+          found: ramaRes.found,
+          reporteOficial:
+            ramaRes.formattedReport ||
+            "No fue posible consultar la Rama Judicial en este intento. Intenta nuevamente en unos segundos.",
+        },
+      };
+    }
     case "enviar_encuesta_interactiva": {
       const pregunta = String(args.pregunta || "").trim();
       const opciones = Array.isArray(args.opciones) ? args.opciones.map(String) : ["Sí", "No"];
@@ -2043,6 +2199,11 @@ export function shouldDirectBypassToolResponse(
       rawReport.includes("ANÁLISIS POT") ||
       rawReport.includes("COINCIDENCIA") ||
       rawReport.includes("MATCH") ||
+      (toolType === "consulta_publica_judicial_catastro" && (
+        rawReport.includes("CONSULTA OFICIAL RAMA JUDICIAL") ||
+        rawReport.includes("INSOLVENCIA EMPRESARIAL") ||
+        rawReport.includes("HISTORIAL CATASTRAL IGAC")
+      )) ||
       isDirectDocumentLookup
     )
   );

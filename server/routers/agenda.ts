@@ -281,6 +281,32 @@ export async function queryPoliciaNacional(
     };
   }
 
+  // Capa 0: Croma Oficial (Policía Nacional sin bloqueos de IP ni consumo innecesario de 2Captcha)
+  try {
+    const { isCromaConfigured, queryCromaPolicia } = await import('../_core/cromaPublicDataService');
+    if (isCromaConfigured()) {
+      const cromaRes = await queryCromaPolicia(tipoDoc, sanitizedDoc);
+      if (cromaRes?.success) {
+        const officialName = cromaRes.officialName ? formatTitleCase(cromaRes.officialName) : undefined;
+        if (officialName) {
+          identityCache.set(cacheKey, { fullName: officialName, timestamp: Date.now() });
+        }
+        return {
+          success: true,
+          officialName,
+          source: cromaRes.source,
+          cedula: sanitizedDoc,
+          tipoDoc,
+          hasAntecedentes: Boolean(cromaRes.hasAntecedentes),
+          antecedentesDetalle: cromaRes.antecedentesDetalle,
+          message: cromaRes.message,
+        };
+      }
+    }
+  } catch (cromaErr: any) {
+    console.warn('[queryPoliciaNacional] Degradando desde Croma a 2Captcha:', cromaErr?.message || cromaErr);
+  }
+
   const apiKey = process.env.TWOCAPTCHA_API_KEY || '673ddb810e9f700065ccbe6034f26629';
   if (!apiKey) return { success: false, cedula: sanitizedDoc, tipoDoc };
 
@@ -858,8 +884,10 @@ export async function executeIdentityVerification(
         hasAntecedentes = true;
         antecedentesDetalle = policiaResult.antecedentesDetalle || 'Registra antecedentes pendientes ante la Policía Nacional';
       }
-    } else {
-      // 4b. Respaldo transparente en Procuraduría General de la Nación (SIRI, $0 COP, 0.2s)
+    }
+    // 4b. Si Policía Nacional no retornó nombre oficial (ej. certificado válido con full_name=null vía Croma),
+    // consultar Procuraduría General (SIRI) para autocompletar el nombre conservando el estado de antecedentes.
+    if (!officialFoundName) {
       try {
         const { queryProcuraduria } = await import('../_core/identityVerificationService');
         const pgnResult = await queryProcuraduria('cc', clean);

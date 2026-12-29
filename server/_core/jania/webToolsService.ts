@@ -41,6 +41,7 @@ export const JANIA_WEB_TOOL_NAMES = new Set<string>([
   "registrar_inmueble_o_requerimiento",
   "consultar_matches_o_codigo",
   "generar_imagen_creativa_whatsapp",
+  "consultar_procesos_judiciales_y_catastro",
 ]);
 
 const ASYNC_STATUS_TOOL_DECLARATION = {

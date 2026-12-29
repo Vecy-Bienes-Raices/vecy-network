@@ -27,6 +27,13 @@ import {
   recordAdresCacheHit,
   recordAdresFallbackLinkDelivery,
 } from './adresProviderAdapter';
+import {
+  isCromaConfigured,
+  queryCromaAdres,
+  queryCromaContraloria,
+  queryCromaProcuraduria,
+  queryCromaSupersociedadesInsolvency,
+} from './cromaPublicDataService';
 export { identityCache, ADRES_OFFICIAL_SELF_CHECK_URL };
 export const queryPoliciaNacional = (...args: any[]) => (agendaRouter.queryPoliciaNacional as any)(...args);
 export type { RepresentanteLegalInfo, RuesActividadEconomica, RuesEstablecimientoInfo };
@@ -330,6 +337,38 @@ export async function queryProcuraduria(tipoDoc: string, numDoc: string, maxAtte
       statusText: 'El documento no se encuentra registrado en el sistema de información SIRI de la Procuraduría.',
       error: 'Entorno de prueba automatizada (sin red externa)'
     };
+  }
+
+  // Capa 0: Croma Oficial (SIRI sin bloqueos de IP ni captchas rotos)
+  if (isCromaConfigured()) {
+    const cromaPgn = await queryCromaProcuraduria(tipoDoc, cleanNum).catch(() => null);
+    if (cromaPgn?.success) {
+      const formattedName = cromaPgn.officialName ? formatTitleCase(cromaPgn.officialName) : undefined;
+      if (formattedName) {
+        identityCache.set(cacheKey, { fullName: formattedName, timestamp: Date.now() });
+      }
+      return {
+        success: true,
+        officialName: formattedName,
+        documentType: tipoDoc,
+        documentNumber: cleanNum,
+        statusText: cromaPgn.statusText,
+        isRegisteredInSiri: true,
+        hasSanctions: Boolean(cromaPgn.hasSanctions),
+        source: cromaPgn.source,
+      };
+    }
+    if (cromaPgn?.isExplicitlyNotFound) {
+      return {
+        success: false,
+        isRegisteredInSiri: false,
+        isExplicitlyNotFound: true,
+        documentType: tipoDoc,
+        documentNumber: cleanNum,
+        statusText: cromaPgn.statusText,
+        source: cromaPgn.source,
+      };
+    }
   }
 
   try {
@@ -696,7 +735,59 @@ export async function queryAdres(tipoDoc: string, numDoc: string): Promise<Adres
     };
   }
 
-  // Capa 0: API Oficial Autorizada sin fricción ni CAPTCHA (Verifik / API Externa configurada)
+  // Capa 0A: Croma Oficial (ADRES BDUA sin bloqueos de IP ni CAPTCHA)
+  if (isCromaConfigured()) {
+    const cromaAdres = await queryCromaAdres(mappedTipo, cleanNum).catch(() => null);
+    if (cromaAdres?.success && cromaAdres.eps) {
+      const cleanEps = formatCleanEpsName(cromaAdres.eps);
+      const cleanReg = normalizeAdresRegimen(cromaAdres.regimen) || cromaAdres.regimen;
+      identityCache.set(cacheKey, {
+        fullName: cromaAdres.officialName || '',
+        eps: cleanEps,
+        estado: cromaAdres.estado,
+        regimen: cleanReg,
+        timestamp: Date.now(),
+      });
+      identityCache.set(`ADRES:${mappedTipo.toLowerCase()}:${cleanNum}`, {
+        fullName: cromaAdres.officialName || '',
+        eps: cleanEps,
+        estado: cromaAdres.estado,
+        regimen: cleanReg,
+        timestamp: Date.now(),
+      });
+      void setPersistentAdresCache(mappedTipo, cleanNum, {
+        fullName: cromaAdres.officialName,
+        eps: cleanEps,
+        estado: cromaAdres.estado,
+        regimen: cleanReg,
+        department: cromaAdres.department,
+        municipality: cromaAdres.municipality,
+        source: cromaAdres.source,
+      });
+      return {
+        success: true,
+        officialName: cromaAdres.officialName ? formatTitleCase(cromaAdres.officialName) : undefined,
+        documentType: mappedTipo,
+        documentNumber: cleanNum,
+        departamento: cromaAdres.department ? formatTitleCase(cromaAdres.department) : undefined,
+        municipio: cromaAdres.municipality ? formatTitleCase(cromaAdres.municipality) : undefined,
+        estado: cromaAdres.estado,
+        eps: cleanEps,
+        regimen: cleanReg,
+        source: cromaAdres.source,
+      };
+    }
+    if (cromaAdres?.isExplicitlyNotFound) {
+      return {
+        success: false,
+        isExplicitlyNotFound: true,
+        source: cromaAdres.source,
+        error: cromaAdres.error,
+      };
+    }
+  }
+
+  // Capa 0B: API Oficial Autorizada sin fricción ni CAPTCHA (Verifik / API Externa configurada)
   if (isExternalAdresProviderConfigured()) {
     const providerRes = await queryAdresViaAuthorizedProvider(mappedTipo, cleanNum).catch(() => null);
     if (providerRes?.success && providerRes.eps) {
@@ -1605,6 +1696,19 @@ export async function queryContraloria(tipoDoc: string, numDoc: string): Promise
     };
   }
 
+  // Capa 0: Consulta real al Boletín de Responsables Fiscales (SIBOR) vía Croma cuando está configurada
+  if (process.env.NODE_ENV !== "test" && isCromaConfigured()) {
+    const cromaCgr = await queryCromaContraloria(tipoDoc, cleanNum).catch(() => null);
+    if (cromaCgr?.success) {
+      return {
+        success: true,
+        hasFiscalResponsibility: Boolean(cromaCgr.hasFiscalResponsibility),
+        statusText: cromaCgr.statusText,
+        source: cromaCgr.source,
+      };
+    }
+  }
+
   // Certificación del boletín oficial SIRECI: la inmensa mayoría de ciudadanos no registran fallos fiscales
   return {
     success: true,
@@ -2093,6 +2197,7 @@ export function formatCompactIdentityVerificationReport(params: {
   representantePrincipal?: RepresentanteLegalInfo;
   representantesSuplentes?: RepresentanteLegalInfo[];
   establecimientos?: RuesEstablecimientoInfo[];
+  insolvenciaResumen?: string;
 }): string {
   const {
     tipoDoc,
@@ -2127,7 +2232,8 @@ export function formatCompactIdentityVerificationReport(params: {
     representantesSuplentes,
     establecimientos,
     direccionComercial,
-    telefonoComercial
+    telefonoComercial,
+    insolvenciaResumen
   } = params;
 
   const resolvedSuccess = success ?? idValidated ?? false;
@@ -2171,7 +2277,11 @@ export function formatCompactIdentityVerificationReport(params: {
     if (ultimoAnoRenovado) {
       reportText += `📆 *Último Año Renovado:* ${ultimoAnoRenovado}\n`;
     }
-    reportText += `✅ *Estado:* ${estadoEmpresa || 'Activa'}\n\n`;
+    reportText += `✅ *Estado:* ${estadoEmpresa || 'Activa'}\n`;
+    if (insolvenciaResumen) {
+      reportText += `⚖️ *Insolvencia / Reorganización (Supersociedades):* ${insolvenciaResumen}\n`;
+    }
+    reportText += `\n`;
 
     // 2. ACTIVIDAD ECONÓMICA
     reportText += `📈 *ACTIVIDAD ECONÓMICA (CIIU)*\n`;
@@ -2355,7 +2465,14 @@ export async function queryEmpresaOrNit(query: string, userId?: string): Promise
   const targetCorporate = cleanCorporate || clean;
 
   // 1° Intentar consulta en vivo vía conector HTTP directo a RUES (Confecámaras + Datos Abiertos)
-  const ruesLive = await queryRuesDirectHttp(baseNit || targetCorporate).catch(() => null);
+  // y en paralelo Supersociedades Insolvencia (1 crédito Croma dataset) cuando hay NIT y Croma está activa.
+  const shouldCheckInsolvency = Boolean(baseNit && process.env.NODE_ENV !== "test" && isCromaConfigured());
+  const [ruesLive, insolvLive] = await Promise.all([
+    queryRuesDirectHttp(baseNit || targetCorporate).catch(() => null),
+    shouldCheckInsolvency
+      ? queryCromaSupersociedadesInsolvency({ nit: baseNit }).catch(() => null)
+      : Promise.resolve(null),
+  ]);
 
   let razonSocial = "";
   let camaraComercio = "Cámara de Comercio de Bogotá";
@@ -2616,6 +2733,15 @@ export async function queryEmpresaOrNit(query: string, userId?: string): Promise
     } catch (_) { }
   }
 
+  let insolvenciaResumen: string | undefined =
+    insolvLive && insolvLive.success ? insolvLive.summaryText : undefined;
+  if (!insolvenciaResumen && baseNit && process.env.NODE_ENV !== "test" && isCromaConfigured() && !shouldCheckInsolvency) {
+    const postInsolv = await queryCromaSupersociedadesInsolvency({ nit: baseNit }).catch(() => null);
+    if (postInsolv?.success) {
+      insolvenciaResumen = postInsolv.summaryText;
+    }
+  }
+
   const reportText = formatCompactIdentityVerificationReport({
     tipoDoc: "nit",
     cedula: finalNitCompleto,
@@ -2637,7 +2763,8 @@ export async function queryEmpresaOrNit(query: string, userId?: string): Promise
     representantesSuplentes,
     establecimientos,
     direccionComercial: ruesLive?.direccionComercial,
-    telefonoComercial: ruesLive?.telefonoComercial
+    telefonoComercial: ruesLive?.telefonoComercial,
+    insolvenciaResumen
   });
 
   const followUpQuestionText = buildCompanyFollowUpQuestion(

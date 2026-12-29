@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 29 de diciembre de 2026 — Croma API Capa 0 Colombia + Rama Judicial, Supersociedades e IGAC (`v35.22.0`)
+
+- `cromaPublicDataService.ts`, `identityVerificationService.ts`, `agenda.ts`, `ruesService.ts`, `dmHandler.ts`, `webToolsService.ts`, `promptRagService.ts`, `.env.example`, `cromaPublicDataServiceV35_22.test.ts`: conector oficial `api.croma.run` con caché persistente PostgreSQL (`pendingSessions`, prefijo `croma_cache:*`), tope diario `CROMA_DAILY_CALL_CAP`, degradación automática a Contabo ante `402`/`429`/`5xx`/timeout, integración en ADRES/PGN/CGR SIBOR/PONAL/RUES (MOTOR 1.5), alerta de insolvencia Supersociedades en empresas, y herramienta `consultar_procesos_judiciales_y_catastro` en WhatsApp DM + Chat Web.
+
 ### 29 de diciembre de 2026 — Citado/réplica en alertas G1 e identidad paralela sin desorden `TRM-...` (`v35.21.0`)
 
 - `group1MatchAuditService.ts`, `propertiesHandler.ts`, `group1CommunityService.ts`, `whatsapp-match.ts`, `asyncTaskQueueService.ts`, `dmHandler.ts`, `agenda.ts`, `identityVerificationService.ts`: `buildMemberListingSummaryLine()`, citado verificado vía `waMessageId`/`whatsapp_inbox_messages` (`inbound`), CTA discreta `/planes`, cortocircuito `enProcesoAsincrono` + `isAsyncJobAlreadySettled`, paralelización `Promise.allSettled` de ADRES/PGN/CGR/PONAL, reintento 2Captcha (`50 s` × 2) y honestidad ante intermitencia estatal.

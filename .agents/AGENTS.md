@@ -19,6 +19,10 @@
 
 ---
 
+### 29 de diciembre de 2026 — Integración oficial Croma API (Capa 0 Colombia) + Rama Judicial, Supersociedades e IGAC (`v35.22.0`)
+
+- Integra `server/_core/cromaPublicDataService.ts` como Capa 0 en `identityVerificationService.ts` (ADRES, Procuraduría, Contraloría SIBOR real e Insolvencia Supersociedades en `queryEmpresaOrNit`), `agenda.ts` (Policía Nacional + corrección de autocompletado de nombre cuando `full_name` es `null`) y `ruesService.ts` (MOTOR 1.5 con representantes legales); agrega caché persistente en PostgreSQL (`pendingSessions`), tope diario (`CROMA_DAILY_CALL_CAP`), degradación limpia al motor gratuito en Contabo, herramienta `consultar_procesos_judiciales_y_catastro` en DM + Web (`dmHandler.ts`, `webToolsService.ts`, `promptRagService.ts`), `.env.example` y suite `cromaPublicDataServiceV35_22.test.ts`.
+
 ### 29 de diciembre de 2026 — Alertas MATCH Grupo 1 citando ficha propia e identidad paralela sin desorden `TRM-...` (`v35.21.0`)
 
 - Replica la ficha propia (`buildMemberListingSummaryLine`) y cita el mensaje original verificado del miembro en Grupo 1 (`waMessageId`/`messageSnippet` + respaldo `whatsapp_inbox_messages` `inbound` + CTA a `/planes`). Blindaje de identidad: cortocircuito `enProcesoAsincrono` en `dmHandler.ts`, `isAsyncJobAlreadySettled` + espera `1,5 s` en `asyncTaskQueueService.ts`, consultas en paralelo (`Promise.allSettled`), reintento 2Captcha (`50 s` × 2) y mensaje honesto de intermitencia estatal.

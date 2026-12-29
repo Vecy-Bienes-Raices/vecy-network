@@ -1101,6 +1101,26 @@ export async function queryRuesDirectHttp(query: string): Promise<RuesCompanyDet
         return result;
       }
 
+    // MOTOR 1.5: Respaldo oficial RUES vía Croma (incluye representantes legales cuando Elastic está bloqueado)
+    try {
+      const { isCromaConfigured, queryCromaRues } = await import("./cromaPublicDataService");
+      if (isCromaConfigured()) {
+        const cromaRues = await queryCromaRues({
+          nit: baseNit || undefined,
+          name: baseNit ? undefined : targetRazonName,
+        });
+        if (cromaRues && cromaRues.found) {
+          ruesCache.set(cacheKey, { data: cromaRues, timestamp: Date.now() });
+          if (cromaRues.nit) {
+            ruesCache.set(`NIT:${cromaRues.nit}`, { data: cromaRues, timestamp: Date.now() });
+          }
+          return cromaRues;
+        }
+      }
+    } catch (_) {
+      // Degradar silenciosamente al respaldo Socrata gratuito
+    }
+
     // MOTOR 2: Respaldo directo Socrata Datos Abiertos de Colombia (57 Cámaras de Comercio — 0 Geo-Block desde VPS)
     const socrataResult = await queryDatosGovSocrataRues(
       baseNit,

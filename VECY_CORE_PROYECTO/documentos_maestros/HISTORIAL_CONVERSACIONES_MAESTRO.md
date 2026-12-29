@@ -7,6 +7,12 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 29 de diciembre de 2026 — Integración oficial Croma API (`Vecy Datos`) como Capa 0 + Rama Judicial, Supersociedades e IGAC (`v35.22.0`)
+
+- **Solicitud de Eduardo:** evaluar el video promocional de Croma (`mcp-croma.mp4`), configurar la guía en `.env` para su clave `"Vecy Datos"` y encargarnos de probar los endpoints reales de Colombia, integrarlo en JanIA con caché y respaldo gratuito, sincronizar al VPS Contabo y desplegar.
+- **Pruebas reales contra `api.croma.run` (`CC 1019010406` / `NIT 900788832`):** ADRES (`200`, *Laura Juliana Orozco Hernandez*, Compensar Contributivo), Contraloría SIBOR (`200`, código de verificación real), Policía Nacional (`200`, `464 ms`, `has_records: false`, `full_name: null`), Procuraduría SIRI (`200`, `469 ms`, `has_records: false`), RUES (`200`, `related_parties` principal/suplente), Supersociedades Insolvencia (`200`, dataset `1` crédito), Rama Judicial (`200`) e IGAC Folio (`200`, dataset `1` crédito).
+- **Cambios ejecutados:** `server/_core/cromaPublicDataService.ts`, `server/_core/identityVerificationService.ts`, `server/routers/agenda.ts`, `server/_core/ruesService.ts`, `server/_core/jania/handlers/dmHandler.ts`, `server/_core/jania/webToolsService.ts`, `server/_core/jania/promptRagService.ts`, `.env.example`, `server/__tests__/cromaPublicDataServiceV35_22.test.ts`, `package.json` (`35.22.0`), `shared/const.ts` (`v35.22`) y las 4 bitácoras.
+
 ### 29 de diciembre de 2026 — Alertas MATCH Grupo 1 citando y replicando ficha propia + blindaje de verificación de identidad (`v35.21.0`)
 
 - **Solicitud de Eduardo:** que las alertas de MATCH del Grupo 1 respondan citando y replicando la Oferta/Demanda exacta del miembro (para no confundirse cuando publican varias), potenciarlas para atraer usuarios a la Barra Mágica y los planes, y corregir los fallos de JanIA vistos en la captura de ayer (`CC 1019010406`: `TRM-Y39L3U`/`TRM-5AT3RJ` llegando después del reporte y mensaje falso de *"Documento no localizado"*).

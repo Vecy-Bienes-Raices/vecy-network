@@ -180,9 +180,9 @@ const DOCTRINE_MODULES: DoctrineModuleDef[] = [
   },
   {
     id: "verificacion_identidad_rues",
-    keywords: /\b(c[eé]dula|cc|ce|pasaporte|ppt|identidad|antecedentes|polic[ií]a|procuradur[ií]a|contralor[ií]a|adres|eps|seguridad|visita|empresa|nit|rues|sociedad|raz[oó]n\s+social|c[aá]mara\s+de\s+comercio)\b/i,
+    keywords: /\b(c[eé]dula|cc|ce|pasaporte|ppt|identidad|antecedentes|polic[ií]a|procuradur[ií]a|contralor[ií]a|adres|eps|seguridad|visita|empresa|nit|rues|sociedad|raz[oó]n\s+social|c[aá]mara\s+de\s+comercio|rama\s+judicial|proceso\s+judicial|demanda\s+judicial|radicado|insolvencia|supersociedades|liquidaci[oó]n|igac|folio|matr[ií]cula\s+inmobiliaria)\b/i,
     content:
-      "VALIDACIÓN DE IDENTIDAD Y EMPRESAS RUES: Para personas naturales, invoca 'consultar_identidad_y_antecedentes' SOLO cuando el usuario haya escrito explícitamente el número de documento (jamás tomes teléfonos o LIDs como cédula; si falta el número pide únicamente el documento). Para empresas o NIT, invoca de inmediato 'consultar_empresa_o_nit' por razón social o NIT. Habla en español sencillo ('validación preventiva', 'salud ADRES', 'antecedentes') sin filtrar errores de red.",
+      "VALIDACIÓN DE IDENTIDAD, EMPRESAS RUES, RAMA JUDICIAL E IGAC: Para personas naturales, invoca 'consultar_identidad_y_antecedentes' SOLO cuando el usuario haya escrito explícitamente el número de documento (jamás tomes teléfonos o LIDs como cédula; si falta el número pide únicamente el documento). Para empresas o NIT, invoca de inmediato 'consultar_empresa_o_nit' por razón social o NIT. Para procesos en Rama Judicial (radicado/documento/nombre), insolvencia/reorganización en Supersociedades o historial catastral IGAC por matrícula inmobiliaria, invoca 'consultar_procesos_judiciales_y_catastro'. Habla en español sencillo ('validación preventiva', 'salud ADRES', 'antecedentes') sin filtrar errores de red.",
   },
   {
     id: "predial_idu",
