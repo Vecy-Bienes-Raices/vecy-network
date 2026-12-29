@@ -1078,7 +1078,10 @@ export function extractFallbackDataFromText(text: string): any {
 
   let propertyType = "apartment";
   const parkingType = detectParkingListingType(text);
-  const explicitlyApartment = /\btipo\s+de\s+inmueble\s*:\s*apartamento\b/i.test(clean);
+  const explicitlyApartment =
+    /\btipo\s+de\s+inmueble\s*:\s*apartamento\b/i.test(clean) ||
+    (/\b(?:vendo|arriendo|se\s+vende|se\s+arrienda|venta|alquiler|busco|requiero)\s+(?:un\s+)?(?:hermoso\s+|espectacular\s+|amplio\s+|lindo\s+)?(?:apartamento|apto)\b|\b(?:apartamento|apto)\s+en\s+(?:venta|arriendo|alquiler)\b/i.test(clean) &&
+      !/\b(?:edificio\s+completo|vendo\s+edificio|se\s+vende\s+edificio|edificio\s+en\s+(?:venta|arriendo)|bodega\s+industrial|vendo\s+bodega|se\s+vende\s+bodega|arriendo\s+bodega|bodega\s+en\s+(?:venta|arriendo)|bodega\s+comercial|apartaestudio|apartasuite|loft)\b/i.test(clean));
   const hasExplicitVillaType =
     /\bvilla\b(?!\s*(?:de\s+leyva|del\s+rosario|del\s+prado|del\s+r[ií]o|del\s+sol|magdala|carolina|santos|campestre|ol[ií]mpica|luz|alsacia|gorgona|mar[ií]a|pinz[oó]n|nueva|garz[oó]n))/i.test(clean);
   const hasExplicitLocalType =
@@ -1444,6 +1447,19 @@ export function extractFallbackDataFromText(text: string): any {
           bedroomsMax = bedroomsMin;
           bedrooms = bedroomsMin;
         }
+      }
+    }
+  }
+
+  // Fallback v35.16: emojis de cama repetidos pegados a "habitaciones" (ej: "5🛌🛌🛌habitaciones" -> 3)
+  if (bedrooms === 0) {
+    const emojiBedsMatch = text.match(/((?:🛌|🛏️?)\s*){1,8}\s*(?:habitaci[oó]n(?:es)?|alcobas?|habs?\b)/iu);
+    if (emojiBedsMatch) {
+      const emojiCount = (emojiBedsMatch[0].match(/🛌|🛏/gu) || []).length;
+      if (emojiCount >= 1 && emojiCount <= 8) {
+        bedrooms = emojiCount;
+        bedroomsMin = emojiCount;
+        bedroomsMax = emojiCount;
       }
     }
   }

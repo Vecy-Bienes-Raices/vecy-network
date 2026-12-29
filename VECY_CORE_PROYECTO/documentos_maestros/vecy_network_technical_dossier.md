@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 29 de diciembre de 2026 — Guardas multi-barrio, fin de rebote `in_progress` Grupo 1, extracción limpia y barrido `8:00 a. m.` (`v35.16.0`)
+
+- Corrige `1.44`/`1.46`, `resolveCityField` (`Cantagallo` Bogotá) y `deduceFullType` (`warehouse`/`loft` → `apartment`) en `matching.ts`; amplía `explicitlyApartment` y fallback de emojis de cama en `parsers.ts`; agrega `returnExistingOnDebounce: true` en `propertiesHandler.ts`; implementa silencio nocturno (`22:30–05:00` Bogotá) y barrido diario `0 8 * * *` (`dispatchPendingGroup1MatchAlerts`) en `group1CommunityService.ts`, `whatsapp-match.ts` y `cronService.ts`.
+
 ### 28 de diciembre de 2026 — Campaña Lanzamiento VECY 2027 (`9am`/`6pm` + Especial 31 Dic), pausa de rutinarios y panel Admin (`v35.15.0`)
 
 - Añade `launch2027CampaignService.ts` (8 episodios con validación de multimedia real e idempotencia en `pendingSessions`), crons diarios `0 9 * * *` / `0 18 * * *` + pausa automática de rutinarios en `cronService.ts`, endpoints en `bolsaPilot.ts` y panel interactivo con `<dialog>` nativo, vista previa multimedia, copys copiables y ganchos en `AdminBolsaPilot.tsx`.

@@ -78,6 +78,7 @@ import {
   handleGroup1DirectMention,
   hydrateGroup1WelcomeQueueFromDb,
   registerGroup1MatchAlertSender,
+  isQuietNightHourForGroup1Alerts,
 } from './jania/group1CommunityService';
 
 
@@ -2475,6 +2476,10 @@ export class JaniaMatchBot {
         registerGroup1MatchAlertSender(async (groupId, buildPayload) => {
           const targetG1 = groupId;
           if (resolveOfficialVecyGroupKey(targetG1) !== "grupo1") return null;
+          if (process.env.NODE_ENV !== "test" && isQuietNightHourForGroup1Alerts()) {
+            console.log("[Grupo 1] 🌙 Alerta MATCH retenida por silencio nocturno; saldrá automáticamente a las 8:00 a. m.");
+            return null;
+          }
           let participants: any[] | undefined;
           try {
             const meta = await this.getCachedGroupMetadata(targetG1);

@@ -2356,6 +2356,17 @@ export function initCronScheduler() {
     }
   }, { timezone: 'America/Bogota' });
 
+  // 🎯 TODOS LOS DÍAS 08:00 AM — Barrido automático de alertas MATCH pendientes del Grupo 1 Oficial
+  cron.schedule('0 8 * * *', async () => {
+    try {
+      const { dispatchPendingGroup1MatchAlerts } = await import('./jania/group1CommunityService');
+      const res = await dispatchPendingGroup1MatchAlerts();
+      console.log('[CRON-GROUP1-MATCH-SWEEP] Barrido 8:00 AM:', res);
+    } catch (err: any) {
+      console.warn('[CRON-GROUP1-MATCH-SWEEP] ⚠️ Error en barrido 8:00 AM:', err?.message || err);
+    }
+  }, { timezone: 'America/Bogota' });
+
   // 🚀 TODOS LOS DÍAS 09:00 AM — Campaña Lanzamiento VECY 2027 (Episodios matutinos)
   cron.schedule('0 9 * * *', async () => {
     try {
@@ -2439,6 +2450,12 @@ export function initCronScheduler() {
       // Ventana de seguridad de la píldora matutina diaria: entre 08:46 y 08:59 AM
       if (hour === 8 && min >= 46 && min <= 59) {
         await publishTodayTipNow(false);
+      }
+
+      // Ventana de seguridad del barrido matutino de alertas MATCH del Grupo 1: 08:01 a 08:20 AM
+      if (hour === 8 && min >= 1 && min <= 20) {
+        const { dispatchPendingGroup1MatchAlerts } = await import('./jania/group1CommunityService');
+        await dispatchPendingGroup1MatchAlerts();
       }
 
       // Ventana de seguridad de la Campaña Lanzamiento 2027: 09:01 a 09:20 AM

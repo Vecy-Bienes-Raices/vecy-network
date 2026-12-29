@@ -259,6 +259,7 @@ export async function dispatchPostSaveMatchAndAlert(params: {
     const options: FindMatchesOptions = {
       ...observation,
       skipCounterpartGroup1Alert: true,
+      returnExistingOnDebounce: true,
       onEvaluationSkipped: reason => {
         evaluationStatus = reason;
         observation?.onEvaluationSkipped?.(reason);

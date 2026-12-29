@@ -7,6 +7,12 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 29 de diciembre de 2026 — Guardas multi-barrio, fin de rebote `in_progress` Grupo 1, saneamiento y barrido diario `8:00 a. m.` (`v35.16.0`)
+
+- **Solicitud de Eduardo:** auditar por qué no salían alertas MATCH en el Grupo 1, afinar los motores para resultados reales, **no enviar nada de madrugada**, y dejar listo el disparo automático de las alertas del Grupo 1 para las **8:00 a. m.** etiquetando a sus autores.
+- **Hallazgos raíz en Contabo:** (1) la guarda `1.44` bloqueó con `0 %` el cruce real **`#5103` (Patty Bejarano, G1) ↔ `#8188` (ELYS REAL ESTATE, externo)** (`94,99 %`) porque la demanda listaba a la vez *Santa Bárbara* y *Virrey*; (2) el debounce de 20 s (`in_progress`) silenciaba republicaciones inmediatas al Grupo 1 (`#5103`, `#5102`, `#8415`); (3) 4 fichas vigentes de G1 quedaron mal clasificadas (`#8569` `warehouse`, `#8415` `building`, `#8223` `loft`/`0 hab`, `#4910` `Cantagallo`).
+- **Cambios ejecutados:** `server/_core/matching.ts`, `server/_core/jania/parsers.ts`, `server/_core/jania/handlers/propertiesHandler.ts`, `server/_core/jania/group1CommunityService.ts`, `server/_core/whatsapp-match.ts`, `server/_core/cronService.ts`, `server/__tests__/group1MultiBarrioMatchAndMorningSweepV35_16.test.ts` + saneamiento quirúrgico de esas 4 fichas en PostgreSQL Contabo y recálculo silencioso.
+
 ### 28 de diciembre de 2026 — Campaña Lanzamiento VECY 2027 (`9:00 a. m.` / `6:00 p. m.` + Especial 31 Dic), pausa de avisos rutinarios y panel en «Portero IA y Bolsa» (`v35.15.0`)
 
 - **Solicitud de Eduardo:** frenar las publicaciones rutinarias de mañana/tarde (Tips `8:45 a. m.`, encuestas, noticias y servicios `6:30 p. m.`), reemplazarlas por la nueva campaña de lanzamiento a las **`9:00 a. m.` y `6:00 p. m.`**, incluir un **Especial Fin de Año el 31 de diciembre**, y dejar todos los episodios visibles en **Admin → Portero IA y Bolsa** con imágenes/videos, textos completos, botón copiar y ganchos/encuestas (seguro anti-envío vacío mientras sube las demás piezas mañana).

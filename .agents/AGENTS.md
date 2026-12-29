@@ -19,6 +19,10 @@
 
 ---
 
+### 29 de diciembre de 2026 — Guardas multi-barrio, fin de rebote `in_progress` Grupo 1, extracción limpia y barrido `8:00 a. m.` (`v35.16.0`)
+
+- Corrige las guardas `1.44` (*Santa Bárbara* vs *Virrey*) y `1.46` (*Chicó Navarra* vs *Chicó*) en `matching.ts` para demandas multi-barrio (rescatando `#5103 ↔ #8188` al `94,99 %`), evita falsos `warehouse`/`building`/`loft`, rescata emojis de cama (`5🛌🛌🛌habitaciones → 3`) y `Cantagallo` en Bogotá (`parsers.ts`, `matching.ts`), elimina el rebote `in_progress` de 20 s (`returnExistingOnDebounce: true`), retiene alertas de madrugada (`22:30–05:00` Bogotá) y agrega el barrido automático diario `0 8 * * *` (`dispatchPendingGroup1MatchAlerts`) en `group1CommunityService.ts`, `whatsapp-match.ts` y `cronService.ts`.
+
 ### 28 de diciembre de 2026 — Campaña Lanzamiento VECY 2027 (`9am`/`6pm` + Especial 31 Dic) y panel en «Portero IA y Bolsa» (`v35.15.0`)
 
 - Implementa `launch2027CampaignService.ts` (8 episodios, `2026-12-29` → `2027-01-01`, incl. Especial Fin de Año 31 dic 6:00 p. m.), crons diarios `0 9 * * *` / `0 18 * * *` + failsafe en `cronService.ts`, pausa automática de Tips/Encuestas/Servicios rutinarios desde el `2026-12-29`, 3 endpoints `adminProcedure` en `bolsaPilot.ts` y sección completa con `<dialog>` nativo, vista previa multimedia, copys copiables y ganchos en `AdminBolsaPilot.tsx`. Ep. 1 (Barra Mágica) listo para salir mañana `29 dic 9:00 a. m.` con imagen y video corregidos.

@@ -1,5 +1,5 @@
 import { getDb } from "../db";
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { propertyMatches, properties, requirements, matchFeedback } from "../../drizzle/schema";
 import {
   normalizarTextoGeografico,
@@ -784,36 +784,47 @@ export function matchesGeography(
     return { matches: false, score: 0 };
   }
 
-  // 1.44 Guard Doctrinal v22.5: Incompatibilidad entre Santa Bárbara (Usaquén) y Virrey / Rincón del Chicó (Chapinero)
-  const isSantaBarbaraProp = propFullNorm.includes("santa barbara");
-  const isVirreyReq = reqFullNorm.includes("virrey") || reqFullNorm.includes("rincon del chico");
-  const isSantaBarbaraReq = reqFullNorm.includes("santa barbara");
-  const isVirreyProp = propFullNorm.includes("virrey") || propFullNorm.includes("rincon del chico");
-  if ((isSantaBarbaraProp && isVirreyReq) || (isSantaBarbaraReq && isVirreyProp)) {
+  // 1.44 Guard Doctrinal v22.5 (ajustada v35.16 para demandas multi-barrio):
+  // Bloquea Santa Bárbara (Usaquén) vs Virrey / Rincón del Chicó (Chapinero) únicamente
+  // cuando la demanda pide EXCLUSIVAMENTE uno de los dos sectores (sin mencionar ambos).
+  const reqMentionsSantaBarbara = reqFullNorm.includes("santa barbara");
+  const reqMentionsVirrey = reqFullNorm.includes("virrey") || reqFullNorm.includes("rincon del chico");
+  const reqWantsOnlyVirrey = reqMentionsVirrey && !reqMentionsSantaBarbara;
+  const reqWantsOnlySantaBarbara = reqMentionsSantaBarbara && !reqMentionsVirrey;
+  const propGeoForGuard144 = propZone || propFullNorm;
+  const isSantaBarbaraProp = propGeoForGuard144.includes("santa barbara");
+  const isVirreyProp = propGeoForGuard144.includes("virrey") || propGeoForGuard144.includes("rincon del chico");
+  if ((isSantaBarbaraProp && reqWantsOnlyVirrey) || (isVirreyProp && reqWantsOnlySantaBarbara)) {
     if (!hasAledanos(reqZoneRaw) && !hasAledanos(propZoneRaw)) {
       return { matches: false, score: 0 };
     }
   }
 
-  // 1.46 Guard Doctrinal v28.9 / v29.4: Familias Chicó y Delimitación Catastral IDECA de Rincón del Chicó
+  // 1.46 Guard Doctrinal v28.9 / v29.4 (ajustada v35.16 para demandas multi-barrio):
   // - Chicó Tradicional (El Chicó, Chicó Norte, Chicó Reservado) = CHAPINERO.
   // - Chicó Navarra / Navarra = USAQUÉN.
-  // - Rincón del Chicó: 
+  // - Rincón del Chicó:
   //     * Con Calle >= 100 o 'Usaquén' = USAQUÉN (Sector catastral oficial IDECA al norte de Calle 100).
   //     * Con Calle < 100 o 'Chapinero' = CHAPINERO (Sector tradicional al sur de Calle 100).
-  const isRinconChicoReq = reqFullNorm.includes("rincon del chico") || reqFullNorm.includes("rincón del chicó");
-  const isRinconChicoProp = propFullNorm.includes("rincon del chico") || propFullNorm.includes("rincón del chicó");
-  
+  // Cuando reqZone especifica un barrio puntual (bucle multi-barrio), se evalúa ese barrio
+  // para no bloquear demandas que aceptan tanto Chicó Navarra como Chicó Tradicional (ej. #5079).
   const reqStreetNum = parsePropertyAddressNumbers(reqFullText || reqZoneRaw || "").street;
   const propStreetNum = parsePropertyAddressNumbers(propFullText || propZoneRaw || "").street;
-  
+
+  const reqGeoForChico = reqZone || reqFullNorm;
+  const reqGeoWithoutChicoNavarra = reqGeoForChico.replace(/\bchico\s+navarra\b/g, " ").replace(/\bnavarra\b/g, " ");
+  const isRinconChicoReq = reqGeoForChico.includes("rincon del chico") || reqGeoForChico.includes("rincón del chicó");
   const isRinconUsaquenReq = isRinconChicoReq && (reqFullNorm.includes("usaquen") || (reqStreetNum !== undefined && reqStreetNum >= 100));
+  const reqMentionsNavarra = reqGeoForChico.includes("chico navarra") || reqGeoForChico.includes("navarra") || isRinconUsaquenReq;
+  const reqMentionsChicoTrad = (reqGeoWithoutChicoNavarra.includes("chico") || reqGeoWithoutChicoNavarra.includes("chicó"));
+  const isChicoNavarraReq = reqZone ? reqMentionsNavarra : (reqMentionsNavarra && !reqMentionsChicoTrad);
+  const isChicoTradicionalReq = reqZone ? (reqMentionsChicoTrad && !reqMentionsNavarra) : (reqMentionsChicoTrad && !reqMentionsNavarra);
+
+  const propGeoForChico = propZone || propFullNorm;
+  const isRinconChicoProp = propGeoForChico.includes("rincon del chico") || propGeoForChico.includes("rincón del chicó");
   const isRinconUsaquenProp = isRinconChicoProp && (propFullNorm.includes("usaquen") || (propStreetNum !== undefined && propStreetNum >= 100));
-  
-  const isChicoNavarraReq = reqFullNorm.includes("chico navarra") || reqFullNorm.includes("navarra") || isRinconUsaquenReq;
-  const isChicoNavarraProp = propFullNorm.includes("chico navarra") || propFullNorm.includes("navarra") || isRinconUsaquenProp;
-  const isChicoTradicionalReq = (reqFullNorm.includes("chico") || reqFullNorm.includes("chicó")) && !isChicoNavarraReq;
-  const isChicoTradicionalProp = (propFullNorm.includes("chico") || propFullNorm.includes("chicó")) && !isChicoNavarraProp;
+  const isChicoNavarraProp = propGeoForChico.includes("chico navarra") || propGeoForChico.includes("navarra") || isRinconUsaquenProp;
+  const isChicoTradicionalProp = (propGeoForChico.includes("chico") || propGeoForChico.includes("chicó")) && !isChicoNavarraProp;
 
   if ((isChicoNavarraReq && isChicoTradicionalProp) || (isChicoTradicionalReq && isChicoNavarraProp)) {
     return { matches: false, score: 0 };
@@ -1436,9 +1447,16 @@ export function extractTrueCityFromText(rawText: string | null | undefined, fall
     "medellin", "el poblado", "laureles", "envigado", "sabaneta", "belen", "conquistadores", "el tesoro", "las lomas", "patio bonito", "ciudad del rio"
   ];
 
-  // Si fallbackCity ya trae una ciudad nacional explícita diferente a Bogotá, respetarla salvo contradicción clara
+  // Guardia v35.16: evitar que homónimos menores (ej. "Cantagallo" junto a Colina Campestre/Cantalejo/Suba)
+  // sean devueltos como municipio externo de otro departamento (Cantagallo, Bolívar).
   if (fallbackCity && fallbackCity.trim() !== "") {
     const fbNorm = fallbackCity.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+    if (
+      fbNorm === "cantagallo" &&
+      /\b(?:colina\s+campestre|cantalejo|suba|mazuren|gratamira|nor\s*occidente|bogota)\b/.test(t)
+    ) {
+      return "Bogotá";
+    }
     if (fbNorm && !fbNorm.includes("bogota")) {
       return normalizeCanonicalCity(fallbackCity);
     }
@@ -2106,7 +2124,9 @@ export function explicarMatch(
       "patricio", "barbara", "belmira", "suiza", "navarra", "floresta",
       "colsubsidio", "santa barbara", "chico reservado", "chico norte", "rincon del chico",
       "puente aranda", "antonio narino", "rafael uribe", "ciudad bolivar", "tunjuelito",
-      "usme", "san cristobal", "los martires", "la candelaria", "santa fe", "modelia", "hayuelos"
+      "usme", "san cristobal", "los martires", "la candelaria", "santa fe", "modelia", "hayuelos",
+      "cantalejo", "mazuren", "gratamira", "ciudad salitre", "la felicidad",
+      "la calleja", "la carolina", "multicentro", "virrey", "santa ana", "santa paula", "san patricio"
     ];
 
     const isExplicitBogotaOrSector = (val: string) => {
@@ -2125,6 +2145,17 @@ export function explicarMatch(
       }
       return null;
     };
+
+    // Guardia v35.16: evitar que homónimos menores (ej. "Cantagallo" en Bogotá junto a Colina Campestre/Cantalejo)
+    // queden resueltos como un municipio externo de otro departamento (Cantagallo, Bolívar).
+    const normHint = rawTextHint ? normalizarTextoGeografico(rawTextHint) : "";
+    if (
+      n1 === "cantagallo" &&
+      normHint &&
+      /\b(?:colina\s+campestre|cantalejo|suba|mazuren|gratamira|nor\s*occidente|bogota)\b/.test(normHint)
+    ) {
+      return "bogota";
+    }
 
     // Prioridad 1: campo principal explícito (ciudadDeseada / addressCity)
     const c1 = matchNational(n1);
@@ -2425,7 +2456,16 @@ export function explicarMatch(
     if (parkingType) return parkingType;
     // ── Tipos exactos por BD ──
     if (t === "consultorio") return "consultorio";
-    if (t === "warehouse" || t === "bodega") return "warehouse";
+    if (t === "warehouse" || t === "bodega") {
+      // Desambiguación defensiva (v35.16): apartamentos guardados como "warehouse" por mencionar "bodega/depósito"
+      const cleanWhText = (text || "").toLowerCase().trim().replace(/[\s\-_,.]+/g, " ");
+      const isClearlyApt = /\b(?:vendo\s+apto|se\s+vende\s+apto|apartamento\s+en\s+(?:venta|arriendo)|apto\s+en\s+(?:venta|arriendo)|arriendo\s+apto|venta\s+apartamento|venta\s+apto)\b/i.test(cleanWhText);
+      const isActualWarehouse = /\b(?:bodega\s+industrial|vendo\s+bodega|se\s+vende\s+bodega|arriendo\s+bodega|bodega\s+en\s+(?:venta|arriendo)|bodega\s+comercial)\b/i.test(cleanWhText);
+      if (isClearlyApt && !isActualWarehouse) {
+        return "apartment";
+      }
+      return "warehouse";
+    }
     if (t === "office" || t === "oficina") return "office";
     if (t === "commercial" || t === "local") return "commercial";
     if (t === "farm" || t === "finca") return "farm";
@@ -2452,7 +2492,17 @@ export function explicarMatch(
     }
     if (t === "hotel" || t === "hostal" || t === "aparta_hotel" || t === "motel" || t === "aparta_suit") return "hotel";
     if (t === "cabin" || t === "cabaña") return "cabin";
-    if (t === "loft" || t === "apartaestudio" || t === "apartasuite" || t === "aparta_suite") return "loft";
+    if (t === "loft" || t === "apartaestudio" || t === "apartasuite" || t === "aparta_suite") {
+      // Desambiguación defensiva (v35.16): apartamentos familiares de 2+ habitaciones guardados como "loft"
+      const cleanLoftText = (text || "").toLowerCase().trim();
+      const mentionsRealLoft = /\b(?:loft|apartaestudio|apartasuite|aparta\s*suite)\b/i.test(cleanLoftText);
+      const mentionsApartment = /\b(?:apartamento|apto)\b/i.test(cleanLoftText);
+      const hasMultiBed = /(?:[2-9]\s*(?:hab|alcob)|🛌\s*🛌)/iu.test(cleanLoftText);
+      if (mentionsApartment && !mentionsRealLoft && hasMultiBed) {
+        return "apartment";
+      }
+      return "loft";
+    }
     if (t === "villa") return "villa";
     if (t === "house" || t === "casa" || t.includes("casa_")) return "house";
     if (t === "penthouse" || t === "pent_house" || t === "ph") return "apartment";
@@ -2803,10 +2853,10 @@ export function explicarMatch(
     const res = matchesGeography(
       rBarrio,
       rawPropBarrio,
-      requirement.addressLocality || "",
-      property.addressLocality || "",
-      requirement.ciudadDeseada || requirement.city || "",
-      property.addressCity || property.city || "",
+      reqLocality,
+      propLocality,
+      reqCity,
+      propCity,
       (requirement as any).rawText || requirement.name || "",
       (property as any).rawText || (property as any).description || property.name || ""
     );
@@ -3747,8 +3797,77 @@ function startListingMatch(active: Map<number, Promise<void>>, listingId: number
 
 export interface FindMatchesOptions {
   skipCounterpartGroup1Alert?: boolean;
+  returnExistingOnDebounce?: boolean;
   onEvaluationSkipped?: (reason: "in_progress" | "matching_error") => void;
   onEvaluationCompleted?: (matchIds: number[]) => void;
+}
+
+async function loadPersistedMatchesForProperty(
+  db: NonNullable<Awaited<ReturnType<typeof getDb>>>,
+  propertyId: number,
+) {
+  const rows = await db
+    .select({
+      matchId: propertyMatches.id,
+      matchScore: propertyMatches.matchScore,
+      matchExplanation: propertyMatches.matchExplanation,
+      req: requirements,
+    })
+    .from(propertyMatches)
+    .innerJoin(requirements, eq(requirements.id, propertyMatches.requirementId))
+    .where(
+      and(
+        eq(propertyMatches.propertyId, propertyId),
+        eq(requirements.status, "active"),
+        sql`${propertyMatches.matchScore} >= 85`,
+        sql`COALESCE(${requirements.fechaUltimaPublicacion}, ${requirements.updatedAt}, ${requirements.createdAt}) >= NOW() - INTERVAL '15 days'`,
+      ),
+    )
+    .orderBy(desc(propertyMatches.matchScore));
+
+  return rows.map((row) => ({
+    ...row.req,
+    score: Number(row.matchScore),
+    matchId: row.matchId,
+    idUsuarioWhatsapp: row.req.idUsuarioWhatsapp,
+    matchedPositives: Array.isArray((row.matchExplanation as any)?.positives)
+      ? (row.matchExplanation as any).positives
+      : [],
+  }));
+}
+
+async function loadPersistedMatchesForRequirement(
+  db: NonNullable<Awaited<ReturnType<typeof getDb>>>,
+  requirementId: number,
+) {
+  const rows = await db
+    .select({
+      matchId: propertyMatches.id,
+      matchScore: propertyMatches.matchScore,
+      matchExplanation: propertyMatches.matchExplanation,
+      prop: properties,
+    })
+    .from(propertyMatches)
+    .innerJoin(properties, eq(properties.id, propertyMatches.propertyId))
+    .where(
+      and(
+        eq(propertyMatches.requirementId, requirementId),
+        eq(properties.available, true),
+        sql`${propertyMatches.matchScore} >= 85`,
+        sql`COALESCE(${properties.fechaUltimaPublicacion}, ${properties.updatedAt}, ${properties.createdAt}) >= NOW() - INTERVAL '15 days'`,
+      ),
+    )
+    .orderBy(desc(propertyMatches.matchScore));
+
+  return rows.map((row) => ({
+    ...row.prop,
+    score: Number(row.matchScore),
+    matchId: row.matchId,
+    idUsuarioWhatsapp: row.prop.idUsuarioWhatsapp,
+    matchedPositives: Array.isArray((row.matchExplanation as any)?.positives)
+      ? (row.matchExplanation as any).positives
+      : [],
+  }));
 }
 
 /**
@@ -3797,7 +3916,9 @@ async function saveCalculatedMatch(
 
 export async function findMatchesForProperty(propertyId: number, options?: FindMatchesOptions) {
   const activeRun = activeMatchingProps.get(propertyId);
-  if (activeRun && !lastMatchingTimeProps.has(propertyId)) await activeRun;
+  if (activeRun && (!lastMatchingTimeProps.has(propertyId) || options?.returnExistingOnDebounce)) {
+    await activeRun.catch(() => {});
+  }
   if (activeMatchingProps.has(propertyId)) {
     options?.onEvaluationSkipped?.("in_progress");
     console.log(`[MATCHING-DEBOUNCE] Propiedad #${propertyId} ya está en ejecución activa. Omitiendo duplicado.`);
@@ -3805,6 +3926,14 @@ export async function findMatchesForProperty(propertyId: number, options?: FindM
   }
   const lastTimeP = lastMatchingTimeProps.get(propertyId) || 0;
   if (Date.now() - lastTimeP < 20_000) {
+    if (options?.returnExistingOnDebounce) {
+      const dbExisting = await getDb();
+      if (dbExisting) {
+        const persisted = await loadPersistedMatchesForProperty(dbExisting, propertyId);
+        options?.onEvaluationCompleted?.(persisted.map((m) => m.matchId));
+        return persisted;
+      }
+    }
     options?.onEvaluationSkipped?.("in_progress");
     console.log(`[MATCHING-DEBOUNCE] Propiedad #${propertyId} evaluada hace menos de 20s. Omitiendo recálculo concurrente.`);
     return [];
@@ -3958,7 +4087,9 @@ export async function findMatchesForProperty(propertyId: number, options?: FindM
  */
 export async function findMatchesForRequirement(requirementId: number, options?: FindMatchesOptions) {
   const activeRun = activeMatchingReqs.get(requirementId);
-  if (activeRun && !lastMatchingTimeReqs.has(requirementId)) await activeRun;
+  if (activeRun && (!lastMatchingTimeReqs.has(requirementId) || options?.returnExistingOnDebounce)) {
+    await activeRun.catch(() => {});
+  }
   if (activeMatchingReqs.has(requirementId)) {
     options?.onEvaluationSkipped?.("in_progress");
     console.log(`[MATCHING-DEBOUNCE] Requerimiento #${requirementId} ya está en ejecución activa. Omitiendo duplicado.`);
@@ -3966,6 +4097,14 @@ export async function findMatchesForRequirement(requirementId: number, options?:
   }
   const lastTimeR = lastMatchingTimeReqs.get(requirementId) || 0;
   if (Date.now() - lastTimeR < 20_000) {
+    if (options?.returnExistingOnDebounce) {
+      const dbExisting = await getDb();
+      if (dbExisting) {
+        const persisted = await loadPersistedMatchesForRequirement(dbExisting, requirementId);
+        options?.onEvaluationCompleted?.(persisted.map((m) => m.matchId));
+        return persisted;
+      }
+    }
     options?.onEvaluationSkipped?.("in_progress");
     console.log(`[MATCHING-DEBOUNCE] Requerimiento #${requirementId} evaluado hace menos de 20s. Omitiendo recálculo concurrente.`);
     return [];
