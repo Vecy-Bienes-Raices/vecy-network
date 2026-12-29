@@ -561,6 +561,40 @@ export const bolsaPilotRouter = router({
       }
     }),
 
+  adminGetLaunch2027Status: adminProcedure.query(async () => {
+    const { getLaunch2027Status } = await import(
+      "../_core/jania/launch2027CampaignService"
+    );
+    return await getLaunch2027Status();
+  }),
+
+  adminSetLaunch2027Enabled: adminProcedure
+    .input(z.object({ enabled: z.boolean() }))
+    .mutation(async ({ input }) => {
+      const { setLaunch2027Enabled } = await import(
+        "../_core/jania/launch2027CampaignService"
+      );
+      return await setLaunch2027Enabled(input.enabled);
+    }),
+
+  adminDispatchLaunch2027Episode: adminProcedure
+    .input(z.object({ episode: z.number().int().min(1).max(8), force: z.boolean().optional() }))
+    .mutation(async ({ input }) => {
+      try {
+        const { dispatchLaunch2027Episode } = await import(
+          "../_core/jania/launch2027CampaignService"
+        );
+        return await dispatchLaunch2027Episode(input.episode, {
+          force: Boolean(input.force),
+        });
+      } catch (err: any) {
+        throw new TRPCError({
+          code: "PRECONDITION_FAILED",
+          message: err?.message || "No se pudo enviar el episodio en WhatsApp.",
+        });
+      }
+    }),
+
   adminConfirmVisit: adminProcedure
     .input(
       z.object({

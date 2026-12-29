@@ -1,6 +1,6 @@
-# Campaña de Lanzamiento 7 Días — VECY Bienes Raíces (`v35.14.0`)
+# Campaña Lanzamiento VECY 2027 — Programación `9:00 a. m.` y `6:00 p. m.` + Especial 31 Dic (`v35.15.0`)
 
-**Inicio sugerido:** Martes 29 de diciembre de 2026 (1 publicación principal diaria en la mañana · hora Colombia).  
+**Inicio activo:** Martes 29 de diciembre de 2026 — **2 publicaciones diarias (`9:00 a. m.` y `6:00 p. m.`, hora Colombia)** en Canal Oficial + Grupos 1, 2 y 3 (encuesta + `@todos`).  
 **Regla de oro de comunicación:**  
 - **Nunca** decir *"pega un WhatsApp"* (el público general se confunde pensando que debe pegar un número o un contacto).  
 - **Para colegas / agentes inmobiliarios:** hablar de *"esa misma publicación que hiciste en los grupos de WhatsApp, un flyer, un PDF o un enlace"*.  
@@ -8,7 +8,23 @@
 - **Regla de planes (Opción B):** el **Plan Gratis (`$0 COP`)** permite entrar al motor privado de MATCH / Grupo Oficial (hasta 5 inmuebles o búsquedas por 15 días, sin tarjeta). La **publicación en la Tienda pública web** se activa desde el **Plan Profesional** (y también en Inmobiliaria y Corporativo IA).  
 - **Regla de marca en pagos:** jamás mencionar nombres de pasarela de pago en botones ni copys comerciales; usar solo *"pago seguro (PSE, tarjetas, Nequi)"*.
 
-> **Estado de envío automático:** **En pausa / manual.** Ningún mensaje saldrá automáticamente por WhatsApp ni Canal hasta que Eduardo apruebe expresamente el texto y la hora de despacho.
+> **Estado de envío automático:** **Activa en `cronService.ts` (`0 9 * * *` y `0 18 * * *`, `America/Bogota`).** Los avisos rutinarios convencionales (Tips `8:45 a. m.`, Encuestas `6:30 p. m.` y Servicios `6:30 p. m.`) quedan **pausados automáticamente** desde el `29 dic 2026` mientras esta campaña esté activa. Cada episodio tiene seguro anti-envío vacío: solo sale si su imagen o video ya está cargado en `client/public/assets/jania/lanzamiento-2027/`.  
+> **Panel de control:** **Admin → Portero IA y Bolsa** (`Campaña Lanzamiento VECY 2027`).
+
+---
+
+## Calendario exacto de 8 episodios (incluye Especial Fin de Año 31 Dic)
+
+| Ep. | Fecha y hora (Bogotá) | Tema | Archivo imagen (`1080×1080`) / video opcional (`.mp4`) | Estado |
+| :--- | :--- | :--- | :--- | :--- |
+| **Ep. 1** | Mar 29 dic · **9:00 a. m.** | Barra Mágica de MATCH con JanIA | `dia01-barra-magica.jpg` + `dia01-barra-magica.mp4` | ✅ Lista (sale automático) |
+| **Ep. 2** | Mar 29 dic · **6:00 p. m.** | Dos Tiendas Vivas (15 días) | `dia02-dos-tiendas-15-dias.jpg` (+ `.mp4`) | ⏳ Por subir mañana |
+| **Ep. 3** | Mié 30 dic · **9:00 a. m.** | Sitio Web + CRM + Agente IA | `dia03-web-crm-agente-ia.jpg` (+ `.mp4`) | ⏳ Por subir mañana |
+| **Ep. 4** | Mié 30 dic · **6:00 p. m.** | Talentos de JanIA 24/7 | `dia04-talentos-jania.jpg` (+ `.mp4`) | ⏳ Por subir mañana |
+| **Ep. 5** | Jue 31 dic · **9:00 a. m.** | Vecy Agenda Pro (Leyes 1581/527) | `dia05-agenda-blindaje-legal.jpg` (+ `.mp4`) | ⏳ Por subir mañana |
+| **Ep. 6** | Jue 31 dic · **6:00 p. m.** | 🎆 **ESPECIAL FIN DE AÑO 2026 → 2027** | `especial-31dic-fin-de-ano.jpg` + `.mp4` | ⏳ Por subir mañana |
+| **Ep. 7** | Vie 1 ene · **9:00 a. m.** | Bolsa Colaborativa `40/10/10/40` | `dia06-bolsa-40101040.jpg` (+ `.mp4`) | ⏳ Por subir mañana |
+| **Ep. 8** | Vie 1 ene · **6:00 p. m.** | Historia 8+ Años + Planes Claros | `dia07-historia-y-planes.jpg` (+ `.mp4`) | ⏳ Por subir mañana |
 
 ---
 

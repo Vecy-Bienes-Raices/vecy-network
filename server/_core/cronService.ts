@@ -1612,7 +1612,10 @@ export function sanitizeChannelContent(text: string): string {
 async function getEvolutionRoutinePauseStatus(force: boolean) {
   if (force) return { paused: false, reason: 'forced' };
   const { isRoutineBroadcastPausedForEvolutionSeries } = await import('./jania/evolutionSeriesCampaignService');
-  return isRoutineBroadcastPausedForEvolutionSeries();
+  const evolutionPause = await isRoutineBroadcastPausedForEvolutionSeries();
+  if (evolutionPause.paused) return evolutionPause;
+  const { isRoutineBroadcastPausedForLaunch2027Campaign } = await import('./jania/launch2027CampaignService');
+  return isRoutineBroadcastPausedForLaunch2027Campaign();
 }
 
 export async function publishEveningPollNow(force: boolean = false) {
@@ -2353,6 +2356,28 @@ export function initCronScheduler() {
     }
   }, { timezone: 'America/Bogota' });
 
+  // 🚀 TODOS LOS DÍAS 09:00 AM — Campaña Lanzamiento VECY 2027 (Episodios matutinos)
+  cron.schedule('0 9 * * *', async () => {
+    try {
+      const { dispatchScheduledLaunch2027Slot } = await import('./jania/launch2027CampaignService');
+      const res = await dispatchScheduledLaunch2027Slot('morning');
+      console.log('[CRON-LAUNCH-2027] Slot mañana (09:00 AM):', res);
+    } catch (err: any) {
+      console.warn('[CRON-LAUNCH-2027] ⚠️ Error en slot mañana:', err?.message || err);
+    }
+  }, { timezone: 'America/Bogota' });
+
+  // 🌆 TODOS LOS DÍAS 06:00 PM — Campaña Lanzamiento VECY 2027 (Episodios vespertinos + Especial 31 Dic)
+  cron.schedule('0 18 * * *', async () => {
+    try {
+      const { dispatchScheduledLaunch2027Slot } = await import('./jania/launch2027CampaignService');
+      const res = await dispatchScheduledLaunch2027Slot('evening');
+      console.log('[CRON-LAUNCH-2027] Slot tarde (06:00 PM):', res);
+    } catch (err: any) {
+      console.warn('[CRON-LAUNCH-2027] ⚠️ Error en slot tarde:', err?.message || err);
+    }
+  }, { timezone: 'America/Bogota' });
+
   // 📍 CADA 15 MINUTOS — Despacho automático de confirmación y dirección 24h antes por WhatsApp y Correo (Doctrina Eduardo A. Rivera v34.04)
   cron.schedule('*/15 * * * *', async () => {
     try {
@@ -2414,6 +2439,18 @@ export function initCronScheduler() {
       // Ventana de seguridad de la píldora matutina diaria: entre 08:46 y 08:59 AM
       if (hour === 8 && min >= 46 && min <= 59) {
         await publishTodayTipNow(false);
+      }
+
+      // Ventana de seguridad de la Campaña Lanzamiento 2027: 09:01 a 09:20 AM
+      if (hour === 9 && min >= 1 && min <= 20) {
+        const { dispatchScheduledLaunch2027Slot } = await import('./jania/launch2027CampaignService');
+        await dispatchScheduledLaunch2027Slot('morning');
+      }
+
+      // Ventana de seguridad de la Campaña Lanzamiento 2027: 18:01 a 18:20 PM
+      if (hour === 18 && min >= 1 && min <= 20) {
+        const { dispatchScheduledLaunch2027Slot } = await import('./jania/launch2027CampaignService');
+        await dispatchScheduledLaunch2027Slot('evening');
       }
 
       // Ventana de seguridad de encuesta vespertina: Martes y Jueves entre 18:31 y 18:45 PM

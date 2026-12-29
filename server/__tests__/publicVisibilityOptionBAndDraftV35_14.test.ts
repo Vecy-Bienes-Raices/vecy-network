@@ -109,8 +109,8 @@ describe("v35.14.0 — Opción B (vitrina pública solo planes pagos), copy Barr
     expect(reqsSrc).toContain("Recuperamos los datos de tu inmueble para publicarlo en un clic.");
   });
 
-  it("6. Versión v35.14, logo optimizado (<200 KB) y dossier archivado (<150 KB) preservando hitos v33.13/v33.14", () => {
-    expect(VECY_VERSION).toBe("v35.14");
+  it("6. Versión v35.14+, logo optimizado (<200 KB) y dossier archivado (<150 KB) preservando hitos v33.13/v33.14", () => {
+    expect(VECY_VERSION).toMatch(/^v35\.(1[4-9]|[2-9]\d)$/);
     const logoSize = fs.statSync(path.resolve("client/public/logo-vecy.png")).size;
     expect(logoSize).toBeLessThan(200_000);
 

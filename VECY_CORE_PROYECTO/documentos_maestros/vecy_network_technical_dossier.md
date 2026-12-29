@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 28 de diciembre de 2026 — Campaña Lanzamiento VECY 2027 (`9am`/`6pm` + Especial 31 Dic), pausa de rutinarios y panel Admin (`v35.15.0`)
+
+- Añade `launch2027CampaignService.ts` (8 episodios con validación de multimedia real e idempotencia en `pendingSessions`), crons diarios `0 9 * * *` / `0 18 * * *` + pausa automática de rutinarios en `cronService.ts`, endpoints en `bolsaPilot.ts` y panel interactivo con `<dialog>` nativo, vista previa multimedia, copys copiables y ganchos en `AdminBolsaPilot.tsx`.
+
 ### 28 de diciembre de 2026 — Opción B vitrina planes pagos, Barra Mágica + borrador post-login, compresión de activos, archivo de bitácoras y campaña 7 días (`v35.14.0`)
 
 - Actualiza `PUBLIC_STORE_ELIGIBLE_PLAN_CODES` a `agente_pro`, `inmobiliaria_growth`, `elite_ia` (`free` con `autoRepublishStore: false` en motor privado de MATCH / Grupo Oficial) y alinea `planEntitlements.ts` / `Planes.tsx` (`WOMPI_UI_REFS=0`).

@@ -7,6 +7,12 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 28 de diciembre de 2026 — Campaña Lanzamiento VECY 2027 (`9:00 a. m.` / `6:00 p. m.` + Especial 31 Dic), pausa de avisos rutinarios y panel en «Portero IA y Bolsa» (`v35.15.0`)
+
+- **Solicitud de Eduardo:** frenar las publicaciones rutinarias de mañana/tarde (Tips `8:45 a. m.`, encuestas, noticias y servicios `6:30 p. m.`), reemplazarlas por la nueva campaña de lanzamiento a las **`9:00 a. m.` y `6:00 p. m.`**, incluir un **Especial Fin de Año el 31 de diciembre**, y dejar todos los episodios visibles en **Admin → Portero IA y Bolsa** con imágenes/videos, textos completos, botón copiar y ganchos/encuestas (seguro anti-envío vacío mientras sube las demás piezas mañana).
+- **Cambios técnicos ejecutados:** `server/_core/jania/launch2027CampaignService.ts`, `server/_core/cronService.ts`, `server/routers/bolsaPilot.ts`, `client/src/components/admin/AdminBolsaPilot.tsx`, `server/__tests__/launch2027CampaignV35_15.test.ts` y actualización de `CAMPAÑA_LANZAMIENTO_7_DIAS_VECY_2027.md`.
+- **Verificación:** `launch2027CampaignV35_15.test.ts` + suites de campaña/pausa/visibilidad, `npm run check`, `npm run build`, `WOMPI_UI_REFS=0` y despliegue en Contabo.
+
 ### 28 de diciembre de 2026 — Opción B (Vitrina solo planes pagos), copy Barra Mágica + borrador post-login, compresión de logo, archivo de bitácoras y campaña 7 días (`v35.14.0`)
 
 - **Solicitud de Eduardo:** confirmar **Opción B** (solo los 3 planes pagos salen en la Tienda pública web; Plan Gratis cruza en privado / Grupo Oficial), ajustar los textos para no decir *"pegar un WhatsApp"* sino diferenciar compradores/propietarios de colegas (*"esa misma publicación que hiciste en los grupos de WhatsApp"*), comprimir el logo pesado, archivar los `.md` gigantescos y preparar la campaña diaria de 7 días arrancando mañana con la imagen y video enviados.

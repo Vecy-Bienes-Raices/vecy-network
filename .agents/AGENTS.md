@@ -19,6 +19,10 @@
 
 ---
 
+### 28 de diciembre de 2026 — Campaña Lanzamiento VECY 2027 (`9am`/`6pm` + Especial 31 Dic) y panel en «Portero IA y Bolsa» (`v35.15.0`)
+
+- Implementa `launch2027CampaignService.ts` (8 episodios, `2026-12-29` → `2027-01-01`, incl. Especial Fin de Año 31 dic 6:00 p. m.), crons diarios `0 9 * * *` / `0 18 * * *` + failsafe en `cronService.ts`, pausa automática de Tips/Encuestas/Servicios rutinarios desde el `2026-12-29`, 3 endpoints `adminProcedure` en `bolsaPilot.ts` y sección completa con `<dialog>` nativo, vista previa multimedia, copys copiables y ganchos en `AdminBolsaPilot.tsx`. Ep. 1 (Barra Mágica) listo para salir mañana `29 dic 9:00 a. m.` con imagen y video corregidos.
+
 ### 28 de diciembre de 2026 — Opción B vitrina planes pagos, Barra Mágica + borrador post-login, compresión logo, archivo bitácoras y campaña 7 días (`v35.14.0`)
 
 - Implementa **Opción B** en `publicVisibilityPolicy.ts` (`agente_pro`, `inmobiliaria_growth`, `elite_ia` visibles en Tiendas Públicas; `free` en motor privado de MATCH / Grupo Oficial con `autoRepublishStore: false`; grupos externos siempre ocultos) y alinea los textos de `planEntitlements.ts` y `Planes.tsx` (`WOMPI_UI_REFS=0`).

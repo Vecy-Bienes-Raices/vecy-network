@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
-import { ShieldCheck, CheckCircle2, Ban, CalendarCheck, Coins, Send, Bot, AlertTriangle, Play, Pause, Film, Eye, X, ExternalLink } from "lucide-react";
+import { ShieldCheck, CheckCircle2, Ban, CalendarCheck, Coins, Send, Bot, AlertTriangle, Play, Pause, Film, Eye, X, ExternalLink, Copy, Sparkles, ImagePlus } from "lucide-react";
 
 function statusBadgeInfo(status: string) {
   if (status === "missing_photos") {
@@ -24,17 +24,73 @@ export default function AdminBolsaPilot() {
   const deskQuery = trpc.bolsaPilot.adminListDesk.useQuery();
   const campaignQuery = trpc.bolsaPilot.adminGetVitrinaCampaignStatus.useQuery();
   const evolutionSeriesQuery = trpc.bolsaPilot.adminGetEvolutionSeriesStatus.useQuery();
+  const launch2027Query = trpc.bolsaPilot.adminGetLaunch2027Status.useQuery();
   const [showCampaignPreview, setShowCampaignPreview] = useState(false);
   const [simCommission, setSimCommission] = useState<string>("15000000");
   const [sourceUrl, setSourceUrl] = useState("");
   const [authorized, setAuthorized] = useState(false);
   const [textOnlyPropertyId, setTextOnlyPropertyId] = useState<number | null>(null);
   const [previewChapterNumber, setPreviewChapterNumber] = useState<number | null>(null);
+  const [previewLaunchEpisodeNumber, setPreviewLaunchEpisodeNumber] = useState<number | null>(null);
   const previewDialogRef = useRef<HTMLDialogElement | null>(null);
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
   const previewTitleId = useId();
+  const launchDialogRef = useRef<HTMLDialogElement | null>(null);
+  const launchVideoRef = useRef<HTMLVideoElement | null>(null);
+  const launchTitleId = useId();
   const previewChapter =
     evolutionSeriesQuery.data?.chapters.find((c) => c.chapter === previewChapterNumber) ?? null;
+  const previewLaunchEpisode =
+    launch2027Query.data?.episodes.find((e) => e.episode === previewLaunchEpisodeNumber) ?? null;
+
+  const closeLaunchPreview = () => {
+    if (launchVideoRef.current) launchVideoRef.current.pause();
+    if (launchDialogRef.current?.open) launchDialogRef.current.close();
+    setPreviewLaunchEpisodeNumber(null);
+  };
+
+  useEffect(() => {
+    const dialog = launchDialogRef.current;
+    if (!dialog) return;
+    if (previewLaunchEpisodeNumber !== null) {
+      if (!dialog.open) dialog.showModal();
+    } else if (dialog.open) {
+      if (launchVideoRef.current) launchVideoRef.current.pause();
+      dialog.close();
+    }
+  }, [previewLaunchEpisodeNumber]);
+
+  useEffect(() => {
+    const dialog = launchDialogRef.current;
+    if (!dialog || "closedBy" in HTMLDialogElement.prototype) return;
+    let pressedOutside = false;
+    const isOutsideRect = (ev: PointerEvent) => {
+      const rect = dialog.getBoundingClientRect();
+      return ev.clientX < rect.left || ev.clientX > rect.right || ev.clientY < rect.top || ev.clientY > rect.bottom;
+    };
+    const onPointerDown = (ev: PointerEvent) => {
+      pressedOutside = dialog.open && isOutsideRect(ev);
+    };
+    const onPointerUp = (ev: PointerEvent) => {
+      if (pressedOutside && dialog.open && isOutsideRect(ev)) dialog.close();
+      pressedOutside = false;
+    };
+    dialog.addEventListener("pointerdown", onPointerDown);
+    dialog.addEventListener("pointerup", onPointerUp);
+    return () => {
+      dialog.removeEventListener("pointerdown", onPointerDown);
+      dialog.removeEventListener("pointerup", onPointerUp);
+    };
+  }, []);
+
+  const copyLaunchText = async (label: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(`Copiado: ${label}`);
+    } catch {
+      toast.error("No se pudo copiar el texto al portapapeles.");
+    }
+  };
 
   const closeChapterPreview = () => {
     if (previewVideoRef.current) previewVideoRef.current.pause();
@@ -199,6 +255,31 @@ export default function AdminBolsaPilot() {
     onError: (err) => toast.error(err.message),
   });
 
+  const toggleLaunch2027Enabled = trpc.bolsaPilot.adminSetLaunch2027Enabled.useMutation({
+    onSuccess: (st) => {
+      toast.success(
+        st.enabled
+          ? "Campaña Lanzamiento 2027 ACTIVADA (9:00 a. m. y 6:00 p. m.)"
+          : "Campaña Lanzamiento 2027 PAUSADA",
+      );
+      void utils.bolsaPilot.adminGetLaunch2027Status.invalidate();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const dispatchLaunch2027Episode = trpc.bolsaPilot.adminDispatchLaunch2027Episode.useMutation({
+    onSuccess: (res) => {
+      if (res.skippedAlreadySent) {
+        toast.info(`El Episodio ${res.episode} ya fue enviado anteriormente.`);
+      } else {
+        const okCount = res.results.filter((r) => r.ok).length;
+        toast.success(`Episodio ${res.episode} enviado (${okCount}/${res.results.length} entregas).`);
+      }
+      void utils.bolsaPilot.adminGetLaunch2027Status.invalidate();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
   const data = deskQuery.data;
   if (!data) {
     return (
@@ -304,6 +385,327 @@ export default function AdminBolsaPilot() {
           </div>
         </div>
       </div>
+
+      {/* 🚀 Campaña Lanzamiento VECY 2027 — 9:00 a. m. y 6:00 p. m. (Incl. Especial 31 Dic) */}
+      {launch2027Query.data && (
+        <section className="rounded-2xl border border-emerald-500/35 bg-zinc-900/85 p-4 space-y-4 shadow-[0_0_25px_rgba(16,185,129,0.08)]">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-[#d4af37]" />
+                Campaña Lanzamiento VECY 2027 — 9:00 a. m. y 6:00 p. m. (Incl. Especial 31 Dic)
+              </h3>
+              <p className="text-xs text-zinc-300 mt-0.5">
+                Enviados: <strong className="text-white">{launch2027Query.data.sentCount} / {launch2027Query.data.totalEpisodes}</strong> · Multimedia lista: <strong className="text-emerald-300">{launch2027Query.data.readyMediaCount} / {launch2027Query.data.totalEpisodes}</strong> · Canal Oficial + Grupos 1, 2 y 3 (encuesta + @todos).
+              </p>
+              <p className="text-[11px] text-amber-300 mt-1">
+                {launch2027Query.data.enabled && !launch2027Query.data.completed
+                  ? "Avisos rutinarios convencionales (Tips 8:45 a. m., Encuestas y Servicios 6:30 p. m.) pausados automáticamente durante esta campaña."
+                  : "Los avisos rutinarios convencionales pueden reanudarse cuando la campaña esté pausada o completada."}
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <span
+                className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+                  launch2027Query.data.completed
+                    ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
+                    : launch2027Query.data.enabled
+                      ? "bg-emerald-500/15 text-emerald-200 border-emerald-500/35"
+                      : "bg-zinc-800 text-zinc-400 border-zinc-700"
+                }`}
+              >
+                {launch2027Query.data.completed
+                  ? "Completada"
+                  : launch2027Query.data.enabled
+                    ? "Activa (9am / 6pm)"
+                    : "Pausada"}
+              </span>
+              <button
+                type="button"
+                disabled={toggleLaunch2027Enabled.isPending}
+                onClick={() =>
+                  toggleLaunch2027Enabled.mutate({ enabled: !launch2027Query.data!.enabled })
+                }
+                className="px-3 py-1.5 rounded-xl border border-white/15 bg-zinc-950 text-xs font-bold text-white inline-flex items-center gap-1.5 hover:border-[#d4af37]/60 cursor-pointer disabled:opacity-50"
+              >
+                {launch2027Query.data.enabled ? (
+                  <>
+                    <Pause className="w-3.5 h-3.5 text-amber-400" /> Pausar Campaña
+                  </>
+                ) : (
+                  <>
+                    <Play className="w-3.5 h-3.5 text-emerald-400" /> Activar Campaña
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {launch2027Query.data.episodes.map((ep) => {
+              const isSent = Boolean(ep.sentInfo);
+              const badgeCls = isSent
+                ? "bg-emerald-500/20 text-emerald-300"
+                : ep.mediaReady
+                  ? "bg-emerald-500/15 text-emerald-200 border border-emerald-500/30"
+                  : "bg-amber-500/15 text-amber-200 border border-amber-500/30";
+              const badgeText = isSent
+                ? "Enviado"
+                : ep.mediaReady
+                  ? "Lista (automática)"
+                  : "Falta subir imagen";
+
+              return (
+                <div
+                  key={ep.episode}
+                  className={`rounded-xl border p-3 flex items-center gap-3 ${
+                    ep.isSpecial
+                      ? "border-[#d4af37]/60 bg-gradient-to-br from-[#d4af37]/10 to-zinc-950"
+                      : "border-zinc-800 bg-zinc-950/90"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setPreviewLaunchEpisodeNumber(ep.episode)}
+                    aria-label={`Ver contenido del Episodio ${ep.episode}`}
+                    className="group relative rounded-lg shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#d4af37]"
+                  >
+                    {ep.hasImage ? (
+                      <div className="relative">
+                        <img
+                          src={ep.imageUrl}
+                          alt={ep.title}
+                          className="w-16 h-16 rounded-lg object-cover border border-zinc-800 group-hover:border-[#d4af37] transition-colors"
+                        />
+                        {ep.hasVideo && (
+                          <span className="absolute -bottom-1 -right-1 px-1 py-0.5 rounded bg-black/90 border border-[#d4af37]/60 text-[8px] font-black text-[#fcf6ba]">
+                            IMG+VID
+                          </span>
+                        )}
+                      </div>
+                    ) : ep.hasVideo ? (
+                      <div className="w-16 h-16 rounded-lg bg-[#d4af37]/15 border border-[#d4af37]/40 flex flex-col items-center justify-center text-[#d4af37]">
+                        <Film className="w-5 h-5" />
+                        <span className="text-[9px] font-black mt-0.5">VIDEO MP4</span>
+                      </div>
+                    ) : (
+                      <div className="w-16 h-16 rounded-lg bg-amber-500/10 border border-dashed border-amber-500/40 flex flex-col items-center justify-center text-amber-300">
+                        <ImagePlus className="w-5 h-5" />
+                        <span className="text-[8px] font-black mt-0.5 text-center leading-tight">
+                          POR SUBIR
+                        </span>
+                      </div>
+                    )}
+                  </button>
+
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                      <span className="font-mono font-bold text-[#d4af37]">Ep. {ep.episode}</span>
+                      <span className="text-zinc-400">· {ep.dayLabel} {ep.timeLabel}</span>
+                      {ep.isSpecial && (
+                        <span className="px-1.5 py-0.5 rounded bg-[#d4af37]/20 text-[#fcf6ba] text-[9px] font-black">
+                          ESPECIAL 31 DIC
+                        </span>
+                      )}
+                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${badgeCls}`}>
+                        {badgeText}
+                      </span>
+                    </div>
+                    <p className="text-xs font-bold text-white line-clamp-2">{ep.title}</p>
+                    <p className="text-[10px] text-zinc-400 line-clamp-1">
+                      Gancho: <span className="text-zinc-200 font-semibold">{ep.hookBadge}</span>
+                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewLaunchEpisodeNumber(ep.episode)}
+                        className="px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/15 hover:border-[#d4af37]/50 text-zinc-100 text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Eye className="w-3 h-3 text-[#d4af37]" />
+                        Ver contenido
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!ep.mediaReady || dispatchLaunch2027Episode.isPending}
+                        title={
+                          ep.mediaReady
+                            ? "Enviar este episodio ahora por Canal y Grupos 1, 2 y 3"
+                            : "Sube primero la imagen o video de este episodio"
+                        }
+                        onClick={() => {
+                          const msg = isSent
+                            ? `¿Reenviar el Episodio ${ep.episode} (${ep.title}) a Canal y Grupos 1, 2 y 3?`
+                            : `¿Enviar ahora mismo el Episodio ${ep.episode} (${ep.title}) a Canal y Grupos 1, 2 y 3?`;
+                          if (confirm(msg)) {
+                            dispatchLaunch2027Episode.mutate({ episode: ep.episode, force: isSent });
+                          }
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-[#d4af37]/15 hover:bg-[#d4af37]/25 border border-[#d4af37]/40 text-[#fcf6ba] text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        <Send className="w-3 h-3" />
+                        {isSent ? "Reenviar" : "Enviar ahora"}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <dialog
+            ref={launchDialogRef}
+            {...({ closedby: "any" } as any)}
+            aria-labelledby={launchTitleId}
+            onClose={() => {
+              if (launchVideoRef.current) launchVideoRef.current.pause();
+              setPreviewLaunchEpisodeNumber(null);
+            }}
+            className="vecy-native-modal m-auto w-[min(96vw,960px)] max-h-[90vh] rounded-2xl border border-[#d4af37]/40 bg-zinc-950 text-zinc-100 p-0 shadow-2xl overflow-hidden"
+          >
+            {previewLaunchEpisode && (
+              <>
+                <div className="border-b border-zinc-800 px-4 py-3 flex items-start justify-between gap-3 bg-zinc-900/70 shrink-0">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                      <span className="font-mono font-bold text-[#d4af37]">Ep. {previewLaunchEpisode.episode}</span>
+                      <span className="text-zinc-400">· {previewLaunchEpisode.dayLabel} · {previewLaunchEpisode.timeLabel}</span>
+                      <span className="px-1.5 py-0.5 rounded bg-zinc-800 text-[#fcf6ba] text-[10px] font-bold">
+                        {previewLaunchEpisode.hookBadge}
+                      </span>
+                    </div>
+                    <h2 id={launchTitleId} className="text-base sm:text-lg font-black text-white mt-1">
+                      {previewLaunchEpisode.title}
+                    </h2>
+                  </div>
+                  <button
+                    type="button"
+                    autoFocus
+                    onClick={closeLaunchPreview}
+                    aria-label="Cerrar vista previa de lanzamiento"
+                    className="p-2 rounded-xl border border-white/15 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 hover:text-white cursor-pointer shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="overflow-y-auto p-4 sm:p-5 space-y-5 max-h-[calc(90vh-76px)]">
+                  {/* Multimedia o Brief Pendiente */}
+                  {previewLaunchEpisode.mediaReady ? (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {previewLaunchEpisode.hasImage && (
+                        <div className="space-y-2">
+                          <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Imagen (1080×1080)</div>
+                          <img
+                            src={previewLaunchEpisode.imageUrl}
+                            alt={previewLaunchEpisode.title}
+                            className="w-full rounded-xl border border-zinc-800 object-cover max-h-[420px]"
+                          />
+                        </div>
+                      )}
+                      {previewLaunchEpisode.hasVideo && previewLaunchEpisode.videoUrl && (
+                        <div className="space-y-2">
+                          <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Video MP4</div>
+                          <video
+                            ref={launchVideoRef}
+                            key={previewLaunchEpisode.videoUrl}
+                            src={previewLaunchEpisode.videoUrl}
+                            controls
+                            playsInline
+                            className="w-full rounded-xl border border-zinc-800 bg-black max-h-[420px]"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="rounded-xl border border-dashed border-amber-500/45 bg-amber-950/20 p-4 space-y-1.5">
+                      <div className="text-xs font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                        <ImagePlus className="w-4 h-4" /> Imagen / Video por subir
+                      </div>
+                      <p className="text-xs text-zinc-200 leading-relaxed">{previewLaunchEpisode.mediaBrief}</p>
+                      <p className="text-[11px] font-mono text-zinc-400 break-all">
+                        Ruta imagen: {previewLaunchEpisode.imagePath}
+                      </p>
+                      {previewLaunchEpisode.videoPath && (
+                        <p className="text-[11px] font-mono text-zinc-400 break-all">
+                          Ruta video (opcional): {previewLaunchEpisode.videoPath}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Textos completos + Copiar */}
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-3.5 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-black uppercase tracking-wider text-[#d4af37]">Canal Oficial (Colegas)</span>
+                        <button
+                          type="button"
+                          onClick={() => void copyLaunchText("Canal Oficial", previewLaunchEpisode.channelFullText)}
+                          className="px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[10px] font-bold text-white inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Copy className="w-3 h-3" /> Copiar
+                        </button>
+                      </div>
+                      <pre className="text-xs text-zinc-200 whitespace-pre-wrap font-sans leading-relaxed">
+                        {previewLaunchEpisode.channelFullText}
+                      </pre>
+                    </div>
+
+                    <div className="space-y-4">
+                      <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-3.5 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-black uppercase tracking-wider text-emerald-300">Grupos 1, 2 y 3 (@todos)</span>
+                          <button
+                            type="button"
+                            onClick={() => void copyLaunchText("Grupos 1, 2 y 3", previewLaunchEpisode.groupPreambleText)}
+                            className="px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[10px] font-bold text-white inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Copy className="w-3 h-3" /> Copiar
+                          </button>
+                        </div>
+                        <pre className="text-xs text-zinc-200 whitespace-pre-wrap font-sans leading-relaxed">
+                          {previewLaunchEpisode.groupPreambleText}
+                        </pre>
+                      </div>
+
+                      <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-3.5 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-black uppercase tracking-wider text-sky-300">Redes / Compradores y Propietarios</span>
+                          <button
+                            type="button"
+                            onClick={() => void copyLaunchText("Copy Redes / Público", previewLaunchEpisode.publicSocialCopy)}
+                            className="px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[10px] font-bold text-white inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Copy className="w-3 h-3" /> Copiar
+                          </button>
+                        </div>
+                        <pre className="text-xs text-zinc-200 whitespace-pre-wrap font-sans leading-relaxed">
+                          {previewLaunchEpisode.publicSocialCopy}
+                        </pre>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Gancho / Encuesta Interactiva */}
+                  <div className="rounded-xl border border-[#d4af37]/30 bg-[#d4af37]/5 p-3.5 space-y-2">
+                    <div className="text-[11px] font-black uppercase tracking-wider text-[#fcf6ba]">
+                      Gancho / Encuesta interactiva ({previewLaunchEpisode.pollTargets.join(" · ")})
+                    </div>
+                    <p className="text-xs font-bold text-white">{previewLaunchEpisode.groupPoll.question}</p>
+                    <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs text-zinc-200">
+                      {previewLaunchEpisode.groupPoll.options.map((opt) => (
+                        <li key={opt} className="rounded-lg bg-zinc-950/70 border border-white/10 px-2.5 py-1.5">
+                          {opt}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              </>
+            )}
+          </dialog>
+        </section>
+      )}
 
       {/* Serie Evolutiva VECY — 10 Capítulos (Lunes a Viernes · 10:15 a. m. y 7:15 p. m.) */}
       {evolutionSeriesQuery.data && (
