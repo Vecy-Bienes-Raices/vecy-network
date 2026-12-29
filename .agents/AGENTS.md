@@ -19,6 +19,10 @@
 
 ---
 
+### 29 de diciembre de 2026 — Barrido de alertas MATCH Grupo 1 reprogramado a las `11:30 a. m.` (`v35.17.0`)
+
+- Reprograma `dispatchPendingGroup1MatchAlerts()` en `cronService.ts` a `30 11 * * *` (`11:30 a. m.` Bogotá, failsafe `11:31–11:50`) y actualiza el log nocturno en `whatsapp-match.ts` + test `group1MultiBarrioMatchAndMorningSweepV35_16.test.ts`.
+
 ### 29 de diciembre de 2026 — Guardas multi-barrio, fin de rebote `in_progress` Grupo 1, extracción limpia y barrido `8:00 a. m.` (`v35.16.0`)
 
 - Corrige las guardas `1.44` (*Santa Bárbara* vs *Virrey*) y `1.46` (*Chicó Navarra* vs *Chicó*) en `matching.ts` para demandas multi-barrio (rescatando `#5103 ↔ #8188` al `94,99 %`), evita falsos `warehouse`/`building`/`loft`, rescata emojis de cama (`5🛌🛌🛌habitaciones → 3`) y `Cantagallo` en Bogotá (`parsers.ts`, `matching.ts`), elimina el rebote `in_progress` de 20 s (`returnExistingOnDebounce: true`), retiene alertas de madrugada (`22:30–05:00` Bogotá) y agrega el barrido automático diario `0 8 * * *` (`dispatchPendingGroup1MatchAlerts`) en `group1CommunityService.ts`, `whatsapp-match.ts` y `cronService.ts`.

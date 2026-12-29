@@ -1,3 +1,7 @@
+### 29 de diciembre de 2026 — Reprogramación del barrido de alertas MATCH del Grupo 1 a las `11:30 a. m.` (`v35.17.0`)
+
+- Cambia el cron diario `dispatchPendingGroup1MatchAlerts()` en `server/_core/cronService.ts` de `0 8 * * *` a `30 11 * * *` (`11:30 a. m.` hora Bogotá) y su failsafe a `11:31–11:50` (actualizando también el mensaje nocturno en `whatsapp-match.ts` y la aserción en `group1MultiBarrioMatchAndMorningSweepV35_16.test.ts`), dando 2 h 30 min después del Ep. 1 de las `9:00 a. m.` para acumular nuevas publicaciones y anunciarlas etiquetando a sus autores.
+
 ### 29 de diciembre de 2026 — Guardas multi-barrio, fin de rebote `in_progress` en Grupo 1, extracción limpia y barrido `8:00 a. m.` (`v35.16.0`)
 
 - **Guardas geográficas multi-barrio (`server/_core/matching.ts`):** `1.44` (*Santa Bárbara* vs *Virrey / Rincón del Chicó*) y `1.46` (*Chicó Navarra* vs *Chicó Tradicional*) ahora bloquean solo cuando la demanda pide **exclusivamente** uno de los dos sectores; si la demanda incluye ambos (ej. `#5103` y `#5079`), aprueba la oferta compatible (rescatando `#5103 ↔ #8188` con `94,99 %`).

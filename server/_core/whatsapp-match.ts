@@ -2477,7 +2477,7 @@ export class JaniaMatchBot {
           const targetG1 = groupId;
           if (resolveOfficialVecyGroupKey(targetG1) !== "grupo1") return null;
           if (process.env.NODE_ENV !== "test" && isQuietNightHourForGroup1Alerts()) {
-            console.log("[Grupo 1] 🌙 Alerta MATCH retenida por silencio nocturno; saldrá automáticamente a las 8:00 a. m.");
+            console.log("[Grupo 1] 🌙 Alerta MATCH retenida por silencio nocturno; saldrá automáticamente a las 11:30 a. m.");
             return null;
           }
           let participants: any[] | undefined;

@@ -177,7 +177,7 @@ describe("v35.16.0 — Guardas multi-barrio, extracción limpia, anti-rebote Gru
     expect(isQuietNightHourForGroup1Alerts(new Date("2026-12-29T20:00:00Z"))).toBe(false); // 03:00 PM Bogotá
 
     const cronSrc = fs.readFileSync(path.resolve("server/_core/cronService.ts"), "utf-8");
-    expect(cronSrc).toContain("cron.schedule('0 8 * * *'");
+    expect(cronSrc).toContain("cron.schedule('30 11 * * *'");
     expect(cronSrc).toContain("dispatchPendingGroup1MatchAlerts");
 
     const handlerSrc = fs.readFileSync(

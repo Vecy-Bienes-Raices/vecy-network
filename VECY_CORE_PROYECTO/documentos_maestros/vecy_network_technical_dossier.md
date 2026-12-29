@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 29 de diciembre de 2026 — Barrido diario de alertas MATCH Grupo 1 a las `11:30 a. m.` (`v35.17.0`)
+
+- Reprograma `dispatchPendingGroup1MatchAlerts()` a `30 11 * * *` (failsafe `11:31–11:50`, `America/Bogota`) en `cronService.ts`, actualiza el log de retención nocturna en `whatsapp-match.ts` y ajusta la prueba `group1MultiBarrioMatchAndMorningSweepV35_16.test.ts`.
+
 ### 29 de diciembre de 2026 — Guardas multi-barrio, fin de rebote `in_progress` Grupo 1, extracción limpia y barrido `8:00 a. m.` (`v35.16.0`)
 
 - Corrige `1.44`/`1.46`, `resolveCityField` (`Cantagallo` Bogotá) y `deduceFullType` (`warehouse`/`loft` → `apartment`) en `matching.ts`; amplía `explicitlyApartment` y fallback de emojis de cama en `parsers.ts`; agrega `returnExistingOnDebounce: true` en `propertiesHandler.ts`; implementa silencio nocturno (`22:30–05:00` Bogotá) y barrido diario `0 8 * * *` (`dispatchPendingGroup1MatchAlerts`) en `group1CommunityService.ts`, `whatsapp-match.ts` y `cronService.ts`.

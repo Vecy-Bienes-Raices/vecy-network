@@ -2356,14 +2356,14 @@ export function initCronScheduler() {
     }
   }, { timezone: 'America/Bogota' });
 
-  // 🎯 TODOS LOS DÍAS 08:00 AM — Barrido automático de alertas MATCH pendientes del Grupo 1 Oficial
-  cron.schedule('0 8 * * *', async () => {
+  // 🎯 TODOS LOS DÍAS 11:30 AM — Barrido automático de alertas MATCH pendientes del Grupo 1 Oficial
+  cron.schedule('30 11 * * *', async () => {
     try {
       const { dispatchPendingGroup1MatchAlerts } = await import('./jania/group1CommunityService');
       const res = await dispatchPendingGroup1MatchAlerts();
-      console.log('[CRON-GROUP1-MATCH-SWEEP] Barrido 8:00 AM:', res);
+      console.log('[CRON-GROUP1-MATCH-SWEEP] Barrido 11:30 AM:', res);
     } catch (err: any) {
-      console.warn('[CRON-GROUP1-MATCH-SWEEP] ⚠️ Error en barrido 8:00 AM:', err?.message || err);
+      console.warn('[CRON-GROUP1-MATCH-SWEEP] ⚠️ Error en barrido 11:30 AM:', err?.message || err);
     }
   }, { timezone: 'America/Bogota' });
 
@@ -2452,8 +2452,8 @@ export function initCronScheduler() {
         await publishTodayTipNow(false);
       }
 
-      // Ventana de seguridad del barrido matutino de alertas MATCH del Grupo 1: 08:01 a 08:20 AM
-      if (hour === 8 && min >= 1 && min <= 20) {
+      // Ventana de seguridad del barrido de alertas MATCH del Grupo 1: 11:31 a 11:50 AM
+      if (hour === 11 && min >= 31 && min <= 50) {
         const { dispatchPendingGroup1MatchAlerts } = await import('./jania/group1CommunityService');
         await dispatchPendingGroup1MatchAlerts();
       }

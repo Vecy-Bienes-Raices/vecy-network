@@ -7,6 +7,11 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 29 de diciembre de 2026 — Barrido diario de alertas MATCH Grupo 1 reprogramado a las `11:30 a. m.` (`v35.17.0`)
+
+- **Solicitud de Eduardo:** correr el anuncio de MATCHes pendientes del Grupo 1 para hoy a las **`11:30 a. m.`** (2 h 30 min después del Ep. 1 de las `9:00 a. m.`), dando margen para nuevas publicaciones de la mañana y continuando luego con los avisos en vivo etiquetando a sus autores.
+- **Cambios ejecutados:** `server/_core/cronService.ts` (`30 11 * * *` + failsafe `11:31–11:50`), `server/_core/whatsapp-match.ts`, `server/__tests__/group1MultiBarrioMatchAndMorningSweepV35_16.test.ts`, `package.json`, `shared/const.ts` y bitácoras.
+
 ### 29 de diciembre de 2026 — Guardas multi-barrio, fin de rebote `in_progress` Grupo 1, saneamiento y barrido diario `8:00 a. m.` (`v35.16.0`)
 
 - **Solicitud de Eduardo:** auditar por qué no salían alertas MATCH en el Grupo 1, afinar los motores para resultados reales, **no enviar nada de madrugada**, y dejar listo el disparo automático de las alertas del Grupo 1 para las **8:00 a. m.** etiquetando a sus autores.
