@@ -19,6 +19,10 @@
 
 ---
 
+### 29 de diciembre de 2026 — Triple candado anti-duplicados concurrentes en campañas y barrido Grupo 1 (`v35.18.0`)
+
+- Corrige de raíz el doble envío del Ep. 1 de las `9:00 a. m.` (causado por el failsafe de `09:01` solapándose con los `2m 08s` de despacho antes de guardar `sentEpisodes["1"]`): añade candado sincrónico en memoria + reclamo `inFlightEpisodes`/`inFlightChapters` en PostgreSQL (TTL 15 min, `finally` garantizado) en `launch2027CampaignService.ts` y `evolutionSeriesCampaignService.ts`, `group1SweepInFlight` en `group1CommunityService.ts`, guarda `cronSchedulerInitialized` y holgura en ventanas failsafe de `cronService.ts` (`09:08–09:25`, `18:08–18:25`, `11:36–11:55`).
+
 ### 29 de diciembre de 2026 — Barrido de alertas MATCH Grupo 1 reprogramado a las `11:30 a. m.` (`v35.17.0`)
 
 - Reprograma `dispatchPendingGroup1MatchAlerts()` en `cronService.ts` a `30 11 * * *` (`11:30 a. m.` Bogotá, failsafe `11:31–11:50`) y actualiza el log nocturno en `whatsapp-match.ts` + test `group1MultiBarrioMatchAndMorningSweepV35_16.test.ts`.

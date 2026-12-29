@@ -7,6 +7,12 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 29 de diciembre de 2026 — Triple candado anti-duplicados concurrentes en campañas y barrido Grupo 1 (`v35.18.0`)
+
+- **Solicitud de Eduardo:** revisar y corregir de inmediato el doble envío de la primera publicación de hoy (`Ep. 1`, `9:00 a. m.`) para que no se repita en las siguientes entregas.
+- **Diagnóstico en Contabo (`pm2 logs jania-server`):** el cron `0 9 * * *` arrancó el despacho de los 12 envíos (`09:00:00 → 09:02:08 a. m.`), y `sentEpisodes["1"]` solo se persistía al final. A las `09:01:00 a. m.` el failsafe minutero (`min >= 1`) lanzó un segundo envío completo en paralelo (dos encuestas de Canal: `3EB0179B4B5929A7859B` y `3EB018A1D7E8FD001D19`).
+- **Cambios ejecutados:** `server/_core/jania/launch2027CampaignService.ts` (candado sincrónico en memoria + `inFlightEpisodes` pre-envío en PostgreSQL con TTL 15 min), `server/_core/jania/evolutionSeriesCampaignService.ts` (mismo blindaje con `inFlightChapters`), `server/_core/jania/group1CommunityService.ts` (`group1SweepInFlight` en `dispatchPendingGroup1MatchAlerts`), `server/_core/cronService.ts` (`cronSchedulerInitialized` + holgura real en ventanas failsafe `09:08–09:25`, `18:08–18:25` y `11:36–11:55`), pruebas de concurrencia real en `launch2027CampaignV35_15.test.ts` y `evolutionSeriesCampaignV34_72.test.ts`, `package.json` y `shared/const.ts`.
+
 ### 29 de diciembre de 2026 — Barrido diario de alertas MATCH Grupo 1 reprogramado a las `11:30 a. m.` (`v35.17.0`)
 
 - **Solicitud de Eduardo:** correr el anuncio de MATCHes pendientes del Grupo 1 para hoy a las **`11:30 a. m.`** (2 h 30 min después del Ep. 1 de las `9:00 a. m.`), dando margen para nuevas publicaciones de la mañana y continuando luego con los avisos en vivo etiquetando a sus autores.

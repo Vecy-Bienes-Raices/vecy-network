@@ -71,6 +71,7 @@ let welcomeQueueHydrated = false;
 let matchAlertSender: Group1MatchAlertSender | null = null;
 const recentMatchAlertDispatchMap = new Map<string, number>();
 const group1AlertsInFlight = new Set<string>();
+let group1SweepInFlight = false;
 const GROUP1_ALERT_STORAGE_PREFIX = "group1_match_alert:";
 
 function normalizeParticipantJid(raw: any): string {
@@ -1356,186 +1357,203 @@ export async function dispatchPendingGroup1MatchAlerts(options?: {
   skippedQuietHours: boolean;
   candidateMatches: number;
   dispatchedCodes: string[];
+  skippedInFlight?: boolean;
 }> {
   const now = options?.now ?? new Date();
   if (!options?.forceQuietHours && isQuietNightHourForGroup1Alerts(now)) {
     return { sentAlerts: 0, skippedQuietHours: true, candidateMatches: 0, dispatchedCodes: [] };
   }
 
-  const db = await getDb();
-  if (!db) {
-    return { sentAlerts: 0, skippedQuietHours: false, candidateMatches: 0, dispatchedCodes: [] };
-  }
-
-  const targetGroupId = options?.targetGroupId || process.env.WHATSAPP_GROUP_ID || VECY_OFFICIAL_GROUPS.grupo1.id;
-  const maxBatches = Math.max(1, options?.maxBatches ?? 10);
-
-  // Cargar publicaciones recientes del Grupo 1 (directas o republicadas) en últimos 15 días
-  const g1PubRows = await db
-    .select({ jid: pendingSessions.jid })
-    .from(pendingSessions)
-    .where(
-      and(
-        sql`${pendingSessions.jid} LIKE 'group1-publication:%'`,
-        sql`${pendingSessions.updatedAt} >= NOW() - INTERVAL '15 days'`,
-      ),
-    );
-  const g1OfferIds = new Set<number>();
-  const g1ReqIds = new Set<number>();
-  for (const row of g1PubRows) {
-    const parts = String(row.jid || "").split(":");
-    const kind = parts[1];
-    const listingId = Number(parts[2]);
-    if (!Number.isSafeInteger(listingId) || listingId <= 0) continue;
-    if (kind === "offer") g1OfferIds.add(listingId);
-    else if (kind === "requirement") g1ReqIds.add(listingId);
-  }
-
-  // Matches vigentes ≥ 85 %
-  const rows = await db
-    .select({
-      matchId: propertyMatches.id,
-      matchScore: propertyMatches.matchScore,
-      matchExplanation: propertyMatches.matchExplanation,
-      prop: properties,
-      req: requirements,
-    })
-    .from(propertyMatches)
-    .innerJoin(properties, eq(properties.id, propertyMatches.propertyId))
-    .innerJoin(requirements, eq(requirements.id, propertyMatches.requirementId))
-    .where(
-      and(
-        eq(properties.available, true),
-        eq(requirements.status, "active"),
-        sql`${propertyMatches.matchScore} >= 85`,
-        sql`COALESCE(${properties.fechaUltimaPublicacion}, ${properties.updatedAt}, ${properties.createdAt}) >= NOW() - INTERVAL '15 days'`,
-        sql`COALESCE(${requirements.fechaUltimaPublicacion}, ${requirements.updatedAt}, ${requirements.createdAt}) >= NOW() - INTERVAL '15 days'`,
-      ),
-    )
-    .orderBy(desc(propertyMatches.matchScore));
-
-  // Filtrar solo cruces donde al menos una ficha sea del Grupo 1 (nunca Externo ↔ Externo)
-  const g1Candidates = rows.filter(({ prop, req }) => {
-    const propInG1 = prop.origenId === targetGroupId || g1OfferIds.has(prop.id);
-    const reqInG1 = req.origenId === targetGroupId || g1ReqIds.has(req.id);
-    if (!propInG1 && !reqInG1) return false;
-    if (sameMemberIdentity(prop.idUsuarioWhatsapp, req.idUsuarioWhatsapp)) return false;
-    return true;
-  });
-
-  if (g1Candidates.length === 0) {
-    return { sentAlerts: 0, skippedQuietHours: false, candidateMatches: 0, dispatchedCodes: [] };
-  }
-
-  const pendingKeys = await getPendingAlertKeys(
-    g1Candidates.map((r) => `counterpart:match:${r.matchId}`),
-  );
-  const unsentCandidates = g1Candidates.filter((r) =>
-    pendingKeys.has(`counterpart:match:${r.matchId}`),
-  );
-
-  if (unsentCandidates.length === 0) {
-    return { sentAlerts: 0, skippedQuietHours: false, candidateMatches: 0, dispatchedCodes: [] };
-  }
-
-  // Agrupar por miembro autor del Grupo 1 (priorizando el autor de la ficha en G1)
-  type PendingGroupEntry = {
-    memberWhatsappId: string;
-    memberFallbackName?: string;
-    isIncomingProperty: boolean;
-    incomingRecord: any;
-    matches: any[];
-    maxScore: number;
-  };
-  const grouped = new Map<string, PendingGroupEntry>();
-
-  for (const row of unsentCandidates) {
-    const propInG1 = row.prop.origenId === targetGroupId || g1OfferIds.has(row.prop.id);
-    const reqInG1 = row.req.origenId === targetGroupId || g1ReqIds.has(row.req.id);
-    const score = Number(row.matchScore);
-    const positives = Array.isArray((row.matchExplanation as any)?.positives)
-      ? (row.matchExplanation as any).positives
-      : [];
-
-    // Si la demanda está en G1 (o ambas), avisamos al autor de la demanda sobre la oferta compatible
-    const targetIsDemandAuthor = reqInG1 && Boolean(row.req.idUsuarioWhatsapp);
-    const memberWa = targetIsDemandAuthor
-      ? String(row.req.idUsuarioWhatsapp || "").trim()
-      : String(row.prop.idUsuarioWhatsapp || "").trim();
-    const memberName = targetIsDemandAuthor
-      ? row.req.nombreUsuarioWhatsapp || undefined
-      : row.prop.nombreUsuarioWhatsapp || undefined;
-    if (!memberWa || isBotCoreJid(memberWa)) continue;
-
-    const identityKey = getMemberIdentityKey(memberWa);
-    if (!identityKey) continue;
-
-    // isIncomingProperty = true cuando avisamos al autor de la demanda sobre una oferta entrante
-    const isIncomingProperty = targetIsDemandAuthor;
-    const incomingRecord = isIncomingProperty ? row.prop : row.req;
-    const counterpartRecord = isIncomingProperty ? row.req : row.prop;
-    const enrichedMatch = {
-      ...counterpartRecord,
-      matchId: row.matchId,
-      score,
-      origenId: counterpartRecord.origenId || targetGroupId,
-      matchedPositives: positives,
+  if (group1SweepInFlight) {
+    console.warn("[GROUP1-SWEEP] ⏭️ Barrido de alertas MATCH ya está en curso; omitiendo ejecución concurrente.");
+    return {
+      sentAlerts: 0,
+      skippedQuietHours: false,
+      candidateMatches: 0,
+      dispatchedCodes: [],
+      skippedInFlight: true,
     };
-
-    const existing = grouped.get(identityKey);
-    if (existing && existing.isIncomingProperty === isIncomingProperty) {
-      existing.matches.push(enrichedMatch);
-      if (score > existing.maxScore) existing.maxScore = score;
-    } else {
-      const groupKey = `${identityKey}:${isIncomingProperty ? "p" : "r"}`;
-      const existingTyped = grouped.get(groupKey);
-      if (existingTyped) {
-        existingTyped.matches.push(enrichedMatch);
-        if (score > existingTyped.maxScore) existingTyped.maxScore = score;
-      } else {
-        grouped.set(groupKey, {
-          memberWhatsappId: memberWa,
-          memberFallbackName: memberName,
-          isIncomingProperty,
-          incomingRecord,
-          matches: [enrichedMatch],
-          maxScore: score,
-        });
-      }
-    }
   }
+  group1SweepInFlight = true;
 
-  let sentAlerts = 0;
-  const dispatchedCodes: string[] = [];
-  const orderedGroups = [...grouped.values()].sort((a, b) => b.maxScore - a.maxScore);
+  try {
+    const db = await getDb();
+    if (!db) {
+      return { sentAlerts: 0, skippedQuietHours: false, candidateMatches: 0, dispatchedCodes: [] };
+    }
 
-  for (const grp of orderedGroups) {
-    if (sentAlerts >= maxBatches) break;
-    const result = await sendGroup1MatchBatch(targetGroupId, grp.matches, (selected, participants) =>
-      buildGroup1CounterpartMatchAlertPayload({
-        isIncomingProperty: grp.isIncomingProperty,
-        incomingRecord: grp.incomingRecord,
-        memberRecordMatches: selected,
-        memberWhatsappId: grp.memberWhatsappId,
-        memberFallbackName: grp.memberFallbackName,
-        groupParticipants: participants,
-      }),
+    const targetGroupId = options?.targetGroupId || process.env.WHATSAPP_GROUP_ID || VECY_OFFICIAL_GROUPS.grupo1.id;
+    const maxBatches = Math.max(1, options?.maxBatches ?? 10);
+
+    // Cargar publicaciones recientes del Grupo 1 (directas o republicadas) en últimos 15 días
+    const g1PubRows = await db
+      .select({ jid: pendingSessions.jid })
+      .from(pendingSessions)
+      .where(
+        and(
+          sql`${pendingSessions.jid} LIKE 'group1-publication:%'`,
+          sql`${pendingSessions.updatedAt} >= NOW() - INTERVAL '15 days'`,
+        ),
+      );
+    const g1OfferIds = new Set<number>();
+    const g1ReqIds = new Set<number>();
+    for (const row of g1PubRows) {
+      const parts = String(row.jid || "").split(":");
+      const kind = parts[1];
+      const listingId = Number(parts[2]);
+      if (!Number.isSafeInteger(listingId) || listingId <= 0) continue;
+      if (kind === "offer") g1OfferIds.add(listingId);
+      else if (kind === "requirement") g1ReqIds.add(listingId);
+    }
+
+    // Matches vigentes ≥ 85 %
+    const rows = await db
+      .select({
+        matchId: propertyMatches.id,
+        matchScore: propertyMatches.matchScore,
+        matchExplanation: propertyMatches.matchExplanation,
+        prop: properties,
+        req: requirements,
+      })
+      .from(propertyMatches)
+      .innerJoin(properties, eq(properties.id, propertyMatches.propertyId))
+      .innerJoin(requirements, eq(requirements.id, propertyMatches.requirementId))
+      .where(
+        and(
+          eq(properties.available, true),
+          eq(requirements.status, "active"),
+          sql`${propertyMatches.matchScore} >= 85`,
+          sql`COALESCE(${properties.fechaUltimaPublicacion}, ${properties.updatedAt}, ${properties.createdAt}) >= NOW() - INTERVAL '15 days'`,
+          sql`COALESCE(${requirements.fechaUltimaPublicacion}, ${requirements.updatedAt}, ${requirements.createdAt}) >= NOW() - INTERVAL '15 days'`,
+        ),
+      )
+      .orderBy(desc(propertyMatches.matchScore));
+
+    // Filtrar solo cruces donde al menos una ficha sea del Grupo 1 (nunca Externo ↔ Externo)
+    const g1Candidates = rows.filter(({ prop, req }) => {
+      const propInG1 = prop.origenId === targetGroupId || g1OfferIds.has(prop.id);
+      const reqInG1 = req.origenId === targetGroupId || g1ReqIds.has(req.id);
+      if (!propInG1 && !reqInG1) return false;
+      if (sameMemberIdentity(prop.idUsuarioWhatsapp, req.idUsuarioWhatsapp)) return false;
+      return true;
+    });
+
+    if (g1Candidates.length === 0) {
+      return { sentAlerts: 0, skippedQuietHours: false, candidateMatches: 0, dispatchedCodes: [] };
+    }
+
+    const pendingKeys = await getPendingAlertKeys(
+      g1Candidates.map((r) => `counterpart:match:${r.matchId}`),
     );
-    if (result.status === "sent") {
-      sentAlerts++;
-      dispatchedCodes.push(...result.matchIds.map((id) => `#M${id}`));
-      if (sentAlerts < maxBatches) {
-        await new Promise((r) => setTimeout(r, 2800));
+    const unsentCandidates = g1Candidates.filter((r) =>
+      pendingKeys.has(`counterpart:match:${r.matchId}`),
+    );
+
+    if (unsentCandidates.length === 0) {
+      return { sentAlerts: 0, skippedQuietHours: false, candidateMatches: 0, dispatchedCodes: [] };
+    }
+
+    // Agrupar por miembro autor del Grupo 1 (priorizando el autor de la ficha en G1)
+    type PendingGroupEntry = {
+      memberWhatsappId: string;
+      memberFallbackName?: string;
+      isIncomingProperty: boolean;
+      incomingRecord: any;
+      matches: any[];
+      maxScore: number;
+    };
+    const grouped = new Map<string, PendingGroupEntry>();
+
+    for (const row of unsentCandidates) {
+      const propInG1 = row.prop.origenId === targetGroupId || g1OfferIds.has(row.prop.id);
+      const reqInG1 = row.req.origenId === targetGroupId || g1ReqIds.has(row.req.id);
+      const score = Number(row.matchScore);
+      const positives = Array.isArray((row.matchExplanation as any)?.positives)
+        ? (row.matchExplanation as any).positives
+        : [];
+
+      // Si la demanda está en G1 (o ambas), avisamos al autor de la demanda sobre la oferta compatible
+      const targetIsDemandAuthor = reqInG1 && Boolean(row.req.idUsuarioWhatsapp);
+      const memberWa = targetIsDemandAuthor
+        ? String(row.req.idUsuarioWhatsapp || "").trim()
+        : String(row.prop.idUsuarioWhatsapp || "").trim();
+      const memberName = targetIsDemandAuthor
+        ? row.req.nombreUsuarioWhatsapp || undefined
+        : row.prop.nombreUsuarioWhatsapp || undefined;
+      if (!memberWa || isBotCoreJid(memberWa)) continue;
+
+      const identityKey = getMemberIdentityKey(memberWa);
+      if (!identityKey) continue;
+
+      // isIncomingProperty = true cuando avisamos al autor de la demanda sobre una oferta entrante
+      const isIncomingProperty = targetIsDemandAuthor;
+      const incomingRecord = isIncomingProperty ? row.prop : row.req;
+      const counterpartRecord = isIncomingProperty ? row.req : row.prop;
+      const enrichedMatch = {
+        ...counterpartRecord,
+        matchId: row.matchId,
+        score,
+        origenId: counterpartRecord.origenId || targetGroupId,
+        matchedPositives: positives,
+      };
+
+      const existing = grouped.get(identityKey);
+      if (existing && existing.isIncomingProperty === isIncomingProperty) {
+        existing.matches.push(enrichedMatch);
+        if (score > existing.maxScore) existing.maxScore = score;
+      } else {
+        const groupKey = `${identityKey}:${isIncomingProperty ? "p" : "r"}`;
+        const existingTyped = grouped.get(groupKey);
+        if (existingTyped) {
+          existingTyped.matches.push(enrichedMatch);
+          if (score > existingTyped.maxScore) existingTyped.maxScore = score;
+        } else {
+          grouped.set(groupKey, {
+            memberWhatsappId: memberWa,
+            memberFallbackName: memberName,
+            isIncomingProperty,
+            incomingRecord,
+            matches: [enrichedMatch],
+            maxScore: score,
+          });
+        }
       }
     }
-  }
 
-  return {
-    sentAlerts,
-    skippedQuietHours: false,
-    candidateMatches: unsentCandidates.length,
-    dispatchedCodes,
-  };
+    let sentAlerts = 0;
+    const dispatchedCodes: string[] = [];
+    const orderedGroups = [...grouped.values()].sort((a, b) => b.maxScore - a.maxScore);
+
+    for (const grp of orderedGroups) {
+      if (sentAlerts >= maxBatches) break;
+      const result = await sendGroup1MatchBatch(targetGroupId, grp.matches, (selected, participants) =>
+        buildGroup1CounterpartMatchAlertPayload({
+          isIncomingProperty: grp.isIncomingProperty,
+          incomingRecord: grp.incomingRecord,
+          memberRecordMatches: selected,
+          memberWhatsappId: grp.memberWhatsappId,
+          memberFallbackName: grp.memberFallbackName,
+          groupParticipants: participants,
+        }),
+      );
+      if (result.status === "sent") {
+        sentAlerts++;
+        dispatchedCodes.push(...result.matchIds.map((id) => `#M${id}`));
+        if (sentAlerts < maxBatches) {
+          await new Promise((r) => setTimeout(r, 2800));
+        }
+      }
+    }
+
+    return {
+      sentAlerts,
+      skippedQuietHours: false,
+      candidateMatches: unsentCandidates.length,
+      dispatchedCodes,
+    };
+  } finally {
+    group1SweepInFlight = false;
+  }
 }
 
 export function resetGroup1CommunityStateForTests(): void {
@@ -1544,4 +1562,5 @@ export function resetGroup1CommunityStateForTests(): void {
   matchAlertSender = null;
   recentMatchAlertDispatchMap.clear();
   group1AlertsInFlight.clear();
+  group1SweepInFlight = false;
 }

@@ -193,4 +193,23 @@ describe("v34.72: Serie Evolutiva VECY en 10 Capítulos (Lunes a Viernes · 10:1
       vi.clearAllMocks();
     }
   });
+
+  it("bloquea despachos concurrentes del mismo capítulo con candado en memoria", async () => {
+    const sent: Parameters<EvolutionDispatchSenderFn>[0][] = [];
+    const slowSender: EvolutionDispatchSenderFn = async (payload) => {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      sent.push(payload);
+      return { ok: true, detail: `ok-${sent.length}` };
+    };
+
+    const [first, second] = await Promise.all([
+      dispatchEvolutionSeriesChapter(1, { customSender: slowSender }),
+      dispatchEvolutionSeriesChapter(1, { customSender: slowSender }),
+    ]);
+
+    const outcomes = [first, second];
+    expect(outcomes.filter((r) => !r.skippedAlreadySent)).toHaveLength(1);
+    expect(outcomes.filter((r) => r.skippedAlreadySent && r.inProgress)).toHaveLength(1);
+    expect(sent).toHaveLength(7);
+  });
 });

@@ -1,3 +1,9 @@
+### 29 de diciembre de 2026 — Triple candado anti-duplicados concurrentes en campañas y barrido Grupo 1 (`v35.18.0`)
+
+- **Causa raíz corregida del doble envío del Ep. 1 (`9:00 → 9:01 a. m.`):** el envío completo de 12 entregas (imagen + video `5,61 MB` + encuesta × 4 destinos) tardó `2m 08s` (`09:00:00 → 09:02:08 a. m.`) y `sentEpisodes["1"]` solo se guardaba al final, por lo que el failsafe minutero (`min >= 1`) lanzó una segunda ejecución paralela a las `09:01:00 a. m.`.
+- **Blindaje multicapa (`launch2027CampaignService.ts`, `evolutionSeriesCampaignService.ts`, `group1CommunityService.ts`, `cronService.ts`):** candado sincrónico en memoria antes del primer `await`, reclamo `inFlightEpisodes` / `inFlightChapters` en PostgreSQL antes del primer envío (TTL 15 min, limpieza garantizada en `finally`), `group1SweepInFlight` en `dispatchPendingGroup1MatchAlerts()`, guarda `cronSchedulerInitialized` en `initCronScheduler()`, y holgura real en ventanas failsafe (`09:08–09:25`, `18:08–18:25` y `11:36–11:55`).
+- **Verificación:** prueba de concurrencia real (`Promise.all` con `slowSender` de `40 ms` → exactamente `12` envíos, nunca `24`) en `launch2027CampaignV35_15.test.ts` y `evolutionSeriesCampaignV34_72.test.ts`.
+
 ### 29 de diciembre de 2026 — Reprogramación del barrido de alertas MATCH del Grupo 1 a las `11:30 a. m.` (`v35.17.0`)
 
 - Cambia el cron diario `dispatchPendingGroup1MatchAlerts()` en `server/_core/cronService.ts` de `0 8 * * *` a `30 11 * * *` (`11:30 a. m.` hora Bogotá) y su failsafe a `11:31–11:50` (actualizando también el mensaje nocturno en `whatsapp-match.ts` y la aserción en `group1MultiBarrioMatchAndMorningSweepV35_16.test.ts`), dando 2 h 30 min después del Ep. 1 de las `9:00 a. m.` para acumular nuevas publicaciones y anunciarlas etiquetando a sus autores.

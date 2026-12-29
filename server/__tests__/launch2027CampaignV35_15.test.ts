@@ -152,4 +152,31 @@ describe("v35.15.0 — Campaña Lanzamiento VECY 2027 (9:00 a. m. y 6:00 p. m. +
     expect(uiSrc).toContain("launchDialogRef");
     expect(uiSrc).toContain("Copiar");
   });
+
+  it("6. Blindaje anti-duplicados concurrentes: Promise.all de dos disparos simultáneos envía exactamente 12 mensajes y cronService separa ventanas failsafe", async () => {
+    const sent: Parameters<Launch2027DispatchSenderFn>[0][] = [];
+    const slowSender: Launch2027DispatchSenderFn = async (payload) => {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      sent.push(payload);
+      return { ok: true, detail: `ok-${sent.length}` };
+    };
+
+    const [first, second] = await Promise.all([
+      dispatchScheduledLaunch2027Slot("morning", new Date("2026-12-29T14:00:00Z"), slowSender),
+      dispatchScheduledLaunch2027Slot("morning", new Date("2026-12-29T14:01:00Z"), slowSender),
+    ]);
+
+    const outcomes = [first, second];
+    expect(outcomes.filter((r) => r.executed)).toHaveLength(1);
+    expect(
+      outcomes.filter((r) => !r.executed && r.reason === "already_in_progress"),
+    ).toHaveLength(1);
+    expect(sent).toHaveLength(12);
+
+    const cronSrc = fs.readFileSync(path.resolve("server/_core/cronService.ts"), "utf-8");
+    expect(cronSrc).toContain("cronSchedulerInitialized");
+    expect(cronSrc).toContain("hour === 9 && min >= 8 && min <= 25");
+    expect(cronSrc).toContain("hour === 18 && min >= 8 && min <= 25");
+    expect(cronSrc).toContain("hour === 11 && min >= 36 && min <= 55");
+  });
 });

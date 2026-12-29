@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 29 de diciembre de 2026 — Triple candado anti-duplicados concurrentes (`v35.18.0`)
+
+- `launch2027CampaignService.ts`, `evolutionSeriesCampaignService.ts`, `group1CommunityService.ts`, `cronService.ts`: candado sincrónico pre-`await`, reserva `inFlightEpisodes`/`inFlightChapters` en `pendingSessions` (TTL 15 min + liberación en `finally`), `group1SweepInFlight` para el barrido de las `11:30 a. m.`, guarda `cronSchedulerInitialized`, y ventanas failsafe separadas (`09:08–09:25`, `18:08–18:25`, `11:36–11:55`). Pruebas `Promise.all` en `launch2027CampaignV35_15.test.ts` y `evolutionSeriesCampaignV34_72.test.ts`.
+
 ### 29 de diciembre de 2026 — Barrido diario de alertas MATCH Grupo 1 a las `11:30 a. m.` (`v35.17.0`)
 
 - Reprograma `dispatchPendingGroup1MatchAlerts()` a `30 11 * * *` (failsafe `11:31–11:50`, `America/Bogota`) en `cronService.ts`, actualiza el log de retención nocturna en `whatsapp-match.ts` y ajusta la prueba `group1MultiBarrioMatchAndMorningSweepV35_16.test.ts`.

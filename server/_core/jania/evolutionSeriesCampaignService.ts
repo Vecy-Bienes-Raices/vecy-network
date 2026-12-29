@@ -476,16 +476,22 @@ export interface EvolutionSeriesPersistState {
       results: Array<{ target: string; ok: boolean; detail?: string }>;
     }
   >;
+  inFlightChapters?: Record<string, string>;
 }
+
+const EVOLUTION_IN_FLIGHT_TTL_MS = 15 * 60 * 1000;
+const evolutionInFlightChapters = new Set<number>();
 
 let memoryState: EvolutionSeriesPersistState = {
   enabled: true,
   completed: false,
   sentChapters: {},
+  inFlightChapters: {},
 };
 
 export function resetEvolutionSeriesForTests(): void {
-  memoryState = { enabled: true, completed: false, sentChapters: {} };
+  evolutionInFlightChapters.clear();
+  memoryState = { enabled: true, completed: false, sentChapters: {}, inFlightChapters: {} };
 }
 
 async function loadStateFromDb(): Promise<EvolutionSeriesPersistState> {
@@ -505,6 +511,10 @@ async function loadStateFromDb(): Promise<EvolutionSeriesPersistState> {
         completed: Boolean(data.completed),
         sentChapters:
           data.sentChapters && typeof data.sentChapters === "object" ? data.sentChapters : {},
+        inFlightChapters:
+          data.inFlightChapters && typeof data.inFlightChapters === "object"
+            ? data.inFlightChapters
+            : {},
       };
     }
   } catch {
@@ -638,6 +648,7 @@ export async function dispatchEvolutionSeriesChapter(
 ): Promise<{
   chapter: number;
   skippedAlreadySent: boolean;
+  inProgress?: boolean;
   sentAt: string;
   results: Array<{ target: string; ok: boolean; detail?: string }>;
 }> {
@@ -646,203 +657,274 @@ export async function dispatchEvolutionSeriesChapter(
     throw new Error(`Capítulo inválido: ${chapterNumber}. Debe estar entre 1 y 10.`);
   }
 
-  const state = await loadStateFromDb();
-  const existingSent = state.sentChapters[String(chapterNumber)];
-  if (existingSent && !options?.force) {
+  // Capa 1: candado sincrónico en memoria ANTES del primer await
+  if (evolutionInFlightChapters.has(chapterNumber)) {
+    console.warn(`[EVOLUTION-SERIES] ⏭️ Capítulo #${chapterNumber} ya está en curso; omitiendo despacho concurrente.`);
     return {
       chapter: chapterNumber,
       skippedAlreadySent: true,
-      sentAt: existingSent.sentAt,
-      results: existingSent.results,
+      inProgress: true,
+      sentAt: new Date().toISOString(),
+      results: [],
     };
   }
+  evolutionInFlightChapters.add(chapterNumber);
 
-  if (process.env.NODE_ENV === "test" && !options?.customSender) {
-    throw new Error("En NODE_ENV=test debes proporcionar customSender para simular la Serie Evolutiva.");
-  }
-
-  let sender: EvolutionDispatchSenderFn | undefined = options?.customSender;
-  let canalJid = VECY_FALLBACK_NEWSLETTER_JID;
-
-  if (!sender) {
-    const { janiaMatchBot } = await import("../whatsapp-match");
-    if (!janiaMatchBot?.isReady || !janiaMatchBot?.sock) {
-      throw new Error("El socket de WhatsApp (Baileys) no está conectado en este momento.");
+  try {
+    const chapterKey = String(chapterNumber);
+    const state = await loadStateFromDb();
+    const existingSent = state.sentChapters[chapterKey];
+    if (existingSent && !options?.force) {
+      return {
+        chapter: chapterNumber,
+        skippedAlreadySent: true,
+        sentAt: existingSent.sentAt,
+        results: existingSent.results,
+      };
     }
-    canalJid = String((janiaMatchBot as any).channelNewsletterId || VECY_FALLBACK_NEWSLETTER_JID);
 
-    sender = async (payload) => {
-      try {
-        if (payload.kind === "poll" && payload.poll) {
-          if (payload.targetRole === "canal") {
-            const result = await janiaMatchBot.sendChannelPoll(
-              payload.poll.question,
-              payload.poll.options,
-              payload.poll.selectableCount,
+    // Capa 2: candado persistido en PostgreSQL contra concurrencia/reinicios (TTL 15 min)
+    const inFlightAt = state.inFlightChapters?.[chapterKey];
+    if (!options?.force && inFlightAt) {
+      const ageMs = Date.now() - Date.parse(inFlightAt);
+      if (Number.isFinite(ageMs) && ageMs >= 0 && ageMs < EVOLUTION_IN_FLIGHT_TTL_MS) {
+        console.warn(`[EVOLUTION-SERIES] ⏭️ Capítulo #${chapterNumber} reclamado en BD (${Math.round(ageMs / 1000)}s atrás); omitiendo duplicado.`);
+        return {
+          chapter: chapterNumber,
+          skippedAlreadySent: true,
+          inProgress: true,
+          sentAt: inFlightAt,
+          results: [],
+        };
+      }
+    }
+
+    if (process.env.NODE_ENV === "test" && !options?.customSender) {
+      throw new Error("En NODE_ENV=test debes proporcionar customSender para simular la Serie Evolutiva.");
+    }
+
+    let sender: EvolutionDispatchSenderFn | undefined = options?.customSender;
+    let canalJid = VECY_FALLBACK_NEWSLETTER_JID;
+
+    if (!sender) {
+      const { janiaMatchBot } = await import("../whatsapp-match");
+      if (!janiaMatchBot?.isReady || !janiaMatchBot?.sock) {
+        throw new Error("El socket de WhatsApp (Baileys) no está conectado en este momento.");
+      }
+      canalJid = String((janiaMatchBot as any).channelNewsletterId || VECY_FALLBACK_NEWSLETTER_JID);
+
+      sender = async (payload) => {
+        try {
+          if (payload.kind === "poll" && payload.poll) {
+            if (payload.targetRole === "canal") {
+              const result = await janiaMatchBot.sendChannelPoll(
+                payload.poll.question,
+                payload.poll.options,
+                payload.poll.selectableCount,
+                payload.jid,
+              );
+              return result.success && result.messageId
+                ? { ok: true, detail: result.messageId }
+                : { ok: false, detail: result.error || "WhatsApp no confirmó el despacho de la encuesta del Canal" };
+            }
+            const sent = await janiaMatchBot.queuedSend(
               payload.jid,
-            );
-            return result.success && result.messageId
-              ? { ok: true, detail: result.messageId }
-              : { ok: false, detail: result.error || "WhatsApp no confirmó el despacho de la encuesta del Canal" };
-          }
-          const sent = await janiaMatchBot.queuedSend(
-            payload.jid,
-            {
-              poll: {
-                name: payload.poll.question,
-                values: payload.poll.options,
-                selectableCount: payload.poll.selectableCount,
+              {
+                poll: {
+                  name: payload.poll.question,
+                  values: payload.poll.options,
+                  selectableCount: payload.poll.selectableCount,
+                },
               },
-            },
-            { allowGroupMessage: true },
-          );
+              { allowGroupMessage: true },
+            );
+            const messageId = sent?.key?.id;
+            return messageId
+              ? { ok: true, detail: messageId }
+              : { ok: false, detail: "WhatsApp no confirmó el despacho de la encuesta" };
+          }
+
+          const absPath = path.resolve(process.cwd(), payload.mediaPath || chapterDef.mediaPath);
+          if (!fs.existsSync(absPath)) {
+            return { ok: false, detail: `Archivo multimedia no encontrado: ${absPath}` };
+          }
+          const mediaBuffer = fs.readFileSync(absPath);
+
+          const content =
+            payload.kind === "video"
+              ? {
+                  video: mediaBuffer,
+                  mimetype: "video/mp4",
+                  caption: payload.caption || "",
+                }
+              : {
+                  image: mediaBuffer,
+                  mimetype: "image/jpeg",
+                  caption: payload.caption || "",
+                };
+
+          const sent = await janiaMatchBot.queuedSend(payload.jid, content, {
+            allowGroupMessage: payload.targetRole !== "canal",
+            mentionAll: Boolean(payload.mentionAll),
+          });
           const messageId = sent?.key?.id;
           return messageId
             ? { ok: true, detail: messageId }
-            : { ok: false, detail: "WhatsApp no confirmó el despacho de la encuesta" };
+            : { ok: false, detail: "WhatsApp no confirmó el despacho del archivo" };
+        } catch (err: any) {
+          return { ok: false, detail: err?.message || "dispatch_error" };
         }
-
-        const absPath = path.resolve(process.cwd(), payload.mediaPath || chapterDef.mediaPath);
-        if (!fs.existsSync(absPath)) {
-          return { ok: false, detail: `Archivo multimedia no encontrado: ${absPath}` };
-        }
-        const mediaBuffer = fs.readFileSync(absPath);
-
-        const content =
-          payload.kind === "video"
-            ? {
-                video: mediaBuffer,
-                mimetype: "video/mp4",
-                caption: payload.caption || "",
-              }
-            : {
-                image: mediaBuffer,
-                mimetype: "image/jpeg",
-                caption: payload.caption || "",
-              };
-
-        const sent = await janiaMatchBot.queuedSend(payload.jid, content, {
-          allowGroupMessage: payload.targetRole !== "canal",
-          mentionAll: Boolean(payload.mentionAll),
-        });
-        const messageId = sent?.key?.id;
-        return messageId
-          ? { ok: true, detail: messageId }
-          : { ok: false, detail: "WhatsApp no confirmó el despacho del archivo" };
-      } catch (err: any) {
-        return { ok: false, detail: err?.message || "dispatch_error" };
-      }
-    };
-  }
-
-  const results: Array<{ target: string; ok: boolean; detail?: string }> = [];
-  const pause = async () => {
-    if (!options?.customSender) await sleep(2800);
-  };
-
-  const send = sender;
-  const pollTargets = getChapterPollTargets(chapterNumber);
-  const sendChapterMedia = async (
-    targetRole: EvolutionTargetRole,
-    jid: string,
-    caption: string,
-  ) => {
-    const mentionAll = targetRole !== "canal";
-    const target = mentionAll ? `${targetRole}_mensaje` : "canal_oficial";
-    let introOk = true;
-    if (chapterDef.introImage) {
-      const intro = await send({
-        targetRole,
-        kind: "image",
-        jid,
-        caption,
-        mediaPath: chapterDef.introImage.mediaPath,
-        mentionAll,
-      });
-      introOk = intro.ok;
-      results.push({ target: `${target}_imagen`, ...intro });
-      await pause();
-    }
-    const media = await send({
-      targetRole,
-      kind: chapterDef.mediaType,
-      jid,
-      caption: chapterDef.introImage ? undefined : caption,
-      mediaPath: chapterDef.mediaPath,
-      mentionAll: mentionAll && !chapterDef.introImage,
-    });
-    results.push({ target, ...media });
-    await pause();
-    return introOk && media.ok;
-  };
-
-  const sendChapterPoll = async (targetRole: EvolutionTargetRole, jid: string, mediaOk: boolean) => {
-    if (!pollTargets.includes(targetRole)) return;
-
-    const target = `${targetRole}_encuesta`;
-    if (chapterDef.introImage && !mediaOk) {
-      results.push({ target, ok: false, detail: "Falta confirmar el despacho de la imagen o el video" });
-      return;
+      };
     }
 
-    const pollRes = await send({
-      targetRole,
-      kind: "poll",
-      jid,
-      poll: {
-        question: chapterDef.groupPoll.question,
-        options: [...chapterDef.groupPoll.options],
-        selectableCount: chapterDef.groupPoll.selectableCount,
-      },
-    });
-    results.push({ target, ...pollRes });
-    await pause();
-  };
-
-  if ((canalJid && !canalJid.startsWith("canal_oficial@")) || options?.customSender) {
-    const mediaOk = await sendChapterMedia("canal", canalJid, chapterDef.channelFullText);
-    await sendChapterPoll("canal", canalJid, mediaOk);
-  } else {
-    results.push({
-      target: "canal_oficial",
-      ok: false,
-      detail: "WHATSAPP_CHANNEL_NEWSLETTER_ID no configurado en el bot",
-    });
-  }
-
-  const groupTargets: Array<{ role: "grupo1" | "grupo2" | "grupo3"; jid: string }> = [
-    { role: "grupo1", jid: VECY_OFFICIAL_GROUPS.grupo1.id },
-    { role: "grupo2", jid: VECY_OFFICIAL_GROUPS.grupo2.id },
-    { role: "grupo3", jid: VECY_OFFICIAL_GROUPS.grupo3.id },
-  ];
-
-  for (const grp of groupTargets) {
-    const caption = chapterDef.perGroupOverride?.[grp.role] || chapterDef.groupPreambleText;
-    const mediaOk = await sendChapterMedia(grp.role, grp.jid, caption);
-    await sendChapterPoll(grp.role, grp.jid, mediaOk);
-  }
-
-  const nowIso = new Date().toISOString();
-  const anyOk = results.some((r) => r.ok);
-  if (anyOk) {
-    const nextSent = {
-      ...state.sentChapters,
-      [String(chapterNumber)]: { sentAt: nowIso, results },
-    };
-    const allDone = Object.keys(nextSent).length >= EVOLUTION_SERIES_CHAPTERS.length;
+    // Reclamar en BD ANTES de enviar el primer mensaje
+    const claimedAtIso = new Date().toISOString();
     await saveStateToDb({
       enabled: state.enabled,
-      completed: allDone,
-      sentChapters: nextSent,
+      completed: state.completed,
+      sentChapters: state.sentChapters,
+      inFlightChapters: {
+        ...(state.inFlightChapters || {}),
+        [chapterKey]: claimedAtIso,
+      },
     });
-  }
 
-  return {
-    chapter: chapterNumber,
-    skippedAlreadySent: false,
-    sentAt: nowIso,
-    results,
-  };
+    const results: Array<{ target: string; ok: boolean; detail?: string }> = [];
+    let markedSent = false;
+    try {
+      const pause = async () => {
+        if (!options?.customSender) await sleep(2800);
+      };
+
+      const send = sender;
+      const pollTargets = getChapterPollTargets(chapterNumber);
+      const sendChapterMedia = async (
+        targetRole: EvolutionTargetRole,
+        jid: string,
+        caption: string,
+      ) => {
+        const mentionAll = targetRole !== "canal";
+        const target = mentionAll ? `${targetRole}_mensaje` : "canal_oficial";
+        let introOk = true;
+        if (chapterDef.introImage) {
+          const intro = await send({
+            targetRole,
+            kind: "image",
+            jid,
+            caption,
+            mediaPath: chapterDef.introImage.mediaPath,
+            mentionAll,
+          });
+          introOk = intro.ok;
+          results.push({ target: `${target}_imagen`, ...intro });
+          await pause();
+        }
+        const media = await send({
+          targetRole,
+          kind: chapterDef.mediaType,
+          jid,
+          caption: chapterDef.introImage ? undefined : caption,
+          mediaPath: chapterDef.mediaPath,
+          mentionAll: mentionAll && !chapterDef.introImage,
+        });
+        results.push({ target, ...media });
+        await pause();
+        return introOk && media.ok;
+      };
+
+      const sendChapterPoll = async (targetRole: EvolutionTargetRole, jid: string, mediaOk: boolean) => {
+        if (!pollTargets.includes(targetRole)) return;
+
+        const target = `${targetRole}_encuesta`;
+        if (chapterDef.introImage && !mediaOk) {
+          results.push({ target, ok: false, detail: "Falta confirmar el despacho de la imagen o el video" });
+          return;
+        }
+
+        const pollRes = await send({
+          targetRole,
+          kind: "poll",
+          jid,
+          poll: {
+            question: chapterDef.groupPoll.question,
+            options: [...chapterDef.groupPoll.options],
+            selectableCount: chapterDef.groupPoll.selectableCount,
+          },
+        });
+        results.push({ target, ...pollRes });
+        await pause();
+      };
+
+      if ((canalJid && !canalJid.startsWith("canal_oficial@")) || options?.customSender) {
+        const mediaOk = await sendChapterMedia("canal", canalJid, chapterDef.channelFullText);
+        await sendChapterPoll("canal", canalJid, mediaOk);
+      } else {
+        results.push({
+          target: "canal_oficial",
+          ok: false,
+          detail: "WHATSAPP_CHANNEL_NEWSLETTER_ID no configurado en el bot",
+        });
+      }
+
+      const groupTargets: Array<{ role: "grupo1" | "grupo2" | "grupo3"; jid: string }> = [
+        { role: "grupo1", jid: VECY_OFFICIAL_GROUPS.grupo1.id },
+        { role: "grupo2", jid: VECY_OFFICIAL_GROUPS.grupo2.id },
+        { role: "grupo3", jid: VECY_OFFICIAL_GROUPS.grupo3.id },
+      ];
+
+      for (const grp of groupTargets) {
+        const caption = chapterDef.perGroupOverride?.[grp.role] || chapterDef.groupPreambleText;
+        const mediaOk = await sendChapterMedia(grp.role, grp.jid, caption);
+        await sendChapterPoll(grp.role, grp.jid, mediaOk);
+      }
+
+      const nowIso = new Date().toISOString();
+      const latestState = await loadStateFromDb();
+      const nextInFlight = { ...(latestState.inFlightChapters || {}) };
+      delete nextInFlight[chapterKey];
+      const anyOk = results.some((r) => r.ok);
+
+      if (anyOk) {
+        const nextSent = {
+          ...latestState.sentChapters,
+          [chapterKey]: { sentAt: nowIso, results },
+        };
+        const allDone = Object.keys(nextSent).length >= EVOLUTION_SERIES_CHAPTERS.length;
+        await saveStateToDb({
+          enabled: latestState.enabled,
+          completed: allDone,
+          sentChapters: nextSent,
+          inFlightChapters: nextInFlight,
+        });
+        markedSent = true;
+      } else {
+        await saveStateToDb({
+          ...latestState,
+          inFlightChapters: nextInFlight,
+        });
+        markedSent = true;
+      }
+
+      return {
+        chapter: chapterNumber,
+        skippedAlreadySent: false,
+        sentAt: nowIso,
+        results,
+      };
+    } finally {
+      if (!markedSent) {
+        const latestState = await loadStateFromDb();
+        const nextInFlight = { ...(latestState.inFlightChapters || {}) };
+        delete nextInFlight[chapterKey];
+        await saveStateToDb({
+          ...latestState,
+          inFlightChapters: nextInFlight,
+        });
+      }
+    }
+  } finally {
+    evolutionInFlightChapters.delete(chapterNumber);
+  }
 }
 
 export async function dispatchScheduledEvolutionSlot(
@@ -869,7 +951,11 @@ export async function dispatchScheduledEvolutionSlot(
     customSender,
   });
   if (res.skippedAlreadySent) {
-    return { executed: false, reason: "already_sent", chapter };
+    return {
+      executed: false,
+      reason: res.inProgress ? "already_in_progress" : "already_sent",
+      chapter,
+    };
   }
   return { executed: true, chapter };
 }

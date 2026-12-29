@@ -2289,7 +2289,14 @@ export async function fetchPublicThemeImage(themeKey: string, dayOfMonth: number
 
 // ── ORQUESTADOR PRINCIPAL DE CRONS (v33.32 — HORA BOGOTÁ) ───────────────────
 
+let cronSchedulerInitialized = false;
+
 export function initCronScheduler() {
+  if (cronSchedulerInitialized) {
+    console.warn('[CRON-SERVICE] ⚠️ initCronScheduler() ya había sido inicializado; ignorando llamada duplicada.');
+    return;
+  }
+  cronSchedulerInitialized = true;
   console.log('[CRON-SERVICE] Inicializando orquestador v33.32 (Mañana 08:45 AM Píldora + Teaser Trampolín, Tarde 06:30 PM Encuestas/Servicios, Capa 1 Multimedia Resiliente)...');
 
   // ☀️ 08:45 AM DIARIO — Píldora de alto valor en el Canal (con imagen HD) + Micro-gancho persuasivo en Grupos 2 y 3
@@ -2452,20 +2459,20 @@ export function initCronScheduler() {
         await publishTodayTipNow(false);
       }
 
-      // Ventana de seguridad del barrido de alertas MATCH del Grupo 1: 11:31 a 11:50 AM
-      if (hour === 11 && min >= 31 && min <= 50) {
+      // Ventana de seguridad del barrido de alertas MATCH del Grupo 1: 11:36 a 11:55 AM (holgura tras cron 11:30)
+      if (hour === 11 && min >= 36 && min <= 55) {
         const { dispatchPendingGroup1MatchAlerts } = await import('./jania/group1CommunityService');
         await dispatchPendingGroup1MatchAlerts();
       }
 
-      // Ventana de seguridad de la Campaña Lanzamiento 2027: 09:01 a 09:20 AM
-      if (hour === 9 && min >= 1 && min <= 20) {
+      // Ventana de seguridad de la Campaña Lanzamiento 2027: 09:08 a 09:25 AM (holgura tras cron 09:00)
+      if (hour === 9 && min >= 8 && min <= 25) {
         const { dispatchScheduledLaunch2027Slot } = await import('./jania/launch2027CampaignService');
         await dispatchScheduledLaunch2027Slot('morning');
       }
 
-      // Ventana de seguridad de la Campaña Lanzamiento 2027: 18:01 a 18:20 PM
-      if (hour === 18 && min >= 1 && min <= 20) {
+      // Ventana de seguridad de la Campaña Lanzamiento 2027: 18:08 a 18:25 PM (holgura tras cron 18:00)
+      if (hour === 18 && min >= 8 && min <= 25) {
         const { dispatchScheduledLaunch2027Slot } = await import('./jania/launch2027CampaignService');
         await dispatchScheduledLaunch2027Slot('evening');
       }
