@@ -5,6 +5,7 @@ import {
   formatCriteriaChips,
   isSmartMatchPrompt,
   looksLikeUrl,
+  normalizeAiParsedToCriteria,
   scoreDemandAgainstPropertyCriteria,
   scoreOfferAgainstDemandCriteria,
 } from "../../shared/smartStoreMatch";
@@ -133,5 +134,34 @@ describe("smartStoreMatch — Barra Mágica de MATCH en Tiendas (v35.12)", () =>
 
     const biggerAreaDemand = { ...goodDemand, areaMin: "120", rawText: "mín 120 m2" };
     expect(scoreDemandAgainstPropertyCriteria(biggerAreaDemand, prop).score).toBe(0);
+  });
+
+  it("regresión v35.13: no confunde '95 m²' con '$95M' ni lee 'oportunidad' desde ai.description de Gemini", () => {
+    const userText = "Vendo apto 95 m² en Cedritos, 3 hab, 2 baños, 2 garajes, $550 millones";
+    const det = buildDeterministicCriteriaFromText(userText, "property");
+    expect(det.priceMax).toBe(550_000_000);
+    expect(det.areaMin).toBe(95);
+    expect(det.isOpportunityPrice).toBe(false);
+
+    const realParseTextPayload = {
+      name: "Apartamento en Cedritos",
+      propertyType: "apartment",
+      transactionType: "venta",
+      price: "550000000",
+      areaTotal: "95",
+      bedrooms: 3,
+      bathrooms: 2,
+      garages: 2,
+      city: "Bogotá, D.C.",
+      addressLocality: "Usaquén",
+      addressNeighborhood: "Cedritos",
+      description:
+        "Excelente apartamento en venta ubicado en el sector de Cedritos. Cuenta con un área construida de 95 m², 3 habitaciones, 2 baños y 2 parqueaderos. Gran oportunidad de inversión.",
+    };
+
+    const criteria = normalizeAiParsedToCriteria(realParseTextPayload, "property", userText, "Texto");
+    expect(criteria.priceMax).toBe(550_000_000);
+    expect(criteria.areaMin).toBe(95);
+    expect(criteria.isOpportunityPrice).toBe(false);
   });
 });

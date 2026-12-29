@@ -7,6 +7,11 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 28 de diciembre de 2026 — Fix extracción de precio vs `m²` y falsos positivos de oportunidad en Barra Mágica (`v35.13.0`)
+
+- **Hallazgo real en producción (`https://vecygroup.com/demandas`):** al probar `"Vendo apto 95 m² en Cedritos, 3 hab, 2 baños, 2 garajes, $550 millones"`, `normalizeAiParsedToCriteria()` concatenaba `ai.description` (redactado por Gemini) y dejaba que `"venta ... 95 m²"` ganara como `\$95.000.000`, además de evaluar `hasOpportunityPriceSignal()` sobre texto generado por IA.
+- **Solución:** `priceSafeText` antes de leer precios en `buildDeterministicCriteriaFromText()`, separación estricta de `userSourceText` vs `ai.description` en `normalizeAiParsedToCriteria()`, prioridad a `aiPriceMax` cuando no hay rango explícito, y test de regresión exacto en `smartStoreMatchV35_12.test.ts`.
+
 ### 28 de diciembre de 2026 — Rediseño UX/UI unificado, simetría 2:1 y Barra Mágica de MATCH con JanIA (`v35.12.0`)
 
 - **Solicitudes y aprobaciones de Eduardo:** pulido visual en local (fondo fijo con pulso `MATCH` + `Footer` opaco, vidrio esmerilado, 13 íconos por tipo de inmueble con `Fotos pendientes`, planes en español sencillo, `MÁS ▾` fiable, limpieza de `/planes` e historial de pagos privado en `MI PANEL`, `BOLSA` → `/red-colaboracion`, simetría 2:1 en títulos Hero, eliminación de campo `Ciudad` redundante y aprobación entusiasta de la **Barra Mágica de MATCH con JanIA** en ambas tiendas) y luz verde para desplegar a producción.

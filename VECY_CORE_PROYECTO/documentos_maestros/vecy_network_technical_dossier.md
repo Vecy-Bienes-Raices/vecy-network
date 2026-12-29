@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 28 de diciembre de 2026 — Fix extracción de precio vs `m²` y señal de oportunidad en Barra Mágica (`v35.13.0`)
+
+- `shared/smartStoreMatch.ts`, `server/__tests__/smartStoreMatchV35_12.test.ts`: `priceSafeText` evita confundir áreas (`95 m²`) con precios en millones; `normalizeAiParsedToCriteria()` separa `userSourceText` de `ai.description`, prioriza `aiPriceMax` sin rango explícito y evalúa `hasOpportunityPriceSignal()` solo sobre el texto original del usuario/OCR.
+
 ### 28 de diciembre de 2026 — Rediseño UX/UI unificado, simetría 2:1 y Barra Mágica de MATCH con JanIA (`v35.12.0`)
 
 - `client/src/components/{PageHeroHeader,PropertyTypeIcon,SmartMatchSearchBar,Navbar,NetworkBackground,Footer,PropertyCard,ScrollReveal,JanIAFloatingButton}.tsx`, `client/src/components/publish/UnifiedPublishModal.tsx`, `client/src/index.css`, `client/src/pages/{Home,Properties,RequirementsMarketplace,RedColaboracion,BolsaPilot,Planes,Services,NuestraHistoria,Contact,Blog,Investors,TerminosCondiciones,PoliticaPrivacidad,PropertyDetail,AgentDashboard}.tsx`, `server/_core/planEntitlements.ts`, `shared/smartStoreMatch.ts`, `server/__tests__/smartStoreMatchV35_12.test.ts`: rediseño UX/UI unificado (`0 px` overflow en `360–1920 px`), simetría matemática 2:1 en `PageHeroHeader`, menú `MÁS ▾` controlado, historial de pagos privado en `AgentDashboard`, planes en español claro (`WOMPI_UI_REFS=0`) y Barra Mágica de MATCH con JanIA en `/ofertas` y `/demandas`.

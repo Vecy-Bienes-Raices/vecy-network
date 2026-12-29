@@ -477,19 +477,23 @@ export function buildDeterministicCriteriaFromText(
   sourceLabel = "Texto",
 ): SmartMatchCriteria {
   const clean = stripInvisibleWhatsAppChars(String(rawText || "")).trim();
-  const parsed = parseColombianListing(clean);
+  const priceSafeText = clean.replace(
+    /\b\d+(?:[.,]\d+)?\s*(?:m2|m²|mts2?|mt2|metros(?:\s+cuadrados)?)\b/gi,
+    " ",
+  );
+  const parsed = parseColombianListing(priceSafeText);
   const tx = normalizeTransactionTypeKey(null, clean);
   const propType = normalizePropertyTypeKey(null, clean);
   const city = detectCity(clean);
   const zones = detectZones(clean);
 
-  const budgetRange = readPublishedBudgetRange(clean);
+  const budgetRange = readPublishedBudgetRange(priceSafeText);
   const explicitPrice =
     tx === "arriendo" || tx === "arriendo_temporal"
-      ? readPublishedMatchPrice(clean, "rent") ?? parsed.rentPriceCOP ?? readPublishedMatchPrice(clean, "budget") ?? null
+      ? readPublishedMatchPrice(priceSafeText, "rent") ?? parsed.rentPriceCOP ?? readPublishedMatchPrice(priceSafeText, "budget") ?? null
       : mode === "demand"
-        ? readPublishedMatchPrice(clean, "budget") ?? parsed.salePriceCOP ?? parsed.rentPriceCOP ?? null
-        : readPublishedMatchPrice(clean, "sale") ?? parsed.salePriceCOP ?? parsed.rentPriceCOP ?? null;
+        ? readPublishedMatchPrice(priceSafeText, "budget") ?? parsed.salePriceCOP ?? parsed.rentPriceCOP ?? null
+        : readPublishedMatchPrice(priceSafeText, "sale") ?? parsed.salePriceCOP ?? parsed.rentPriceCOP ?? null;
 
   let priceMin = budgetRange?.min ?? null;
   let priceMax = budgetRange?.max ?? explicitPrice ?? null;
@@ -497,7 +501,7 @@ export function buildDeterministicCriteriaFromText(
 
   // Rescate para montos cortos en arriendo ("hasta $5M", "$3.5M", "$3,5 millones")
   if (!priceMax) {
-    const shortM = clean.match(/(?:hasta|max|máximo|canon|arriendo|valor|precio|\$)\s*:?\s*\$?\s*(\d{1,4}(?:[.,]\d{1,2})?)\s*(?:m\b|mm\b|millones?|mill[oó]n)/i);
+    const shortM = priceSafeText.match(/(?:hasta|max|máximo|canon|arriendo|valor|precio|\$)\s*:?\s*\$?\s*(\d{1,4}(?:[.,]\d{1,2})?)\s*(?:m\b|mm\b|millones?|mill[oó]n)/i);
     if (shortM) {
       const n = Number(shortM[1].replace(",", "."));
       if (Number.isFinite(n) && n > 0) {
@@ -565,10 +569,15 @@ export function normalizeAiParsedToCriteria(
   sourceLabel = "Texto",
 ): SmartMatchCriteria {
   const ai = aiPayload?.extracted ?? aiPayload?.data ?? aiPayload ?? {};
-  const mergedText = [fallbackText, ai.rawText, ai.description, ai.name, ai.title]
+  const userSourceText = [fallbackText, ai.rawText]
     .filter((x) => typeof x === "string" && x.trim().length > 0)
-    .join(" ");
-  const det = buildDeterministicCriteriaFromText(mergedText, mode, sourceLabel);
+    .join(" ")
+    .trim();
+  const det = buildDeterministicCriteriaFromText(
+    userSourceText || [ai.name, ai.title].filter(Boolean).join(" "),
+    mode,
+    sourceLabel,
+  );
 
   const zoneCandidates = [
     ...det.zones,
@@ -618,16 +627,16 @@ export function normalizeAiParsedToCriteria(
     null;
 
   const propertyType =
-    normalizePropertyTypeKey(ai.tipoInmuebleDeseado || ai.propertyType || ai.propertyTypeExact, mergedText) ??
+    normalizePropertyTypeKey(ai.tipoInmuebleDeseado || ai.propertyType || ai.propertyTypeExact, userSourceText) ??
     det.propertyType;
 
   const transactionType =
-    normalizeTransactionTypeKey(ai.tipoNegocioDeseado || ai.transactionType, mergedText) ??
+    normalizeTransactionTypeKey(ai.tipoNegocioDeseado || ai.transactionType, userSourceText) ??
     det.transactionType;
 
   return {
     mode,
-    rawText: String(fallbackText || ai.rawText || mergedText).trim(),
+    rawText: String(fallbackText || ai.rawText || userSourceText).trim(),
     sourceLabel,
     title: typeof (ai.name || ai.title) === "string" ? String(ai.name || ai.title).trim() : null,
     propertyType,
@@ -637,7 +646,7 @@ export function normalizeAiParsedToCriteria(
       : null) || det.city,
     zones: uniqueZones,
     priceMin: parseNumericPrice(ai.presupuestoMin) ?? det.priceMin,
-    priceMax: det.priceMax ?? aiPriceMax,
+    priceMax: det.priceMin ? (det.priceMax ?? aiPriceMax) : (aiPriceMax ?? det.priceMax),
     rentPrice: parseNumericPrice(ai.rentPrice) ?? det.rentPrice,
     adminFee: aiAdmin ?? det.adminFee,
     adminIncluded: Boolean(ai.adminIncluded ?? det.adminIncluded),
@@ -650,7 +659,7 @@ export function normalizeAiParsedToCriteria(
     stratum: aiStratum && aiStratum.length > 0 ? aiStratum : det.stratum,
     floor: readMatchFloor(ai.piso ?? ai.floor) ?? det.floor,
     excludesFirstFloor: det.excludesFirstFloor || excludesFirstFloor(ai.otrasEspecificaciones || ""),
-    isOpportunityPrice: det.isOpportunityPrice || hasOpportunityPriceSignal(mergedText),
+    isOpportunityPrice: hasOpportunityPriceSignal(userSourceText),
   };
 }
 
