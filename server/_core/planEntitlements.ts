@@ -110,7 +110,7 @@ export const DEFAULT_PLAN_CATALOG: SubscriptionPlanDefinition[] = [
     code: "free",
     name: "Plan Gratis",
     description:
-      "Para empezar sin costo con tu cuenta personal y probar VECY.",
+      "Para empezar sin costo con tu cuenta personal, cruzar negocios en privado y probar VECY.",
     monthlyPriceCop: 0,
     annualPriceCop: 0,
     maxActiveProperties: 5,
@@ -133,10 +133,10 @@ export const DEFAULT_PLAN_CATALOG: SubscriptionPlanDefinition[] = [
     bolsaPromoterLimit: 5,
     bolsaOwnPropertiesLimit: 0,
     matchAlertChannels: ["group1"],
-    autoRepublishStore: true,
+    autoRepublishStore: false,
     features: [
       "Para 1 persona (tu cuenta personal)",
-      "Hasta 5 inmuebles o búsquedas activas (15 días)",
+      "Hasta 5 inmuebles o búsquedas en el motor privado de MATCH (15 días)",
       "8 cargas automáticas al mes con JanIA (texto, foto o enlace)",
       "Bolsa Colaborativa: difunde hasta 5 inmuebles y gana",
       "Avisos de coincidencias (MATCH) en el Grupo Oficial",
@@ -175,7 +175,7 @@ export const DEFAULT_PLAN_CATALOG: SubscriptionPlanDefinition[] = [
     autoRepublishStore: true,
     features: [
       "Para 1 asesor independiente",
-      "Hasta 40 inmuebles o búsquedas activas",
+      "Hasta 40 inmuebles o búsquedas activas en Tienda pública web (15 días)",
       "50 cargas automáticas al mes con JanIA",
       "Tu propio sitio web personalizable (4 plantillas y tus colores)",
       "Tu Agente IA 24/7 con el nombre y avatar que elijas (500 respuestas/mes)",
@@ -217,7 +217,7 @@ export const DEFAULT_PLAN_CATALOG: SubscriptionPlanDefinition[] = [
     autoRepublishStore: true,
     features: [
       "Hasta 5 colegas / asesores humanos en el mismo equipo",
-      "Hasta 150 inmuebles o búsquedas activas",
+      "Hasta 150 inmuebles o búsquedas activas en Tienda pública web",
       "150 cargas automáticas al mes con JanIA",
       "Sitio web corporativo con tu propio dominio (.com / .co)",
       "Agente IA para tu equipo (1.500 respuestas/mes + 5 avatares IA)",
@@ -259,7 +259,7 @@ export const DEFAULT_PLAN_CATALOG: SubscriptionPlanDefinition[] = [
     autoRepublishStore: true,
     features: [
       "Hasta 10 colegas / asesores humanos en el mismo equipo",
-      "Hasta 350 inmuebles o búsquedas activas",
+      "Hasta 350 inmuebles o búsquedas activas en Tienda pública web",
       "250 cargas automáticas al mes con JanIA",
       "Marca blanca total con tu propio dominio y WhatsApp empresarial",
       "Agente IA de alta capacidad (2.500 respuestas/mes + 10 avatares IA)",

@@ -94,8 +94,8 @@ export function SmartMatchSearchBar({
 
   const placeholder =
     mode === "offers"
-      ? "Busca por zona o pega el requerimiento de tu cliente (ej: Apto 3 hab en Colina hasta $550M)..."
-      : "Busca por zona o pega tu inmueble, link web (Wasi/portal) o sube PDF/flyer...";
+      ? "Cuéntanos con todos los detalles qué inmueble buscas, o pega esa misma publicación de tus grupos de WhatsApp..."
+      : "Describe tu inmueble con confianza para encontrar comprador o arrendatario, o pega tu publicación de grupos, enlace o PDF...";
 
   const primaryBtnLabel =
     mode === "offers" ? "Buscar MATCH" : "Encontrar Compradores";
@@ -160,8 +160,8 @@ export function SmartMatchSearchBar({
                 className="min-h-10 px-3 py-2 rounded-xl border border-[#d4af37]/30 bg-white/[0.04] hover:border-[#d4af37] hover:bg-white/[0.08] text-zinc-200 text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
                 title={
                   mode === "offers"
-                    ? "Subir captura de pantalla o flyer del requerimiento"
-                    : "Subir PDF o flyer de tu inmueble para buscar compradores"
+                    ? "Subir captura de pantalla o flyer de la búsqueda"
+                    : "Subir PDF o flyer del inmueble para encontrar compradores o arrendatarios"
                 }
               >
                 {mode === "offers" ? (
@@ -214,25 +214,34 @@ export function SmartMatchSearchBar({
           )}
         </div>
 
-        {/* Sugerencias rápidas clicables cuando el campo está vacío */}
-        {!value && !activeCriteria && (
-          <div className="flex flex-wrap items-center gap-2 text-[11px]">
-            <span className="text-zinc-500 font-bold uppercase tracking-wider text-[10px]">
-              Prueba:
-            </span>
-            {EXAMPLE_PROMPTS[mode].map((example) => (
-              <button
-                key={example}
-                type="button"
-                onClick={() => {
-                  onChange(example);
-                  void onRunSmartMatch({ text: example });
-                }}
-                className="px-2.5 py-1 rounded-full bg-white/[0.03] hover:bg-[#d4af37]/15 border border-white/10 hover:border-[#d4af37]/40 text-zinc-300 hover:text-[#fcf6ba] transition-colors cursor-pointer text-left"
-              >
-                “{example}”
-              </button>
-            ))}
+        {/* Guía discreta diferenciada + sugerencias rápidas cuando el campo está vacío */}
+        {!activeCriteria && (
+          <div className="space-y-1.5">
+            <p className="text-[11px] text-zinc-400 leading-snug px-1">
+              {mode === "offers"
+                ? "¿Buscas inmueble? Escribe todos los detalles · ¿Colega? Pega tu publicación de grupos de WhatsApp o sube una captura."
+                : "¿Propietario vendiendo, arrendando o permutando? Describe tu inmueble · ¿Colega? Pega tu publicación de grupos, enlace o PDF/flyer."}
+            </p>
+            {!value && (
+              <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                <span className="text-zinc-500 font-bold uppercase tracking-wider text-[10px]">
+                  Prueba:
+                </span>
+                {EXAMPLE_PROMPTS[mode].map((example) => (
+                  <button
+                    key={example}
+                    type="button"
+                    onClick={() => {
+                      onChange(example);
+                      void onRunSmartMatch({ text: example });
+                    }}
+                    className="px-2.5 py-1 rounded-full bg-white/[0.03] hover:bg-[#d4af37]/15 border border-white/10 hover:border-[#d4af37]/40 text-zinc-300 hover:text-[#fcf6ba] transition-colors cursor-pointer text-left"
+                  >
+                    “{example}”
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
 

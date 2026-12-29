@@ -34,10 +34,10 @@ const SPANISH_PLAN_COPY: Record<
 > = {
   free: {
     name: "Plan Gratis",
-    description: "Para empezar sin costo con tu cuenta personal y probar VECY.",
+    description: "Para empezar sin costo con tu cuenta personal, cruzar negocios en privado y probar VECY.",
     features: [
       "Para 1 persona (tu cuenta personal)",
-      "Hasta 5 inmuebles o búsquedas activas (15 días)",
+      "Hasta 5 inmuebles o búsquedas en el motor privado de MATCH (15 días)",
       "8 cargas automáticas al mes con JanIA (texto, foto o enlace)",
       "Bolsa Colaborativa: difunde hasta 5 inmuebles y gana",
       "Avisos de coincidencias (MATCH) en el Grupo Oficial",
@@ -49,7 +49,7 @@ const SPANISH_PLAN_COPY: Record<
     description: "Para 1 asesor independiente con sitio propio, Agente IA y alertas privadas.",
     features: [
       "Para 1 asesor independiente",
-      "Hasta 40 inmuebles o búsquedas activas",
+      "Hasta 40 inmuebles o búsquedas activas en Tienda pública web (15 días)",
       "50 cargas automáticas al mes con JanIA",
       "Tu propio sitio web personalizable (4 plantillas y tus colores)",
       "Tu Agente IA 24/7 con el nombre y avatar que elijas (500 respuestas/mes)",
@@ -64,7 +64,7 @@ const SPANISH_PLAN_COPY: Record<
     description: "Para inmobiliarias o equipos de hasta 5 colegas humanos trabajando juntos.",
     features: [
       "Hasta 5 colegas / asesores humanos en el mismo equipo",
-      "Hasta 150 inmuebles o búsquedas activas",
+      "Hasta 150 inmuebles o búsquedas activas en Tienda pública web",
       "150 cargas automáticas al mes con JanIA",
       "Sitio web corporativo con tu propio dominio (.com / .co)",
       "Agente IA para tu equipo (1.500 respuestas/mes + 5 avatares IA)",
@@ -79,7 +79,7 @@ const SPANISH_PLAN_COPY: Record<
     description: "Marca blanca total para grandes equipos de hasta 10 colegas humanos.",
     features: [
       "Hasta 10 colegas / asesores humanos en el mismo equipo",
-      "Hasta 350 inmuebles o búsquedas activas",
+      "Hasta 350 inmuebles o búsquedas activas en Tienda pública web",
       "250 cargas automáticas al mes con JanIA",
       "Marca blanca total con tu propio dominio y WhatsApp empresarial",
       "Agente IA de alta capacidad (2.500 respuestas/mes + 10 avatares IA)",
@@ -515,15 +515,15 @@ export default function Planes() {
           <div className="mt-4 pt-4 border-t border-white/10 grid gap-3 sm:grid-cols-3 text-xs text-zinc-300">
             <div>
               <strong className="text-white block mb-0.5">1. Plan Gratis</strong>
-              Hasta 5 inmuebles o búsquedas activas, 8 cargas automáticas al mes y avisos en el Grupo Oficial.
+              Hasta 5 inmuebles o búsquedas en el motor privado de MATCH con JanIA, 8 cargas al mes y avisos en el Grupo Oficial.
             </div>
             <div>
               <strong className="text-white block mb-0.5">2. Vigencia de 15 días</strong>
-              Cada oferta o búsqueda permanece visible 15 días y se renueva fácil al volver a publicarla.
+              Cada ficha permanece activa 15 días para garantizar inventario real y se renueva fácil al volver a publicarla.
             </div>
             <div>
               <strong className="text-white block mb-0.5">3. Planes pagos</strong>
-              Activan tu sitio web propio, Agente IA personalizable, Agenda con validación de identidad y avisos privados.
+              Activan tu publicación en la Tienda pública web, tu sitio web propio, Agente IA personalizable, Agenda con verificación y avisos privados.
             </div>
           </div>
         </section>

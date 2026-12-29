@@ -126,7 +126,9 @@ export async function filterCurrentStoreSnapshots<T extends { publishedAt?: stri
 
 export const RECOMMENDED_PUBLIC_PLAN_CODE = "inmobiliaria_growth" as const;
 export const PUBLIC_STORE_ELIGIBLE_PLAN_CODES = new Set<string>([
+  "agente_pro",
   RECOMMENDED_PUBLIC_PLAN_CODE,
+  "elite_ia",
 ]);
 
 export interface PublicVisibilityUserRecord {

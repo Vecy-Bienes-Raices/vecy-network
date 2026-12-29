@@ -129,6 +129,12 @@ export default function Properties() {
     if (!user) {
       try {
         localStorage.setItem('vecy_login_return_url', '/ofertas');
+        if (prefill.trim()) {
+          localStorage.setItem(
+            'vecy_smart_match_pending_publish',
+            JSON.stringify({ tab: 'demanda', text: prefill.trim(), createdAt: Date.now() }),
+          );
+        }
       } catch (_) {}
       toast.info('Inicia sesión gratis para publicar tu búsqueda y recibir alertas de MATCH.');
       navigate('/login?redirect=/ofertas');
@@ -139,6 +145,35 @@ export default function Properties() {
     setPublishAssistantTab('text');
     setIsPublishOpen(true);
   };
+
+  useEffect(() => {
+    if (!user) return;
+    try {
+      const raw = localStorage.getItem('vecy_smart_match_pending_publish');
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      const isFresh =
+        parsed &&
+        typeof parsed.createdAt === 'number' &&
+        Date.now() - parsed.createdAt <= 30 * 60 * 1000;
+      if (!isFresh) {
+        localStorage.removeItem('vecy_smart_match_pending_publish');
+        return;
+      }
+      if (parsed.tab === 'demanda' && typeof parsed.text === 'string' && parsed.text.trim()) {
+        localStorage.removeItem('vecy_smart_match_pending_publish');
+        setPublishPrefillText(parsed.text.trim());
+        setPublishTab('demanda');
+        setPublishAssistantTab('text');
+        setIsPublishOpen(true);
+        toast.success('¡Listo! Recuperamos tu búsqueda para publicarla en un clic.');
+      }
+    } catch (_) {
+      try {
+        localStorage.removeItem('vecy_smart_match_pending_publish');
+      } catch (_) {}
+    }
+  }, [user]);
 
   const handleRunSmartMatch = async ({ text, file }: { text: string; file?: File | null }) => {
     const cleanText = text.trim();

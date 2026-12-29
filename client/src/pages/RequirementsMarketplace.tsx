@@ -201,6 +201,12 @@ export default function RequirementsMarketplace() {
     if (!user) {
       try {
         localStorage.setItem('vecy_login_return_url', '/demandas');
+        if (prefill.trim()) {
+          localStorage.setItem(
+            'vecy_smart_match_pending_publish',
+            JSON.stringify({ tab: 'oferta', text: prefill.trim(), createdAt: Date.now() }),
+          );
+        }
       } catch (_) {}
       toast.info('Inicia sesión gratis para publicar tu inmueble en la Tienda de Ofertas.');
       navigate('/login?redirect=/demandas');
@@ -210,6 +216,34 @@ export default function RequirementsMarketplace() {
     setPublishDefaultTab('oferta');
     setIsPublishOpen(true);
   };
+
+  useEffect(() => {
+    if (!user) return;
+    try {
+      const raw = localStorage.getItem('vecy_smart_match_pending_publish');
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      const isFresh =
+        parsed &&
+        typeof parsed.createdAt === 'number' &&
+        Date.now() - parsed.createdAt <= 30 * 60 * 1000;
+      if (!isFresh) {
+        localStorage.removeItem('vecy_smart_match_pending_publish');
+        return;
+      }
+      if (parsed.tab === 'oferta' && typeof parsed.text === 'string' && parsed.text.trim()) {
+        localStorage.removeItem('vecy_smart_match_pending_publish');
+        setPublishPrefillText(parsed.text.trim());
+        setPublishDefaultTab('oferta');
+        setIsPublishOpen(true);
+        toast.success('¡Listo! Recuperamos los datos de tu inmueble para publicarlo en un clic.');
+      }
+    } catch (_) {
+      try {
+        localStorage.removeItem('vecy_smart_match_pending_publish');
+      } catch (_) {}
+    }
+  }, [user]);
 
   const smartMatchRanked = useMemo(() => {
     if (!smartCriteria) return null;
