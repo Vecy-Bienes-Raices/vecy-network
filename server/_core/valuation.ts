@@ -834,3 +834,398 @@ export function recordSurveyInquiry(record: Omit<SurveyInquiryRecord, "id" | "ti
 export function getSurveyInquiryHistory(limit: number = 50): SurveyInquiryRecord[] {
   return surveyInquiryLog.slice(-limit).reverse();
 }
+
+// ─── ACM ENRIQUECIDO CON DATOS REALES VECY + CROMA (v35.23.0) ─────────────────
+
+const EXCLUDED_IGAC_MUNICIPALITIES = new Set(["11001", "05001", "76001", "08001"]);
+
+function computeNumericMedian(nums: number[]): number | undefined {
+  const valid = nums.filter((v) => Number.isFinite(v) && v > 0).sort((a, b) => a - b);
+  if (valid.length === 0) return undefined;
+  const mid = Math.floor(valid.length / 2);
+  return valid.length % 2 === 1 ? Math.round(valid[mid]) : Math.round((valid[mid - 1] + valid[mid]) / 2);
+}
+
+export interface VecyComparableInput {
+  price: number;
+  areaM2: number;
+  zone?: string;
+}
+
+export interface EnrichedMarketValuationParams {
+  zonaOBarrio: string;
+  direccionExacta?: string;
+  barrio?: string;
+  localidad?: string;
+  ciudad?: string;
+  tipoInmueble?: string;
+  habitaciones?: number;
+  banos?: number;
+  areaM2?: number;
+  fanegadas?: number;
+  hectareas?: number;
+  estrato?: number;
+  antiguedadAnos?: number;
+  anoConstruccion?: number | string;
+  esRemodelado?: boolean;
+  tipoAcabados?: string;
+  garajes?: number;
+  piso?: number;
+  niveles?: number;
+  tieneAscensor?: boolean;
+  esClubHouse?: boolean;
+  tieneTerraza?: boolean;
+  areaTerrazaM2?: number;
+  cocinaConIsla?: boolean;
+  administracionCop?: number;
+  userId?: string;
+  chip?: string;
+  rawText?: string;
+  latitude?: number;
+  longitude?: number;
+  vecysComparablesOverride?: VecyComparableInput[];
+  skipLiveExternal?: boolean;
+  cromaCallOptions?: {
+    fetchFn?: typeof fetch;
+    forceAllowInTest?: boolean;
+    store?: { get: (k: string) => Promise<any>; set: (k: string, v: any) => Promise<void> };
+  };
+}
+
+export async function executeEnrichedMarketValuationSurvey(params: EnrichedMarketValuationParams) {
+  // 1. Ejecutar el cálculo base sincrónico intacto (0 regresiones)
+  const baseSurvey = executeMarketValuationSurvey(params);
+  const detectedChip = (
+    params.chip ||
+    params.rawText?.match(/\b(AAA[0-9A-Z]{6,12})\b/i)?.[1] ||
+    ""
+  )
+    .trim()
+    .toUpperCase();
+
+  const cityAndZoneText = `${params.zonaOBarrio || ""} ${params.barrio || ""} ${params.ciudad || ""} ${params.direccionExacta || ""}`.trim();
+  const isBogota = /bogot[aá]|chapinero|usaqu[eé]n|suba|cedritos|chic[oó]|virrey|rosales|cabrera|colina|salitre|teusaquillo|kennedy|fontib[oó]n|engativ[aá]|bosa|santa\s+b[aá]rbara/i.test(
+    cityAndZoneText,
+  ) || Boolean(detectedChip);
+
+  const enrichmentLines: string[] = [];
+  let vecyComparableCount = 0;
+  let vecyMedianM2: number | undefined;
+  let officialStratum: number | undefined;
+  let metroAffected: boolean | undefined;
+  let metroNearestStation: string | undefined;
+  let metroDistanceM: number | undefined;
+  let upraMedianPerHa: number | undefined;
+  let igacMedianPerM2: number | undefined;
+  let igacMedianPerHa: number | undefined;
+  let calibratedSurvey: any = baseSurvey;
+
+  try {
+    // 2. Resolver comparables reales de nuestra tabla `properties` (últimos 90 días)
+    const loadVecyComparables = async (): Promise<VecyComparableInput[]> => {
+      if (Array.isArray(params.vecysComparablesOverride)) {
+        return params.vecysComparablesOverride;
+      }
+      if (process.env.NODE_ENV === "test" || params.skipLiveExternal) {
+        return [];
+      }
+      try {
+        const [{ getDb }, { properties }, { and, desc, eq, gte, inArray, or, sql }] = await Promise.all([
+          import("../db"),
+          import("../../drizzle/schema"),
+          import("drizzle-orm"),
+        ]);
+        const db = await getDb();
+        if (!db) return [];
+
+        const zoneToken = String(params.zonaOBarrio || params.barrio || "").trim().toLowerCase();
+        const cityToken = String(params.ciudad || "").trim().toLowerCase();
+        const since90d = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+        const rawType = String(params.tipoInmueble || "").toLowerCase();
+        const typeFilter = /casa/.test(rawType)
+          ? ["house", "country_house"]
+          : /bodega/.test(rawType)
+            ? ["warehouse"]
+            : /local/.test(rawType)
+              ? ["commercial"]
+              : /oficina|consultorio/.test(rawType)
+                ? ["office", "medical_office"]
+                : /finca/.test(rawType)
+                  ? ["farm", "country_house"]
+                  : /lote/.test(rawType)
+                    ? ["land"]
+                    : ["apartment", "loft", "penthouse"];
+
+        const conditions: any[] = [
+          eq(properties.available, true),
+          inArray(properties.transactionType, ["venta", "venta_o_arriendo"]),
+          gte(properties.updatedAt, since90d),
+          sql`CAST(${properties.price} AS NUMERIC) > 50000000`,
+          sql`CAST(${properties.areaTotal} AS NUMERIC) > 15`,
+          inArray(properties.propertyType, typeFilter as any),
+        ];
+
+        if (zoneToken && zoneToken.length >= 4 && !/bogot|colombia|norte/.test(zoneToken)) {
+          const pattern = `%${zoneToken}%`;
+          conditions.push(
+            or(
+              sql`LOWER(COALESCE(${properties.zone}, '')) LIKE ${pattern}`,
+              sql`LOWER(COALESCE(${properties.addressNeighborhood}, '')) LIKE ${pattern}`,
+            ),
+          );
+        } else if (cityToken && cityToken.length >= 4) {
+          const cityPattern = `%${cityToken}%`;
+          conditions.push(
+            or(
+              sql`LOWER(COALESCE(${properties.city}, '')) LIKE ${cityPattern}`,
+              sql`LOWER(COALESCE(${properties.addressCity}, '')) LIKE ${cityPattern}`,
+            ),
+          );
+        }
+
+        const rows = await db
+          .select({
+            price: properties.price,
+            areaTotal: properties.areaTotal,
+            zone: properties.zone,
+          })
+          .from(properties)
+          .where(and(...conditions))
+          .orderBy(desc(properties.updatedAt))
+          .limit(30);
+
+        return rows
+          .map((r: any) => ({
+            price: Number(r.price),
+            areaM2: Number(r.areaTotal),
+            zone: r.zone ? String(r.zone) : undefined,
+          }))
+          .filter((r: VecyComparableInput) => Number.isFinite(r.price) && r.price > 0 && Number.isFinite(r.areaM2) && r.areaM2 > 0);
+      } catch (dbErr: any) {
+        console.warn("[valuation] No se pudieron leer comparables VECY:", dbErr?.message || dbErr);
+        return [];
+      }
+    };
+
+    const [
+      { lookupDivipolaMunicipality, findDivipolaInText },
+      cromaMod,
+    ] = await Promise.all([
+      import("./divipola"),
+      import("./cromaPublicDataService"),
+    ]);
+
+    const cromaReady =
+      cromaMod.isCromaConfigured() &&
+      !params.skipLiveExternal &&
+      (process.env.NODE_ENV !== "test" || Boolean(params.cromaCallOptions?.fetchFn));
+
+    const divipolaEntry =
+      lookupDivipolaMunicipality(params.ciudad) ||
+      lookupDivipolaMunicipality(params.zonaOBarrio) ||
+      findDivipolaInText(cityAndZoneText);
+    const mpioCode = divipolaEntry?.codigoMpio || "";
+    const supportsIgac = Boolean(mpioCode && mpioCode.length === 5 && !EXCLUDED_IGAC_MUNICIPALITIES.has(mpioCode));
+
+    const tasks = Promise.allSettled([
+      loadVecyComparables(),
+      detectedChip && cromaReady
+        ? cromaMod.queryCromaBogotaStratum(detectedChip, params.cromaCallOptions)
+        : Promise.resolve(null),
+      detectedChip && cromaReady
+        ? cromaMod.queryCromaMetroBogotaParcelsByChip(detectedChip, params.cromaCallOptions)
+        : Promise.resolve(null),
+      isBogota && cromaReady && Number.isFinite(params.latitude) && Number.isFinite(params.longitude)
+        ? cromaMod.queryCromaMetroBogotaProximity(Number(params.latitude), Number(params.longitude), params.cromaCallOptions)
+        : Promise.resolve(null),
+      supportsIgac && cromaReady && baseSurvey.isRuralType
+        ? cromaMod.queryCromaUpraLandPrices(mpioCode, params.cromaCallOptions)
+        : Promise.resolve(null),
+      supportsIgac && cromaReady
+        ? cromaMod.queryCromaIgacEconomicZones(mpioCode, baseSurvey.isRuralType ? "rural" : "urban", params.cromaCallOptions)
+        : Promise.resolve(null),
+    ]);
+
+    const timeoutFallback = new Promise<null>((resolve) => setTimeout(() => resolve(null), 6500));
+    const settled = await Promise.race([tasks, timeoutFallback]);
+
+    if (settled) {
+      const [compS, stratumS, metroParcelS, metroProxS, upraS, igacS] = settled;
+
+      // Procesar comparables reales VECY (con filtro de outliers)
+      if (compS.status === "fulfilled" && Array.isArray(compS.value) && compS.value.length > 0) {
+        const rawM2s = compS.value
+          .map((c) => c.price / c.areaM2)
+          .filter((v) => Number.isFinite(v) && v > 50000 && v < 40000000);
+        const roughMed = computeNumericMedian(rawM2s);
+        const cleanM2s = roughMed
+          ? rawM2s.filter((v) => v >= roughMed * 0.35 && v <= roughMed * 2.5)
+          : rawM2s;
+        if (cleanM2s.length >= 3) {
+          vecyComparableCount = cleanM2s.length;
+          vecyMedianM2 = computeNumericMedian(cleanM2s);
+          if (vecyMedianM2 && vecyMedianM2 > 0) {
+            const calibratedBase = Math.round(vecyMedianM2 * 0.6 + baseSurvey.baseZonePricePerM2 * 0.4);
+            const recalc = calculatePropertyValuation({
+              zone: baseSurvey.zonaConsultada,
+              city: params.ciudad || "Bogotá",
+              areaM2: baseSurvey.areaM2,
+              baseZonePricePerM2: calibratedBase,
+              ageYears: baseSurvey.fichaTecnicaHomologacion.edadCronologicaAnos,
+              anoConstruccion: baseSurvey.fichaTecnicaHomologacion.anoConstruccion,
+              floorNumber: params.piso ?? 3,
+              hasElevator: params.tieneAscensor ?? true,
+              garages: params.garajes ?? 1,
+              hasClubHouse: params.esClubHouse ?? false,
+              esRemodelado: baseSurvey.fichaTecnicaHomologacion.esRemodelado,
+              tipoAcabados: params.tipoAcabados,
+              tipoInmueble: params.tipoInmueble,
+              tieneTerraza: params.tieneTerraza,
+              areaTerrazaM2: params.areaTerrazaM2,
+              cocinaConIsla: params.cocinaConIsla,
+              niveles: params.niveles,
+              habitaciones: params.habitaciones,
+              banos: params.banos,
+              administracionCop: params.administracionCop,
+              direccionExacta: params.direccionExacta,
+              comparableSources: [
+                { name: `VECY Red Activa (${vecyComparableCount} comparables)`, url: "https://vecygroup.com/ofertas" },
+                { name: "Metrocuadrado", url: "https://www.metrocuadrado.com" },
+                { name: "FincaRaíz", url: "https://www.fincaraiz.com.co" },
+                { name: "CienCuadras", url: "https://www.ciencuadras.com" },
+              ],
+            });
+            calibratedSurvey = {
+              ...baseSurvey,
+              tieneComparablesVerificados: true,
+              baseZonePricePerM2: recalc.baseZonePricePerM2,
+              homologatedPricePerM2: recalc.homologatedPricePerM2,
+              valorM2Estimado: recalc.homologatedPricePerM2,
+              rangoValorM2Min: recalc.rangoValorM2Min,
+              rangoValorM2Max: recalc.rangoValorM2Max,
+              suggestedCommercialValue: recalc.suggestedCommercialValue,
+              valorComercialSugerido: recalc.suggestedCommercialValue,
+              valorComercialOptimo: recalc.suggestedCommercialValue,
+              minClosingPrice: recalc.minClosingPrice,
+              precioCierreRapido: recalc.minClosingPrice,
+              precioTechoNegociacion: recalc.maxNegotiationPrice,
+              maxNegotiationPrice: recalc.maxNegotiationPrice,
+              estimatedMonthlyRent: recalc.estimatedMonthlyRent,
+              canonArriendoEstimado: recalc.estimatedMonthlyRent,
+              canonRangoMin: recalc.canonRangoMin,
+              canonRangoMax: recalc.canonRangoMax,
+              estimatedCapRate: recalc.estimatedCapRate,
+              coefficients: recalc.coefficients,
+              factorBreakdown: recalc.factorBreakdown,
+              reporteAcmEstructurado: baseSurvey.reporteAcmEstructurado
+                .replace(
+                  `➡️ *Valor m² homologado:* ${formatCop(baseSurvey.homologatedPricePerM2)}/m² *(Rango de mercado: ${formatCop(baseSurvey.rangoValorM2Min)} – ${formatCop(baseSurvey.rangoValorM2Max)}/m²)*`,
+                  `➡️ *Valor m² homologado:* ${formatCop(recalc.homologatedPricePerM2)}/m² *(Rango de mercado: ${formatCop(recalc.rangoValorM2Min)} – ${formatCop(recalc.rangoValorM2Max)}/m²)*`,
+                )
+                .replace(
+                  `• ⚡ *Precio de Liquidez / Cierre Rápido (30–60 días):* ${formatCop(baseSurvey.minClosingPrice)}`,
+                  `• ⚡ *Precio de Liquidez / Cierre Rápido (30–60 días):* ${formatCop(recalc.minClosingPrice)}`,
+                )
+                .replace(
+                  `• 🎯 *Valor Comercial Óptimo Homologado (60–120 días):* ${formatCop(baseSurvey.suggestedCommercialValue)}`,
+                  `• 🎯 *Valor Comercial Óptimo Homologado (60–120 días):* ${formatCop(recalc.suggestedCommercialValue)}`,
+                )
+                .replace(
+                  `• 📈 *Precio Techo de Lista en Portales (con margen de negociación +4.5%):* ${formatCop(baseSurvey.maxNegotiationPrice)}`,
+                  `• 📈 *Precio Techo de Lista en Portales (con margen de negociación +4.5%):* ${formatCop(recalc.maxNegotiationPrice)}`,
+                ),
+            };
+            enrichmentLines.push(
+              `• *📊 Respaldo de Mercado Real VECY (${vecyComparableCount} inmuebles activos recientes):* Mediana real de *${formatCop(vecyMedianM2)}/m²* integrada al cálculo (60 % red viva VECY / 40 % curva de microzona).`,
+            );
+          }
+        }
+      }
+
+      if (stratumS.status === "fulfilled" && stratumS.value?.success && stratumS.value.found && stratumS.value.stratum) {
+        officialStratum = stratumS.value.stratum;
+        enrichmentLines.push(
+          `• *🏷️ Estrato oficial verificado (CHIP \`${detectedChip}\`):* *Estrato ${officialStratum}* (Datos Abiertos Bogotá).`,
+        );
+      }
+
+      if (metroParcelS.status === "fulfilled" && metroParcelS.value?.success) {
+        metroAffected = metroParcelS.value.affected;
+        enrichmentLines.push(
+          metroAffected
+            ? `• *🚇 Afectación Metro de Bogotá L1:* ⚠️ Predio listado en polígono requerido para obra Línea 1.`
+            : `• *🚇 Afectación Metro de Bogotá L1:* ✅ Sin afectación predial registrada para \`${detectedChip}\`.`,
+        );
+      }
+
+      if (metroProxS.status === "fulfilled" && metroProxS.value?.success && metroProxS.value.nearestStationName) {
+        metroNearestStation = metroProxS.value.nearestStationName;
+        metroDistanceM = metroProxS.value.distanceMeters;
+        enrichmentLines.push(
+          `• *🚇 Estación Metro más cercana:* ${metroNearestStation}${metroDistanceM !== undefined ? ` a *${metroDistanceM.toLocaleString("es-CO")} m*` : ""} (${metroProxS.value.nearestStationStatus || "en desarrollo"}).`,
+        );
+      }
+
+      if (upraS.status === "fulfilled" && upraS.value?.success && upraS.value.found && upraS.value.medianCopPerHa) {
+        upraMedianPerHa = upraS.value.medianCopPerHa;
+        enrichmentLines.push(
+          `• *🌾 Referencia comercial rural UPRA (${upraS.value.municipalityName || mpioCode}):* ${formatCop(upraMedianPerHa)}/ha · ${formatCop(upraS.value.medianCopPerFanegada || Math.round(upraMedianPerHa * 0.64))}/fanegada (año base ${upraS.value.valuationYear || "oficial"}).`,
+        );
+      }
+
+      if (igacS.status === "fulfilled" && igacS.value?.success && igacS.value.found) {
+        if (igacS.value.medianValuePerM2) {
+          igacMedianPerM2 = igacS.value.medianValuePerM2;
+          enrichmentLines.push(
+            `• *🗺️ Piso catastral de suelo IGAC (${mpioCode} urbano):* Mediana ${formatCop(igacMedianPerM2)}/m² (vigencia ${igacS.value.validFrom || "oficial"}).`,
+          );
+        } else if (igacS.value.medianValuePerHa) {
+          igacMedianPerHa = igacS.value.medianValuePerHa;
+          enrichmentLines.push(
+            `• *🗺️ Piso catastral rural IGAC (${mpioCode}):* Mediana ${formatCop(igacMedianPerHa)}/ha (vigencia ${igacS.value.validFrom || "oficial"}).`,
+          );
+        }
+      }
+    }
+  } catch (enrichErr: any) {
+    console.warn("[valuation] Advertencia en enriquecimiento ACM:", enrichErr?.message || enrichErr);
+  }
+
+  let finalReport = calibratedSurvey.reporteAcmEstructurado;
+  if (enrichmentLines.length > 0) {
+    const officialBlock = [
+      ``,
+      `🔎 *Respaldo Oficial Verificado en Tiempo Real*`,
+      ...enrichmentLines,
+    ].join("\n");
+    const noteAnchor = `\n💡 *Nota técnica:*`;
+    if (finalReport.includes(noteAnchor)) {
+      finalReport = finalReport.replace(noteAnchor, `${officialBlock}\n${noteAnchor}`);
+    } else {
+      finalReport += `\n${officialBlock}`;
+    }
+    if (vecyComparableCount > 0) {
+      finalReport = finalReport.replace(
+        `Estudio contrastado con ofertas activas en Metrocuadrado, FincaRaíz y CienCuadras.`,
+        `Estudio calibrado con ${vecyComparableCount} oferta(s) activa(s) reales de la red VECY más referencia de portales aliados.`,
+      );
+    }
+  }
+
+  return {
+    ...calibratedSurvey,
+    reporteAcmEstructurado: finalReport,
+    enrichmentMeta: {
+      vecyComparableCount,
+      vecyMedianM2,
+      officialStratum,
+      metroAffected,
+      metroNearestStation,
+      metroDistanceM,
+      upraMedianPerHa,
+      igacMedianPerM2,
+      igacMedianPerHa,
+      detectedChip: detectedChip || undefined,
+    },
+  };
+}

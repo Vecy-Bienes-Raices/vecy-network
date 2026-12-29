@@ -109,6 +109,7 @@ export async function runWebAgentToolLoop(params: WebAgentLoopParams): Promise<W
   const webTools = params.enableSearch ? undefined : getJaniaWebTools();
   const workingMessages: Array<any> = [...params.messages];
   const toolsUsed: string[] = [];
+  const calledToolSignatures = new Set<string>();
 
   let pdfUrl: string | undefined;
   let pdfFileName: string | undefined;
@@ -181,40 +182,60 @@ export async function runWebAgentToolLoop(params: WebAgentLoopParams): Promise<W
       }
     }
 
+    const toolSig = `${fnCall.name}:${JSON.stringify(fnArgs)}`;
+    if (calledToolSignatures.has(toolSig)) {
+      console.warn(`[webToolsService] 🛡️ Anti-loop: se bloqueó llamada repetida a ${fnCall.name}`);
+      break;
+    }
+    calledToolSignatures.add(toolSig);
+
     toolsUsed.push(fnCall.name);
 
     let toolExec: { toolType: JaniaDmToolType | string; resultJson: Record<string, any> };
-    if (fnCall.name === "consultar_estado_tramite_asincrono") {
-      const requestedId = fnArgs.jobId ? String(fnArgs.jobId).trim().toUpperCase() : "";
-      const job = requestedId
-        ? await getAsyncTaskStatus(requestedId, params.userId)
-        : await getLatestAsyncTaskForUser(params.userId);
-      toolExec = {
-        toolType: "consulta_tramite_asincrono",
-        resultJson: {
-          solicitud: "consultar_estado_tramite_asincrono",
-          encontrado: Boolean(job),
-          estado: job?.status || "not_found",
-          jobId: job?.jobId || requestedId || null,
-          reporteOficial: formatAsyncTaskStatusReply(job, requestedId || undefined),
-          pdfUrl: getOwnedAsyncTaskPdfUrl(job),
-        },
-      };
-    } else if (JANIA_WEB_TOOL_NAMES.has(fnCall.name)) {
-      toolExec = await runTool(
-        fnCall.name,
-        fnArgs,
-        effectiveUserId,
-        params.userName || "Visitante Web",
-        params.userMessage,
-        false,
-        { channel: "web", isAdmin: params.isAdmin === true },
-      );
-    } else {
+    try {
+      if (fnCall.name === "consultar_estado_tramite_asincrono") {
+        const requestedId = fnArgs.jobId ? String(fnArgs.jobId).trim().toUpperCase() : "";
+        const job = requestedId
+          ? await getAsyncTaskStatus(requestedId, params.userId)
+          : await getLatestAsyncTaskForUser(params.userId);
+        toolExec = {
+          toolType: "consulta_tramite_asincrono",
+          resultJson: {
+            solicitud: "consultar_estado_tramite_asincrono",
+            encontrado: Boolean(job),
+            estado: job?.status || "not_found",
+            jobId: job?.jobId || requestedId || null,
+            reporteOficial: formatAsyncTaskStatusReply(job, requestedId || undefined),
+            pdfUrl: getOwnedAsyncTaskPdfUrl(job),
+          },
+        };
+      } else if (JANIA_WEB_TOOL_NAMES.has(fnCall.name)) {
+        toolExec = await runTool(
+          fnCall.name,
+          fnArgs,
+          effectiveUserId,
+          params.userName || "Visitante Web",
+          params.userMessage,
+          false,
+          { channel: "web", isAdmin: params.isAdmin === true },
+        );
+      } else {
+        toolExec = {
+          toolType: "consulta_web",
+          resultJson: {
+            error: `Herramienta '${fnCall.name}' no habilitada en el canal web.`,
+          },
+        };
+      }
+    } catch (toolErr: any) {
+      console.warn(`[webToolsService] 🛡️ Error controlado en herramienta ${fnCall.name}:`, toolErr?.message || toolErr);
       toolExec = {
         toolType: "consulta_web",
         resultJson: {
-          error: `Herramienta '${fnCall.name}' no habilitada en el canal web.`,
+          exitoso: false,
+          error: "Intermitencia temporal ejecutando la consulta.",
+          reporteOficial:
+            "Tuve una intermitencia temporal procesando esa consulta. Intenta nuevamente en unos segundos o precisa tu solicitud 🤝.",
         },
       };
     }
@@ -241,6 +262,22 @@ export async function runWebAgentToolLoop(params: WebAgentLoopParams): Promise<W
         toolExec.resultJson.reporteOficial =
           sanitizeMatchPublicText(toolExec.resultJson.reporteOficial) || toolExec.resultJson.reporteOficial;
       }
+    }
+
+    if (
+      toolExec.toolType === "sondeo" &&
+      !toolExec.resultJson?.omitted &&
+      typeof toolExec.resultJson?.reporteAcmEstructurado === "string" &&
+      toolExec.resultJson.reporteAcmEstructurado.trim().length > 0
+    ) {
+      return {
+        replyText: toolExec.resultJson.reporteAcmEstructurado.trim(),
+        pdfUrl,
+        pdfFileName,
+        imageUrl,
+        imageFileName,
+        toolsUsed,
+      };
     }
 
     if (
@@ -340,5 +377,44 @@ export async function runWebAgentToolLoop(params: WebAgentLoopParams): Promise<W
     };
   }
 
-  return { replyText: "", pdfUrl, pdfFileName, imageUrl, imageFileName, toolsUsed };
+  if (
+    lastToolResult?.toolType === "sondeo" &&
+    !lastToolResult?.resultJson?.omitted &&
+    lastToolResult?.resultJson?.reporteAcmEstructurado
+  ) {
+    return {
+      replyText: String(lastToolResult.resultJson.reporteAcmEstructurado),
+      pdfUrl,
+      pdfFileName,
+      imageUrl,
+      imageFileName,
+      toolsUsed,
+    };
+  }
+
+  // Paraguas anti-silencio: un único reintento conversacional limpio sin tools
+  try {
+    const rescueRes = await callLlm({
+      messages: workingMessages,
+      highReasoning: false,
+      allowPaidFailover: params.allowPaidFailover,
+      userId: effectiveUserId,
+    });
+    const rescueText = String(rescueRes?.choices?.[0]?.message?.content || "").trim();
+    if (rescueText) {
+      return { replyText: rescueText, pdfUrl, pdfFileName, imageUrl, imageFileName, toolsUsed };
+    }
+  } catch {
+    // Fallback controlado debajo
+  }
+
+  return {
+    replyText:
+      "Estoy aquí para ayudarte, pero en este instante se presentó una intermitencia temporal al procesar tu consulta. ¿Me confirmas brevemente el dato principal (ciudad, barrio, CHIP, cédula o radicado) para responderte de inmediato? 🤝",
+    pdfUrl,
+    pdfFileName,
+    imageUrl,
+    imageFileName,
+    toolsUsed,
+  };
 }

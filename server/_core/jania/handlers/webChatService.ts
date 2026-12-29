@@ -36,7 +36,7 @@ import {
   hasPhDocumentMarkers,
   isPropiedadHorizontalRequest,
 } from "../../propiedadHorizontalService";
-import { executeMarketValuationSurvey } from "../../valuation";
+import { executeEnrichedMarketValuationSurvey } from "../../valuation";
 import { auditPropertyListing, buildRealEstateIcp } from "../../realEstateMarketing";
 import {
   isExplicitReviewLinkRequest,
@@ -904,7 +904,7 @@ export async function evaluateWebDeterministicSkills(params: {
   if (isExplicitGroupAcmRequest(clean)) {
     const extracted = extractAcmAttributesFromText(clean);
     if (extracted.zonaOBarrio || extracted.ciudad || extracted.areaM2 || extracted.fanegadas || extracted.hectareas) {
-      const acm = executeMarketValuationSurvey({
+      const acm = await executeEnrichedMarketValuationSurvey({
         zonaOBarrio: extracted.zonaOBarrio || extracted.ciudad || "Chicó",
         ciudad: extracted.ciudad,
         direccionExacta: extracted.direccionExacta,
@@ -924,6 +924,7 @@ export async function evaluateWebDeterministicSkills(params: {
         tieneTerraza: extracted.tieneTerraza,
         cocinaConIsla: extracted.cocinaConIsla,
         niveles: extracted.niveles,
+        rawText: clean,
         userId,
       });
       if (acm?.reporteAcmEstructurado) {

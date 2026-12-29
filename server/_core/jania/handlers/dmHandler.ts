@@ -80,7 +80,7 @@ import { invokeLLM, classifyLlmReasoningComplexity, MAX_AGENT_TOOL_STEPS } from 
 import { buildCompactDmSystemPrompt } from "../promptRagService";
 import { enhanceResponseWithCommercialFunnel, isHighValueLegalOrTaxInquiry, COMMERCIAL_CLOSING_CTA, PATRIMONIAL_RISK_ALERT } from "../../commercialFunnelService";
 import { getVecyInstitutionalKnowledge, JANIA_ARGON_COGNITIVE_CORE } from "../prompts";
-import { executeMarketValuationSurvey } from "../../valuation";
+import { executeEnrichedMarketValuationSurvey, executeMarketValuationSurvey } from "../../valuation";
 import {
   analyzeCtlFromWhatsAppInput,
   hasCtlTextMarkers,
@@ -343,7 +343,8 @@ export const JANIA_DM_TOOLS = [
             administracionCop: { type: "NUMBER", description: "Valor mensual de la cuota de administración en COP (ej. 2000000)" },
             tieneTerraza: { type: "BOOLEAN", description: "true si cuenta con terraza privada o en último nivel" },
             cocinaConIsla: { type: "BOOLEAN", description: "true si cuenta con cocina abierta o con isla" },
-            niveles: { type: "NUMBER", description: "Número de niveles o plantas (ej. 2 niveles)" }
+            niveles: { type: "NUMBER", description: "Número de niveles o plantas (ej. 2 niveles)" },
+            chip: { type: "STRING", description: "Código CHIP de Bogotá opcional (ej. AAA0087JAUZ) para verificar estrato oficial y afectación Metro" }
           },
           required: ["zonaOBarrio"]
         }
@@ -604,13 +605,13 @@ export const JANIA_DM_TOOLS = [
       },
       {
         name: "consultar_procesos_judiciales_y_catastro",
-        description: "Consulta registros públicos oficiales de Colombia vía Croma: (1) procesos judiciales en Rama Judicial por radicado (23 dígitos), número de documento (cédula o NIT) o nombre/razón social; (2) procesos de insolvencia, reorganización o liquidación en Supersociedades por NIT o razón social; (3) historial catastral/registral de transacciones IGAC por folio de matrícula inmobiliaria (ej. 50N-20123456). REGLA INMUTABLE: jamás inventes números de documento, radicados ni matrículas, ni uses teléfonos/LIDs de WhatsApp como cédula.",
+        description: "Consulta registros públicos oficiales de Colombia vía Croma: (1) procesos judiciales en Rama Judicial por radicado (23 dígitos), documento (cédula/NIT) o nombre; (2) insolvencia/reorganización en Supersociedades; (3) historial IGAC por folio de matrícula (ej. 50N-20123456); (4) estrato socioeconómico oficial de Bogotá por CHIP (AAA...); (5) proximidad/afectación del Metro de Bogotá por CHIP o coordenadas lat/lon; (6) precios comerciales rurales UPRA por municipio; (7) zonas geoeconómicas y veredas IGAC por municipio (842 municipios fuera de Bogotá/Medellín/Cali/Barranquilla/Antioquia). REGLA INMUTABLE: jamás inventes datos ni uses teléfonos/LIDs.",
         parameters: {
           type: "OBJECT",
           properties: {
             tipoConsulta: {
               type: "STRING",
-              description: "Tipo de consulta: 'rama_judicial', 'insolvencia_supersociedades' o 'igac_folio'"
+              description: "Tipo: 'rama_judicial', 'insolvencia_supersociedades', 'igac_folio', 'estrato_chip_bogota', 'metro_bogota', 'precios_rurales_upra' o 'zonas_igac'"
             },
             numeroDocumento: {
               type: "STRING",
@@ -631,6 +632,26 @@ export const JANIA_DM_TOOLS = [
             matriculaInmobiliaria: {
               type: "STRING",
               description: "Folio de matrícula inmobiliaria (ej. 50N-20123456)"
+            },
+            chip: {
+              type: "STRING",
+              description: "Código CHIP de Bogotá (ej. AAA0087JAUZ) para estrato oficial y afectación Metro L1"
+            },
+            municipio: {
+              type: "STRING",
+              description: "Nombre del municipio o código DANE de 5 dígitos (ej. Ibagué o 73001) para UPRA o IGAC"
+            },
+            zona: {
+              type: "STRING",
+              description: "'urban' o 'rural' para zonas geoeconómicas IGAC"
+            },
+            latitud: {
+              type: "NUMBER",
+              description: "Latitud WGS84 opcional en Bogotá para proximidad Metro"
+            },
+            longitud: {
+              type: "NUMBER",
+              description: "Longitud WGS84 opcional en Bogotá para proximidad Metro"
             },
             entityType: {
               type: "STRING",
@@ -1278,7 +1299,7 @@ export async function executeJaniaDmTool(
         };
       }
       const extracted = extractAcmAttributesFromText(rawUserText || "");
-      const surveyRes = executeMarketValuationSurvey({
+      const surveyRes = await executeEnrichedMarketValuationSurvey({
         zonaOBarrio: args.zonaOBarrio || extracted.zonaOBarrio || extracted.ciudad || "Chicó",
         direccionExacta: args.direccionExacta || extracted.direccionExacta,
         ciudad: args.ciudad || extracted.ciudad,
@@ -1298,6 +1319,8 @@ export async function executeJaniaDmTool(
         tieneTerraza: args.tieneTerraza !== undefined ? Boolean(args.tieneTerraza) : extracted.tieneTerraza,
         cocinaConIsla: args.cocinaConIsla !== undefined ? Boolean(args.cocinaConIsla) : extracted.cocinaConIsla,
         niveles: args.niveles !== undefined ? Number(args.niveles) : extracted.niveles,
+        chip: args.chip ? String(args.chip) : undefined,
+        rawText: rawUserText,
         userId
       });
       return {
@@ -1390,9 +1413,15 @@ export async function executeJaniaDmTool(
     case "consultar_procesos_judiciales_y_catastro": {
       const {
         isCromaConfigured,
+        queryCromaBogotaStratum,
+        queryCromaIgacEconomicZones,
         queryCromaIgacFolioHistory,
+        queryCromaIgacRuralDistricts,
+        queryCromaMetroBogotaParcelsByChip,
+        queryCromaMetroBogotaProximity,
         queryCromaRamaJudicial,
         queryCromaSupersociedadesInsolvency,
+        queryCromaUpraLandPrices,
       } = await import("../../cromaPublicDataService");
 
       const rawTipo = String(args.tipoConsulta || "").trim().toLowerCase();
@@ -1402,6 +1431,11 @@ export async function executeJaniaDmTool(
       const nombreOEmpresa = String(args.nombreOEmpresa || args.nombre || args.empresa || args.razonSocial || "").trim();
       const radicado = String(args.radicado || "").replace(/\D/g, "");
       const matricula = String(args.matriculaInmobiliaria || args.matricula || args.folio || "").trim();
+      const chip = String(args.chip || rawUserText?.match(/\b(AAA[0-9A-Z]{6,12})\b/i)?.[1] || "").trim().toUpperCase();
+      const municipioInput = String(args.municipio || "").trim();
+      const zonaInput = args.zona === "rural" ? "rural" : "urban";
+      const latNum = args.latitud !== undefined ? Number(args.latitud) : NaN;
+      const lonNum = args.longitud !== undefined ? Number(args.longitud) : NaN;
       const entityType = args.entityType === "juridical" ? "juridical" : "natural";
       const activeOnly = Boolean(args.activeOnly);
 
@@ -1433,13 +1467,125 @@ export async function executeJaniaDmTool(
         };
       }
 
-      let resolvedTipo: "rama_judicial" | "insolvencia_supersociedades" | "igac_folio";
-      if (rawTipo === "igac_folio" || (!rawTipo && matricula)) {
+      type ExtendedCromaMode =
+        | "rama_judicial"
+        | "insolvencia_supersociedades"
+        | "igac_folio"
+        | "estrato_chip_bogota"
+        | "metro_bogota"
+        | "precios_rurales_upra"
+        | "zonas_igac";
+
+      let resolvedTipo: ExtendedCromaMode;
+      if (rawTipo === "estrato_chip_bogota" || /estrato/.test(rawTipo) || (!rawTipo && chip && !/metro/.test(rawUserText || ""))) {
+        resolvedTipo = "estrato_chip_bogota";
+      } else if (rawTipo === "metro_bogota" || /metro/.test(rawTipo) || (!rawTipo && Number.isFinite(latNum) && Number.isFinite(lonNum))) {
+        resolvedTipo = "metro_bogota";
+      } else if (rawTipo === "precios_rurales_upra" || /upra/.test(rawTipo)) {
+        resolvedTipo = "precios_rurales_upra";
+      } else if (rawTipo === "zonas_igac" || /zona.*igac|vereda/.test(rawTipo)) {
+        resolvedTipo = "zonas_igac";
+      } else if (rawTipo === "igac_folio" || (!rawTipo && matricula)) {
         resolvedTipo = "igac_folio";
       } else if (rawTipo === "insolvencia_supersociedades" || /insolv|supersoc|reorganiz|liquidaci/.test(rawTipo)) {
         resolvedTipo = "insolvencia_supersociedades";
       } else {
         resolvedTipo = "rama_judicial";
+      }
+
+      const resolveDaneCode = async (rawMpio: string): Promise<string> => {
+        const digits = rawMpio.replace(/\D/g, "");
+        if (digits.length === 5) return digits;
+        const { lookupDivipolaMunicipality, findDivipolaInText } = await import("../../divipola");
+        const found = lookupDivipolaMunicipality(rawMpio) || findDivipolaInText(`${rawMpio} ${rawUserText || ""}`);
+        return found?.codigoMpio || "";
+      };
+
+      if (resolvedTipo === "estrato_chip_bogota") {
+        const [stratRes, metroRes] = await Promise.all([
+          queryCromaBogotaStratum(chip),
+          chip ? queryCromaMetroBogotaParcelsByChip(chip) : Promise.resolve(null),
+        ]);
+        const combinedReport = [
+          stratRes.formattedReport,
+          metroRes?.formattedReport ? `\n${metroRes.formattedReport}` : "",
+        ].filter(Boolean).join("\n");
+        return {
+          toolType: "consulta_publica_judicial_catastro",
+          resultJson: {
+            solicitud: "consultar_procesos_judiciales_y_catastro",
+            tipoConsulta: resolvedTipo,
+            exitoso: stratRes.success,
+            chip,
+            stratum: stratRes.stratum,
+            reporteOficial:
+              combinedReport || "No fue posible consultar el estrato oficial en Datos Abiertos Bogotá en este intento.",
+          },
+        };
+      }
+
+      if (resolvedTipo === "metro_bogota") {
+        const metroRes =
+          Number.isFinite(latNum) && Number.isFinite(lonNum)
+            ? await queryCromaMetroBogotaProximity(latNum, lonNum)
+            : await queryCromaMetroBogotaParcelsByChip(chip);
+        return {
+          toolType: "consulta_publica_judicial_catastro",
+          resultJson: {
+            solicitud: "consultar_procesos_judiciales_y_catastro",
+            tipoConsulta: resolvedTipo,
+            exitoso: metroRes.success,
+            reporteOficial:
+              metroRes.formattedReport || "No fue posible consultar el Metro de Bogotá en este intento.",
+          },
+        };
+      }
+
+      if (resolvedTipo === "precios_rurales_upra") {
+        const daneCode = await resolveDaneCode(municipioInput);
+        const upraRes = await queryCromaUpraLandPrices(daneCode);
+        return {
+          toolType: "consulta_publica_judicial_catastro",
+          resultJson: {
+            solicitud: "consultar_procesos_judiciales_y_catastro",
+            tipoConsulta: resolvedTipo,
+            exitoso: upraRes.success,
+            municipioDane: daneCode,
+            reporteOficial:
+              upraRes.formattedReport || "No fue posible consultar precios rurales UPRA en este intento.",
+          },
+        };
+      }
+
+      if (resolvedTipo === "zonas_igac") {
+        const daneCode = await resolveDaneCode(municipioInput);
+        const wantsVeredas = /vereda/i.test(`${rawTipo} ${rawUserText || ""}`);
+        if (wantsVeredas) {
+          const verRes = await queryCromaIgacRuralDistricts(daneCode);
+          return {
+            toolType: "consulta_publica_judicial_catastro",
+            resultJson: {
+              solicitud: "consultar_procesos_judiciales_y_catastro",
+              tipoConsulta: resolvedTipo,
+              exitoso: verRes.success,
+              municipioDane: daneCode,
+              reporteOficial:
+                verRes.formattedReport || "No fue posible consultar las veredas IGAC en este intento.",
+            },
+          };
+        }
+        const zRes = await queryCromaIgacEconomicZones(daneCode, zonaInput);
+        return {
+          toolType: "consulta_publica_judicial_catastro",
+          resultJson: {
+            solicitud: "consultar_procesos_judiciales_y_catastro",
+            tipoConsulta: resolvedTipo,
+            exitoso: zRes.success,
+            municipioDane: daneCode,
+            reporteOficial:
+              zRes.formattedReport || "No fue posible consultar las zonas geoeconómicas IGAC en este intento.",
+          },
+        };
       }
 
       if (resolvedTipo === "igac_folio") {
@@ -2199,10 +2345,16 @@ export function shouldDirectBypassToolResponse(
       rawReport.includes("ANÁLISIS POT") ||
       rawReport.includes("COINCIDENCIA") ||
       rawReport.includes("MATCH") ||
+      (toolType === "sondeo" && !toolJson?.omitted && Boolean(toolJson?.reporteAcmEstructurado)) ||
       (toolType === "consulta_publica_judicial_catastro" && (
         rawReport.includes("CONSULTA OFICIAL RAMA JUDICIAL") ||
         rawReport.includes("INSOLVENCIA EMPRESARIAL") ||
-        rawReport.includes("HISTORIAL CATASTRAL IGAC")
+        rawReport.includes("HISTORIAL CATASTRAL IGAC") ||
+        rawReport.includes("ESTRATO OFICIAL BOGOTÁ") ||
+        rawReport.includes("PROXIMIDAD METRO DE BOGOTÁ") ||
+        rawReport.includes("PRECIOS RURALES UPRA") ||
+        rawReport.includes("ZONAS GEOECONÓMICAS IGAC") ||
+        rawReport.includes("VEREDAS RURALES IGAC")
       )) ||
       isDirectDocumentLookup
     )
@@ -5101,6 +5253,7 @@ DIRECTIVAS OBLIGATORIAS:
     const workingMessages: any[] = [...messages];
     let lastToolExecution: { toolType: JaniaDmToolType; resultJson: Record<string, any> } | null = null;
     let trackedFreeServiceInLoop = false;
+    const calledToolSignatures = new Set<string>();
 
     for (let toolStep = 0; toolStep < MAX_AGENT_TOOL_STEPS; toolStep++) {
       let currentRes = llmRes;
@@ -5148,14 +5301,48 @@ DIRECTIVAS OBLIGATORIAS:
             rawFnArgs = {};
           }
         }
-        const toolExecution = await executeJaniaDmTool(
-          fnCall.name,
-          rawFnArgs,
-          userId,
-          userName || displayName || realName,
-          clean,
-          Boolean(mediaOptions?.imageBuffer || mediaOptions?.pdfBuffer)
-        );
+        const toolSig = `${fnCall.name}:${JSON.stringify(rawFnArgs)}`;
+        if (calledToolSignatures.has(toolSig)) {
+          console.warn(`[dmHandler] 🛡️ Anti-loop: se bloqueó llamada repetida a ${fnCall.name}`);
+          if (lastToolExecution) {
+            reply = await synthesizeToolResponseWithGemini(
+              userId,
+              userName || displayName || realName,
+              lastToolExecution.toolType,
+              lastToolExecution.resultJson,
+              clean,
+              isEduardo,
+              isJani,
+              displayName,
+              history.slice(-6)
+            );
+          }
+          break;
+        }
+        calledToolSignatures.add(toolSig);
+
+        let toolExecution: { toolType: JaniaDmToolType; resultJson: Record<string, any> };
+        try {
+          toolExecution = await executeJaniaDmTool(
+            fnCall.name,
+            rawFnArgs,
+            userId,
+            userName || displayName || realName,
+            clean,
+            Boolean(mediaOptions?.imageBuffer || mediaOptions?.pdfBuffer)
+          );
+        } catch (execErr: any) {
+          console.warn(`[dmHandler] 🛡️ Error controlado en herramienta ${fnCall.name}:`, execErr?.message || execErr);
+          toolExecution = {
+            toolType: "web",
+            resultJson: {
+              exitoso: false,
+              error: "Intermitencia temporal ejecutando la herramienta solicitada.",
+              reporteOficial:
+                "Tuve una intermitencia temporal al procesar esa consulta. Por favor indícame nuevamente el dato puntual o intenta en unos segundos 🤝.",
+            },
+          };
+        }
         lastToolExecution = toolExecution;
 
         // Si es un reporte oficial de entrega directa (Predial, IDU, Notarial, CTL, POT, Match o Cédula/Empresa simple),

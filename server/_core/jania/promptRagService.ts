@@ -174,15 +174,15 @@ const DOCTRINE_MODULES: DoctrineModuleDef[] = [
   },
   {
     id: "avaluos_acm_pot",
-    keywords: /\b(aval[uú]o|avaluar|sondeo|acm|comparativo|cu[aá]nto\s+vale|valor\s+(?:de\s+venta|comercial|m2)|precio\s+sugerido|tasaci[oó]n|fanegada|hect[aá]rea|pot|sinupot|norma\s+urbana|uso\s+de\s+suelo|constructibilidad)\b/i,
+    keywords: /\b(aval[uú]o|avaluar|sondeo|acm|comparativo|cu[aá]nto\s+vale|valor\s+(?:de\s+venta|comercial|m2)|precio\s+sugerido|tasaci[oó]n|fanegada|hect[aá]rea|pot|sinupot|norma\s+urbana|uso\s+de\s+suelo|constructibilidad|upra|metro\s+de\s+bogot[aá]|estrato|chip)\b/i,
     content:
-      "AVALÚOS ACM Y NORMA POT: Si piden sondeo/ACM o cuánto vale un inmueble, invoca 'sondeo_mercado_inmobiliario' (Fitto y Corvini, $/m² urbano/comercial o rural en fanegadas 6.400 m² y hectáreas 10.000 m², 3 escenarios). Si faltan datos pide UNO SOLO por turno (sin pedir CTL ni escrituras para un sondeo virtual). Para uso de suelo/edificabilidad Bogotá (Dec. 555/2021) invoca 'analizar_norma_urbana_pot'.",
+      "AVALÚOS ACM, UPRA, IGAC, ESTRATO CHIP, METRO Y POT: Si piden sondeo/ACM o cuánto vale un inmueble, invoca 'sondeo_mercado_inmobiliario' (Fitto y Corvini calibrado con comparables reales activos de VECY + respaldo UPRA rural, zonas geoeconómicas IGAC fuera de Bogotá/Medellín/Cali/Barranquilla/Antioquia, estrato oficial por CHIP y proximidad/afectación Metro Bogotá). Nunca inventes cifras si una fuente oficial no reporta datos. Si faltan datos pide UNO SOLO por turno. Para uso de suelo/edificabilidad Bogotá (Dec. 555/2021) invoca 'analizar_norma_urbana_pot'.",
   },
   {
     id: "verificacion_identidad_rues",
-    keywords: /\b(c[eé]dula|cc|ce|pasaporte|ppt|identidad|antecedentes|polic[ií]a|procuradur[ií]a|contralor[ií]a|adres|eps|seguridad|visita|empresa|nit|rues|sociedad|raz[oó]n\s+social|c[aá]mara\s+de\s+comercio|rama\s+judicial|proceso\s+judicial|demanda\s+judicial|radicado|insolvencia|supersociedades|liquidaci[oó]n|igac|folio|matr[ií]cula\s+inmobiliaria)\b/i,
+    keywords: /\b(c[eé]dula|cc|ce|pasaporte|ppt|identidad|antecedentes|polic[ií]a|procuradur[ií]a|contralor[ií]a|adres|eps|seguridad|visita|empresa|nit|rues|sociedad|raz[oó]n\s+social|c[aá]mara\s+de\s+comercio|rama\s+judicial|proceso\s+judicial|demanda\s+judicial|radicado|insolvencia|supersociedades|liquidaci[oó]n|igac|folio|matr[ií]cula\s+inmobiliaria|estrato|chip|metro\s+de\s+bogot[aá]|upra|vereda)\b/i,
     content:
-      "VALIDACIÓN DE IDENTIDAD, EMPRESAS RUES, RAMA JUDICIAL E IGAC: Para personas naturales, invoca 'consultar_identidad_y_antecedentes' SOLO cuando el usuario haya escrito explícitamente el número de documento (jamás tomes teléfonos o LIDs como cédula; si falta el número pide únicamente el documento). Para empresas o NIT, invoca de inmediato 'consultar_empresa_o_nit' por razón social o NIT. Para procesos en Rama Judicial (radicado/documento/nombre), insolvencia/reorganización en Supersociedades o historial catastral IGAC por matrícula inmobiliaria, invoca 'consultar_procesos_judiciales_y_catastro'. Habla en español sencillo ('validación preventiva', 'salud ADRES', 'antecedentes') sin filtrar errores de red.",
+      "VALIDACIÓN DE IDENTIDAD, EMPRESAS RUES, RAMA JUDICIAL, IGAC, UPRA, ESTRATO Y METRO: Para personas naturales, invoca 'consultar_identidad_y_antecedentes' SOLO cuando el usuario haya escrito explícitamente el número de documento (jamás tomes teléfonos o LIDs como cédula). Para empresas o NIT, invoca 'consultar_empresa_o_nit'. Para Rama Judicial, insolvencia Supersociedades, folio IGAC, estrato oficial Bogotá por CHIP, proximidad/afectación Metro Bogotá, precios rurales UPRA o zonas/veredas IGAC, invoca 'consultar_procesos_judiciales_y_catastro'. Habla en español sencillo sin filtrar errores de red.",
   },
   {
     id: "predial_idu",

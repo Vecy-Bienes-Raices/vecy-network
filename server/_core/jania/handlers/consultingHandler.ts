@@ -47,7 +47,7 @@ import {
   executeNotarialAssistanceFromWhatsApp,
   isExplicitNotarialLiquidationRequest,
 } from "../../notarialExpenseService";
-import { executeMarketValuationSurvey } from "../../valuation";
+import { executeEnrichedMarketValuationSurvey } from "../../valuation";
 import { auditPropertyListing, buildRealEstateIcp } from "../../realEstateMarketing";
 import {
   isExplicitReviewLinkRequest,
@@ -537,12 +537,15 @@ export async function processConsultingMessage(
     // 📊 INTERCEPTOR DIRECTO 5: MOTOR ACM PROFESIONAL FITTO Y CORVINI + 3 ESCENARIOS + CAP RATE + ICP
     if (isExplicitGroupAcmRequest(messageToProcess)) {
       const extractedAcm = extractAcmAttributesFromText(messageToProcess);
-      if (extractedAcm.zonaOBarrio) {
-        const surveyRes = executeMarketValuationSurvey({
-          zonaOBarrio: extractedAcm.zonaOBarrio,
+      if (extractedAcm.zonaOBarrio || extractedAcm.ciudad || extractedAcm.areaM2 || extractedAcm.fanegadas || extractedAcm.hectareas) {
+        const surveyRes = await executeEnrichedMarketValuationSurvey({
+          zonaOBarrio: extractedAcm.zonaOBarrio || extractedAcm.ciudad || "Chicó",
+          ciudad: extractedAcm.ciudad,
           direccionExacta: extractedAcm.direccionExacta,
           tipoInmueble: extractedAcm.tipoInmueble || "apartamento",
           areaM2: extractedAcm.areaM2 ?? 75,
+          fanegadas: extractedAcm.fanegadas,
+          hectareas: extractedAcm.hectareas,
           estrato: extractedAcm.estrato ?? 4,
           antiguedadAnos: extractedAcm.antiguedadAnos,
           anoConstruccion: extractedAcm.anoConstruccion,
@@ -555,6 +558,7 @@ export async function processConsultingMessage(
           tieneTerraza: extractedAcm.tieneTerraza,
           cocinaConIsla: extractedAcm.cocinaConIsla,
           niveles: extractedAcm.niveles,
+          rawText: messageToProcess,
           userId,
         });
         const finalAcmResp = appendGroupSatisfactionClosing(surveyRes.reporteAcmEstructurado);
@@ -838,7 +842,10 @@ Se ha adjuntado un documento PDF. Analízalo con tus capacidades nativas:
         };
       }
 
-      const rawResp = parsed.response || "";
+      let rawResp = String(parsed.response || "").trim();
+      if (!rawResp || /^\s*\{[\s\S]*"classification"/.test(rawResp)) {
+        rawResp = "Estoy lista para ayudarte con tu consulta inmobiliaria. ¿Me precisas el barrio, ciudad o documento para darte una respuesta exacta?";
+      }
       const enrichedResp = enhanceResponseWithCommercialFunnel(rawResp, messageToProcess);
       let finalResp = sanitizeResponseMarkdown(enrichedResp);
       if (isOngoingChat && finalResp) {

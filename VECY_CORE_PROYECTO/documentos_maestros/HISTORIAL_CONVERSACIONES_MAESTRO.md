@@ -7,6 +7,11 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 29 de diciembre de 2026 — Superpoderes Croma Fase 2 (ACM real + UPRA + IGAC + Estrato CHIP + Metro + CTL) y Resiliencia en los 3 ámbitos (`v35.23.0`)
+
+- **Solicitud de Eduardo:** aprovechar al máximo los datasets reales de Croma para los reportes ACM y optimizar a JanIA en Web, DM y Grupos Oficiales para que nunca se paralice, entre en bucle ni alucine cifras.
+- **Cambios ejecutados:** 6 nuevos conectores en `cromaPublicDataService.ts` (caché 30d), `executeEnrichedMarketValuationSurvey()` en `valuation.ts` (comparables reales de `properties` + respaldo oficial verificado, preservando `executeMarketValuationSurvey` intacta), enriquecimiento CHIP/Metro L1 en `ctlTitleStudyService.ts`, ampliación de `consultar_procesos_judiciales_y_catastro` y bypass directo ACM/Croma en `dmHandler.ts`, anti-loop + `try/catch` + paraguas anti-silencio en `dmHandler.ts` y `webToolsService.ts`, ACM enriquecido en `webChatService.ts`, `consultingHandler.ts` y `circuloHandler.ts`, filtro anti-JSON crudo en Grupos 2/3, RAG actualizado en `promptRagService.ts` y suite `janiaSuperpowersAndResilienceV35_23.test.ts`.
+
 ### 29 de diciembre de 2026 — Integración oficial Croma API (`Vecy Datos`) como Capa 0 + Rama Judicial, Supersociedades e IGAC (`v35.22.0`)
 
 - **Solicitud de Eduardo:** evaluar el video promocional de Croma (`mcp-croma.mp4`), configurar la guía en `.env` para su clave `"Vecy Datos"` y encargarnos de probar los endpoints reales de Colombia, integrarlo en JanIA con caché y respaldo gratuito, sincronizar al VPS Contabo y desplegar.

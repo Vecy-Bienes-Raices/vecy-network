@@ -19,6 +19,10 @@
 
 ---
 
+### 29 de diciembre de 2026 — Superpoderes Croma Fase 2 (ACM real + UPRA + IGAC + Estrato CHIP + Metro + CTL) y Resiliencia Anti-Loop/Anti-Silencio (`v35.23.0`)
+
+- Amplía `cromaPublicDataService.ts` con 6 conectores dataset (caché 30d): Estrato oficial Bogotá por CHIP, Proximidad y Afectación Predial Metro Bogotá L1, Precios Comerciales Rurales UPRA, Zonas Geoeconómicas IGAC y Veredas Rurales IGAC. Agrega `executeEnrichedMarketValuationSurvey` en `valuation.ts` (calibración 60/40 con comparables reales de `properties` + respaldo oficial, dejando `executeMarketValuationSurvey` intacta) y enriquece `ctlTitleStudyService.ts` con estrato CHIP y alerta Metro L1. Blinda los 3 ámbitos (DM, Web y Grupos 2/3) con bypass directo ACM/Croma, anti-loop por firma de herramienta, `try/catch` por tool, paraguas anti-silencio y filtro anti-JSON crudo.
+
 ### 29 de diciembre de 2026 — Integración oficial Croma API (Capa 0 Colombia) + Rama Judicial, Supersociedades e IGAC (`v35.22.0`)
 
 - Integra `server/_core/cromaPublicDataService.ts` como Capa 0 en `identityVerificationService.ts` (ADRES, Procuraduría, Contraloría SIBOR real e Insolvencia Supersociedades en `queryEmpresaOrNit`), `agenda.ts` (Policía Nacional + corrección de autocompletado de nombre cuando `full_name` es `null`) y `ruesService.ts` (MOTOR 1.5 con representantes legales); agrega caché persistente en PostgreSQL (`pendingSessions`), tope diario (`CROMA_DAILY_CALL_CAP`), degradación limpia al motor gratuito en Contabo, herramienta `consultar_procesos_judiciales_y_catastro` en DM + Web (`dmHandler.ts`, `webToolsService.ts`, `promptRagService.ts`), `.env.example` y suite `cromaPublicDataServiceV35_22.test.ts`.

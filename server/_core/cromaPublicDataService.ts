@@ -36,6 +36,7 @@ import {
 export const DEFAULT_CROMA_BASE_URL = "https://api.croma.run";
 export const DEFAULT_CROMA_DAILY_CAP = 50;
 
+const TTL_30_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 const TTL_7_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 const TTL_72_HOURS_MS = 72 * 60 * 60 * 1000;
 const TTL_24_HOURS_MS = 24 * 60 * 60 * 1000;
@@ -48,7 +49,13 @@ export type CromaCacheKind =
   | "rues"
   | "igac_folio"
   | "insolvencia"
-  | "rama_judicial";
+  | "rama_judicial"
+  | "bogota_stratum"
+  | "metro_proximity"
+  | "metro_parcels"
+  | "upra_rural"
+  | "igac_econ_zones"
+  | "igac_veredas";
 
 const CACHE_TTL_BY_KIND: Record<CromaCacheKind, number> = {
   adres: TTL_7_DAYS_MS,
@@ -59,6 +66,12 @@ const CACHE_TTL_BY_KIND: Record<CromaCacheKind, number> = {
   igac_folio: TTL_7_DAYS_MS,
   insolvencia: TTL_72_HOURS_MS,
   rama_judicial: TTL_24_HOURS_MS,
+  bogota_stratum: TTL_30_DAYS_MS,
+  metro_proximity: TTL_30_DAYS_MS,
+  metro_parcels: TTL_30_DAYS_MS,
+  upra_rural: TTL_30_DAYS_MS,
+  igac_econ_zones: TTL_30_DAYS_MS,
+  igac_veredas: TTL_30_DAYS_MS,
 };
 
 export interface CromaCacheStore {
@@ -1324,5 +1337,750 @@ export async function queryCromaIgacFolioHistory(
   };
 
   await writeCromaCache("igac_folio", cleanFolio, parsed, options);
+  return parsed;
+}
+
+// ─── UTILIDAD NUMÉRICA (MEDIANA) ──────────────────────────────────────────────
+
+function computeMedian(values: number[]): number | undefined {
+  const valid = values.filter((v) => Number.isFinite(v) && v > 0).sort((a, b) => a - b);
+  if (valid.length === 0) return undefined;
+  const mid = Math.floor(valid.length / 2);
+  if (valid.length % 2 === 1) return Math.round(valid[mid]);
+  return Math.round((valid[mid - 1] + valid[mid]) / 2);
+}
+
+function formatCopLocal(val: number): string {
+  return `$${Math.round(val).toLocaleString("es-CO")}`;
+}
+
+// ─── 9. Datos Abiertos Bogotá — Estrato Oficial por CHIP ──────────────────────
+
+export interface CromaBogotaStratumResult {
+  success: boolean;
+  found: boolean;
+  chip: string;
+  stratum?: number;
+  lotCode?: string;
+  blockCode?: string;
+  sectorCode?: string;
+  asOf?: string;
+  formattedReport: string;
+  source: string;
+  isNetworkError?: boolean;
+  error?: string;
+}
+
+export function parseCromaBogotaStratumResponse(payload: any, cleanChip: string): CromaBogotaStratumResult {
+  const source = "Datos Abiertos Bogotá — Estrato Oficial (Croma)";
+  const data = payload?.data ?? payload ?? {};
+  const unit = data?.unit;
+  const rawStratum = unit?.stratum ?? data?.stratum;
+  const stratumNum = rawStratum !== undefined && rawStratum !== null && rawStratum !== "" ? Number(rawStratum) : undefined;
+  const found = Boolean(data?.found && Number.isFinite(stratumNum));
+  const chip = String(data?.chip || unit?.chip || cleanChip).toUpperCase();
+  const lotCode = unit?.lot_code ? String(unit.lot_code) : undefined;
+  const blockCode = unit?.block_code ? String(unit.block_code) : undefined;
+  const sectorCode = unit?.sector_code ? String(unit.sector_code) : undefined;
+  const asOf = data?.as_of ? String(data.as_of) : undefined;
+
+  const formattedReport = found
+    ? [
+        `🏷️ *ESTRATO OFICIAL BOGOTÁ — VECY BIENES RAÍCES* 🇨🇴`,
+        ``,
+        `• *CHIP:* \`${chip}\``,
+        `• *Estrato socioeconómico oficial:* *Estrato ${stratumNum}*`,
+        ...(lotCode ? [`• *Código lote catastral:* \`${lotCode}\``] : []),
+        ...(blockCode ? [`• *Manzana catastral:* \`${blockCode}\``] : []),
+        ...(asOf ? [`• *Fecha corte oficial:* ${asOf.slice(0, 10)}`] : []),
+        ``,
+        `⚖️ _Fuente: Datos Abiertos Bogotá (Catastro / Planeación Distrital)._`,
+      ].join("\n")
+    : `🏷️ *ESTRATO OFICIAL BOGOTÁ — VECY BIENES RAÍCES* 🇨🇴\n\nℹ️ No se encontró estrato socioeconómico registrado para el CHIP \`${chip}\` en Datos Abiertos Bogotá. Verifica que el código CHIP esté escrito correctamente (ej. \`AAA0087JAUZ\`).`;
+
+  return {
+    success: true,
+    found,
+    chip,
+    stratum: found ? stratumNum : undefined,
+    lotCode,
+    blockCode,
+    sectorCode,
+    asOf,
+    formattedReport,
+    source,
+  };
+}
+
+export async function queryCromaBogotaStratum(
+  chip: string,
+  options?: CromaCallOptions,
+): Promise<CromaBogotaStratumResult> {
+  const source = "Datos Abiertos Bogotá — Estrato Oficial (Croma)";
+  const cleanChip = String(chip || "").trim().toUpperCase().replace(/\s+/g, "");
+  if (!/^AAA[0-9A-Z]{6,12}$/.test(cleanChip)) {
+    return {
+      success: false,
+      found: false,
+      chip: cleanChip,
+      formattedReport: "Por favor indícame un código CHIP válido de Bogotá (inicia por `AAA`, ej. `AAA0087JAUZ`).",
+      source,
+    };
+  }
+
+  const cached = await readCromaCache<CromaBogotaStratumResult>("bogota_stratum", cleanChip, options);
+  if (cached) return cached;
+
+  const outcome = await postCromaJson(
+    "/co/bogota-datos/stratum/v1",
+    { chip: cleanChip },
+    15000,
+    options,
+  );
+  if (!outcome.ok) {
+    return {
+      success: false,
+      found: false,
+      chip: cleanChip,
+      formattedReport: "",
+      source,
+      isNetworkError: true,
+      error: outcome.error,
+    };
+  }
+
+  const parsed = parseCromaBogotaStratumResponse(outcome.json, cleanChip);
+  await writeCromaCache("bogota_stratum", cleanChip, parsed, options);
+  return parsed;
+}
+
+// ─── 10. Metro de Bogotá — Proximidad a Estaciones ────────────────────────────
+
+export interface CromaMetroProximityResult {
+  success: boolean;
+  nearestStationName?: string;
+  nearestStationLine?: number;
+  nearestStationStatus?: string;
+  distanceMeters?: number;
+  stationsWithin1km: number;
+  insideInterventionLimit: boolean;
+  interventionLimitDistanceMeters?: number;
+  hasParcelAffectation: boolean;
+  parcelsWithin100m: number;
+  asOf?: string;
+  formattedReport: string;
+  source: string;
+  isNetworkError?: boolean;
+  error?: string;
+}
+
+export function parseCromaMetroProximityResponse(payload: any): CromaMetroProximityResult {
+  const source = "Empresa Metro de Bogotá (Croma Oficial)";
+  const data = payload?.data ?? payload ?? {};
+  const ns = data?.nearest_station;
+  const nearestStationName = ns?.name || ns?.common_name ? String(ns.name || ns.common_name) : undefined;
+  const nearestStationLine = ns?.line !== undefined ? Number(ns.line) : undefined;
+  const nearestStationStatus = ns?.status ? String(ns.status) : undefined;
+  const distanceMeters = ns?.distance_m !== undefined ? Math.round(Number(ns.distance_m)) : undefined;
+  const stationsWithin1km = Number(data?.stations_within_1km ?? 0);
+  const insideInterventionLimit = Boolean(data?.inside_intervention_limit);
+  const interventionLimitDistanceMeters =
+    data?.intervention_limit_distance_m !== undefined
+      ? Math.round(Number(data.intervention_limit_distance_m))
+      : undefined;
+  const hasParcelAffectation = Boolean(data?.parcel);
+  const parcelsWithin100m = Number(data?.parcels_within_100m ?? 0);
+  const asOf = data?.as_of ? String(data.as_of) : undefined;
+
+  const lines: string[] = [
+    `🚇 *PROXIMIDAD METRO DE BOGOTÁ — VECY BIENES RAÍCES* 🇨🇴`,
+    ``,
+    ...(nearestStationName
+      ? [
+          `• *Estación más cercana:* ${nearestStationName}${nearestStationLine ? ` (Línea ${nearestStationLine})` : ""}${nearestStationStatus ? ` — ${nearestStationStatus}` : ""}`,
+          `• *Distancia aproximada:* ${distanceMeters !== undefined ? `${distanceMeters.toLocaleString("es-CO")} m` : "N/D"}`,
+        ]
+      : [`• Sin estación del Metro cercana identificada en las coordenadas dadas.`]),
+    `• *Estaciones en radio de 1 km:* ${stationsWithin1km}`,
+    insideInterventionLimit
+      ? `• ⚠️ *Zona de intervención:* Dentro del límite de intervención del proyecto Metro.`
+      : `• *Zona de intervención:* Fuera del límite de intervención${interventionLimitDistanceMeters !== undefined ? ` (a ${interventionLimitDistanceMeters.toLocaleString("es-CO")} m)` : ""}.`,
+    hasParcelAffectation
+      ? `• ⚠️ *ALERTA PREDIAL:* El punto cae sobre un predio requerido para obra Línea 1 del Metro.`
+      : `• ✅ *Predio requerido Línea 1:* Sin afectación predial directa en el punto consultado${parcelsWithin100m > 0 ? ` (${parcelsWithin100m} predio(s) requeridos en 100 m)` : ""}.`,
+    ``,
+    `⚖️ _Fuente: Empresa Metro de Bogotá (Línea 1 en construcción y Línea 2 en diseño)._`,
+  ];
+
+  return {
+    success: true,
+    nearestStationName,
+    nearestStationLine,
+    nearestStationStatus,
+    distanceMeters,
+    stationsWithin1km,
+    insideInterventionLimit,
+    interventionLimitDistanceMeters,
+    hasParcelAffectation,
+    parcelsWithin100m,
+    asOf,
+    formattedReport: lines.join("\n"),
+    source,
+  };
+}
+
+export async function queryCromaMetroBogotaProximity(
+  latitude: number,
+  longitude: number,
+  options?: CromaCallOptions,
+): Promise<CromaMetroProximityResult> {
+  const source = "Empresa Metro de Bogotá (Croma Oficial)";
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+    return {
+      success: false,
+      stationsWithin1km: 0,
+      insideInterventionLimit: false,
+      hasParcelAffectation: false,
+      parcelsWithin100m: 0,
+      formattedReport: "Necesito coordenadas válidas de Bogotá (latitud y longitud) para medir la proximidad al Metro.",
+      source,
+    };
+  }
+
+  const latRounded = Number(latitude.toFixed(4));
+  const lonRounded = Number(longitude.toFixed(4));
+  const cacheKey = `${latRounded}:${lonRounded}`;
+  const cached = await readCromaCache<CromaMetroProximityResult>("metro_proximity", cacheKey, options);
+  if (cached) return cached;
+
+  const outcome = await postCromaJson(
+    "/co/metro-bogota/proximity/v1",
+    { latitude: latRounded, longitude: lonRounded },
+    15000,
+    options,
+  );
+  if (!outcome.ok) {
+    return {
+      success: false,
+      stationsWithin1km: 0,
+      insideInterventionLimit: false,
+      hasParcelAffectation: false,
+      parcelsWithin100m: 0,
+      formattedReport: "",
+      source,
+      isNetworkError: true,
+      error: outcome.error,
+    };
+  }
+
+  const parsed = parseCromaMetroProximityResponse(outcome.json);
+  await writeCromaCache("metro_proximity", cacheKey, parsed, options);
+  return parsed;
+}
+
+// ─── 11. Metro de Bogotá — Afectación Predial por CHIP (Línea 1) ──────────────
+
+export interface CromaMetroParcelsResult {
+  success: boolean;
+  affected: boolean;
+  total: number;
+  chip: string;
+  parcels: Array<{
+    id?: string;
+    chip?: string;
+    address?: string;
+    line?: number;
+    latitude?: number;
+    longitude?: number;
+    areaM2?: number;
+  }>;
+  asOf?: string;
+  formattedReport: string;
+  source: string;
+  isNetworkError?: boolean;
+  error?: string;
+}
+
+export function parseCromaMetroParcelsResponse(payload: any, cleanChip: string): CromaMetroParcelsResult {
+  const source = "Empresa Metro de Bogotá — Afectación Predial L1 (Croma)";
+  const data = payload?.data ?? payload ?? {};
+  const rawParcels: any[] = Array.isArray(data?.parcels) ? data.parcels : [];
+  const total = Number(data?.total ?? rawParcels.length);
+  const affected = total > 0 && rawParcels.length > 0;
+  const parcels = rawParcels.map((p) => ({
+    id: p?.id ? String(p.id) : undefined,
+    chip: p?.chip ? String(p.chip) : undefined,
+    address: p?.address ? String(p.address) : undefined,
+    line: p?.line !== undefined ? Number(p.line) : undefined,
+    latitude: p?.latitude !== undefined ? Number(p.latitude) : undefined,
+    longitude: p?.longitude !== undefined ? Number(p.longitude) : undefined,
+    areaM2: p?.area_m2 !== undefined ? Number(p.area_m2) : undefined,
+  }));
+  const asOf = data?.as_of ? String(data.as_of) : undefined;
+
+  const formattedReport = affected
+    ? [
+        `🚇 *PROXIMIDAD METRO DE BOGOTÁ — ALERTA DE AFECTACIÓN PREDIAL* ⚠️`,
+        ``,
+        `• *CHIP:* \`${cleanChip}\``,
+        `• ⚠️ *Estado:* Predio identificado en el listado público de inmuebles requeridos para la *Línea ${parcels[0]?.line || 1} del Metro de Bogotá*.`,
+        ...(parcels[0]?.address ? [`• *Dirección registrada:* ${parcels[0].address}`] : []),
+        ...(parcels[0]?.areaM2 ? [`• *Área referencial:* ${parcels[0].areaM2.toLocaleString("es-CO")} m²`] : []),
+        ``,
+        `📌 _Recomendación jurídica:_ Antes de firmar promesa o pagar arras, valida afectaciones y certificados directamente ante la Empresa Metro de Bogotá.`,
+      ].join("\n")
+    : `🚇 *PROXIMIDAD METRO DE BOGOTÁ — AFECTACIÓN PREDIAL* ✅\n\n• *CHIP:* \`${cleanChip}\`\n• ✅ *Estado:* Sin afectación predial registrada en el listado público de predios requeridos para Línea 1 del Metro de Bogotá.`;
+
+  return {
+    success: true,
+    affected,
+    total,
+    chip: cleanChip,
+    parcels,
+    asOf,
+    formattedReport,
+    source,
+  };
+}
+
+export async function queryCromaMetroBogotaParcelsByChip(
+  chip: string,
+  options?: CromaCallOptions,
+): Promise<CromaMetroParcelsResult> {
+  const source = "Empresa Metro de Bogotá — Afectación Predial L1 (Croma)";
+  const cleanChip = String(chip || "").trim().toUpperCase().replace(/\s+/g, "");
+  if (!/^AAA[0-9A-Z]{6,12}$/.test(cleanChip)) {
+    return {
+      success: false,
+      affected: false,
+      total: 0,
+      chip: cleanChip,
+      parcels: [],
+      formattedReport: "Necesito un código CHIP válido de Bogotá (ej. `AAA0011RDTO`) para validar afectación del Metro.",
+      source,
+    };
+  }
+
+  const cached = await readCromaCache<CromaMetroParcelsResult>("metro_parcels", cleanChip, options);
+  if (cached) return cached;
+
+  const outcome = await postCromaJson(
+    "/co/metro-bogota/parcels-search/v1",
+    { chip: cleanChip, per_page: 5 },
+    15000,
+    options,
+  );
+  if (!outcome.ok) {
+    return {
+      success: false,
+      affected: false,
+      total: 0,
+      chip: cleanChip,
+      parcels: [],
+      formattedReport: "",
+      source,
+      isNetworkError: true,
+      error: outcome.error,
+    };
+  }
+
+  const parsed = parseCromaMetroParcelsResponse(outcome.json, cleanChip);
+  await writeCromaCache("metro_parcels", cleanChip, parsed, options);
+  return parsed;
+}
+
+// ─── 12. UPRA — Precios Comerciales de Tierras Rurales ────────────────────────
+
+export interface CromaUpraLandPricesResult {
+  success: boolean;
+  found: boolean;
+  count: number;
+  municipalityCode: string;
+  municipalityName?: string;
+  departmentName?: string;
+  valuationYear?: number;
+  minCopPerHa?: number;
+  maxCopPerHa?: number;
+  medianCopPerHa?: number;
+  medianCopPerFanegada?: number;
+  medianCopPerM2?: number;
+  asOf?: string;
+  formattedReport: string;
+  source: string;
+  isNetworkError?: boolean;
+  error?: string;
+}
+
+export function parseCromaUpraLandPricesResponse(
+  payload: any,
+  municipalityCode: string,
+): CromaUpraLandPricesResult {
+  const source = "UPRA — Precios Comerciales Tierras Rurales (Croma)";
+  const data = payload?.data ?? payload ?? {};
+  const results: any[] = Array.isArray(data?.results) ? data.results : [];
+  const asOf = data?.as_of ? String(data.as_of) : undefined;
+
+  if (results.length === 0) {
+    return {
+      success: true,
+      found: false,
+      count: 0,
+      municipalityCode,
+      asOf,
+      formattedReport: `🌾 *PRECIOS RURALES UPRA — VECY BIENES RAÍCES* 🇨🇴\n\nℹ️ No se encontraron zonas rurales con precio comercial publicado por UPRA para el municipio DANE \`${municipalityCode}\` (UPRA cubre 18 departamentos priorizados).`,
+      source,
+    };
+  }
+
+  const mins = results.map((r) => Number(r?.min_price_cop_per_ha)).filter((v) => Number.isFinite(v) && v > 0);
+  const maxs = results.map((r) => Number(r?.max_price_cop_per_ha)).filter((v) => Number.isFinite(v) && v > 0);
+  const mids = results
+    .map((r) => {
+      const a = Number(r?.min_price_cop_per_ha);
+      const b = Number(r?.max_price_cop_per_ha);
+      if (Number.isFinite(a) && Number.isFinite(b) && a > 0 && b > 0) return (a + b) / 2;
+      if (Number.isFinite(a) && a > 0) return a;
+      if (Number.isFinite(b) && b > 0) return b;
+      return NaN;
+    })
+    .filter((v) => Number.isFinite(v) && v > 0);
+
+  const minCopPerHa = mins.length > 0 ? Math.min(...mins) : undefined;
+  const maxCopPerHa = maxs.length > 0 ? Math.max(...maxs) : undefined;
+  const medianCopPerHa = computeMedian(mids);
+  const medianCopPerFanegada = medianCopPerHa ? Math.round(medianCopPerHa * 0.64) : undefined;
+  const medianCopPerM2 = medianCopPerHa ? Math.round(medianCopPerHa / 10000) : undefined;
+  const valuationYears = results.map((r) => Number(r?.valuation_year)).filter((v) => Number.isFinite(v) && v > 1990);
+  const valuationYear = valuationYears.length > 0 ? Math.max(...valuationYears) : undefined;
+  const municipalityName = results[0]?.municipality ? String(results[0].municipality) : undefined;
+  const departmentName = results[0]?.department ? String(results[0].department) : undefined;
+
+  const formattedReport = [
+    `🌾 *PRECIOS RURALES UPRA — VECY BIENES RAÍCES* 🇨🇴`,
+    ``,
+    `• *Municipio:* ${municipalityName || municipalityCode}${departmentName ? `, ${departmentName}` : ""} (DANE \`${municipalityCode}\`)`,
+    `• *Zonas analizadas:* ${results.length}${valuationYear ? ` (Año base UPRA: ${valuationYear})` : ""}`,
+    ...(medianCopPerHa
+      ? [`• *Mediana comercial por Hectárea:* ${formatCopLocal(medianCopPerHa)}/ha`]
+      : []),
+    ...(medianCopPerFanegada
+      ? [`• *Mediana por Fanegada (6.400 m²):* ${formatCopLocal(medianCopPerFanegada)}`]
+      : []),
+    ...(medianCopPerM2
+      ? [`• *Equivalente por m²:* ${formatCopLocal(medianCopPerM2)}/m²`]
+      : []),
+    ...(minCopPerHa && maxCopPerHa
+      ? [`• *Rango observado:* ${formatCopLocal(minCopPerHa)} – ${formatCopLocal(maxCopPerHa)}/ha`]
+      : []),
+    ``,
+    `📌 _Nota técnica:_ Referencia comercial rural oficial de la UPRA. Ajustar por agua, vía pavimentada, topografía y construcciones.`,
+  ].join("\n");
+
+  return {
+    success: true,
+    found: Boolean(medianCopPerHa),
+    count: results.length,
+    municipalityCode,
+    municipalityName,
+    departmentName,
+    valuationYear,
+    minCopPerHa,
+    maxCopPerHa,
+    medianCopPerHa,
+    medianCopPerFanegada,
+    medianCopPerM2,
+    asOf,
+    formattedReport,
+    source,
+  };
+}
+
+export async function queryCromaUpraLandPrices(
+  municipalityCode: string,
+  options?: CromaCallOptions,
+): Promise<CromaUpraLandPricesResult> {
+  const source = "UPRA — Precios Comerciales Tierras Rurales (Croma)";
+  const cleanCode = String(municipalityCode || "").replace(/\D/g, "");
+  if (cleanCode.length !== 5) {
+    return {
+      success: false,
+      found: false,
+      count: 0,
+      municipalityCode: cleanCode,
+      formattedReport: "Necesito un código DANE municipal de 5 dígitos (ej. `73001` para Ibagué) para consultar UPRA.",
+      source,
+    };
+  }
+
+  const cached = await readCromaCache<CromaUpraLandPricesResult>("upra_rural", cleanCode, options);
+  if (cached) return cached;
+
+  const outcome = await postCromaJson(
+    "/co/upra/land-prices-search/v1",
+    { municipality_code: cleanCode, per_page: 20 },
+    15000,
+    options,
+  );
+  if (!outcome.ok) {
+    return {
+      success: false,
+      found: false,
+      count: 0,
+      municipalityCode: cleanCode,
+      formattedReport: "",
+      source,
+      isNetworkError: true,
+      error: outcome.error,
+    };
+  }
+
+  const parsed = parseCromaUpraLandPricesResponse(outcome.json, cleanCode);
+  await writeCromaCache("upra_rural", cleanCode, parsed, options);
+  return parsed;
+}
+
+// ─── 13. IGAC — Zonas Homogéneas Geoeconómicas ────────────────────────────────
+
+export interface CromaIgacEconomicZonesResult {
+  success: boolean;
+  found: boolean;
+  municipalityCode: string;
+  zone: "urban" | "rural";
+  count: number;
+  medianValuePerM2?: number;
+  minValuePerM2?: number;
+  maxValuePerM2?: number;
+  medianValuePerHa?: number;
+  minValuePerHa?: number;
+  maxValuePerHa?: number;
+  validFrom?: string;
+  asOf?: string;
+  formattedReport: string;
+  source: string;
+  isNetworkError?: boolean;
+  error?: string;
+}
+
+export function parseCromaIgacEconomicZonesResponse(
+  payload: any,
+  municipalityCode: string,
+  zone: "urban" | "rural",
+): CromaIgacEconomicZonesResult {
+  const source = "IGAC — Zonas Homogéneas Geoeconómicas (Croma)";
+  const data = payload?.data ?? payload ?? {};
+  const results: any[] = Array.isArray(data?.results) ? data.results : [];
+  const asOf = data?.as_of ? String(data.as_of) : undefined;
+
+  const valsPerM2 = results.map((r) => Number(r?.value_per_m2)).filter((v) => Number.isFinite(v) && v > 0);
+  const valsPerHa = results.map((r) => Number(r?.value_per_hectare)).filter((v) => Number.isFinite(v) && v > 0);
+  const dates = results.map((r) => String(r?.valid_from || "")).filter(Boolean).sort();
+  const validFrom = dates.length > 0 ? dates[dates.length - 1] : undefined;
+
+  const found = zone === "urban" ? valsPerM2.length > 0 : valsPerHa.length > 0 || valsPerM2.length > 0;
+  const medianValuePerM2 = computeMedian(valsPerM2);
+  const minValuePerM2 = valsPerM2.length > 0 ? Math.min(...valsPerM2) : undefined;
+  const maxValuePerM2 = valsPerM2.length > 0 ? Math.max(...valsPerM2) : undefined;
+  const medianValuePerHa = computeMedian(valsPerHa);
+  const minValuePerHa = valsPerHa.length > 0 ? Math.min(...valsPerHa) : undefined;
+  const maxValuePerHa = valsPerHa.length > 0 ? Math.max(...valsPerHa) : undefined;
+
+  const formattedReport = found
+    ? [
+        `🗺️ *ZONAS GEOECONÓMICAS IGAC — VECY BIENES RAÍCES* 🇨🇴`,
+        ``,
+        `• *Municipio DANE:* \`${municipalityCode}\` · *Zona:* ${zone === "rural" ? "Rural" : "Urbana"}`,
+        `• *Zonas analizadas:* ${results.length}${validFrom ? ` (Vigencia: ${validFrom})` : ""}`,
+        ...(medianValuePerM2
+          ? [
+              `• *Mediana catastral de suelo:* ${formatCopLocal(medianValuePerM2)}/m²`,
+              `• *Rango catastral:* ${formatCopLocal(minValuePerM2 || medianValuePerM2)} – ${formatCopLocal(maxValuePerM2 || medianValuePerM2)}/m²`,
+            ]
+          : []),
+        ...(medianValuePerHa
+          ? [
+              `• *Mediana catastral rural:* ${formatCopLocal(medianValuePerHa)}/ha (${formatCopLocal(Math.round(medianValuePerHa * 0.64))}/fanegada)`,
+              `• *Rango catastral rural:* ${formatCopLocal(minValuePerHa || medianValuePerHa)} – ${formatCopLocal(maxValuePerHa || medianValuePerHa)}/ha`,
+            ]
+          : []),
+        ``,
+        `📌 _Aclaración:_ El valor geoeconómico IGAC corresponde al valor catastral oficial del suelo (útil como piso técnico, suele diferir del precio comercial de venta).`,
+      ].join("\n")
+    : `🗺️ *ZONAS GEOECONÓMICAS IGAC — VECY BIENES RAÍCES* 🇨🇴\n\nℹ️ No se encontraron zonas geoeconómicas IGAC para el municipio DANE \`${municipalityCode}\` (Bogotá, Medellín, Cali, Barranquilla y Antioquia administran catastro propio fuera de IGAC).`;
+
+  return {
+    success: true,
+    found,
+    municipalityCode,
+    zone,
+    count: results.length,
+    medianValuePerM2,
+    minValuePerM2,
+    maxValuePerM2,
+    medianValuePerHa,
+    minValuePerHa,
+    maxValuePerHa,
+    validFrom,
+    asOf,
+    formattedReport,
+    source,
+  };
+}
+
+export async function queryCromaIgacEconomicZones(
+  municipalityCode: string,
+  zone: "urban" | "rural" = "urban",
+  options?: CromaCallOptions,
+): Promise<CromaIgacEconomicZonesResult> {
+  const source = "IGAC — Zonas Homogéneas Geoeconómicas (Croma)";
+  const cleanCode = String(municipalityCode || "").replace(/\D/g, "");
+  if (cleanCode.length !== 5) {
+    return {
+      success: false,
+      found: false,
+      municipalityCode: cleanCode,
+      zone,
+      count: 0,
+      formattedReport: "Necesito un código DANE municipal de 5 dígitos para consultar zonas geoeconómicas IGAC.",
+      source,
+    };
+  }
+
+  const cacheKey = `${cleanCode}:${zone}`;
+  const cached = await readCromaCache<CromaIgacEconomicZonesResult>("igac_econ_zones", cacheKey, options);
+  if (cached) return cached;
+
+  const outcome = await postCromaJson(
+    "/co/igac/economic-zones-search/v1",
+    { municipality_code: cleanCode, zone, per_page: 25 },
+    15000,
+    options,
+  );
+  if (!outcome.ok) {
+    return {
+      success: false,
+      found: false,
+      municipalityCode: cleanCode,
+      zone,
+      count: 0,
+      formattedReport: "",
+      source,
+      isNetworkError: true,
+      error: outcome.error,
+    };
+  }
+
+  const parsed = parseCromaIgacEconomicZonesResponse(outcome.json, cleanCode, zone);
+  await writeCromaCache("igac_econ_zones", cacheKey, parsed, options);
+  return parsed;
+}
+
+// ─── 14. IGAC — Veredas Rurales ───────────────────────────────────────────────
+
+export interface CromaIgacRuralDistrictsResult {
+  success: boolean;
+  found: boolean;
+  municipalityCode: string;
+  total: number;
+  veredas: Array<{
+    code: string;
+    name: string;
+    latitude?: number;
+    longitude?: number;
+  }>;
+  asOf?: string;
+  formattedReport: string;
+  source: string;
+  isNetworkError?: boolean;
+  error?: string;
+}
+
+export function parseCromaIgacRuralDistrictsResponse(
+  payload: any,
+  municipalityCode: string,
+): CromaIgacRuralDistrictsResult {
+  const source = "IGAC — Veredas Rurales (Croma)";
+  const data = payload?.data ?? payload ?? {};
+  const results: any[] = Array.isArray(data?.results) ? data.results : [];
+  const total = Number(data?.total ?? results.length);
+  const veredas = results
+    .map((v) => ({
+      code: String(v?.code || ""),
+      name: String(v?.name || "").trim(),
+      latitude: v?.latitude !== undefined ? Number(v.latitude) : undefined,
+      longitude: v?.longitude !== undefined ? Number(v.longitude) : undefined,
+    }))
+    .filter((v) => v.name);
+  const asOf = data?.as_of ? String(data.as_of) : undefined;
+
+  const formattedReport = veredas.length > 0
+    ? [
+        `🌿 *VEREDAS RURALES IGAC — VECY BIENES RAÍCES* 🇨🇴`,
+        ``,
+        `• *Municipio DANE:* \`${municipalityCode}\` · *Total veredas:* ${total}`,
+        ...veredas.slice(0, 15).map((v) => `• ${formatTitleCaseLocal(v.name)} (\`${v.code}\`)`),
+      ].join("\n")
+    : `🌿 *VEREDAS RURALES IGAC* — No se encontraron veredas para el municipio DANE \`${municipalityCode}\`.`;
+
+  return {
+    success: true,
+    found: veredas.length > 0,
+    municipalityCode,
+    total,
+    veredas,
+    asOf,
+    formattedReport,
+    source,
+  };
+}
+
+export async function queryCromaIgacRuralDistricts(
+  municipalityCode: string,
+  query?: string,
+  options?: CromaCallOptions,
+): Promise<CromaIgacRuralDistrictsResult> {
+  const source = "IGAC — Veredas Rurales (Croma)";
+  const cleanCode = String(municipalityCode || "").replace(/\D/g, "");
+  if (cleanCode.length !== 5) {
+    return {
+      success: false,
+      found: false,
+      municipalityCode: cleanCode,
+      total: 0,
+      veredas: [],
+      formattedReport: "Necesito un código DANE municipal de 5 dígitos para listar veredas rurales IGAC.",
+      source,
+    };
+  }
+
+  const cleanQ = String(query || "").trim();
+  const cacheKey = cleanQ ? `${cleanCode}:${cleanQ.toUpperCase()}` : `${cleanCode}:ALL`;
+  const cached = await readCromaCache<CromaIgacRuralDistrictsResult>("igac_veredas", cacheKey, options);
+  if (cached) return cached;
+
+  const body: Record<string, any> = { municipality_code: cleanCode, per_page: 20 };
+  if (cleanQ) body.query = cleanQ;
+
+  const outcome = await postCromaJson(
+    "/co/igac/rural-districts-search/v1",
+    body,
+    15000,
+    options,
+  );
+  if (!outcome.ok) {
+    return {
+      success: false,
+      found: false,
+      municipalityCode: cleanCode,
+      total: 0,
+      veredas: [],
+      formattedReport: "",
+      source,
+      isNetworkError: true,
+      error: outcome.error,
+    };
+  }
+
+  const parsed = parseCromaIgacRuralDistrictsResponse(outcome.json, cleanCode);
+  await writeCromaCache("igac_veredas", cacheKey, parsed, options);
   return parsed;
 }

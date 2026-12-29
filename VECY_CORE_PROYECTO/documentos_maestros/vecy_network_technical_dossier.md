@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 29 de diciembre de 2026 — Superpoderes Croma Fase 2 + Resiliencia Anti-Loop/Anti-Silencio (`v35.23.0`)
+
+- `cromaPublicDataService.ts`, `valuation.ts`, `ctlTitleStudyService.ts`, `dmHandler.ts`, `webToolsService.ts`, `webChatService.ts`, `consultingHandler.ts`, `circuloHandler.ts`, `promptRagService.ts`, `janiaSuperpowersAndResilienceV35_23.test.ts`: 6 conectores dataset (caché 30d), ACM calibrado con comparables reales de `properties` (60/40) + UPRA/IGAC/Estrato CHIP/Metro Bogotá, CTL Bogotá con verificación Metro L1 y estrato oficial, anti-loop por firma de herramienta, bypass directo ACM/Croma, `try/catch` por tool, paraguas anti-silencio y filtro anti-JSON crudo en Grupos 2/3.
+
 ### 29 de diciembre de 2026 — Croma API Capa 0 Colombia + Rama Judicial, Supersociedades e IGAC (`v35.22.0`)
 
 - `cromaPublicDataService.ts`, `identityVerificationService.ts`, `agenda.ts`, `ruesService.ts`, `dmHandler.ts`, `webToolsService.ts`, `promptRagService.ts`, `.env.example`, `cromaPublicDataServiceV35_22.test.ts`: conector oficial `api.croma.run` con caché persistente PostgreSQL (`pendingSessions`, prefijo `croma_cache:*`), tope diario `CROMA_DAILY_CALL_CAP`, degradación automática a Contabo ante `402`/`429`/`5xx`/timeout, integración en ADRES/PGN/CGR SIBOR/PONAL/RUES (MOTOR 1.5), alerta de insolvencia Supersociedades en empresas, y herramienta `consultar_procesos_judiciales_y_catastro` en WhatsApp DM + Chat Web.

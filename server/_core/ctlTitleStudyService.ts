@@ -1547,6 +1547,52 @@ export async function analyzeCtlFromWhatsAppInput(params: {
   }
 
   const report = auditCtlParsedDocument(parsed, hasPdf ? "PDF" : "IMAGEN");
+
+  // Enriquecimiento oficial Bogotá (CHIP → Estrato Datos Abiertos + Afectación Metro Línea 1)
+  try {
+    const detectedChip = (
+      parsed.chip ||
+      params.text?.match(/\b(AAA[0-9A-Z]{6,12})\b/i)?.[1] ||
+      ""
+    )
+      .trim()
+      .toUpperCase();
+    if (detectedChip && process.env.NODE_ENV !== "test") {
+      const {
+        isCromaConfigured,
+        queryCromaBogotaStratum,
+        queryCromaMetroBogotaParcelsByChip,
+      } = await import("./cromaPublicDataService");
+      if (isCromaConfigured()) {
+        const lookupPromise = Promise.allSettled([
+          queryCromaBogotaStratum(detectedChip),
+          queryCromaMetroBogotaParcelsByChip(detectedChip),
+        ]);
+        const timeoutPromise = new Promise<null>((resolve) => setTimeout(() => resolve(null), 6000));
+        const resPair = await Promise.race([lookupPromise, timeoutPromise]);
+        if (resPair) {
+          const [stratumS, metroS] = resPair;
+          const extraLines: string[] = [];
+          if (stratumS.status === "fulfilled" && stratumS.value?.success && stratumS.value.found && stratumS.value.stratum) {
+            extraLines.push(`• *Estrato oficial verificado:* Estrato ${stratumS.value.stratum} (Datos Abiertos Bogotá).`);
+          }
+          if (metroS.status === "fulfilled" && metroS.value?.success) {
+            extraLines.push(
+              metroS.value.affected
+                ? `• ⚠️ *ALERTA:* Predio identificado en polígono de afectación predial Línea 1 del Metro de Bogotá.`
+                : `• ✅ Sin afectación predial registrada en Línea 1 del Metro de Bogotá.`,
+            );
+          }
+          if (extraLines.length > 0) {
+            report.whatsappSummary += `\n\n🚇 *Verificación Oficial Bogotá (CHIP \`${detectedChip}\`):*\n${extraLines.join("\n")}`;
+          }
+        }
+      }
+    }
+  } catch (bogErr: any) {
+    console.warn("[JanIA-CTL] Advertencia enriqueciendo CHIP Bogotá:", bogErr?.message || bogErr);
+  }
+
   let pdfBuffer: Buffer | undefined;
   let pdfFileName: string | undefined;
   try {

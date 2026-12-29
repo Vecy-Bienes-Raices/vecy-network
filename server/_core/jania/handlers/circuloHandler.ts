@@ -33,7 +33,7 @@ import {
   isExplicitGroupAcmRequest,
   isExplicitGroupMarketingAuditRequest,
 } from "./consultingHandler";
-import { executeMarketValuationSurvey } from "../../valuation";
+import { executeEnrichedMarketValuationSurvey } from "../../valuation";
 import { auditPropertyListing, buildRealEstateIcp } from "../../realEstateMarketing";
 import { extractStickerTagFromReply, getJaniaStickerByKey } from "../stickerService";
 import { isExplicitCompanyRuesQuery } from "../../identityVerificationService";
@@ -284,7 +284,7 @@ export async function processCirculoMessage(
     if (isExplicitGroupAcmRequest(text)) {
       const extractedAcm = extractAcmAttributesFromText(text);
       if (extractedAcm.zonaOBarrio || extractedAcm.ciudad || extractedAcm.areaM2 || extractedAcm.fanegadas || extractedAcm.hectareas) {
-        const acmResult = executeMarketValuationSurvey({
+        const acmResult = await executeEnrichedMarketValuationSurvey({
           zonaOBarrio: extractedAcm.zonaOBarrio || extractedAcm.ciudad || "Chicó",
           ciudad: extractedAcm.ciudad,
           direccionExacta: extractedAcm.direccionExacta,
@@ -304,6 +304,7 @@ export async function processCirculoMessage(
           tieneTerraza: extractedAcm.tieneTerraza,
           cocinaConIsla: extractedAcm.cocinaConIsla,
           niveles: extractedAcm.niveles,
+          rawText: text,
           userId
         });
         if (acmResult?.reporteAcmEstructurado) {
@@ -498,7 +499,11 @@ export async function processCirculoMessage(
 
     try {
       const parsed = parseSafeJSON(llmRes.choices[0].message.content);
-      let cleanResponse = sanitizeResponseMarkdown(parsed.response || "");
+      let rawParsedResp = String(parsed.response || "").trim();
+      if (!rawParsedResp || /^\s*\{[\s\S]*"classification"/.test(rawParsedResp)) {
+        rawParsedResp = "Quedo atenta a tu aporte o consulta inmobiliaria para ayudarte con información verificada.";
+      }
+      let cleanResponse = sanitizeResponseMarkdown(rawParsedResp);
       const stickerMatch = extractStickerTagFromReply(cleanResponse);
       cleanResponse = stickerMatch.cleanText;
       const loadedSticker = stickerMatch.stickerKey ? getJaniaStickerByKey(stickerMatch.stickerKey) : null;
