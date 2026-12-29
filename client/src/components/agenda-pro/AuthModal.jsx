@@ -127,7 +127,7 @@ const AuthModal = ({ isOpen, onClose }) => {
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-            <div className="bg-volcanic-black border border-soft-gold/30 rounded-2xl p-8 max-w-md w-full shadow-2xl relative">
+            <div className="bg-[#0a0a0f]/95 backdrop-blur-xl border border-[#d4af37]/35 rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl relative">
                 {/* Cerrar */}
                 <button
                     onClick={onClose}

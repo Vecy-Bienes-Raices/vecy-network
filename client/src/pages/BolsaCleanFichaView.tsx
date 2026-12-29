@@ -3,6 +3,9 @@ import { useLocation, useRoute } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { ShieldCheck, FileText, PhoneCall, Send, AlertCircle, CalendarCheck } from "lucide-react";
+import Navbar from "@/components/Navbar";
+import Footer from "@/components/Footer";
+import NetworkBackground from "@/components/NetworkBackground";
 import BolsaOfferMedia from "@/components/bolsa/BolsaOfferMedia";
 import { buildBolsaAgendaPath } from "../../../shared/bolsaAgendaReturn";
 
@@ -40,23 +43,40 @@ export default function BolsaCleanFichaView() {
 
   if (linkQuery.isLoading) {
     return (
-      <div className="min-h-screen bg-zinc-950 text-zinc-200 flex items-center justify-center p-4 text-sm">
-        Cargando ficha limpia de VECY...
+      <div className="min-h-screen bg-transparent text-zinc-200 flex flex-col relative overflow-x-clip">
+        <NetworkBackground />
+        <Navbar />
+        <main className="relative z-10 flex-1 flex items-center justify-center p-4 pt-28 text-sm">
+          <div className="card-float px-6 py-5 text-zinc-200">Cargando ficha limpia de VECY...</div>
+        </main>
+        <Footer />
       </div>
     );
   }
 
   if (linkQuery.error || !linkQuery.data) {
     return (
-      <div className="min-h-screen bg-zinc-950 text-zinc-100 flex items-center justify-center p-4">
-        <div className="w-full max-w-md rounded-2xl border border-red-500/30 bg-zinc-900 p-6 text-center space-y-3">
-          <AlertCircle className="w-10 h-10 text-red-400 mx-auto" />
-          <h1 className="text-lg font-bold text-white">Ficha no disponible o enlace retirado</h1>
-          <p className="text-xs text-zinc-400">
-            Esta publicación fue retirada o se encuentra en revisión. Comunícate con VECY BIENES
-            RAÍCES al +57 316 656 9719.
-          </p>
-        </div>
+      <div className="min-h-screen bg-transparent text-zinc-100 flex flex-col relative overflow-x-clip">
+        <NetworkBackground />
+        <Navbar />
+        <main className="relative z-10 flex-1 flex items-center justify-center p-4 pt-28">
+          <div className="card-float w-full max-w-md border-red-500/35 p-6 text-center space-y-3">
+            <AlertCircle className="w-10 h-10 text-red-400 mx-auto" />
+            <h1 className="font-['Audiowide'] text-base sm:text-lg font-bold uppercase text-white">Ficha no disponible</h1>
+            <p className="text-xs text-zinc-300 leading-relaxed">
+              Esta publicación fue retirada o se encuentra en revisión. Comunícate con VECY BIENES
+              RAÍCES al +57 316 656 9719.
+            </p>
+            <button
+              type="button"
+              onClick={() => navigate("/bolsa")}
+              className="btn-gold w-full min-h-[44px] text-xs"
+            >
+              Volver a Bolsa
+            </button>
+          </div>
+        </main>
+        <Footer />
       </div>
     );
   }
@@ -70,21 +90,23 @@ export default function BolsaCleanFichaView() {
   const otherFeatures = offer.features.filter(feature => !groupedFeatures.has(feature));
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100 py-6 px-3 sm:px-6 overflow-x-hidden">
-      <main id="main-content" tabIndex={-1} className="w-full max-w-2xl mx-auto space-y-5">
-        <header className="rounded-2xl border border-amber-500/30 bg-zinc-900 p-4 sm:p-6 space-y-2">
+    <div className="min-h-screen bg-transparent text-zinc-100 flex flex-col relative overflow-x-clip">
+      <NetworkBackground />
+      <Navbar />
+      <main id="main-content" tabIndex={-1} className="relative z-10 flex-1 w-full max-w-2xl mx-auto px-3 sm:px-6 pt-24 sm:pt-28 pb-16 space-y-5">
+        <header className="card-float p-4 sm:p-6 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="inline-flex items-center gap-1.5 text-amber-400 font-bold">
-              <ShieldCheck className="w-4 h-4" />
+            <span className="inline-flex items-center gap-1.5 text-[#f5d77f] font-bold">
+              <ShieldCheck className="w-4 h-4 text-[#d4af37]" />
               VECY Bienes Raíces
             </span>
-            <span className="font-mono text-zinc-400">{offer.publicRef}</span>
+            <span className="font-mono text-[#f5d77f] bg-[#d4af37]/10 border border-[#d4af37]/30 px-2 py-0.5 rounded-md">{offer.publicRef}</span>
           </div>
-          <h1 className="text-xl sm:text-2xl font-black text-white break-words">{offer.title}</h1>
-          <p className="text-base font-extrabold text-amber-400">
+          <h1 className="font-['Audiowide'] text-lg sm:text-2xl font-bold uppercase text-white break-words">{offer.title}</h1>
+          <p className="text-base sm:text-lg font-extrabold text-[#f5d77f]">
             {formatMoney(offer.transactionType.includes("arriendo") && offer.rentPrice ? offer.rentPrice : offer.price)}
           </p>
-          <p className="text-xs text-zinc-400">
+          <p className="text-xs text-zinc-300">
             {offer.city} · {offer.generalZone}
           </p>
         </header>
@@ -97,23 +119,23 @@ export default function BolsaCleanFichaView() {
           testIdPrefix="ficha-bolsa"
         />
 
-        <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4 sm:p-6 space-y-3">
+        <section className="card-float p-4 sm:p-6 space-y-3">
           <p className="text-sm text-zinc-200 leading-relaxed break-words">{offer.description}</p>
-          <div className="flex flex-wrap gap-2 text-xs text-zinc-300">
-            {offer.areaTotal && <span className="px-2 py-1 rounded bg-zinc-950 border border-zinc-800">{offer.areaTotal} m²</span>}
-            {offer.bedrooms != null && <span className="px-2 py-1 rounded bg-zinc-950 border border-zinc-800">{offer.bedrooms} alcobas</span>}
-            {offer.bathrooms != null && <span className="px-2 py-1 rounded bg-zinc-950 border border-zinc-800">{offer.bathrooms} baños</span>}
-            {offer.garages != null && <span className="px-2 py-1 rounded bg-zinc-950 border border-zinc-800">{offer.garages} garajes</span>}
+          <div className="flex flex-wrap gap-2 text-xs text-zinc-200">
+            {offer.areaTotal && <span className="px-2.5 py-1 rounded-lg bg-black/50 border border-[#d4af37]/25">{offer.areaTotal} m²</span>}
+            {offer.bedrooms != null && <span className="px-2.5 py-1 rounded-lg bg-black/50 border border-[#d4af37]/25">{offer.bedrooms} alcobas</span>}
+            {offer.bathrooms != null && <span className="px-2.5 py-1 rounded-lg bg-black/50 border border-[#d4af37]/25">{offer.bathrooms} baños</span>}
+            {offer.garages != null && <span className="px-2.5 py-1 rounded-lg bg-black/50 border border-[#d4af37]/25">{offer.garages} garajes</span>}
             {otherFeatures.map((f, i) => (
-              <span key={i} className="px-2 py-1 rounded bg-zinc-950 border border-zinc-800">{f}</span>
+              <span key={i} className="px-2.5 py-1 rounded-lg bg-black/50 border border-[#d4af37]/25">{f}</span>
             ))}
           </div>
           {featureSections.filter(section => section.items.length > 0).map(section => (
             <section key={section.title} className="space-y-2">
-              <h2 className="text-xs font-bold text-zinc-200">{section.title}</h2>
-              <ul className="flex flex-wrap gap-2 text-xs text-zinc-300">
+              <h2 className="text-xs font-bold text-[#f5d77f] uppercase tracking-wider">{section.title}</h2>
+              <ul className="flex flex-wrap gap-2 text-xs text-zinc-200">
                 {section.items.map(feature => (
-                  <li key={feature} className="px-2 py-1 rounded bg-zinc-950 border border-zinc-800 break-words">
+                  <li key={feature} className="px-2.5 py-1 rounded-lg bg-black/50 border border-[#d4af37]/25 break-words">
                     {feature}
                   </li>
                 ))}
@@ -125,9 +147,9 @@ export default function BolsaCleanFichaView() {
               type="button"
               data-testid="bolsa-ficha-agendar-visita"
               onClick={() => navigate(buildBolsaAgendaPath({ propertyId: offer.propertyId }))}
-              className="w-full min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black text-xs px-4 py-2 flex items-center justify-center gap-2 cursor-pointer"
+              className="btn-gold w-full min-h-[44px] text-xs gap-2"
             >
-              <CalendarCheck className="w-4 h-4" aria-hidden="true" />
+              <CalendarCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Agendar visita</span>
             </button>
             <a
@@ -135,24 +157,24 @@ export default function BolsaCleanFichaView() {
               target="_blank"
               rel="noreferrer"
               data-testid="ficha-download-pdf"
-              className="btn-ficha-pdf w-full min-h-[44px] rounded-xl font-bold text-xs px-4 py-2 flex items-center justify-center gap-2"
+              className="btn-ficha-pdf w-full min-h-[44px] rounded-xl font-bold text-xs uppercase tracking-wider px-4 py-2 flex items-center justify-center gap-2"
             >
-              <FileText className="w-4 h-4" aria-hidden="true" />
+              <FileText className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Descargar PDF</span>
             </a>
           </div>
         </section>
 
-        <section className="rounded-2xl border border-amber-500/30 bg-zinc-900 p-4 sm:p-6 space-y-3">
-          <div className="flex items-center gap-2 text-sm font-bold text-amber-400">
-            <PhoneCall className="w-4 h-4 shrink-0" />
+        <section className="card-float p-4 sm:p-6 space-y-3">
+          <div className="flex items-center gap-2 text-sm font-bold text-[#f5d77f]">
+            <PhoneCall className="w-4 h-4 shrink-0 text-[#d4af37]" />
             <span>Contacto directo: {contactChannel}</span>
           </div>
 
           {sentResult ? (
             <div
               data-testid="public-inquiry-confirmed"
-              className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-4 text-sm text-emerald-300"
+              className="rounded-xl bg-emerald-500/12 border border-emerald-500/35 p-4 text-sm text-emerald-200"
             >
               {sentResult}
             </div>
@@ -163,21 +185,21 @@ export default function BolsaCleanFichaView() {
                 value={prospectName}
                 onChange={(e) => setProspectName(e.target.value)}
                 placeholder="Tu nombre completo"
-                className="w-full min-h-[44px] rounded-lg bg-zinc-950 border border-zinc-800 px-3 text-sm text-white"
+                className="w-full min-h-[44px] rounded-xl bg-black/55 border border-[#d4af37]/25 focus:border-[#d4af37] px-3 text-sm text-white outline-none"
               />
               <input
                 data-testid="inquiry-phone"
                 value={prospectPhone}
                 onChange={(e) => setProspectPhone(e.target.value)}
                 placeholder="Tu teléfono / WhatsApp"
-                className="w-full min-h-[44px] rounded-lg bg-zinc-950 border border-zinc-800 px-3 text-sm text-white"
+                className="w-full min-h-[44px] rounded-xl bg-black/55 border border-[#d4af37]/25 focus:border-[#d4af37] px-3 text-sm text-white outline-none"
               />
               <input
                 data-testid="inquiry-email"
                 value={prospectEmail}
                 onChange={(e) => setProspectEmail(e.target.value)}
                 placeholder="Tu correo electrónico (opcional)"
-                className="w-full min-h-[44px] rounded-lg bg-zinc-950 border border-zinc-800 px-3 text-sm text-white"
+                className="w-full min-h-[44px] rounded-xl bg-black/55 border border-[#d4af37]/25 focus:border-[#d4af37] px-3 text-sm text-white outline-none"
               />
               <textarea
                 data-testid="inquiry-message"
@@ -185,7 +207,7 @@ export default function BolsaCleanFichaView() {
                 onChange={(e) => setMessage(e.target.value)}
                 placeholder="¿Qué información o visita deseas coordinar con VECY?"
                 rows={3}
-                className="w-full rounded-lg bg-zinc-950 border border-zinc-800 p-3 text-sm text-white"
+                className="w-full rounded-xl bg-black/55 border border-[#d4af37]/25 focus:border-[#d4af37] p-3 text-sm text-white outline-none"
               />
               <button
                 type="button"
@@ -200,15 +222,16 @@ export default function BolsaCleanFichaView() {
                   })
                 }
                 disabled={inquiryMutation.isPending}
-                className="w-full min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black text-sm px-4 py-2 flex items-center justify-center gap-2 cursor-pointer"
+                className="btn-gold w-full min-h-[44px] text-xs gap-2"
               >
-                <Send className="w-4 h-4" />
+                <Send className="w-4 h-4 shrink-0" />
                 <span>Enviar consulta</span>
               </button>
             </div>
           )}
         </section>
       </main>
+      <Footer />
     </div>
   );
 }

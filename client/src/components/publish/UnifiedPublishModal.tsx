@@ -1993,7 +1993,7 @@ export default function UnifiedPublishModal({
 
   return createPortal(
     <div className="fixed inset-0 z-[99999] flex items-center justify-center p-2 sm:p-4 md:p-6 bg-black/85 backdrop-blur-md animate-fade-in font-sans">
-      <div className="relative w-full max-w-5xl max-h-[94vh] flex flex-col rounded-3xl bg-gradient-to-b from-[#161618] via-[#0d0d0f] to-[#080809] border border-[#bf953f]/40 shadow-[0_0_50px_rgba(191,149,63,0.25)] overflow-hidden text-foreground">
+      <div className="relative w-full max-w-5xl max-h-[94dvh] flex flex-col rounded-3xl bg-[#0a0a0f]/95 backdrop-blur-xl border border-[#d4af37]/35 shadow-[0_0_50px_rgba(212,175,55,0.2)] overflow-hidden text-foreground">
         
         {/* HEADER MODAL */}
         <div className="shrink-0 flex flex-col gap-3 md:flex-row md:items-center md:justify-between px-4 sm:px-7 py-3.5 sm:py-4 border-b border-white/10 bg-black/40">
@@ -3717,7 +3717,7 @@ export default function UnifiedPublishModal({
                       type="button"
                       disabled={!reqFlyerPreview || parseReqFlyerMutation.isPending}
                       onClick={() => flyerInputRef.current?.click()}
-                      className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-xs inline-flex items-center gap-1.5 transition-all cursor-pointer shadow disabled:opacity-50"
+                      className="btn-gold-outline px-4 py-2 text-xs gap-1.5 min-h-[40px] disabled:opacity-50"
                     >
                       {parseReqFlyerMutation.isPending ? (
                         <>

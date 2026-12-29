@@ -182,18 +182,17 @@ export default function BolsaJoinModal({
       ref={dialogRef}
       {...({ closedby: "any" } as any)}
       aria-labelledby={titleId}
-      className="m-auto w-[calc(100%-1.5rem)] max-w-lg rounded-3xl border border-amber-500/40 bg-zinc-950 p-0 text-zinc-100 shadow-2xl backdrop:bg-black/80 backdrop:backdrop-blur-sm backdrop:overflow-hidden"
-      style={{ overscrollBehavior: "contain" }}
+      className="vecy-modal-shell max-w-lg p-0"
     >
-      <div className="p-5 sm:p-6 space-y-5">
-        <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-4">
+      <div className="p-4 sm:p-6 space-y-4 sm:space-y-5">
+        <div className="flex items-start justify-between gap-3 border-b border-[#d4af37]/20 pb-4">
           <div className="space-y-1.5 min-w-0">
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 border border-amber-500/35 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-amber-300">
-              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-[#d4af37]/15 border border-[#d4af37]/40 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-[#f5d77f]">
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-[#d4af37]" />
               <span>Bolsa Colaborativa · 40/10/10/40</span>
             </div>
-            <h1 id={titleId} className="text-lg sm:text-xl font-black text-white leading-snug">
-              {joinedRefCode ? "Tu enlace de promoción está activo" : "Unirme a la bolsa de este inmueble"}
+            <h1 id={titleId} className="font-['Audiowide'] text-base sm:text-lg font-bold uppercase tracking-wide text-white leading-snug">
+              {joinedRefCode ? "Enlace activo en Bolsa" : "Unirme a la bolsa"}
             </h1>
             <p className="text-xs text-zinc-400 line-clamp-2">{propertyTitle}</p>
           </div>
@@ -201,16 +200,16 @@ export default function BolsaJoinModal({
             type="button"
             onClick={() => dialogRef.current?.close()}
             aria-label="Cerrar ventana"
-            className="shrink-0 rounded-xl border border-white/10 bg-zinc-900 p-2 text-zinc-400 hover:text-white cursor-pointer"
+            className="shrink-0 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-[#d4af37]/25 bg-black/50 p-2 text-zinc-300 hover:text-white hover:border-[#d4af37]/60 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-zinc-900/80 px-4 py-3 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#d4af37]/25 bg-black/45 px-4 py-3 text-xs">
           <span className="inline-flex items-center gap-2 font-bold text-zinc-200">
-            <Users className="w-4 h-4 text-amber-400" />
-            Cupos en este inmueble
+            <Users className="w-4 h-4 text-[#d4af37]" />
+            Cupos disponibles
           </span>
           <span
             className={`rounded-full px-2.5 py-1 text-[11px] font-black ${
@@ -219,40 +218,40 @@ export default function BolsaJoinModal({
                 : "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
             }`}
           >
-            {isFull ? `Cupos completos (${maxPromoters}/${maxPromoters})` : `${slotsRemaining} de ${maxPromoters} cupos disponibles`}
+            {isFull ? `Cupos completos (${maxPromoters}/${maxPromoters})` : `${slotsRemaining} de ${maxPromoters} libres`}
           </span>
         </div>
 
         {!joinedRefCode ? (
           <>
             <div className="grid grid-cols-3 gap-2 text-center text-[11px]">
-              <div className="rounded-xl border border-white/10 bg-zinc-900/60 p-2.5">
-                <div className="text-base font-black text-amber-400">+1 pt</div>
+              <div className="rounded-xl border border-[#d4af37]/25 bg-black/45 p-2.5">
+                <div className="text-base font-black text-[#f5d77f]">+1 pt</div>
                 <div className="text-zinc-400">Clic válido</div>
               </div>
-              <div className="rounded-xl border border-white/10 bg-zinc-900/60 p-2.5">
-                <div className="text-base font-black text-amber-400">+3 pts</div>
+              <div className="rounded-xl border border-[#d4af37]/25 bg-black/45 p-2.5">
+                <div className="text-base font-black text-[#f5d77f]">+3 pts</div>
                 <div className="text-zinc-400">Interacción</div>
               </div>
-              <div className="rounded-xl border border-white/10 bg-zinc-900/60 p-2.5">
-                <div className="text-base font-black text-emerald-400">+10 pts</div>
-                <div className="text-zinc-400">Visita agendada</div>
+              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-2.5">
+                <div className="text-base font-black text-emerald-300">+10 pts</div>
+                <div className="text-zinc-300">Visita</div>
               </div>
             </div>
 
-            <div className="rounded-2xl border border-amber-500/25 bg-black/50 p-3.5 text-[11px] text-zinc-300 space-y-1.5 leading-relaxed">
-              <p className="font-bold text-amber-300">Reglas claras de comisión (base 3 %):</p>
+            <div className="rounded-2xl border border-[#d4af37]/25 bg-black/45 p-3.5 text-[11px] text-zinc-300 space-y-1.5 leading-relaxed">
+              <p className="font-bold text-[#f5d77f]">Reglas claras de comisión (base 3 %):</p>
               <p>• <strong>Cruce directo sin bolsa:</strong> 40 % captador · 20 % VECY · 40 % colocador.</p>
               <p>• <strong>Con Bolsa Colaborativa:</strong> 40 % captador · 10 % VECY · 10 % repartido por puntos entre hasta 7 promotores · 40 % colocador.</p>
               <p>• <strong>Bonus si traes al comprador:</strong> acumulas el 40 % de colocador + tu cuota proporcional del 10 %.</p>
             </div>
 
-            <label className="flex items-start gap-2.5 rounded-2xl border border-white/15 bg-zinc-900/70 p-3.5 text-[11px] text-zinc-200 cursor-pointer">
+            <label className="flex items-start gap-2.5 rounded-2xl border border-[#d4af37]/25 bg-black/40 p-3.5 text-[11px] text-zinc-200 cursor-pointer">
               <input
                 type="checkbox"
                 checked={termsAccepted}
                 onChange={(e) => setTermsAccepted(e.target.checked)}
-                className="mt-0.5 h-4 w-4 accent-amber-500 shrink-0"
+                className="mt-0.5 h-4 w-4 accent-[#d4af37] shrink-0"
                 data-testid="bolsa-ley527-checkbox"
               />
               <span className="leading-relaxed">
@@ -270,11 +269,11 @@ export default function BolsaJoinModal({
               </div>
             )}
 
-            <div className="flex flex-col sm:flex-row gap-2 pt-1">
+            <div className="flex flex-col-reverse sm:flex-row gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => dialogRef.current?.close()}
-                className="sm:w-1/3 min-h-[44px] rounded-xl border border-white/15 bg-zinc-900 px-4 py-2.5 text-xs font-bold text-zinc-300 hover:text-white cursor-pointer"
+                className="btn-gold-outline sm:w-1/3 min-h-[44px] text-xs"
               >
                 Cancelar
               </button>
@@ -283,15 +282,15 @@ export default function BolsaJoinModal({
                 disabled={!termsAccepted || isFull || joinMutation.isPending}
                 onClick={() => joinMutation.mutate({ propertyId, termsAccepted })}
                 data-testid="bolsa-accept-join-btn"
-                className="flex-1 min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black text-xs uppercase tracking-wider px-4 py-2.5 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45 disabled:pointer-events-none"
+                className="btn-gold flex-1 min-h-[44px] text-xs gap-2 disabled:opacity-45 disabled:pointer-events-none"
               >
                 <Share2 className="w-4 h-4 shrink-0" />
                 <span>
                   {joinMutation.isPending
-                    ? "Generando enlace..."
+                    ? "Generando..."
                     : isFull
                       ? "Cupos completos (7/7)"
-                      : "Aceptar y generar mi enlace"}
+                      : "Aceptar y generar enlace"}
                 </span>
               </button>
             </div>
@@ -312,7 +311,7 @@ export default function BolsaJoinModal({
               <label className="text-[10px] font-black uppercase tracking-wider text-zinc-400">
                 Tu enlace rastreable único
               </label>
-              <div className="rounded-xl border border-amber-500/30 bg-black p-3 font-mono text-xs text-amber-300 break-all">
+              <div className="rounded-xl border border-[#d4af37]/35 bg-black/70 p-3 font-mono text-xs text-[#f5d77f] break-all">
                 {shareUrl}
               </div>
             </div>
@@ -321,7 +320,7 @@ export default function BolsaJoinModal({
               <button
                 type="button"
                 onClick={handleCopy}
-                className="min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black text-xs uppercase tracking-wider px-4 py-2.5 flex items-center justify-center gap-2 cursor-pointer"
+                className="btn-gold min-h-[44px] text-xs gap-2"
               >
                 <Copy className="w-4 h-4 shrink-0" />
                 <span>Copiar enlace</span>
@@ -329,10 +328,10 @@ export default function BolsaJoinModal({
               <button
                 type="button"
                 onClick={handleShareWhatsApp}
-                className="min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs uppercase tracking-wider px-4 py-2.5 flex items-center justify-center gap-2 cursor-pointer"
+                className="btn-ficha-pdf min-h-[44px] rounded-xl font-black text-xs uppercase tracking-wider px-4 py-2.5 flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Share2 className="w-4 h-4 shrink-0" />
-                <span>Enviar por WhatsApp</span>
+                <span>WhatsApp</span>
               </button>
             </div>
 
@@ -342,10 +341,10 @@ export default function BolsaJoinModal({
                 dialogRef.current?.close();
                 navigate("/bolsa?tab=participaciones");
               }}
-              className="w-full min-h-[40px] rounded-xl border border-white/15 bg-zinc-900 hover:bg-zinc-800 text-xs font-bold text-zinc-200 px-4 py-2 flex items-center justify-center gap-2 cursor-pointer"
+              className="btn-gold-outline w-full min-h-[44px] text-xs gap-2"
             >
-              <ExternalLink className="w-3.5 h-3.5 text-amber-400" />
-              <span>Ver mis puntos en el Tablero Bolsa</span>
+              <ExternalLink className="w-3.5 h-3.5 text-[#d4af37]" />
+              <span>Ver mis puntos en Bolsa</span>
             </button>
           </div>
         )}

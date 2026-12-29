@@ -1,6 +1,9 @@
 import React, { useState } from "react";
 import { useRoute } from "wouter";
 import { trpc } from "@/lib/trpc";
+import Navbar from "@/components/Navbar";
+import Footer from "@/components/Footer";
+import NetworkBackground from "@/components/NetworkBackground";
 // @ts-ignore JSX signature pad component
 import SignaturePadComponent from "@/components/agenda-pro/SignaturePad.jsx";
 import {
@@ -81,23 +84,33 @@ export default function FirmaMatch() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-[#09090b] text-white flex flex-col items-center justify-center p-6 gap-4">
-        <Loader2 className="w-10 h-10 text-[#bf953f] animate-spin" />
-        <p className="text-xs uppercase tracking-widest text-zinc-400">Cargando acuerdo seguro VECY...</p>
+      <div className="min-h-screen bg-transparent text-white flex flex-col relative overflow-x-clip">
+        <NetworkBackground />
+        <Navbar />
+        <main className="relative z-10 flex-1 flex flex-col items-center justify-center p-6 pt-28 gap-4">
+          <Loader2 className="w-10 h-10 text-[#d4af37] animate-spin" />
+          <p className="text-xs uppercase tracking-widest text-zinc-300">Cargando acuerdo seguro VECY...</p>
+        </main>
+        <Footer />
       </div>
     );
   }
 
   if (!data || !data.found) {
     return (
-      <div className="min-h-screen bg-[#09090b] text-white flex items-center justify-center p-6">
-        <div className="max-w-md w-full rounded-3xl bg-zinc-950 border border-white/10 p-7 text-center space-y-4">
-          <AlertTriangle className="w-12 h-12 text-amber-400 mx-auto" />
-          <h1 className="text-lg font-black text-white">Enlace de Firma no Encontrado</h1>
-          <p className="text-xs text-zinc-400 leading-relaxed">
-            Este enlace puede haber expirado o estar mal copiado. Pídele a JanIA un nuevo enlace en WhatsApp o contáctanos al +57 316 656 9719.
-          </p>
-        </div>
+      <div className="min-h-screen bg-transparent text-white flex flex-col relative overflow-x-clip">
+        <NetworkBackground />
+        <Navbar />
+        <main className="relative z-10 flex-1 flex items-center justify-center p-6 pt-28">
+          <div className="card-float max-w-md w-full p-7 text-center space-y-4">
+            <AlertTriangle className="w-12 h-12 text-[#d4af37] mx-auto" />
+            <h1 className="font-['Audiowide'] text-lg font-bold uppercase text-white">Enlace no encontrado</h1>
+            <p className="text-xs text-zinc-300 leading-relaxed">
+              Este enlace puede haber expirado o estar mal copiado. Pídele a JanIA un nuevo enlace en WhatsApp o contáctanos al +57 316 656 9719.
+            </p>
+          </div>
+        </main>
+        <Footer />
       </div>
     );
   }
@@ -105,10 +118,13 @@ export default function FirmaMatch() {
   const isSigned = data.status === "signed";
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-[#0b0b0e] via-[#09090b] to-black text-white py-8 px-4">
-      <div className="max-w-2xl mx-auto space-y-5">
+    <div className="min-h-screen bg-transparent text-white flex flex-col relative overflow-x-clip">
+      <NetworkBackground />
+      <Navbar />
+      <main className="relative z-10 flex-1 py-8 pt-28 px-4">
+        <div className="max-w-2xl mx-auto space-y-5">
         {/* Header Marca */}
-        <div className="rounded-3xl bg-zinc-950/90 border border-[#bf953f]/40 p-5 sm:p-6 shadow-[0_0_40px_rgba(191,149,63,0.18)]">
+        <div className="card-float p-5 sm:p-6">
           <div className="flex items-center justify-between gap-3">
             <div>
               <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full bg-[#bf953f]/20 text-[#fcf6ba] border border-[#bf953f]/30">
@@ -181,9 +197,9 @@ export default function FirmaMatch() {
                   href={data.signedPdfUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-white border border-white/15"
+                  className="btn-gold-outline w-full sm:w-auto text-xs gap-2"
                 >
-                  <Download className="w-4 h-4 text-[#bf953f]" />
+                  <Download className="w-4 h-4 text-[#d4af37]" />
                   Descargar PDF Firmado
                 </a>
               )}
@@ -193,15 +209,15 @@ export default function FirmaMatch() {
                 )}`}
                 target="_blank"
                 rel="noreferrer"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-[#bf953f] to-[#aa771c] text-xs font-black text-black shadow-lg"
+                className="btn-gold w-full sm:w-auto text-xs gap-2"
               >
                 <Phone className="w-4 h-4" />
-                Hablar con Eduardo o Jani (+57 316 656 9719)
+                Hablar con Eduardo o Jani
               </a>
             </div>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="rounded-3xl bg-zinc-950/90 border border-white/10 p-5 sm:p-6 space-y-5">
+          <form onSubmit={handleSubmit} className="card-float p-5 sm:p-6 space-y-5">
             {/* Cláusulas de T&C y Política de Privacidad */}
             <div className="space-y-2">
               <h2 className="text-xs font-black uppercase tracking-wider text-[#fcf6ba] flex items-center gap-2">
@@ -276,23 +292,25 @@ export default function FirmaMatch() {
             <button
               type="submit"
               disabled={submitMutation.isPending}
-              className="w-full py-3.5 rounded-xl bg-gradient-to-r from-[#bf953f] to-[#aa771c] hover:opacity-95 text-black font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-[0_0_25px_rgba(191,149,63,0.35)] cursor-pointer disabled:opacity-50"
+              className="btn-gold w-full min-h-[44px] text-xs gap-2 disabled:opacity-50"
             >
               {submitMutation.isPending ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  Generando PDF y Liberando Códigos...
+                  Generando PDF...
                 </>
               ) : (
                 <>
                   <Lock className="w-4 h-4" />
-                  Firmar Acuerdo y Desbloquear Códigos Match
+                  Firmar y desbloquear códigos
                 </>
               )}
             </button>
           </form>
         )}
-      </div>
+        </div>
+      </main>
+      <Footer />
     </div>
   );
 }

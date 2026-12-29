@@ -1,14 +1,9 @@
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { AlertCircle, Home } from "lucide-react";
 import { useLocation } from "wouter";
-
-/**
- * NOT FOUND PAGE - VECY GOLD EDITION
- * 
- * Design: Minimalismo Corporativo Oscuro con Acentos Dorados
- * Colores: Negro profundo (#050505), Slate-900 (#0f172a), Oro (#bf953f), Crema (#fcf6ba)
- */
+import Navbar from "@/components/Navbar";
+import Footer from "@/components/Footer";
+import NetworkBackground from "@/components/NetworkBackground";
 
 export default function NotFound() {
   const [, setLocation] = useLocation();
@@ -18,26 +13,26 @@ export default function NotFound() {
   };
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-gradient-to-br from-background to-black">
-      <Card className="w-full max-w-lg mx-4 shadow-lg border border-white/10 bg-black/80 backdrop-blur-sm glow-gold">
-        <CardContent className="pt-8 pb-8 text-center">
+    <div className="min-h-screen w-full flex flex-col bg-transparent relative overflow-x-clip">
+      <NetworkBackground />
+      <Navbar />
+      <main className="relative z-10 flex-1 flex items-center justify-center p-4 pt-28 pb-16">
+        <div className="card-float w-full max-w-lg px-6 sm:px-8 py-10 text-center">
           <div className="flex justify-center mb-6">
             <div className="relative">
-              <div className="absolute inset-0 bg-accent/20 rounded-full animate-pulse" />
-              <AlertCircle className="relative h-16 w-16 text-accent" />
+              <div className="absolute inset-0 bg-[#d4af37]/20 rounded-full animate-pulse" />
+              <AlertCircle className="relative h-14 w-14 text-[#d4af37]" />
             </div>
           </div>
 
-          <h1 className="text-5xl font-display font-bold text-accent mb-2 uppercase tracking-wider">404</h1>
+          <h1 className="font-['Audiowide'] text-5xl sm:text-6xl font-bold text-gradient-gold mb-2 uppercase tracking-wider">404</h1>
 
-          <h2 className="text-2xl font-bold text-white mb-4 uppercase tracking-wider">
+          <h2 className="font-['Audiowide'] text-lg sm:text-xl font-bold text-white mb-4 uppercase tracking-wider">
             Página No Encontrada
           </h2>
 
-          <p className="text-gray-300 mb-8 leading-relaxed">
-            Lo sentimos, la página que buscas no existe.
-            <br />
-            Puede haber sido movida o eliminada.
+          <p className="text-zinc-300 text-sm mb-8 leading-relaxed">
+            Lo sentimos, la página que buscas no existe o fue movida a otra dirección.
           </p>
 
           <div
@@ -46,14 +41,15 @@ export default function NotFound() {
           >
             <Button
               onClick={handleGoHome}
-              className="btn-gold"
+              className="btn-gold min-h-[44px] text-xs gap-2"
             >
-              <Home className="w-4 h-4 mr-2" />
+              <Home className="w-4 h-4 shrink-0" />
               Ir al Inicio
             </Button>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </main>
+      <Footer />
     </div>
   );
 }

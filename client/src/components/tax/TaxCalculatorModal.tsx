@@ -64,7 +64,7 @@ export const TaxCalculatorModal: React.FC<TaxCalculatorModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in">
-      <div className="relative w-full max-w-2xl bg-zinc-900 border border-[#bf953f]/30 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div className="relative w-full max-w-2xl bg-[#0a0a0f]/95 backdrop-blur-xl border border-[#d4af37]/35 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh]">
         {/* CABECERA CON ACCENTO DORADO */}
         <div className="bg-gradient-to-r from-zinc-900 via-zinc-800 to-zinc-900 border-b border-[#bf953f]/20 p-5 flex items-center justify-between">
           <div className="flex items-center gap-3">

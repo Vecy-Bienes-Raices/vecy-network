@@ -79,11 +79,11 @@ export default function ShareModal({ isOpen, onClose, modalTitle = "Compartir", 
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
       <div
-        className="relative w-full max-w-sm rounded-2xl p-6 shadow-2xl animate-fade-in"
+        className="relative w-full max-w-sm rounded-3xl p-6 shadow-2xl animate-fade-in backdrop-blur-xl"
         style={{
-          background: 'linear-gradient(135deg, rgba(18,18,18,0.98) 0%, rgba(10,10,10,0.98) 100%)',
-          border: '1px solid rgba(212,175,55,0.25)',
-          boxShadow: '0 0 40px rgba(191,149,63,0.15), inset 0 0 40px rgba(0,0,0,0.4)',
+          background: 'rgba(10,10,15,0.92)',
+          border: '1px solid rgba(212,175,55,0.35)',
+          boxShadow: '0 24px 64px rgba(0,0,0,0.72), 0 0 40px rgba(212,175,55,0.14), inset 0 1px 0 rgba(255,255,255,0.08)',
         }}
       >
         {/* Cerrar */}

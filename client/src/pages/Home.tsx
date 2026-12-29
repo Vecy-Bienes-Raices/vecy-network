@@ -110,9 +110,10 @@ export default function Home() {
           <div className="max-w-4xl mx-auto text-center">
             <ScrollReveal delay={0.2}>
               <div className="flex flex-col items-center">
-                <div className="flex items-center gap-3 mb-6">
-                  <span className="vecy-accent-tag">Superportal + CRM + Bolsa Colaborativa</span>
-                  <div className="h-px w-12 bg-primary/40"></div>
+                <div className="flex items-center justify-center gap-3 mb-6">
+                  <div className="h-px w-8 sm:w-12 bg-primary/40 hidden sm:block shrink-0"></div>
+                  <span className="vecy-accent-tag text-center !mb-0">Superportal + CRM + Bolsa Colaborativa</span>
+                  <div className="h-px w-8 sm:w-12 bg-primary/40 hidden sm:block shrink-0"></div>
                 </div>
                 
                 <h1 className="flex flex-col items-center mb-6">

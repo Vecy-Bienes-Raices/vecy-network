@@ -10,6 +10,8 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import Navbar from "@/components/Navbar";
+import NetworkBackground from "@/components/NetworkBackground";
 
 const formSchema = z.object({
   name: z.string().min(2, "Nombre requerido"),
@@ -50,10 +52,11 @@ export default function StealthPropertyView() {
   /* ---- LOADING ---- */
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="flex flex-col items-center gap-4">
-          <Shield className="w-12 h-12 text-primary animate-bounce" />
-          <p className="text-primary font-mono text-sm tracking-widest animate-pulse">VERIFICANDO ENLACE...</p>
+      <div className="min-h-screen bg-transparent flex items-center justify-center relative">
+        <NetworkBackground />
+        <div className="relative z-10 flex flex-col items-center gap-4">
+          <Shield className="w-12 h-12 text-[#d4af37] animate-bounce" />
+          <p className="text-[#f5d77f] font-mono text-sm tracking-widest animate-pulse">VERIFICANDO ENLACE...</p>
         </div>
       </div>
     );
@@ -62,14 +65,18 @@ export default function StealthPropertyView() {
   /* ---- ERROR ---- */
   if (error || !data) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center p-4">
-        <div className="panel-card max-w-sm w-full p-10 text-center animate-fade-in">
-          <EyeOff className="w-16 h-16 text-destructive mx-auto mb-4 opacity-50" />
-          <h1 className="text-2xl font-black text-foreground mb-2">Enlace Expirado</h1>
-          <p className="text-muted-foreground text-sm">
-            Este inmueble ya no está disponible o el enlace fue revocado.
-          </p>
-        </div>
+      <div className="min-h-screen bg-transparent flex flex-col relative">
+        <NetworkBackground />
+        <Navbar />
+        <main className="relative z-10 flex-1 flex items-center justify-center p-4 pt-28">
+          <div className="panel-card max-w-sm w-full p-8 text-center animate-fade-in">
+            <EyeOff className="w-16 h-16 text-destructive mx-auto mb-4 opacity-50" />
+            <h1 className="font-['Audiowide'] text-xl font-bold uppercase text-white mb-2">Enlace Expirado</h1>
+            <p className="text-zinc-300 text-sm">
+              Este inmueble ya no está disponible o el enlace fue revocado.
+            </p>
+          </div>
+        </main>
       </div>
     );
   }
@@ -80,10 +87,11 @@ export default function StealthPropertyView() {
   /* ---- SUCCESS ---- */
   if (submitted) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center p-4 relative overflow-hidden">
-        {/* Glow background */}
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(191,149,63,0.08)_0%,transparent_70%)]" />
-        <div className="panel-card max-w-md w-full p-10 text-center relative z-10 animate-fade-in">
+      <div className="min-h-screen bg-transparent flex flex-col relative overflow-x-clip">
+        <NetworkBackground />
+        <Navbar />
+        <main className="relative z-10 flex-1 flex items-center justify-center p-4 pt-28">
+          <div className="panel-card max-w-md w-full p-8 sm:p-10 text-center relative z-10 animate-fade-in">
           <div className="w-16 h-16 rounded-full bg-primary/10 border border-primary/30 flex items-center justify-center mx-auto mb-6 glow-gold-sm">
             <CheckCircle2 className="w-8 h-8 text-primary" />
           </div>
@@ -102,13 +110,15 @@ export default function StealthPropertyView() {
             Conserva esta referencia. Es el respaldo legal de tu manifestación de interés.
           </p>
         </div>
+        </main>
       </div>
     );
   }
 
   /* ---- MAIN VIEW ---- */
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col md:flex-row">
+    <div className="min-h-screen bg-transparent text-foreground flex flex-col md:flex-row relative overflow-x-clip">
+      <NetworkBackground />
 
       {/* ===== LADO IZQUIERDO: Propiedad ===== */}
       <div className="w-full md:w-1/2 min-h-[45vh] md:min-h-screen relative overflow-hidden">

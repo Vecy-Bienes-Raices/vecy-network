@@ -256,8 +256,8 @@ export default function AdminProperties() {
             onClick={() => { setStatusFilter('standby'); setCurrentPage(1); }}
             className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 ${
               statusFilter === 'standby'
-                ? 'bg-amber-500 text-black font-bold shadow-[0_0_12px_rgba(245,158,11,0.5)]'
-                : 'bg-zinc-900 border border-amber-500/30 text-amber-300 hover:border-amber-400 hover:text-white'
+                ? 'btn-gold px-3 py-1.5 text-xs min-h-0'
+                : 'bg-[#0a0a0f]/75 border border-[#d4af37]/30 text-[#f5d77f] hover:border-[#d4af37]/60 hover:text-white'
             }`}
             title="Inmuebles en reserva exclusiva StandBy Directo Vecy (No Tercería / No Referidos)"
           >

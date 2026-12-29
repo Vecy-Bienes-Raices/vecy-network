@@ -10,6 +10,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import Navbar from "@/components/Navbar";
+import Footer from "@/components/Footer";
+import NetworkBackground from "@/components/NetworkBackground";
 import UnifiedPublishModal from "@/components/publish/UnifiedPublishModal";
 import AgentProptechSuite from "@/components/AgentProptechSuite";
 import AgentCtlStudyTool from "@/components/proptech/AgentCtlStudyTool";
@@ -648,10 +650,11 @@ export default function AgentDashboard() {
   ];
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="min-h-screen bg-transparent text-foreground relative overflow-x-clip flex flex-col">
+      <NetworkBackground />
       <Navbar />
 
-      <main id="main-content" className="pt-24 pb-16 px-4 sm:px-6 lg:px-8">
+      <main id="main-content" className="relative z-10 flex-1 pt-24 pb-16 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto animate-fade-in">
 
           {/* ===== HEADER LIMPIO (2 ACCIONES CLARAS) ===== */}
@@ -2029,9 +2032,9 @@ export default function AgentDashboard() {
                   </label>
                 </div>
 
-                <div className="panel-card p-5 border border-purple-500/30 flex items-center justify-between gap-4">
+                <div className="panel-card p-5 border border-[#d4af37]/30 flex items-center justify-between gap-4">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-purple-500/15 border border-purple-500/40 flex items-center justify-center text-purple-400">
+                    <div className="w-10 h-10 rounded-xl bg-[#d4af37]/15 border border-[#d4af37]/40 flex items-center justify-center text-[#f5d77f] shrink-0">
                       <TrendingUp className="w-5 h-5" />
                     </div>
                     <div>
@@ -2048,7 +2051,7 @@ export default function AgentDashboard() {
                       type="checkbox"
                       checked={instantValuatorEnabled}
                       onChange={(e) => setInstantValuatorEnabled(e.target.checked)}
-                      className="w-4 h-4 accent-purple-500"
+                      className="w-4 h-4 accent-[#d4af37]"
                     />
                     <span className="text-[11px] font-black uppercase">Activo</span>
                   </label>
@@ -2768,6 +2771,7 @@ export default function AgentDashboard() {
           setEditingProperty(null);
         }}
       />
+      <Footer />
     </div>
   );
 }

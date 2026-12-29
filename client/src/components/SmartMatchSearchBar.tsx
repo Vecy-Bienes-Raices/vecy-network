@@ -144,7 +144,7 @@ export function SmartMatchSearchBar({
             </div>
 
             {/* Acciones integradas */}
-            <div className="flex items-center gap-2 shrink-0 flex-wrap sm:flex-nowrap">
+            <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 shrink-0 sm:flex-nowrap">
               <input
                 ref={fileInputRef}
                 type="file"
@@ -157,7 +157,7 @@ export function SmartMatchSearchBar({
                 type="button"
                 disabled={isAnalyzing}
                 onClick={() => fileInputRef.current?.click()}
-                className="min-h-10 px-3 py-2 rounded-xl border border-[#d4af37]/30 bg-white/[0.04] hover:border-[#d4af37] hover:bg-white/[0.08] text-zinc-200 text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
+                className={`${quickFiltersSlot ? "col-span-1" : "col-span-2"} sm:col-span-1 min-h-11 sm:min-h-10 px-3 py-2 rounded-xl border border-[#d4af37]/30 bg-white/[0.04] hover:border-[#d4af37] hover:bg-white/[0.08] text-zinc-200 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap`}
                 title={
                   mode === "offers"
                     ? "Subir captura de pantalla o flyer de la búsqueda"
@@ -177,7 +177,7 @@ export function SmartMatchSearchBar({
                   type="button"
                   aria-expanded={showMobileFilters}
                   onClick={() => setShowMobileFilters((v) => !v)}
-                  className="md:hidden min-h-10 px-3 py-2 rounded-xl border border-white/15 bg-white/[0.04] text-zinc-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  className="md:hidden col-span-1 min-h-11 px-3 py-2 rounded-xl border border-white/15 bg-white/[0.04] text-zinc-200 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5 text-[#d4af37]" />
                   <span>Filtros</span>
@@ -188,7 +188,7 @@ export function SmartMatchSearchBar({
                 type="button"
                 disabled={isAnalyzing || (!value.trim() && !activeCriteria)}
                 onClick={() => void onRunSmartMatch({ text: value })}
-                className="btn-gold flex-1 md:flex-initial min-h-10 px-4 sm:px-5 py-2 text-xs font-black uppercase tracking-wider inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                className="btn-gold col-span-2 sm:col-span-1 w-full sm:w-auto min-h-11 sm:min-h-10 px-4 sm:px-5 py-2 text-xs font-black uppercase tracking-wider inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
               >
                 {isAnalyzing ? (
                   <>

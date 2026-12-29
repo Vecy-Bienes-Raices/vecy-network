@@ -71,7 +71,7 @@ const freeJanIAServices: FreeJanIAService[] = [
       "Protección para propietarios, familias y asesores",
       "Respuesta en segundos directamente por WhatsApp"
     ],
-    ctaText: "Pedir Filtro de Seguridad por WhatsApp",
+    ctaText: "Pedir filtro por WhatsApp",
     waMessage: "Hola JanIA, quiero validar la identidad de un visitante para mostrar una propiedad de manera segura."
   },
   {
@@ -392,21 +392,21 @@ export default function Services() {
               <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
                 <button 
                   onClick={() => navigate('/ofertas')}
-                  className="btn-gold px-7 py-3 text-xs font-bold tracking-widest uppercase w-full sm:w-auto cursor-pointer"
+                  className="btn-gold px-6 py-3 min-h-[44px] text-xs font-bold tracking-wider uppercase w-full sm:w-auto cursor-pointer"
                 >
                   EXPLORAR OFERTAS ACTIVAS
                 </button>
                 <button 
                   onClick={() => navigate('/demandas')}
-                  className="btn-gold-subtle px-7 py-3 text-xs font-bold tracking-widest uppercase w-full sm:w-auto cursor-pointer"
+                  className="btn-gold-outline px-6 py-3 min-h-[44px] text-xs font-bold tracking-wider uppercase w-full sm:w-auto cursor-pointer"
                 >
                   MERCADO DE DEMANDAS
                 </button>
                 <button 
                   onClick={() => handleJanIAContact("JanIA, explícame cómo funciona el algoritmo de MATCH inmobiliario y cómo encuentro compradores para mis inmuebles.")}
-                  className="w-full sm:w-auto px-5 py-3 rounded-xl border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500 hover:text-black transition-all text-xs font-bold uppercase flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full sm:w-auto min-h-[44px] px-5 py-3 rounded-xl border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500 hover:text-black transition-all text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  <Bot size={15} />
+                  <Bot size={15} className="shrink-0" />
                   PROBAR MATCH CON JANIA
                 </button>
               </div>
@@ -550,9 +550,9 @@ export default function Services() {
                     </button>
                     <button 
                       onClick={() => handleBrokerContact(service.waMessage)}
-                      className="btn-gold-subtle w-full py-3 px-4 rounded-xl flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-wider transition-all duration-300 shadow-sm cursor-pointer"
+                      className="btn-gold-outline w-full min-h-[44px] py-3 px-4 rounded-xl flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-wider transition-all duration-300 shadow-sm cursor-pointer"
                     >
-                      <MessageSquare size={15} />
+                      <MessageSquare size={15} className="shrink-0" />
                       <span>{service.ctaText}</span>
                     </button>
                   </div>
@@ -582,23 +582,23 @@ export default function Services() {
                  Ya sea que quieras conectar tu inmueble con nuestro motor de MATCH con IA, conseguir liquidez hipotecaria, recuperar comisiones impagas o crear tu propia tienda inmobiliaria, nuestro equipo directivo te atiende directamente.
                </p>
 
-               <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
+               <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4">
                  <button 
                    onClick={() => navigate('/agenda')} 
-                   className="btn-gold px-8 py-4 text-xs sm:text-sm font-bold tracking-widest uppercase shadow-[0_0_35px_rgba(191,149,63,0.35)] w-full sm:w-auto inline-flex items-center justify-center gap-2 cursor-pointer"
+                   className="btn-gold px-6 py-3 min-h-[44px] text-xs font-bold tracking-wider uppercase shadow-[0_0_35px_rgba(191,149,63,0.35)] w-full sm:w-auto inline-flex items-center justify-center gap-2 cursor-pointer"
                  >
-                   <CalendarCheck size={16} />
+                   <CalendarCheck size={16} className="shrink-0" />
                    <span>AGENDAR CITA EN LÍNEA</span>
                  </button>
                  <button 
                    onClick={() => handleBrokerContact("¡Hola Eduardo y Jani! Me gustaría agendar una asesoría privada con la dirección de Vecy Bienes Raíces.")} 
-                   className="btn-gold-subtle px-8 py-4 text-xs sm:text-sm font-bold tracking-widest uppercase w-full sm:w-auto cursor-pointer"
+                   className="btn-gold-outline px-6 py-3 min-h-[44px] text-xs font-bold tracking-wider uppercase w-full sm:w-auto cursor-pointer"
                  >
                    HABLAR CON NUESTRO BRÓKER
                  </button>
                  <button 
                    onClick={() => navigate('/contact')} 
-                   className="btn-gold-subtle px-8 py-4 text-xs sm:text-sm font-bold tracking-widest uppercase w-full sm:w-auto cursor-pointer"
+                   className="btn-gold-outline px-6 py-3 min-h-[44px] text-xs font-bold tracking-wider uppercase w-full sm:w-auto cursor-pointer"
                  >
                    FORMULARIO DE CONTACTO
                  </button>

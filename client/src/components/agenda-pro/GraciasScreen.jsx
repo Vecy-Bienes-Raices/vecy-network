@@ -88,7 +88,7 @@ export default function GraciasScreen({ formData, propertyName, onBackToCatalog 
               href={googleCalUrl} 
               target="_blank" 
               rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-2 w-full py-3.5 px-6 rounded-xl bg-gradient-to-r from-amber-500/20 to-amber-600/10 border border-amber-500/40 hover:border-amber-400 text-amber-300 font-semibold text-sm transition-all hover:scale-[1.01]"
+              className="btn-gold-outline w-full min-h-[44px] text-xs gap-2"
             >
               <span>📅</span>
               <span>Añadir cita a mi Google Calendar</span>
@@ -97,7 +97,7 @@ export default function GraciasScreen({ formData, propertyName, onBackToCatalog 
 
           <div className="flex flex-col sm:flex-row gap-4 mt-6">
             <Button 
-              className="btn-gold flex-1 py-6 text-sm tracking-widest font-bold uppercase rounded-xl"
+              className="btn-gold flex-1 min-h-[44px] py-3 text-xs tracking-wider font-bold uppercase rounded-xl"
               onClick={onBackToCatalog}
             >
               Volver al Catálogo
@@ -111,9 +111,9 @@ export default function GraciasScreen({ formData, propertyName, onBackToCatalog 
             >
               <Button 
                 variant="outline"
-                className="w-full border-white/10 text-white bg-transparent hover:bg-white/5 py-6 text-sm tracking-widest font-bold uppercase rounded-xl"
+                className="btn-gold-outline w-full min-h-[44px] py-3 text-xs tracking-wider font-bold uppercase rounded-xl"
               >
-                Atención Bróker (+57 316 656 9719)
+                Atención Bróker
               </Button>
             </a>
           </div>

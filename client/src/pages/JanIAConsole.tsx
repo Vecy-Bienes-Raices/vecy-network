@@ -44,6 +44,7 @@ import { JANIA_AVATAR_URL } from '@/const';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useLocation } from 'wouter';
 import Navbar from '@/components/Navbar';
+import NetworkBackground from '@/components/NetworkBackground';
 import { useAuth } from '@/_core/hooks/useAuth';
 import { TaxCalculatorModal } from '../components/tax/TaxCalculatorModal';
 import { AsyncTramiteTrackerCard } from '@/components/jania/AsyncTramiteTrackerCard';
@@ -957,7 +958,8 @@ export default function JanIAConsole() {
   };
 
   return (
-    <div className="flex h-screen bg-[#050505] text-foreground selection:bg-primary/30 overflow-hidden font-sans">
+    <div className="flex h-screen bg-transparent text-foreground selection:bg-primary/30 overflow-hidden font-sans relative">
+      <NetworkBackground />
       {/* Backdrop for mobile when sidebar is open */}
       {isMobile && isSidebarOpen && (
         <div 

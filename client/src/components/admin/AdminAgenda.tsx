@@ -579,7 +579,7 @@ Sistema: Vecy Bienes Raíces — Red Inmobiliaria Colaborativa`;
           }}
         >
           <div
-            className="bg-[#121212] border border-[#bf953f]/40 rounded-2xl sm:rounded-3xl max-w-3xl w-full p-4 sm:p-7 space-y-5 shadow-[0_0_50px_rgba(0,0,0,0.9)] relative animate-fade-in my-auto max-h-[92vh] flex flex-col"
+            className="bg-[#0a0a0f]/95 backdrop-blur-xl border border-[#d4af37]/40 rounded-3xl max-w-3xl w-full p-4 sm:p-7 space-y-5 shadow-[0_0_50px_rgba(0,0,0,0.9)] relative animate-fade-in my-auto max-h-[92dvh] flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header Estilo Correo Vecy Oficial */}
@@ -631,7 +631,7 @@ Sistema: Vecy Bienes Raíces — Red Inmobiliaria Colaborativa`;
                     <button
                       onClick={handleSaveEdit}
                       disabled={updateSolicitudMutation.isPending}
-                      className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-xs font-extrabold inline-flex items-center gap-1.5 transition-all cursor-pointer shadow-[0_0_12px_rgba(245,158,11,0.3)]"
+                      className="btn-gold px-3.5 py-1.5 text-xs gap-1.5 min-h-[36px]"
                     >
                       {updateSolicitudMutation.isPending ? (
                         <RefreshCw className="w-3.5 h-3.5 animate-spin" />
@@ -675,7 +675,7 @@ Sistema: Vecy Bienes Raíces — Red Inmobiliaria Colaborativa`;
                   <button
                     onClick={handleSaveEdit}
                     disabled={updateSolicitudMutation.isPending}
-                    className="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-extrabold text-xs inline-flex items-center gap-1.5 shrink-0 transition-all shadow"
+                    className="btn-gold px-3.5 py-1.5 text-xs gap-1.5 shrink-0 min-h-[36px]"
                   >
                     {updateSolicitudMutation.isPending ? (
                       <RefreshCw className="w-3.5 h-3.5 animate-spin" />
@@ -1335,7 +1335,7 @@ Sistema: Vecy Bienes Raíces — Red Inmobiliaria Colaborativa`;
                     <button
                       onClick={handleSaveEdit}
                       disabled={updateSolicitudMutation.isPending}
-                      className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-xs font-extrabold inline-flex items-center gap-1.5 transition-all cursor-pointer shadow-[0_0_15px_rgba(245,158,11,0.35)]"
+                      className="btn-gold px-4 py-2 text-xs gap-1.5 min-h-[38px]"
                     >
                       {updateSolicitudMutation.isPending ? (
                         <RefreshCw className="w-3.5 h-3.5 animate-spin" />

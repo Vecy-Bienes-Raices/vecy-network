@@ -1153,7 +1153,7 @@ export default function AdminWhatsAppInbox() {
         ref={baileysDialogRef}
         closedby="any"
         aria-labelledby={baileysDialogTitleId}
-        className="m-auto w-[95vw] max-w-2xl rounded-2xl bg-[#0e0e0f] border border-[#bf953f]/40 text-foreground p-0 shadow-2xl overflow-hidden"
+        className="vecy-modal-shell max-w-2xl p-0 overflow-hidden"
       >
         <div className="p-5 border-b border-white/10 flex items-center justify-between gap-3 bg-black/40">
           <div className="flex items-center gap-2.5">

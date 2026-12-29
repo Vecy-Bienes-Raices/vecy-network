@@ -135,7 +135,7 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
           El subdominio o enlace solicitado aún no ha sido activado. Puedes crear tu propio sitio gratis desde tu Dashboard en Vecy Bienes Raíces.
         </p>
         <Link href="/agent-dashboard">
-          <a className="px-6 py-3 bg-amber-500 text-black font-black rounded-xl text-xs uppercase tracking-widest">
+          <a className="btn-gold text-xs">
             Crear Mi Sitio en Vecy
           </a>
         </Link>

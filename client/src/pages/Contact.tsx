@@ -202,19 +202,19 @@ export default function Contact() {
           <button
             type="button"
             onClick={() => navigate('/jania')}
-            className="btn-gold w-full sm:w-auto px-7 py-3.5 rounded-xl flex items-center justify-center gap-2.5 text-sm font-bold tracking-wider uppercase cursor-pointer"
+            className="btn-gold w-full sm:w-auto px-6 py-3 min-h-[44px] rounded-xl flex items-center justify-center gap-2 text-xs sm:text-sm font-bold tracking-wider uppercase cursor-pointer"
           >
-            <Sparkles className="w-4 h-4" />
-            <span>Hablar con JanIA ahora</span>
+            <Sparkles className="w-4 h-4 shrink-0" />
+            <span>Hablar con JanIA</span>
           </button>
 
           <button
             type="button"
             onClick={() => navigate('/agenda')}
-            className="btn-gold-outline w-full sm:w-auto px-7 py-3.5 rounded-xl flex items-center justify-center gap-2.5 text-sm font-bold tracking-wider uppercase cursor-pointer"
+            className="btn-gold-outline w-full sm:w-auto px-6 py-3 min-h-[44px] rounded-xl flex items-center justify-center gap-2 text-xs sm:text-sm font-bold tracking-wider uppercase cursor-pointer"
           >
-            <CalendarCheck className="w-4 h-4" />
-            <span>Agendar una Cita</span>
+            <CalendarCheck className="w-4 h-4 shrink-0" />
+            <span>Agendar Cita</span>
           </button>
         </div>
       </PageHeroHeader>
@@ -222,7 +222,7 @@ export default function Contact() {
       {/* BLOQUE PROTAGONISTA: JANIA TE GUÍA EN CUALQUIER MOMENTO */}
       <section className="py-12 sm:py-16 bg-transparent relative">
         <div className="container max-w-6xl mx-auto px-4 space-y-14">
-          <div className="rounded-3xl bg-[#0a0a0a]/95 border border-[#bf953f]/35 p-6 sm:p-8 lg:p-10 shadow-[0_0_50px_rgba(191,149,63,0.1)]">
+          <div className="card-float p-6 sm:p-8 lg:p-10">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-8">
               <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5 max-w-2xl">
                 <div className="relative flex-shrink-0">
@@ -258,20 +258,20 @@ export default function Contact() {
                 <button
                   type="button"
                   onClick={() => navigate('/jania')}
-                  className="btn-gold px-6 py-3.5 rounded-xl flex items-center justify-center gap-2 text-xs sm:text-sm font-bold uppercase tracking-wider cursor-pointer"
+                  className="btn-gold px-5 py-3 min-h-[44px] rounded-xl flex items-center justify-center gap-2 text-xs sm:text-sm font-bold uppercase tracking-wider cursor-pointer"
                 >
-                  <span>Abrir Chat con JanIA</span>
-                  <ArrowRight className="w-4 h-4" />
+                  <span>Abrir JanIA</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" />
                 </button>
 
                 <a
                   href={`${VECY_SOCIAL_NETWORKS.whatsappJanIA}?text=${encodeURIComponent('Hola JanIA, necesito ayuda para navegar y resolver una duda en VECY Bienes Raíces.')}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="btn-gold-outline px-6 py-3 rounded-xl flex items-center justify-center gap-2 text-xs sm:text-sm font-bold uppercase tracking-wider"
+                  className="btn-gold-outline px-5 py-3 min-h-[44px] rounded-xl flex items-center justify-center gap-2 text-xs sm:text-sm font-bold uppercase tracking-wider"
                 >
-                  <MessageSquare className="w-4 h-4" />
-                  <span>WhatsApp JanIA 24/7</span>
+                  <MessageSquare className="w-4 h-4 shrink-0" />
+                  <span>WhatsApp JanIA</span>
                 </a>
               </div>
             </div>

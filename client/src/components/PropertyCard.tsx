@@ -457,7 +457,7 @@ export default function PropertyCard({
             <button 
               type="button"
               data-testid={`card-agendar-visita-${id}`}
-              className="btn-gold !px-2.5 sm:!px-4 text-[10px] min-h-[42px] py-2 tracking-widest font-black uppercase flex items-center justify-center gap-1.5 touch-manipulation cursor-pointer"
+              className="btn-gold !px-2.5 sm:!px-4 text-[10px] min-h-[42px] py-2 tracking-wide whitespace-nowrap font-black uppercase flex items-center justify-center gap-1.5 touch-manipulation cursor-pointer"
               onClick={(e) => {
                 e.stopPropagation();
                 const code = `ID-BOG-${(zone || locality || 'VECY').slice(0, 3).toUpperCase()}-${id}`;
@@ -470,7 +470,7 @@ export default function PropertyCard({
             <button 
               type="button"
               data-testid={`card-ver-ficha-${id}`}
-              className="btn-gold-outline !px-2.5 sm:!px-4 text-[10px] min-h-[42px] py-2 tracking-widest font-black uppercase flex items-center justify-center active:scale-95 touch-manipulation transition-all cursor-pointer" 
+              className="btn-gold-outline !px-2.5 sm:!px-4 text-[10px] min-h-[42px] py-2 tracking-wide whitespace-nowrap font-black uppercase flex items-center justify-center active:scale-95 touch-manipulation transition-all cursor-pointer" 
               onClick={() => (onViewDetails ? onViewDetails() : navigate(`/property/${id}`))}
             >
               Ver Detalles

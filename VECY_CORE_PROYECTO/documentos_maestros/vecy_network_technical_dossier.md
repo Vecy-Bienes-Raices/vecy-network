@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 29 de diciembre de 2026 — Unificación visual total, vidrio esmerilado y responsividad móvil (`v35.24.0`)
+
+- `client/src/index.css` + 34 páginas/componentes/modales (`BolsaJoinModal.tsx`, `BolsaCleanFichaView.tsx`, `BolsaPilot.tsx`, `PropertyDetail.tsx`, `PropertyCard.tsx`, `UnbrandedFicha.tsx`, `Admin.tsx`, `AdminMatches.tsx`, `AdminBolsaPilot.tsx`, `AdminAgenda.tsx`, `AdminProperties.tsx`, `AdminWhatsAppInbox.tsx`, `AgentDashboard.tsx`, `Agenda.tsx`, `GraciasScreen.jsx`, `AuthModal.jsx`, `Login.tsx`, `FirmaMatch.tsx`, `StealthPropertyView.tsx`, `NotFound.tsx`, `AgentMicrosite.tsx`, `JanIAConsole.tsx`, `RequirementsMarketplace.tsx`, `NuestraHistoria.tsx`, `Contact.tsx`, `Services.tsx`, `Properties.tsx`, `SmartMatchSearchBar.tsx`, `Home.tsx`, `UnifiedPublishModal.tsx`, `ShareModal.tsx`, `PropertyShareSheetModal.tsx`, `TaxCalculatorModal.tsx`, `Blog.tsx`, `CaseStudyCarousel.tsx`): vidrio esmerilado sobre `NetworkBackground`, `.vecy-modal-shell`, regla móvil anti-botones gordos, `SmartMatchSearchBar` grid en `360px`, fix `btn-gold-subtle` en `Services.tsx`, `overflow-x-clip` en `Properties.tsx` y cero estilos legacy sólidos (`bg-amber-500`/`bg-blue-600`). Verificado con Puppeteer/Chromium (`0 px` overflow en `360/390/768/1440`), `29/29` tests, `tsc --noEmit`, `npm run build` y `WOMPI_UI_REFS=0`.
+
 ### 29 de diciembre de 2026 — Superpoderes Croma Fase 2 + Resiliencia Anti-Loop/Anti-Silencio (`v35.23.0`)
 
 - `cromaPublicDataService.ts`, `valuation.ts`, `ctlTitleStudyService.ts`, `dmHandler.ts`, `webToolsService.ts`, `webChatService.ts`, `consultingHandler.ts`, `circuloHandler.ts`, `promptRagService.ts`, `janiaSuperpowersAndResilienceV35_23.test.ts`: 6 conectores dataset (caché 30d), ACM calibrado con comparables reales de `properties` (60/40) + UPRA/IGAC/Estrato CHIP/Metro Bogotá, CTL Bogotá con verificación Metro L1 y estrato oficial, anti-loop por firma de herramienta, bypass directo ACM/Croma, `try/catch` por tool, paraguas anti-silencio y filtro anti-JSON crudo en Grupos 2/3.

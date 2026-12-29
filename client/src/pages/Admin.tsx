@@ -4,6 +4,7 @@ import { useLocation } from 'wouter';
 import { getLoginUrl, VECY_VERSION } from '@/const';
 import { ADMIN_EMAILS_LIST, isAdminUser } from '../../../shared/authRouting';
 import AuthLoadingScreen from '@/components/AuthLoadingScreen';
+import NetworkBackground from '@/components/NetworkBackground';
 import {
   LogOut, Home, Building2, Menu, X, Shield, Sparkles, ClipboardList, Radio, PanelLeftClose, RefreshCw, CalendarCheck, Mail, Activity, MessageSquare
 } from 'lucide-react';
@@ -188,8 +189,9 @@ export default function Admin() {
 
   if (!user) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="panel-card p-10 text-center max-w-sm">
+      <div className="min-h-screen bg-transparent flex items-center justify-center relative p-4 overflow-x-clip">
+        <NetworkBackground />
+        <div className="panel-card relative z-10 p-6 sm:p-10 text-center max-w-sm w-full">
           <div className="w-16 h-16 mx-auto mb-4 flex items-center justify-center">
             <img 
               src="/logo-vecy.png" 
@@ -233,8 +235,9 @@ export default function Admin() {
 
   if (!isAuthorized) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="panel-card p-10 text-center max-w-md">
+      <div className="min-h-screen bg-transparent flex items-center justify-center relative p-4 overflow-x-clip">
+        <NetworkBackground />
+        <div className="panel-card relative z-10 p-6 sm:p-10 text-center max-w-md w-full">
           <Shield className="w-12 h-12 text-destructive mx-auto mb-4 opacity-70" />
           <h1 className="text-xl font-bold text-foreground mb-2">Acceso Denegado</h1>
           <p className="text-muted-foreground text-sm mb-2">
@@ -281,7 +284,8 @@ export default function Admin() {
   };
 
   return (
-    <div id="admin-root" className="h-[100dvh] max-h-[100dvh] w-full bg-background flex flex-col md:flex-row text-foreground relative overflow-hidden font-sans">
+    <div id="admin-root" className="h-[100dvh] max-h-[100dvh] w-full bg-transparent flex flex-col md:flex-row text-foreground relative overflow-hidden font-sans">
+      <NetworkBackground />
 
       {/* ===== MOBILE BACKDROP OVERLAY ===== */}
       {mobileDrawerOpen && (
@@ -294,7 +298,7 @@ export default function Admin() {
       {/* ===== SIDEBAR (FIXED ON DESKTOP & COLLAPSIBLE) ===== */}
       <aside
         className={`
-          fixed md:relative inset-y-0 left-0 z-50 bg-[#0a0a0a] border-r border-white/5 flex flex-col shrink-0 h-full
+          fixed md:relative inset-y-0 left-0 z-50 bg-[#09090f]/82 backdrop-blur-xl border-r border-[#d4af37]/20 flex flex-col shrink-0 h-full
           transition-all duration-300 ease-in-out shadow-2xl md:shadow-none
           ${mobileDrawerOpen ? 'translate-x-0 w-64' : '-translate-x-full md:translate-x-0'}
           ${sidebarExpanded ? 'md:w-64' : 'md:w-20'}
@@ -409,17 +413,17 @@ export default function Admin() {
                       {tab.label}
                     </span>
                     {badgeCount > 0 && (
-                      <span className="px-1.5 py-0.5 text-[10px] font-black rounded-full bg-amber-500 text-black shrink-0">
+                      <span className="px-1.5 py-0.5 text-[10px] font-black rounded-full bg-[#d4af37] text-black shrink-0">
                         {badgeCount}
                       </span>
                     )}
                     {isActive && (
-                      <span className="w-1.5 h-1.5 rounded-full bg-primary shadow-[0_0_8px_#bf953f] shrink-0" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#d4af37] shadow-[0_0_8px_#d4af37] shrink-0" />
                     )}
                   </>
                 )}
                 {!sidebarExpanded && badgeCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 text-[9px] font-black rounded-full bg-amber-500 text-black flex items-center justify-center">
+                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 text-[9px] font-black rounded-full bg-[#d4af37] text-black flex items-center justify-center">
                     {badgeCount}
                   </span>
                 )}
@@ -462,30 +466,30 @@ export default function Admin() {
       </aside>
 
       {/* ===== MAIN CONTENT ===== */}
-      <div className="flex-1 flex flex-col h-full min-w-0 overflow-hidden w-full">
+      <div className="flex-1 flex flex-col h-full min-w-0 overflow-hidden w-full relative z-10">
 
         {/* Top bar */}
-        <header className="bg-card/90 backdrop-blur-md border-b border-border px-4 sm:px-8 py-3.5 sm:py-5 flex flex-col sm:flex-row gap-3 sm:items-center justify-between shrink-0 sticky top-0 z-30">
+        <header className="bg-[#09090f]/82 backdrop-blur-xl border-b border-[#d4af37]/20 px-4 sm:px-8 py-3 sm:py-4 flex flex-col sm:flex-row gap-2.5 sm:items-center justify-between shrink-0 sticky top-0 z-30">
           <div className="flex items-center justify-between gap-3 w-full sm:w-auto">
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 min-w-0">
               <button
                 onClick={() => setMobileDrawerOpen(true)}
-                className="md:hidden p-2 text-zinc-300 bg-white/5 border border-white/10 hover:bg-white/10 rounded-xl"
+                className="md:hidden p-2 text-zinc-200 bg-black/50 border border-[#d4af37]/30 hover:border-[#d4af37]/60 rounded-xl shrink-0"
                 title="Abrir menú"
               >
                 <Menu className="w-5 h-5" />
               </button>
-              <div>
-                <h1 className="text-xl sm:text-2xl font-black text-foreground tracking-tight flex items-center gap-2">
+              <div className="min-w-0">
+                <h1 className="font-['Audiowide'] text-base sm:text-xl font-bold text-white uppercase tracking-wide flex items-center gap-2 truncate">
                   {visibleTabs.find(t => t.id === effectiveActiveTab)?.label ?? 'Panel'}
                 </h1>
-                <div className="flex items-center gap-2 mt-0.5 sm:mt-1">
-                  <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-                  <p className="text-muted-foreground text-[10px] sm:text-xs uppercase tracking-widest font-semibold">
+                <div className="flex items-center gap-2 mt-0.5">
+                  <span className="w-2 h-2 rounded-full bg-[#d4af37] animate-pulse shrink-0" />
+                  <p className="text-zinc-300 text-[10px] sm:text-xs uppercase tracking-widest font-semibold truncate">
                     {user?.name ?? 'Administrador'}
-                    <span className="text-border mx-1.5 sm:mx-2">|</span>
+                    <span className="text-[#d4af37]/40 mx-1.5 sm:mx-2">|</span>
                     {(user?.role as string) === 'admin' ? (
-                      <span className="text-primary">Superadmin</span>
+                      <span className="text-[#f5d77f]">Superadmin</span>
                     ) : (
                       <span>Captador</span>
                     )}
@@ -499,9 +503,9 @@ export default function Admin() {
             {/* BOT STATUS INDICATOR */}
             <BotStatusWidget onOpenInbox={isStrictAdmin ? () => handleSelectTab('whatsapp_inbox') : undefined} />
             
-            <div className="hidden lg:block text-right border-l border-border pl-6">
-              <p className="text-xs font-bold uppercase tracking-widest text-primary">Sistema Activo</p>
-              <p className="text-muted-foreground text-[11px] mt-0.5">
+            <div className="hidden lg:block text-right border-l border-[#d4af37]/20 pl-6">
+              <p className="text-xs font-bold uppercase tracking-widest text-[#f5d77f]">Sistema Activo</p>
+              <p className="text-zinc-400 text-[11px] mt-0.5">
                 {getColombiaCurrentDateString()}
               </p>
             </div>
@@ -509,7 +513,7 @@ export default function Admin() {
         </header>
 
         {/* MOBILE SLIDING TABS BAR — Estilo Pill Deslizable 100% Responsivo */}
-        <div className="flex md:hidden items-center gap-2 px-3 py-2.5 bg-[#0a0a0a] border-b border-white/10 overflow-x-auto scrollbar-none z-20 shrink-0 w-full">
+        <div className="flex md:hidden items-center gap-2 px-3 py-2 bg-[#09090f]/82 backdrop-blur-xl border-b border-[#d4af37]/20 overflow-x-auto scrollbar-none z-20 shrink-0 w-full">
           {visibleTabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = effectiveActiveTab === tab.id;
@@ -517,13 +521,13 @@ export default function Admin() {
               <button
                 key={tab.id}
                 onClick={() => handleSelectTab(tab.id)}
-                className={`inline-flex shrink-0 items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
+                className={`inline-flex shrink-0 items-center gap-1.5 px-3 py-2 min-h-[38px] rounded-xl text-[11px] font-bold transition-all whitespace-nowrap ${
                   isActive 
-                    ? 'bg-gradient-to-r from-[#bf953f] via-[#fcf6ba] to-[#bf953f] text-black shadow-[0_0_12px_rgba(191,149,63,0.3)] font-extrabold' 
-                    : 'bg-white/5 text-zinc-300 border border-white/10 hover:bg-white/10 hover:text-white'
+                    ? 'btn-gold px-3 py-1.5 min-h-[38px] text-[11px]' 
+                    : 'bg-white/[0.04] text-zinc-200 border border-[#d4af37]/25 hover:border-[#d4af37]/60'
                 }`}
               >
-                <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-black' : 'text-primary'}`} />
+                <Icon className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-black' : 'text-[#d4af37]'}`} />
                 <span>{tab.label}</span>
               </button>
             );
@@ -531,7 +535,7 @@ export default function Admin() {
         </div>
 
         {/* Content */}
-        <main className="flex-1 overflow-y-auto scrollbar-hide px-4 sm:px-6 lg:px-8 pb-8 pt-0 bg-background">
+        <main className="flex-1 overflow-y-auto scrollbar-hide px-3 sm:px-6 lg:px-8 pb-8 pt-0 bg-transparent">
           {renderContent()}
         </main>
       </div>

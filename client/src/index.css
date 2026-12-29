@@ -156,6 +156,9 @@
     text-size-adjust: 100%;
     -webkit-text-size-adjust: 100%;
   }
+  p {
+    text-wrap: pretty;
+  }
   /* Modern Web Guidance: autofill-highlight-inputs sin rayas ni destello claro */
   input:is(:autofill, :-webkit-autofill),
   textarea:is(:autofill, :-webkit-autofill),
@@ -178,6 +181,9 @@
   h1, h2, h3, h4, h5, h6 {
     font-family: var(--font-heading, "Audiowide", cursive, sans-serif);
     letter-spacing: 0.03em;
+  }
+  h1, h2, h3 {
+    text-wrap: balance;
   }
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]),
@@ -473,12 +479,14 @@
 
 
 
-  /* PANELES INTERNOS — Panel de Captador y Admin */
+  /* PANELES INTERNOS — Panel de Captador y Admin (Vidrio esmerilado sobre red fija) */
   .panel-card {
-    background: #0b0b0e;
+    background: rgba(10, 10, 15, 0.78);
+    backdrop-filter: blur(14px) saturate(125%);
+    -webkit-backdrop-filter: blur(14px) saturate(125%);
     border: 1px solid rgba(212, 175, 55, 0.24);
     border-radius: 1.5rem;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.42), 0 0 28px rgba(212, 175, 55, 0.08);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.48), 0 0 28px rgba(212, 175, 55, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.06);
     transition: border-color 0.25s ease, box-shadow 0.25s ease;
     isolation: isolate;
   }
@@ -894,6 +902,29 @@ dialog.vecy-native-drawer[open] {
   flex-direction: column;
 }
 
+.vecy-modal-shell {
+  margin: auto;
+  width: calc(100% - 1.5rem);
+  max-height: 92dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 1.5rem;
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  background: rgba(10, 10, 15, 0.92);
+  backdrop-filter: blur(20px) saturate(135%);
+  -webkit-backdrop-filter: blur(20px) saturate(135%);
+  color: #f4f4f5;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72), 0 0 42px rgba(212, 175, 55, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.vecy-modal-shell::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgba(0, 0, 0, 0.76);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
 .vecy-field-error {
   display: none;
   color: #fb7185;
@@ -1306,9 +1337,28 @@ progress.vecy-loading-spinner:indeterminate {
   .card-float,
   .panel-card,
   .vecy-card-apple,
-  .vecy-card-glass {
-    backdrop-filter: blur(6px) !important;
-    -webkit-backdrop-filter: blur(6px) !important;
+  .vecy-card-glass,
+  .vecy-modal-shell {
+    backdrop-filter: blur(8px) !important;
+    -webkit-backdrop-filter: blur(8px) !important;
+  }
+}
+
+/* Regla anti-botones gordos en pantallas móviles (altura compacta, tipografía legible y balanceada) */
+@media screen and (max-width: 639px) {
+  .btn-gold,
+  .btn-gold-outline,
+  .btn-glass,
+  .btn-electric,
+  .btn-ficha-pdf {
+    padding-inline: 0.95rem !important;
+    padding-block: 0.65rem !important;
+    min-height: 44px;
+    font-size: 0.75rem !important;
+    letter-spacing: 0.05em !important;
+    line-height: 1.2 !important;
+    gap: 0.45rem;
+    text-wrap: balance;
   }
 }
 

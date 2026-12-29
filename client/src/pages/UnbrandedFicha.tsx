@@ -718,7 +718,7 @@ export default function UnbrandedFicha({
                 onClick={() => setBrandMode('vecy')}
                 className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-extrabold uppercase tracking-wider transition-all cursor-pointer ${
                   brandMode === 'vecy'
-                    ? 'bg-amber-500 text-black shadow-lg'
+                    ? 'btn-gold px-3 py-2 text-xs'
                     : 'text-zinc-400 hover:text-white'
                 }`}
               >
@@ -784,7 +784,7 @@ export default function UnbrandedFicha({
               <button
                 type="button"
                 onClick={handlePrint}
-                className="flex items-center gap-1.5 px-4 py-2 bg-amber-500 hover:bg-amber-400 text-black rounded-xl font-black text-xs uppercase cursor-pointer"
+                className="btn-gold px-4 py-2 text-xs gap-1.5 min-h-[40px]"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>PDF</span>
@@ -1504,17 +1504,17 @@ export default function UnbrandedFicha({
         ref={visitorShareDialogRef}
         {...({ closedby: 'any' } as any)}
         aria-labelledby={visitorShareTitleId}
-        className="vecy-native-modal m-auto w-[calc(100%-1.5rem)] max-w-sm max-h-[90dvh] overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 text-zinc-900 shadow-2xl"
+        className="vecy-native-modal vecy-modal-shell max-w-sm p-5 sm:p-6"
       >
         <div className="space-y-3">
-          <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
-            <h2 id={visitorShareTitleId} className="text-base font-black text-zinc-900">
+          <div className="flex items-center justify-between border-b border-[#d4af37]/20 pb-3">
+            <h2 id={visitorShareTitleId} className="font-['Audiowide'] text-sm font-bold uppercase text-white">
               Compartir Propiedad
             </h2>
             <button
               type="button"
               onClick={() => visitorShareDialogRef.current?.close()}
-              className="p-1.5 rounded-lg hover:bg-zinc-100 text-zinc-500 cursor-pointer"
+              className="p-2 rounded-xl border border-[#d4af37]/25 bg-black/40 hover:border-[#d4af37]/60 text-zinc-300 hover:text-white cursor-pointer"
               aria-label="Cerrar"
             >
               <X className="w-4 h-4" />
@@ -1653,7 +1653,7 @@ export default function UnbrandedFicha({
         ref={lightboxDialogRef}
         {...({ closedby: 'any' } as any)}
         aria-labelledby={lightboxTitleId}
-        className="vecy-native-modal m-auto w-[calc(100%-1rem)] sm:w-[calc(100%-2rem)] max-w-5xl max-h-[92dvh] overflow-y-auto rounded-2xl bg-black/95 border border-white/15 p-3 sm:p-4 text-white shadow-2xl"
+        className="vecy-native-modal vecy-modal-shell max-w-5xl p-3 sm:p-4"
       >
         <div className="flex items-center justify-between gap-2 pb-3">
           <h2 id={lightboxTitleId} className="text-xs font-bold uppercase tracking-wider text-zinc-300 truncate pr-2 min-w-0">

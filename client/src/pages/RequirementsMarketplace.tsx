@@ -792,10 +792,10 @@ export default function RequirementsMarketplace() {
                 setPublishDefaultTab('demanda');
                 setIsPublishOpen(true);
               }}
-              className="btn-gold px-10 sm:px-14 py-4 sm:py-5 text-sm sm:text-base font-black tracking-widest uppercase hover:scale-105 transition-all shadow-[0_0_35px_rgba(191,149,63,0.35)] hover:shadow-[0_0_55px_rgba(191,149,63,0.6)] cursor-pointer rounded-2xl inline-flex items-center justify-center gap-3"
+              className="btn-gold w-full sm:w-auto px-7 sm:px-10 py-3.5 text-xs sm:text-sm tracking-wider uppercase cursor-pointer rounded-2xl inline-flex items-center justify-center gap-2.5"
             >
-              <PlusCircle className="w-5 h-5 shrink-0" />
-              PUBLICAR MI REQUERIMIENTO
+              <PlusCircle className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
+              Publicar Requerimiento
             </button>
           </ScrollReveal>
         </div>
@@ -806,7 +806,7 @@ export default function RequirementsMarketplace() {
       {/* MODAL POSTULAR INMUEBLE A REQUERIMIENTO (CONTACTO BLINDADO + FIRMA LEY 527) */}
       {proposeReq && (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
-          <div className="relative w-full max-w-xl rounded-3xl bg-zinc-950 border border-primary/40 shadow-2xl p-6 space-y-5 text-white max-h-[90vh] overflow-y-auto">
+          <div className="relative w-full max-w-xl rounded-3xl bg-[#0a0a0f]/95 backdrop-blur-xl border border-[#d4af37]/35 shadow-2xl p-5 sm:p-6 space-y-5 text-white max-h-[92dvh] overflow-y-auto overscroll-contain">
             <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-3">
               <div>
                 <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-primary">

@@ -5082,7 +5082,7 @@ export default function AdminMatches() {
                 onClick={() => setAdhocChannelMode('public')}
                 className={`px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer ${
                   adhocChannelMode === 'public'
-                    ? 'bg-amber-500 text-black shadow-sm'
+                    ? 'btn-gold px-2.5 py-1 text-[11px] min-h-0'
                     : 'text-zinc-400 hover:text-white'
                 }`}
                 title="Anonimizar y generar ficha con alianza 40/20/40"
@@ -5168,7 +5168,7 @@ export default function AdminMatches() {
                   type="button"
                   disabled={quickMatchAdHocMutation.isPending || !janiaFinderQuery.trim()}
                   onClick={() => handleRunJanIAFinder()}
-                  className="h-8 bg-gradient-to-r from-amber-500 via-[#bf953f] to-amber-600 hover:from-amber-600 hover:to-amber-700 text-black text-xs px-4 rounded-xl font-black shadow-md shadow-amber-500/20 cursor-pointer flex items-center gap-2"
+                  className="btn-gold h-9 text-xs px-4 gap-2"
                 >
                   {quickMatchAdHocMutation.isPending ? (
                     <>
@@ -5290,7 +5290,7 @@ export default function AdminMatches() {
                               href="https://wa.me/573166569719?text=Hola%20Eduardo%20y%20Jani,%20solicito%20conexi%C3%B3n%20para%20la%20alianza%2040/20/40"
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="flex-1 h-7 bg-amber-600/90 hover:bg-amber-500 text-black text-[11px] font-black rounded-lg flex items-center justify-center gap-1.5 transition-all shadow-sm"
+                              className="btn-gold flex-1 h-8 px-2 py-1 text-[11px] min-h-0 gap-1.5"
                             >
                               <span>🤝 Conectar 40/20/40</span>
                             </a>
@@ -5390,8 +5390,8 @@ export default function AdminMatches() {
               onClick={() => { setTransactionFilter('arriendo'); setCurrentPage(1); }}
               className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                 transactionFilter === 'arriendo'
-                  ? 'bg-blue-600 text-white shadow-md font-extrabold'
-                  : 'text-zinc-400 hover:text-white hover:bg-white/5'
+                  ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/50 shadow-md font-extrabold'
+                  : 'text-zinc-400 hover:text-white hover:bg-white/5 border border-transparent'
               }`}
               title="Filtrar coincidencias de Arriendo"
             >
@@ -5405,8 +5405,8 @@ export default function AdminMatches() {
               onClick={() => { setTransactionFilter('permuta'); setCurrentPage(1); }}
               className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                 transactionFilter === 'permuta'
-                  ? 'bg-purple-600 text-white shadow-md font-extrabold'
-                  : 'text-zinc-400 hover:text-white hover:bg-white/5'
+                  ? 'bg-[#d4af37]/20 text-[#fcf6ba] border border-[#d4af37]/55 shadow-md font-extrabold'
+                  : 'text-zinc-400 hover:text-white hover:bg-white/5 border border-transparent'
               }`}
               title="Filtrar coincidencias de Permuta"
             >
@@ -5541,8 +5541,8 @@ export default function AdminMatches() {
                 onClick={() => { setTransactionFilter('arriendo'); setCurrentPage(1); }}
                 className={`px-2 py-1 text-[11px] font-bold rounded-lg transition-all flex items-center gap-1 whitespace-nowrap ${
                   transactionFilter === 'arriendo'
-                    ? 'bg-blue-600 text-white shadow-md font-extrabold'
-                    : 'text-zinc-400 hover:text-white'
+                    ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/50 shadow-md font-extrabold'
+                    : 'text-zinc-400 hover:text-white border border-transparent'
                 }`}
               >
                 <span>🔑 Arriendo</span>
@@ -7980,7 +7980,7 @@ export default function AdminMatches() {
                               <Button
                                 onClick={() => handleOnlySave(m)}
                                 disabled={isSavingOnly || isRecalculating}
-                                className="group bg-amber-500 hover:bg-amber-400 text-black font-extrabold text-xs h-10 px-4 shadow-md hover:shadow-[0_0_20px_rgba(245,158,11,0.5)] min-h-[44px] flex items-center justify-center gap-2 w-full sm:w-auto transition-all hover:scale-105 active:scale-95"
+                                className="btn-gold h-10 px-4 text-xs min-h-[44px] flex items-center justify-center gap-2 w-full sm:w-auto"
                               >
                                 {isSavingOnly ? <Loader2 className="w-4 h-4 animate-spin text-black" /> : <Save className="w-4 h-4 transition-transform group-hover:scale-110" />}
                                 <span>Guardar</span>
@@ -8058,7 +8058,7 @@ export default function AdminMatches() {
       {/* ── POPUP MEJORADO DE DESCARTE Y APRENDIZAJE DOCTRINAL JANIA (v31.108: SIN SCROLLBARS, ULTRA COMPACTO) ── */}
       {rejectModalMatch && createPortal(
         <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="bg-[#121215] border border-rose-500/40 rounded-2xl max-w-xl w-full flex flex-col shadow-[0_0_50px_rgba(244,63,94,0.25)] overflow-hidden animate-in zoom-in-95 duration-200">
+          <div className="bg-[#0a0a0f]/95 backdrop-blur-xl border border-rose-500/40 rounded-3xl max-w-xl w-full flex flex-col shadow-[0_0_50px_rgba(244,63,94,0.25)] overflow-hidden animate-in zoom-in-95 duration-200 max-h-[92dvh]">
             
             {/* Header */}
             <div className="px-5 py-3 border-b border-white/10 flex items-center justify-between bg-white/[0.02]">
@@ -8203,7 +8203,7 @@ export default function AdminMatches() {
       {/* ── MODAL AGREGAR ATRIBUTO AL COTEJO (ROBUSTECER OFERTA Y DEMANDA) ── */}
       {addFieldModalMatch && createPortal(
         <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="bg-[#101010] border-2 border-amber-500/50 rounded-3xl max-w-xl w-full max-h-[92vh] flex flex-col shadow-[0_0_60px_rgba(245,158,11,0.3)] overflow-hidden">
+          <div className="bg-[#0a0a0f]/95 backdrop-blur-xl border border-[#d4af37]/45 rounded-3xl max-w-xl w-full max-h-[92dvh] flex flex-col shadow-[0_0_60px_rgba(212,175,55,0.2)] overflow-hidden">
             
             {/* Header */}
             <div className="p-4 sm:p-5 border-b border-white/10 flex items-center justify-between bg-white/[0.02]">

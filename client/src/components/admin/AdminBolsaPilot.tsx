@@ -560,7 +560,7 @@ export default function AdminBolsaPilot() {
               if (launchVideoRef.current) launchVideoRef.current.pause();
               setPreviewLaunchEpisodeNumber(null);
             }}
-            className="vecy-native-modal m-auto w-[min(96vw,960px)] max-h-[90vh] rounded-2xl border border-[#d4af37]/40 bg-zinc-950 text-zinc-100 p-0 shadow-2xl overflow-hidden"
+            className="vecy-native-modal vecy-modal-shell w-[min(96vw,960px)] max-h-[90dvh] p-0 overflow-hidden"
           >
             {previewLaunchEpisode && (
               <>
@@ -845,7 +845,7 @@ export default function AdminBolsaPilot() {
               if (previewVideoRef.current) previewVideoRef.current.pause();
               setPreviewChapterNumber(null);
             }}
-            className="vecy-native-modal m-auto w-[min(96vw,960px)] max-h-[90vh] rounded-2xl border border-[#d4af37]/40 bg-zinc-950 text-zinc-100 p-0 shadow-2xl overflow-hidden"
+            className="vecy-native-modal vecy-modal-shell w-[min(96vw,960px)] max-h-[90dvh] p-0 overflow-hidden"
           >
             {previewChapter && (
               <>
@@ -1339,7 +1339,7 @@ export default function AdminBolsaPilot() {
                     adminPublicNote: "Cita confirmada por Mesa VECY",
                   })
                 }
-                className="px-3 py-1.5 rounded-lg bg-amber-500 text-zinc-950 text-xs font-bold inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+                className="btn-gold px-3 py-1.5 text-xs gap-1 min-h-[36px] disabled:opacity-40"
               >
                 <CalendarCheck className="w-3.5 h-3.5" /> Confirmar cita
               </button>

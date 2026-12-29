@@ -285,7 +285,7 @@ export default function Properties() {
   const totalPages = smartMatchRanked ? 1 : (catalogData?.totalPages ?? 1);
 
   return (
-    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-transparent text-foreground selection:bg-primary/30 relative">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-transparent text-foreground selection:bg-primary/30 relative">
       <NetworkBackground />
       <Navbar />
 
@@ -671,16 +671,16 @@ export default function Properties() {
             <p className="vecy-subtitle text-sm text-zinc-400 mb-8 leading-relaxed">
               Publica tu oferta en la red para multiplicar visitas con colegas auditados, o activa a JanIA para encontrar el inmueble exacto que tu cliente necesita.
             </p>
-            <div className="flex flex-wrap items-center justify-center gap-4">
+            <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-4">
               <button 
                 onClick={() => handleOpenPublishOffer('text')}
-                className="btn-gold px-8 py-4 text-xs font-black tracking-widest uppercase cursor-pointer"
+                className="btn-gold px-6 py-3 min-h-[44px] text-xs font-black tracking-wider uppercase cursor-pointer"
               >
                 + SUBIR MI INMUEBLE AHORA
               </button>
               <button 
                 onClick={() => navigate('/demandas')}
-                className="btn-gold-outline px-8 py-4 text-xs font-black tracking-widest uppercase cursor-pointer"
+                className="btn-gold-outline px-6 py-3 min-h-[44px] text-xs font-black tracking-wider uppercase cursor-pointer"
               >
                 VER DEMANDAS ACTIVAS
               </button>

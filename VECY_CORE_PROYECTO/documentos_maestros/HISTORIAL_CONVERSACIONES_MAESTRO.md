@@ -7,6 +7,12 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 29 de diciembre de 2026 — Unificación visual total, panel Admin, modales Bolsa y adaptación móvil (`v35.24.0`)
+
+- **Solicitud de Eduardo:** revisar hasta el último rincón de `client/src/` porque el rediseño previo quedó a medias (botones altos/gordos en móvil, `Admin` sin adaptar, popup de unirse a la Bolsa con diseño viejo y botón naranja) y no dejar ninguna página, card o modal inconsistente.
+- **Cambios ejecutados:** 35 archivos en `client/src/` incluyendo `index.css` (vidrio esmerilado `.panel-card`, `.vecy-modal-shell`, regla anti-botones gordos `<640px`, `text-wrap`), `BolsaJoinModal.tsx`, `BolsaCleanFichaView.tsx`, `BolsaPilot.tsx` (`PageHeroHeader`), `PropertyDetail.tsx`, `PropertyCard.tsx`, `UnbrandedFicha.tsx`, `Admin.tsx` + 5 submódulos admin, `AgentDashboard.tsx`, `Agenda.tsx`, `Login.tsx` (preservando fondos sólidos anti-rayas), `FirmaMatch.tsx`, `StealthPropertyView.tsx`, `NotFound.tsx`, `AgentMicrosite.tsx`, `JanIAConsole.tsx`, `Services.tsx` (fix `btn-gold-subtle`), `Properties.tsx` (`overflow-x-clip`), `SmartMatchSearchBar.tsx` (grid limpio en `360px`), `Home.tsx` (eyebrow simétrico) y 7 modales. Preservada intacta la etiqueta naranja `VENTA` y `data-testid`.
+- **Verificación real:** Puppeteer/Chromium sobre `http://127.0.0.1:5174` (`360/390/768/1440`) con `0 px` overflow horizontal, `0` errores JS, `<canvas>` visible en todas las rutas, `Bolsa` tabs `107×44px` sin recortes, `Login` password `rgb(13,13,16)` sin rayas, **29/29** pruebas Vitest, `npm run check`, `npm run build` y `WOMPI_UI_REFS=0`.
+
 ### 29 de diciembre de 2026 — Superpoderes Croma Fase 2 (ACM real + UPRA + IGAC + Estrato CHIP + Metro + CTL) y Resiliencia en los 3 ámbitos (`v35.23.0`)
 
 - **Solicitud de Eduardo:** aprovechar al máximo los datasets reales de Croma para los reportes ACM y optimizar a JanIA en Web, DM y Grupos Oficiales para que nunca se paralice, entre en bucle ni alucine cifras.

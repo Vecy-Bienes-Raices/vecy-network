@@ -196,7 +196,7 @@ export default function PropertyShareSheetModal({
       ref={dialogRef}
       {...({ closedby: 'any' } as any)}
       aria-labelledby={titleId}
-      className="vecy-native-modal m-auto w-[calc(100%-1.5rem)] max-w-lg max-h-[90dvh] overflow-y-auto rounded-3xl border border-[#d4af37]/35 bg-gradient-to-br from-[#0f0f0f] via-[#070707] to-[#000000] p-0 text-[#f0f0f0] shadow-[0_0_50px_rgba(191,149,63,0.18),inset_0_1px_0_rgba(252,246,186,0.12)]"
+      className="vecy-native-modal vecy-modal-shell max-w-lg p-0"
     >
       <div className="p-4 sm:p-6 space-y-4 sm:space-y-5">
         {/* Cabecera */}

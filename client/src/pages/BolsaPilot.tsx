@@ -3,6 +3,7 @@ import { useLocation } from "wouter";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import NetworkBackground from "@/components/NetworkBackground";
+import { PageHeroHeader } from "@/components/PageHeroHeader";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
@@ -136,59 +137,47 @@ export default function BolsaPilot() {
       <NetworkBackground />
       <Navbar />
 
-      <main id="main-content" className="relative z-10 w-full max-w-4xl mx-auto px-3 sm:px-6 pt-24 pb-16 space-y-6">
-        <header className="rounded-2xl border border-[#d4af37]/30 bg-[#0b0b10]/72 backdrop-blur-md p-4 sm:p-6 space-y-3 shadow-[0_12px_36px_rgba(0,0,0,0.48)]">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="inline-flex items-center gap-2 text-[11px] uppercase tracking-wider font-bold text-[#f5d77f]">
-              <ShieldCheck className="w-4 h-4 shrink-0 text-[#d4af37]" />
-              <span>Bolsa Colaborativa VECY · 40 / 10 / 10 / 40</span>
-            </div>
-            <a
-              href="/red-colaboracion"
-              className="text-[11px] font-bold text-zinc-300 hover:text-[#f5d77f] underline underline-offset-4 transition-colors"
-            >
-              ← Ver explicación del modelo 40/10/10/40
-            </a>
-          </div>
-          <h1 className="flex flex-col items-start gap-1">
-            <span className="font-['Audiowide'] text-white text-[clamp(1.25rem,3vw,2.15rem)] tracking-[0.06em] sm:tracking-[0.1em] uppercase leading-tight">
-              TABLERO DE LA
-            </span>
-            <span className="font-['Audiowide'] text-gradient-gold text-[clamp(1.05rem,2.3vw,1.65rem)] tracking-[0.08em] sm:tracking-[0.14em] uppercase leading-tight">
-              BOLSA COLABORATIVA
-            </span>
-          </h1>
-          <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
-            Comparte inmuebles verificados en tus redes con enlace rastreable. Gana por difusión (10 % de la comisión por puntos) y suma +40 % adicional si traes al comprador o arrendatario final.
-          </p>
+      <PageHeroHeader
+        eyebrow="Bolsa Colaborativa · Modelo 40/10/10/40"
+        titleTop="TABLERO"
+        titleBottom="BOLSA"
+        subtitle="Comparte inmuebles verificados con tu enlace rastreable. Gana el 10 % por puntos y suma +40 % adicional si traes al comprador o arrendatario final."
+      >
+        <a
+          href="/red-colaboracion"
+          className="btn-gold-outline text-xs gap-2"
+        >
+          ← Cómo funciona la Bolsa
+        </a>
+      </PageHeroHeader>
 
-          <details className="rounded-xl border border-[#d4af37]/25 bg-black/40 px-4 py-3 text-xs text-zinc-300">
-            <summary className="cursor-pointer font-bold text-[#fcf6ba] select-none">
-              ¿Qué es la Bolsa Colaborativa, quiénes participan y cuánto se gana?
-            </summary>
-            <div className="mt-3 space-y-2 leading-relaxed border-t border-white/10 pt-3">
-              <p>
-                <strong className="text-white">¿Quiénes pueden participar?</strong> Agentes inmobiliarios externos, referidores y cualquier persona que quiera generar ingresos ayudando a comercializar propiedades reales de la red.
-              </p>
-              <p>
-                <strong className="text-white">Modalidad 1 — Difusión en redes (10 %):</strong> Eliges un inmueble que te llame la atención, generas tu ficha limpia de marca blanca y la compartes en redes o WhatsApp. El sistema mide tu actividad real, te suma puntos y al cerrarse el negocio participas en el reparto del <strong className="text-[#f5d77f]">10 % de la comisión total</strong> (sobre el 3 % en venta/ventapermuta o el primer canon en arriendo).
-              </p>
-              <p>
-                <strong className="text-white">Modalidad 2 — Premio Doble (+40 % sumatorio):</strong> Si además de difundir eres quien consigue al comprador o arrendatario final, te llevas tu parte del <strong className="text-[#f5d77f]">10 % por difusión + el 40 % completo por cierre</strong>.
-              </p>
-            </div>
-          </details>
-        </header>
+      <main id="main-content" className="relative z-10 w-full max-w-4xl mx-auto px-3 sm:px-6 pt-8 pb-16 space-y-6">
+        <details className="card-float px-4 py-3 text-xs text-zinc-300">
+          <summary className="cursor-pointer font-bold text-[#fcf6ba] select-none">
+            ¿Qué es la Bolsa Colaborativa, quiénes participan y cuánto se gana?
+          </summary>
+          <div className="mt-3 space-y-2 leading-relaxed border-t border-white/10 pt-3">
+            <p>
+              <strong className="text-white">¿Quiénes pueden participar?</strong> Agentes inmobiliarios externos, referidores y cualquier persona que quiera generar ingresos ayudando a comercializar propiedades reales de la red.
+            </p>
+            <p>
+              <strong className="text-white">Modalidad 1 — Difusión en redes (10 %):</strong> Eliges un inmueble que te llame la atención, generas tu ficha limpia de marca blanca y la compartes en redes o WhatsApp. El sistema mide tu actividad real, te suma puntos y al cerrarse el negocio participas en el reparto del <strong className="text-[#f5d77f]">10 % de la comisión total</strong> (sobre el 3 % en venta/ventapermuta o el primer canon en arriendo).
+            </p>
+            <p>
+              <strong className="text-white">Modalidad 2 — Premio Doble (+40 % sumatorio):</strong> Si además de difundir eres quien consigue al comprador o arrendatario final, te llevas tu parte del <strong className="text-[#f5d77f]">10 % por difusión + el 40 % completo por cierre</strong>.
+            </p>
+          </div>
+        </details>
 
         <nav className="grid grid-cols-3 gap-2" aria-label="Secciones de la Bolsa VECY">
           <button
             type="button"
             data-testid="tab-bolsa-fichas"
             onClick={() => setActiveTab("fichas")}
-            className={`min-h-[44px] rounded-xl px-2 py-2 text-xs sm:text-sm font-bold transition cursor-pointer ${
+            className={`min-h-[44px] rounded-xl px-2 py-2 text-[11px] sm:text-xs font-bold whitespace-nowrap transition cursor-pointer ${
               activeTab === "fichas"
-                ? "btn-gold px-2 py-2"
-                : "bg-white/[0.04] text-zinc-200 border border-[#d4af37]/30 hover:border-[#d4af37]/70"
+                ? "btn-gold"
+                : "bg-[#0a0a0f]/75 backdrop-blur-md text-zinc-200 border border-[#d4af37]/30 hover:border-[#d4af37]/70"
             }`}
           >
             Fichas ({offers.length})
@@ -197,22 +186,22 @@ export default function BolsaPilot() {
             type="button"
             data-testid="tab-bolsa-participaciones"
             onClick={() => setActiveTab("participaciones")}
-            className={`min-h-[44px] rounded-xl px-2 py-2 text-xs sm:text-sm font-bold transition cursor-pointer ${
+            className={`min-h-[44px] rounded-xl px-2 py-2 text-[11px] sm:text-xs font-bold whitespace-nowrap transition cursor-pointer ${
               activeTab === "participaciones"
-                ? "btn-gold px-2 py-2"
-                : "bg-white/[0.04] text-zinc-200 border border-[#d4af37]/30 hover:border-[#d4af37]/70"
+                ? "btn-gold"
+                : "bg-[#0a0a0f]/75 backdrop-blur-md text-zinc-200 border border-[#d4af37]/30 hover:border-[#d4af37]/70"
             }`}
           >
-            Mis participaciones ({participations.length})
+            Mis Enlaces ({participations.length})
           </button>
           <button
             type="button"
             data-testid="tab-bolsa-demandas"
             onClick={() => setActiveTab("demandas")}
-            className={`min-h-[44px] rounded-xl px-2 py-2 text-xs sm:text-sm font-bold transition cursor-pointer ${
+            className={`min-h-[44px] rounded-xl px-2 py-2 text-[11px] sm:text-xs font-bold whitespace-nowrap transition cursor-pointer ${
               activeTab === "demandas"
-                ? "btn-gold px-2 py-2"
-                : "bg-white/[0.04] text-zinc-200 border border-[#d4af37]/30 hover:border-[#d4af37]/70"
+                ? "btn-gold"
+                : "bg-[#0a0a0f]/75 backdrop-blur-md text-zinc-200 border border-[#d4af37]/30 hover:border-[#d4af37]/70"
             }`}
           >
             Demandas ({demands.length})
@@ -230,7 +219,7 @@ export default function BolsaPilot() {
                 <article
                   key={offer.publicRef}
                   data-testid={`bolsa-offer-${offer.propertyId}`}
-                  className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-4 space-y-3"
+                  className="card-float p-4 space-y-3"
                 >
                   <BolsaOfferMedia
                     title={offer.title}
@@ -250,7 +239,7 @@ export default function BolsaPilot() {
                   <h2 className="text-base sm:text-lg font-bold text-white break-words">
                     {offer.title}
                   </h2>
-                  <p className="text-sm font-extrabold text-amber-400">
+                  <p className="text-sm font-extrabold text-[#f5d77f]">
                     {formatMoney(offer.transactionType.includes("arriendo") && offer.rentPrice ? offer.rentPrice : offer.price)}
                   </p>
                   <p className="text-xs sm:text-sm text-zinc-300 break-words">
@@ -641,7 +630,7 @@ export default function BolsaPilot() {
                           notes: proposalNotes,
                         })
                       }
-                      className="w-full min-h-[44px] rounded-lg bg-emerald-500 text-zinc-950 font-bold text-sm px-3 py-2 cursor-pointer"
+                      className="btn-gold w-full min-h-[44px] text-xs cursor-pointer"
                     >
                       Enviar propuesta
                     </button>
@@ -651,9 +640,9 @@ export default function BolsaPilot() {
             ))}
 
             {user && (
-              <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-2.5">
+              <div className="card-float p-4 space-y-2.5">
                 <div className="flex items-center gap-2 text-sm font-bold text-white">
-                  <Target className="w-4 h-4 text-amber-400 shrink-0" />
+                  <Target className="w-4 h-4 text-[#d4af37] shrink-0" />
                   <span>Requerimiento de cliente</span>
                 </div>
                 <input

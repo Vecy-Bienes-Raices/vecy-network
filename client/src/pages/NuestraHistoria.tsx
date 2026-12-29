@@ -514,9 +514,9 @@ export default function NuestraHistoria() {
             </p>
             <button 
               onClick={() => navigate('/agent-dashboard')} 
-              className="btn-gold w-full sm:w-auto justify-center px-8 sm:px-12 py-4 text-sm sm:text-base tracking-widest uppercase cursor-pointer"
+              className="btn-gold w-full sm:w-auto justify-center px-7 sm:px-10 py-3.5 text-xs sm:text-sm tracking-wider uppercase cursor-pointer"
             >
-              Empezar Ahora en la Red
+              Empezar en la Red
             </button>
           </ScrollReveal>
         </div>

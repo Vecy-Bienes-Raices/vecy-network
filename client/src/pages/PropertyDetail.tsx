@@ -153,22 +153,34 @@ export default function PropertyDetail() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-4">
-        <Loader2 className="animate-spin w-10 h-10 text-primary" />
-        <p className="text-xs font-bold uppercase tracking-widest text-zinc-500">Cargando ficha oficial del inmueble...</p>
+      <div className="min-h-screen bg-transparent flex flex-col relative overflow-x-clip">
+        <NetworkBackground />
+        <Navbar />
+        <main className="relative z-10 flex-1 flex flex-col items-center justify-center gap-4 pt-28">
+          <Loader2 className="animate-spin w-10 h-10 text-primary" />
+          <p className="text-xs font-bold uppercase tracking-widest text-zinc-400">Cargando ficha oficial del inmueble...</p>
+        </main>
+        <Footer />
       </div>
     );
   }
 
   if (error || !property) {
     return (
-      <div className="min-h-screen bg-background flex flex-col items-center justify-center p-6 text-center">
-        <Search className="w-16 h-16 text-muted-foreground mb-6 opacity-20" />
-        <h2 className="text-2xl font-bold text-white mb-4">Inmueble No Encontrado</h2>
-        <p className="text-zinc-400 mb-8 max-w-sm">No pudimos encontrar la propiedad solicitada en la red de Vecy Bienes Raíces.</p>
-        <button onClick={() => navigate('/ofertas')} className="btn-gold px-8 py-3 uppercase tracking-widest text-xs font-black">
-          VOLVER A TIENDA OFERTAS
-        </button>
+      <div className="min-h-screen bg-transparent flex flex-col relative overflow-x-clip">
+        <NetworkBackground />
+        <Navbar />
+        <main className="relative z-10 flex-1 flex items-center justify-center p-6 pt-28 text-center">
+          <div className="card-float max-w-md w-full p-6 sm:p-8 space-y-4">
+            <Search className="w-12 h-12 text-[#d4af37]/60 mx-auto" />
+            <h2 className="font-['Audiowide'] text-xl font-bold uppercase text-white">Inmueble No Encontrado</h2>
+            <p className="text-zinc-300 text-sm">No pudimos encontrar la propiedad solicitada en la red de Vecy Bienes Raíces.</p>
+            <button onClick={() => navigate('/ofertas')} className="btn-gold px-6 py-3 min-h-[44px] uppercase tracking-wider text-xs font-black">
+              VOLVER A OFERTAS
+            </button>
+          </div>
+        </main>
+        <Footer />
       </div>
     );
   }
@@ -369,26 +381,26 @@ export default function PropertyDetail() {
             )}
 
             {/* Botonera de Acción Rápida */}
-            <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-2.5 sm:gap-3 mt-5 sm:mt-6">
+            <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-2.5 mt-5 sm:mt-6">
               <button
                 onClick={() => {
                   navigate(`/agenda/${property.id}?nombre=${safeEncodeURIComponent(stripExternalBrokerContactsFromText(property.name) || property.name)}&codigo=${safeEncodeURIComponent(refCode)}${refToken ? `&ref=${safeEncodeURIComponent(refToken)}` : ''}`);
                 }}
-                className="btn-gold w-full sm:w-auto justify-center px-8 py-3.5 shadow-[0_0_25px_rgba(191,149,63,0.4)] hover:scale-105 transition-all font-black tracking-widest text-xs uppercase text-black inline-flex items-center gap-2 cursor-pointer"
+                className="btn-gold w-full sm:w-auto justify-center min-h-[44px] text-xs gap-2"
                 title="Agendar visita oficial con Vecy Agenda"
               >
-                <CalendarCheck className="w-4 h-4 text-black animate-pulse" />
-                <span>AGENDAR VISITA OFICIAL</span>
+                <CalendarCheck className="w-4 h-4 text-black shrink-0" />
+                <span>Agendar visita</span>
               </button>
 
               {(!isBolsaPromoRef || user?.role === 'admin') && (
                 <button
                   onClick={() => setIsEditModalOpen(true)}
-                  className="w-full sm:w-auto justify-center py-3.5 px-6 bg-white/10 hover:bg-white/20 border border-white/20 text-white rounded-xl transition-all inline-flex items-center gap-2 font-black tracking-widest text-xs uppercase cursor-pointer"
+                  className="btn-gold-outline w-full sm:w-auto justify-center min-h-[44px] text-xs gap-2"
                   title="Editar datos, fotos o precios del inmueble"
                 >
-                  <Edit2 className="w-4 h-4 text-primary" />
-                  <span>EDITAR INMUEBLE</span>
+                  <Edit2 className="w-4 h-4 text-[#d4af37] shrink-0" />
+                  <span>Editar inmueble</span>
                 </button>
               )}
 
@@ -405,26 +417,26 @@ export default function PropertyDetail() {
                     }
                     setIsBolsaJoinOpen(true);
                   }}
-                  className="w-full sm:w-auto justify-center py-3.5 px-6 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/45 text-amber-300 rounded-xl transition-all inline-flex items-center gap-2 font-black tracking-widest text-xs uppercase cursor-pointer disabled:opacity-50"
+                  className="w-full sm:w-auto justify-center min-h-[44px] px-4 py-2.5 bg-emerald-500/12 hover:bg-emerald-500/20 backdrop-blur-md border border-emerald-400/40 text-emerald-200 rounded-xl transition-all inline-flex items-center gap-2 font-bold tracking-wider text-xs uppercase cursor-pointer disabled:opacity-50"
                 >
-                  <Sparkles className="w-4 h-4 text-amber-400" />
+                  <Sparkles className="w-4 h-4 text-emerald-300 shrink-0" />
                   <span>
                     {anyProp.bolsaStatus.myEnrollment
                       ? `Mi enlace Bolsa (${anyProp.bolsaStatus.myEnrollment.pointsTotal} pts)`
                       : anyProp.bolsaStatus.isFull
                         ? 'Bolsa llena (7/7)'
-                        : `Unirme a la bolsa (${anyProp.bolsaStatus.slotsRemaining}/7 cupos)`}
+                        : `Unirme a Bolsa (${anyProp.bolsaStatus.slotsRemaining}/7)`}
                   </span>
                 </button>
               )}
 
               <button
                 onClick={() => setShareSheetOpen(true)}
-                className="w-full sm:w-auto justify-center py-3.5 px-6 bg-[#0a0a0a] hover:bg-[#151515] border border-[#bf953f]/35 hover:border-[#d4af37]/70 text-white rounded-xl transition-all inline-flex items-center gap-2 font-black tracking-widest text-xs uppercase cursor-pointer"
+                className="btn-gold-outline w-full sm:w-auto justify-center min-h-[44px] text-xs gap-2"
                 title="Compartir ficha Sin Marca o Con Mi Marca"
               >
-                <Share2 className="w-4 h-4 text-[#d4af37]" />
-                <span>COMPARTIR / FICHAS</span>
+                <Share2 className="w-4 h-4 text-[#d4af37] shrink-0" />
+                <span>Compartir</span>
               </button>
 
               {pdfUrl && (
@@ -432,11 +444,11 @@ export default function PropertyDetail() {
                   href={pdfUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="btn-ficha-pdf w-full sm:w-auto justify-center py-3.5 px-6 rounded-xl inline-flex items-center gap-2 font-black tracking-widest text-xs uppercase"
+                  className="btn-ficha-pdf w-full sm:w-auto justify-center min-h-[44px] py-2.5 px-4 rounded-xl inline-flex items-center gap-2 font-bold tracking-wider text-xs uppercase"
                   title="Ver o descargar Ficha Técnica Oficial en PDF"
                 >
-                  <FileDown className="w-4 h-4 animate-pulse" />
-                  <span>FICHA TÉCNICA PDF</span>
+                  <FileDown className="w-4 h-4 shrink-0" />
+                  <span>Ficha PDF</span>
                 </a>
               )}
 
@@ -445,21 +457,21 @@ export default function PropertyDetail() {
                   <a
                     href={`/ficha/${property.id}?mode=branded${effectiveAgentId ? `&agentId=${effectiveAgentId}` : ''}${refToken ? `&ref=${refToken}` : ''}&studio=1`} 
                     target="_blank" rel="noreferrer"
-                    className="w-full sm:w-auto justify-center py-3.5 px-5 bg-[#0a0a0a] hover:bg-[#151515] border border-[#bf953f]/40 hover:border-[#d4af37] text-[#fcf6ba] hover:text-white rounded-xl transition-all inline-flex items-center gap-2 font-black tracking-widest text-xs uppercase"
+                    className="btn-gold-outline w-full sm:w-auto justify-center min-h-[44px] text-xs gap-2"
                     title="Abrir Brochure editable con Tu Marca, Logo y Colores"
                   >
-                    <Palette className="w-4 h-4 text-[#d4af37]" />
-                    <span>FICHA CON MARCA</span>
+                    <Palette className="w-4 h-4 text-[#d4af37] shrink-0" />
+                    <span>Con mi marca</span>
                   </a>
 
                   <a
                     href={`/ficha/${property.id}?mode=neutral${refToken ? `&ref=${refToken}` : ''}&studio=1`} 
                     target="_blank" rel="noreferrer"
-                    className="w-full sm:w-auto justify-center py-3.5 px-5 bg-black border border-white/15 hover:border-primary/50 text-white rounded-xl transition-all inline-flex items-center gap-2 font-black tracking-widest text-xs uppercase"
+                    className="btn-glass w-full sm:w-auto justify-center min-h-[44px] text-xs gap-2"
                     title="Abrir Brochure Marca Blanca 100% Neutro (Sin contactos ni colores para enviar a terceros)"
                   >
-                    <EyeOff className="w-4 h-4 text-zinc-300" />
-                    <span>FICHA MARCA BLANCA (TERCEROS)</span>
+                    <EyeOff className="w-4 h-4 text-zinc-300 shrink-0" />
+                    <span>Sin marca</span>
                   </a>
                 </>
               )}

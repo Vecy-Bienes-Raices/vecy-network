@@ -11,6 +11,7 @@ import { useLocation } from 'wouter';
 import { useAuth } from '@/_core/hooks/useAuth';
 import { trpc } from '@/lib/trpc';
 import AuthLoadingScreen from '@/components/AuthLoadingScreen';
+import NetworkBackground from '@/components/NetworkBackground';
 import { Shield, Mail, Lock, Eye, EyeOff, ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -415,9 +416,10 @@ export default function Login() {
   }
 
   return (
-    <div className="min-h-screen bg-black flex flex-col items-center justify-center p-4 relative overflow-x-hidden">
+    <div className="min-h-screen bg-transparent flex flex-col items-center justify-center p-4 relative overflow-x-clip">
+      <NetworkBackground />
       {/* Background decoration */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-yellow-900/10 via-black to-black pointer-events-none" />
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-yellow-900/10 via-transparent to-transparent pointer-events-none" />
 
       <div className="w-full max-w-md relative z-10">
         {/* Back to Home or JanIA link */}

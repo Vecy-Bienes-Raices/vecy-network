@@ -150,7 +150,7 @@ export default function CaseStudyCarousel() {
       {/* Modal expandible */}
       {selectedStudy && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-black rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto border border-white/10 glow-gold">
+          <div className="bg-[#0a0a0f]/95 backdrop-blur-xl rounded-3xl max-w-2xl w-full max-h-[92dvh] overflow-y-auto overscroll-contain border border-[#d4af37]/35 shadow-2xl">
             {/* Header */}
             <div className="sticky top-0 flex items-center justify-between p-6 border-b border-white/10 bg-black/95 backdrop-blur">
               <h2 className="text-3xl font-bold text-white">{selectedStudy.title}</h2>
