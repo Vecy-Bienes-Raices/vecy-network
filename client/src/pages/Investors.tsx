@@ -8,6 +8,7 @@ import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import NetworkBackground from '@/components/NetworkBackground';
 import { ScrollReveal } from '@/components/ScrollReveal';
+import { PageHeroHeader } from '@/components/PageHeroHeader';
 import { Download, TrendingUp, BarChart3, PieChart, FileText, Lock, Calculator, Scale, LineChart, BadgeDollarSign, Sparkles } from 'lucide-react';
 
 export default function Investors() {
@@ -68,43 +69,22 @@ export default function Investors() {
   ];
 
   return (
-    <div className="min-h-screen bg-background text-foreground selection:bg-primary/30">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-transparent text-foreground selection:bg-primary/30 relative flex flex-col">
+      <NetworkBackground />
       <Navbar />
 
+      <main id="main-content" className="flex-1 relative z-10">
       {/* Hero Section Unificado */}
-      <section className="relative pt-36 pb-16 bg-gradient-to-b from-black via-zinc-950 to-background overflow-hidden border-b border-white/5">
-        <NetworkBackground />
-        {/* Glow de fondo */}
-        <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-[650px] h-[320px] bg-primary/10 rounded-full blur-[120px] pointer-events-none" />
-
-        <div className="container relative z-10 text-center max-w-4xl mx-auto px-4">
-          <ScrollReveal delay={0.1}>
-            <div className="flex items-center justify-center gap-3 mb-6">
-              <span className="vecy-accent-tag">Inteligencia Financiera Inmobiliaria</span>
-              <div className="h-px w-12 bg-primary/40"></div>
-            </div>
-
-            <h1 className="flex flex-col items-center mb-6">
-              <span className="font-['Audiowide'] text-white text-5xl sm:text-6xl md:text-7xl lg:text-8xl tracking-[0.16em] uppercase leading-none drop-shadow-[0_4px_30px_rgba(255,255,255,0.2)]">
-                CENTRO DE
-              </span>
-              <span className="font-['Audiowide'] text-gradient-gold text-2xl sm:text-3xl md:text-4xl lg:text-5xl tracking-[0.25em] uppercase leading-tight mt-3">
-                INVERSORES
-              </span>
-            </h1>
-
-            <p className="vecy-subtitle max-w-2xl mx-auto mb-10 text-lg sm:text-xl md:text-2xl leading-relaxed text-zinc-300">
-              Recursos estratégicos, proyecciones de plusvalía y herramientas analíticas para maximizar la rentabilidad de tu portafolio de activos.
-              <span className="text-white font-bold block mt-3 uppercase tracking-widest text-xs sm:text-sm">
-                Rentabilidad, Análisis Predictivo y Garantía Real
-              </span>
-            </p>
-          </ScrollReveal>
-        </div>
-      </section>
+      <PageHeroHeader
+        eyebrow="Inteligencia Financiera Inmobiliaria"
+        titleTop="CENTRO DE"
+        titleBottom="INVERSORES"
+        subtitle="Recursos estratégicos, proyecciones de plusvalía y herramientas analíticas para maximizar la rentabilidad de tu portafolio de activos."
+        subline="Rentabilidad, Análisis Predictivo y Garantía Real"
+      />
 
       {/* Key Metrics */}
-      <section className="py-20 bg-background">
+      <section className="py-16 sm:py-20 bg-transparent">
         <div className="container">
           <div className="text-center mb-12">
             <h2 className="text-4xl font-bold text-white mb-4 uppercase tracking-wider font-display">
@@ -176,7 +156,7 @@ export default function Investors() {
       </section>
 
       {/* Investment Tools */}
-      <section className="py-20 bg-background">
+      <section className="py-16 sm:py-20 bg-transparent">
         <div className="container">
           <div className="text-center mb-12">
             <h2 className="text-4xl font-bold text-white mb-4 uppercase tracking-wider">
@@ -264,7 +244,7 @@ export default function Investors() {
       </section>
 
       {/* Contact Section */}
-      <section className="py-20 bg-background">
+      <section className="py-16 sm:py-20 bg-transparent">
         <div className="container max-w-2xl mx-auto text-center">
           <h2 className="text-4xl font-bold text-white mb-4 uppercase tracking-wider">
             ¿Preguntas sobre <span className="text-accent">Inversión?</span>
@@ -275,6 +255,7 @@ export default function Investors() {
           <button className="btn-gold">CONTACTAR A UN EXPERTO</button>
         </div>
       </section>
+      </main>
 
       <Footer />
     </div>

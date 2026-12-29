@@ -10,7 +10,6 @@ interface Particle {
   pulse: number;
   pulseSpeed: number;
   color: string;
-  label?: string;
 }
 
 interface Spark {
@@ -32,10 +31,20 @@ interface SparkBurst {
   maxLife: number;
 }
 
+interface MatchPulse {
+  x: number;
+  y: number;
+  life: number;
+  maxLife: number;
+}
+
 interface Building {
   x: number;
   w: number;
   h: number;
+  kind: 'tower' | 'stepped' | 'house';
+  roofX: number;
+  roofY: number;
   windows: { rx: number; ry: number; rw: number; rh: number; lit: boolean }[];
 }
 
@@ -70,58 +79,83 @@ export default function NetworkBackground() {
     let cachedBgGrad: CanvasGradient | null = null;
     let cachedVignette: CanvasGradient | null = null;
 
+    // Horizonte arquitectónico inmobiliario simétrico, bien encuadrado y alineado a izquierda y derecha
+    // dejando el centro respirar para una lectura limpia del título.
     const buildCity = (w: number, h: number): Building[] => {
-      const specs = [
-        { x: w * 0.02, w: 50, h: h * 0.2 },
-        { x: w * 0.12, w: 70, h: h * 0.3 },
-        { x: w * 0.22, w: 40, h: h * 0.18 },
-        { x: w * 0.35, w: 60, h: h * 0.25 },
-        { x: w * 0.62, w: 55, h: h * 0.22 },
-        { x: w * 0.75, w: 80, h: h * 0.32 },
-        { x: w * 0.85, w: 45, h: h * 0.19 },
-        { x: w * 0.92, w: 65, h: h * 0.27 },
-      ];
-      return specs.map((b) => {
-        const winCols = 3;
-        const winRows = Math.floor(b.h / 18);
-        const winW = (b.w - 10) / (winCols * 2 + 1);
-        const winH = winW * 0.7;
+      const margin = Math.max(16, w * 0.025);
+      const usableW = Math.max(240, w - margin * 2);
+      const specs: Array<{ fx: number; fw: number; fh: number; kind: Building['kind'] }> = isMobile
+        ? [
+            { fx: 0.0, fw: 0.14, fh: 0.19, kind: 'tower' },
+            { fx: 0.16, fw: 0.11, fh: 0.11, kind: 'house' },
+            { fx: 0.73, fw: 0.11, fh: 0.11, kind: 'house' },
+            { fx: 0.86, fw: 0.14, fh: 0.19, kind: 'tower' },
+          ]
+        : [
+            { fx: 0.0, fw: 0.068, fh: 0.24, kind: 'stepped' },
+            { fx: 0.076, fw: 0.082, fh: 0.31, kind: 'tower' },
+            { fx: 0.168, fw: 0.056, fh: 0.16, kind: 'house' },
+            { fx: 0.234, fw: 0.064, fh: 0.21, kind: 'tower' },
+            { fx: 0.702, fw: 0.064, fh: 0.21, kind: 'tower' },
+            { fx: 0.776, fw: 0.056, fh: 0.16, kind: 'house' },
+            { fx: 0.842, fw: 0.082, fh: 0.31, kind: 'tower' },
+            { fx: 0.932, fw: 0.068, fh: 0.24, kind: 'stepped' },
+          ];
+
+      return specs.map((spec, idx) => {
+        const bx = Math.round(margin + usableW * spec.fx);
+        const bw = Math.max(32, Math.round(usableW * spec.fw));
+        const bh = Math.max(64, Math.round(h * spec.fh));
+        const gableH = spec.kind === 'house' ? Math.round(bw * 0.34) : spec.kind === 'stepped' ? 14 : 0;
+        const roofX = bx + bw * 0.5;
+        const roofY = h - bh - gableH;
+
         const windows: Building['windows'] = [];
-        for (let r = 0; r < winRows; r++) {
-          for (let c = 0; c < winCols; c++) {
-            const ry = 12 + r * (winH + 6);
-            if (ry >= b.h) break;
+        const cols = spec.kind === 'house' ? 2 : 3;
+        const padX = Math.max(7, Math.round(bw * 0.14));
+        const gapX = Math.max(5, Math.round(bw * 0.1));
+        const winW = Math.max(4, Math.floor((bw - padX * 2 - gapX * (cols - 1)) / cols));
+        const winH = spec.kind === 'house' ? Math.max(6, Math.round(winW * 1.1)) : Math.max(4, Math.round(winW * 0.55));
+        const rowStep = winH + Math.max(7, Math.round(winH * 1.15));
+        const maxRows = Math.max(2, Math.floor((bh - 24) / rowStep));
+
+        for (let r = 0; r < maxRows; r++) {
+          const ry = 16 + r * rowStep;
+          if (ry + winH > bh - 10) break;
+          for (let c = 0; c < cols; c++) {
+            const lit = ((idx * 7 + r * 5 + c * 3) % 5) !== 0;
             windows.push({
-              rx: 5 + c * (winW * 2 + 2),
+              rx: padX + c * (winW + gapX),
               ry,
               rw: winW,
               rh: winH,
-              lit: Math.random() > 0.28,
+              lit,
             });
           }
         }
-        return { ...b, windows };
+
+        return { x: bx, w: bw, h: bh, kind: spec.kind, roofX, roofY, windows };
       });
     };
 
     const rebuildGradients = () => {
-      const bgGrad = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.8);
-      bgGrad.addColorStop(0, '#0a0500');
-      bgGrad.addColorStop(0.5, '#050300');
-      bgGrad.addColorStop(1, '#000000');
+      const bgGrad = ctx.createRadialGradient(W / 2, H * 0.42, 0, W / 2, H / 2, Math.max(W, H) * 0.85);
+      bgGrad.addColorStop(0, '#0a0906');
+      bgGrad.addColorStop(0.52, '#060607');
+      bgGrad.addColorStop(1, '#020203');
       cachedBgGrad = bgGrad;
 
-      const vignette = ctx.createRadialGradient(W / 2, H / 2, H * 0.2, W / 2, H / 2, H * 0.85);
+      const vignette = ctx.createRadialGradient(W / 2, H * 0.48, H * 0.18, W / 2, H / 2, H * 0.88);
       vignette.addColorStop(0, 'rgba(0,0,0,0)');
-      vignette.addColorStop(1, 'rgba(0,0,0,0.68)');
+      vignette.addColorStop(1, 'rgba(0,0,0,0.62)');
       cachedVignette = vignette;
     };
 
     let buildings = buildCity(W, H);
 
     const updateDimensions = () => {
-      W = container.clientWidth || window.innerWidth;
-      H = container.clientHeight || window.innerHeight;
+      W = window.innerWidth;
+      H = window.innerHeight;
       isMobile = W < 768 || isCoarsePointer;
       const dpr = isMobile ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
       canvas.width = Math.floor(W * dpr);
@@ -152,162 +186,194 @@ export default function NetworkBackground() {
       window.addEventListener('mousemove', handleMouseMove, { passive: true });
     }
 
-    const NODE_COUNT = isMobile ? 16 : 30;
-    const MAX_SPARKS = isMobile ? 12 : 28;
-    const TRAIL_MAX = isMobile ? 10 : 16;
+    const NODE_COUNT = isMobile ? 12 : 20;
+    const MAX_SPARKS = isMobile ? 8 : 16;
+    const TRAIL_MAX = isMobile ? 8 : 14;
     const FRAME_INTERVAL = isMobile ? 24 : 0; // 60 fps nativos en escritorio, ~42 fps fluidos en móvil
-    const speedScale = prefersReducedMotion ? 0.75 : 1;
-    const CONNECT_DIST = isMobile ? 150 : 185;
+    const speedScale = prefersReducedMotion ? 0.6 : 1;
+    const CONNECT_DIST = isMobile ? 155 : 210;
     const CONNECT_DIST_SQ = CONNECT_DIST * CONNECT_DIST;
 
-    const colors = ['#f59e0b', '#d97706', '#b45309', '#fcd34d', '#fbbf24'];
-    const labels = ['AGENTE', 'PROPIEDAD', 'CLIENTE', 'INVERSIÓN', 'CONTRATO', 'ARRIENDO', 'VENTA'];
+    // Paleta 100 % Oro Real / Champaña (cero tonos naranjas)
+    const colors = ['#fcf6ba', '#f5d77f', '#d4af37', '#c9a227'];
 
     const nodes: Particle[] = [];
     for (let i = 0; i < NODE_COUNT; i++) {
+      // Distribución equilibrada evitando aglomeración en el centro del texto
+      const x = ((i + 0.5) / NODE_COUNT) * W + (Math.random() - 0.5) * (W * 0.08);
+      const y = H * (0.14 + Math.random() * 0.56);
       nodes.push({
-        x: Math.random() * W,
-        y: Math.random() * H,
-        vx: (Math.random() - 0.5) * 0.42,
-        vy: (Math.random() - 0.5) * 0.42,
-        radius: Math.random() * 2.8 + 1.5,
-        alpha: Math.random() * 0.55 + 0.32,
+        x: Math.max(20, Math.min(W - 20, x)),
+        y,
+        vx: (Math.random() - 0.5) * 0.3,
+        vy: (Math.random() - 0.5) * 0.25,
+        radius: Math.random() * 1.8 + 1.4,
+        alpha: Math.random() * 0.42 + 0.35,
         pulse: Math.random() * Math.PI * 2,
-        pulseSpeed: 0.025 + Math.random() * 0.02,
-        color: colors[Math.floor(Math.random() * colors.length)],
-        label: !isMobile && Math.random() > 0.62 ? labels[Math.floor(Math.random() * labels.length)] : undefined,
+        pulseSpeed: 0.02 + Math.random() * 0.015,
+        color: colors[i % colors.length],
       });
     }
 
     const sparks: Spark[] = [];
     const bursts: SparkBurst[] = [];
+    const matchPulses: MatchPulse[] = [];
 
-    const spawnSpark = (fromIdx: number, toIdx: number, initialProgress = 0) => {
+    const spawnSpark = (fromX: number, fromY: number, toX: number, toY: number, initialProgress = 0) => {
       if (sparks.length >= MAX_SPARKS) return;
-      const from = nodes[fromIdx];
-      const to = nodes[toIdx];
-      if (!from || !to) return;
       sparks.push({
-        x: from.x,
-        y: from.y,
-        targetX: to.x,
-        targetY: to.y,
+        x: fromX,
+        y: fromY,
+        targetX: toX,
+        targetY: toY,
         progress: initialProgress,
-        speed: 0.0085 + Math.random() * 0.0075,
-        color: Math.random() > 0.45 ? '#fcd34d' : '#f59e0b',
+        speed: 0.008 + Math.random() * 0.006,
+        color: Math.random() > 0.4 ? '#fcf6ba' : '#d4af37',
         trail: [],
       });
     };
 
-    // Chispas fugaces iniciales visibles desde el primer instante
-    if (nodes.length >= 2) {
-      [0.05, 0.35, 0.65].forEach((p, idx) => {
-        const i = idx % nodes.length;
-        const j = (idx + 3 + Math.floor(Math.random() * Math.max(1, nodes.length - 4))) % nodes.length;
-        if (i !== j) spawnSpark(i, j, p);
-      });
-    }
+    const spawnMatchSpark = (initialProgress = 0) => {
+      // Alterna entre chispas entre propiedades (edificios) y chispas entre nodos de la red
+      if (buildings.length >= 2 && Math.random() > 0.45) {
+        const a = buildings[Math.floor(Math.random() * buildings.length)];
+        const b = buildings[Math.floor(Math.random() * buildings.length)];
+        if (a !== b) {
+          spawnSpark(a.roofX, a.roofY, b.roofX, b.roofY, initialProgress);
+          return;
+        }
+      }
+      if (nodes.length >= 2) {
+        const i = Math.floor(Math.random() * nodes.length);
+        const j = (i + 2 + Math.floor(Math.random() * Math.max(1, nodes.length - 3))) % nodes.length;
+        if (i !== j) {
+          spawnSpark(nodes[i].x, nodes[i].y, nodes[j].x, nodes[j].y, initialProgress);
+        }
+      }
+    };
+
+    [0.08, 0.42, 0.72].forEach((p) => spawnMatchSpark(p));
 
     let sparkAccumulator = 0;
 
-    const drawBuilding = (b: Building, alpha: number) => {
+    const drawBuilding = (b: Building) => {
       ctx.save();
-      ctx.globalAlpha = alpha;
-      ctx.strokeStyle = '#d97706';
-      ctx.lineWidth = 1.2;
+      const topY = H - b.h;
+
+      // Relleno arquitectónico sutil oscuro para dar volumen limpio
+      ctx.fillStyle = 'rgba(14, 12, 8, 0.78)';
+      ctx.strokeStyle = 'rgba(212, 175, 55, 0.42)';
+      ctx.lineWidth = 1.1;
+
       ctx.beginPath();
-      ctx.moveTo(b.x, H);
-      ctx.lineTo(b.x, H - b.h);
-      ctx.lineTo(b.x + b.w / 3, H - b.h - b.h * 0.15);
-      ctx.lineTo(b.x + b.w * 0.67, H - b.h);
-      ctx.lineTo(b.x + b.w, H - b.h);
-      ctx.lineTo(b.x + b.w, H);
+      if (b.kind === 'house') {
+        const gableH = Math.round(b.w * 0.34);
+        ctx.moveTo(b.x, H);
+        ctx.lineTo(b.x, topY);
+        ctx.lineTo(b.x + b.w * 0.5, topY - gableH);
+        ctx.lineTo(b.x + b.w, topY);
+        ctx.lineTo(b.x + b.w, H);
+      } else if (b.kind === 'stepped') {
+        const stepW = Math.round(b.w * 0.22);
+        ctx.moveTo(b.x, H);
+        ctx.lineTo(b.x, topY);
+        ctx.lineTo(b.x + stepW, topY);
+        ctx.lineTo(b.x + stepW, topY - 14);
+        ctx.lineTo(b.x + b.w - stepW, topY - 14);
+        ctx.lineTo(b.x + b.w - stepW, topY);
+        ctx.lineTo(b.x + b.w, topY);
+        ctx.lineTo(b.x + b.w, H);
+      } else {
+        ctx.moveTo(b.x, H);
+        ctx.lineTo(b.x, topY);
+        ctx.lineTo(b.x + b.w, topY);
+        ctx.lineTo(b.x + b.w, H);
+      }
+      ctx.closePath();
+      ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = '#fcd34d';
+      // Ventanas cálidas en oro champaña
       for (let i = 0; i < b.windows.length; i++) {
         const win = b.windows[i];
-        ctx.globalAlpha = alpha * (win.lit ? 0.68 : 0.12);
-        ctx.fillRect(b.x + win.rx, H - win.ry, win.rw, win.rh);
+        ctx.fillStyle = win.lit ? 'rgba(245, 215, 127, 0.32)' : 'rgba(212, 175, 55, 0.08)';
+        ctx.fillRect(b.x + win.rx, H - b.h + win.ry, win.rw, win.rh);
       }
+
+      // Nodo de conexión inmobiliaria en la cima del edificio/casa
+      ctx.fillStyle = 'rgba(212, 175, 55, 0.26)';
+      ctx.beginPath();
+      ctx.arc(b.roofX, b.roofY, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#fcf6ba';
+      ctx.beginPath();
+      ctx.arc(b.roofX, b.roofY, 2, 0, Math.PI * 2);
+      ctx.fill();
+
       ctx.restore();
     };
 
     const renderFrame = (dt: number) => {
       const step = dt * speedScale;
 
-      // Fondo radial oscuro cacheado
       if (cachedBgGrad) {
         ctx.fillStyle = cachedBgGrad;
         ctx.fillRect(0, 0, W, H);
       } else {
-        ctx.fillStyle = '#050300';
+        ctx.fillStyle = '#050507';
         ctx.fillRect(0, 0, W, H);
       }
 
-      // Rejilla sutil
-      ctx.globalAlpha = 0.04;
-      ctx.strokeStyle = '#f59e0b';
-      ctx.lineWidth = 0.5;
-      const gridSize = isMobile ? 80 : 60;
+      // Línea sutil de horizonte inmobiliario en la base
+      ctx.strokeStyle = 'rgba(212, 175, 55, 0.22)';
+      ctx.lineWidth = 1;
       ctx.beginPath();
-      for (let gx = 0; gx < W; gx += gridSize) {
-        ctx.moveTo(gx, 0);
-        ctx.lineTo(gx, H);
-      }
-      for (let gy = 0; gy < H; gy += gridSize) {
-        ctx.moveTo(0, gy);
-        ctx.lineTo(W, gy);
-      }
+      ctx.moveTo(0, H - 1);
+      ctx.lineTo(W, H - 1);
       ctx.stroke();
-      ctx.globalAlpha = 1;
-
-      // Siluetas de edificios (ventanas pre-calculadas sin Math.random por frame)
-      for (let i = 0; i < buildings.length; i++) {
-        drawBuilding(buildings[i], 0.42);
-      }
 
       const mx = mouseRef.current.x;
       const my = mouseRef.current.y;
       if (!isMobile && mx > -200 && my > -200) {
-        const mouseGlow = ctx.createRadialGradient(mx, my, 0, mx, my, 240);
-        mouseGlow.addColorStop(0, 'rgba(245,158,11,0.13)');
-        mouseGlow.addColorStop(0.5, 'rgba(180,83,9,0.05)');
-        mouseGlow.addColorStop(1, 'rgba(0,0,0,0)');
+        const mouseGlow = ctx.createRadialGradient(mx, my, 0, mx, my, 210);
+        mouseGlow.addColorStop(0, 'rgba(212, 175, 55, 0.11)');
+        mouseGlow.addColorStop(0.55, 'rgba(212, 175, 55, 0.03)');
+        mouseGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
         ctx.fillStyle = mouseGlow;
         ctx.beginPath();
-        ctx.arc(mx, my, 240, 0, Math.PI * 2);
+        ctx.arc(mx, my, 210, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // Actualizar nodos con delta-time para fluidez constante en 60 Hz / 120 Hz / móviles
+      // Actualizar nodos de red
       for (let i = 0; i < nodes.length; i++) {
         const n = nodes[i];
         n.x += n.vx * step;
         n.y += n.vy * step;
-        if (n.x < 0 || n.x > W) n.vx *= -1;
-        if (n.y < 0 || n.y > H) n.vy *= -1;
+        if (n.x < 16 || n.x > W - 16) n.vx *= -1;
+        if (n.y < H * 0.08 || n.y > H * 0.76) n.vy *= -1;
         n.pulse += n.pulseSpeed * step;
 
         if (!isMobile) {
           const dx = n.x - mx;
           const dy = n.y - my;
           const distSq = dx * dx + dy * dy;
-          if (distSq > 0 && distSq < 14400) {
+          if (distSq > 0 && distSq < 12000) {
             const dist = Math.sqrt(distSq);
-            n.vx += (dx / dist) * 0.06 * step;
-            n.vy += (dy / dist) * 0.06 * step;
+            n.vx += (dx / dist) * 0.04 * step;
+            n.vy += (dy / dist) * 0.04 * step;
           }
         }
         const speedSq = n.vx * n.vx + n.vy * n.vy;
-        if (speedSq > 2.25) {
+        if (speedSq > 1.2) {
           n.vx *= 0.94;
           n.vy *= 0.94;
         }
       }
 
-      // Conexiones
-      ctx.lineWidth = 0.85;
+      // Conexiones suaves de red entre nodos
+      ctx.lineWidth = 0.75;
       for (let i = 0; i < nodes.length; i++) {
         const a = nodes[i];
         for (let j = i + 1; j < nodes.length; j++) {
@@ -316,9 +382,9 @@ export default function NetworkBackground() {
           const dy = b.y - a.y;
           const distSq = dx * dx + dy * dy;
           if (distSq < CONNECT_DIST_SQ) {
-            const lineAlpha = (1 - Math.sqrt(distSq) / CONNECT_DIST) * 0.52;
+            const lineAlpha = (1 - Math.sqrt(distSq) / CONNECT_DIST) * 0.34;
             ctx.globalAlpha = lineAlpha;
-            ctx.strokeStyle = a.color;
+            ctx.strokeStyle = '#d4af37';
             ctx.beginPath();
             ctx.moveTo(a.x, a.y);
             ctx.lineTo(b.x, b.y);
@@ -326,15 +392,38 @@ export default function NetworkBackground() {
           }
         }
       }
+
+      // Enlaces sutiles desde los techos de los edificios hacia los nodos cercanos (Red Inmobiliaria)
+      const buildingReachSq = (isMobile ? 190 : 250) ** 2;
+      for (let i = 0; i < buildings.length; i++) {
+        const b = buildings[i];
+        for (let j = 0; j < nodes.length; j++) {
+          const n = nodes[j];
+          const dx = n.x - b.roofX;
+          const dy = n.y - b.roofY;
+          const distSq = dx * dx + dy * dy;
+          if (distSq < buildingReachSq) {
+            ctx.globalAlpha = (1 - Math.sqrt(distSq) / Math.sqrt(buildingReachSq)) * 0.28;
+            ctx.strokeStyle = '#f5d77f';
+            ctx.beginPath();
+            ctx.moveTo(b.roofX, b.roofY);
+            ctx.lineTo(n.x, n.y);
+            ctx.stroke();
+          }
+        }
+      }
       ctx.globalAlpha = 1;
 
-      // Puntos fugaces (sparks) siempre activos y luminosos (sin shadowBlur de software)
+      // Siluetas arquitectónicas limpias y alineadas
+      for (let i = 0; i < buildings.length; i++) {
+        drawBuilding(buildings[i]);
+      }
+
+      // Chispas doradas fugaces (Matches viajando por la red)
       sparkAccumulator += step;
-      if (sparkAccumulator >= 42) {
+      if (sparkAccumulator >= 48) {
         sparkAccumulator = 0;
-        const i = Math.floor(Math.random() * nodes.length);
-        const j = Math.floor(Math.random() * nodes.length);
-        if (i !== j) spawnSpark(i, j);
+        spawnMatchSpark(0);
       }
 
       for (let i = sparks.length - 1; i >= 0; i--) {
@@ -346,33 +435,31 @@ export default function NetworkBackground() {
         s.trail.unshift({ x: px, y: py });
         if (s.trail.length > TRAIL_MAX) s.trail.pop();
 
-        // Estela luminosa con doble círculo suave (sin shadowBlur)
         ctx.fillStyle = s.color;
         for (let ti = 0; ti < s.trail.length; ti++) {
           const pt = s.trail[ti];
           const fade = 1 - ti / s.trail.length;
-          ctx.globalAlpha = fade * 0.25;
+          ctx.globalAlpha = fade * 0.2;
           ctx.beginPath();
-          ctx.arc(pt.x, pt.y, fade * 5.2, 0, Math.PI * 2);
+          ctx.arc(pt.x, pt.y, fade * 4.4, 0, Math.PI * 2);
           ctx.fill();
 
-          ctx.globalAlpha = fade * 0.85;
+          ctx.globalAlpha = fade * 0.78;
           ctx.beginPath();
-          ctx.arc(pt.x, pt.y, fade * 2.5, 0, Math.PI * 2);
+          ctx.arc(pt.x, pt.y, fade * 2.1, 0, Math.PI * 2);
           ctx.fill();
         }
 
-        // Cabeza brillante del punto fugaz
-        ctx.globalAlpha = 0.45;
+        ctx.globalAlpha = 0.4;
         ctx.fillStyle = s.color;
         ctx.beginPath();
-        ctx.arc(px, py, 6.2, 0, Math.PI * 2);
+        ctx.arc(px, py, 5.2, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.globalAlpha = 1;
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.arc(px, py, 2.3, 0, Math.PI * 2);
+        ctx.arc(px, py, 2, 0, Math.PI * 2);
         ctx.fill();
 
         if (s.progress >= 1) {
@@ -383,21 +470,29 @@ export default function NetworkBackground() {
             life: 0,
             maxLife: 18,
           });
+          if (matchPulses.length < 2) {
+            matchPulses.push({
+              x: Math.max(48, Math.min(W - 48, s.targetX)),
+              y: Math.max(84, Math.min(H - 36, s.targetY)),
+              life: 0,
+              maxLife: 84,
+            });
+          }
           sparks.splice(i, 1);
         }
       }
 
-      // Destellos radiales al llegar una chispa fugaz al nodo destino
+      // Destellos radiales suaves al completarse una conexión/match
       for (let i = bursts.length - 1; i >= 0; i--) {
         const burst = bursts[i];
         burst.life += step;
         const p = Math.min(burst.life / burst.maxLife, 1);
-        const alpha = (1 - p) * 0.72;
-        const innerR = 3 + p * 8;
-        const outerR = 10 + p * 18;
+        const alpha = (1 - p) * 0.6;
+        const innerR = 3 + p * 7;
+        const outerR = 9 + p * 15;
         ctx.globalAlpha = alpha;
         ctx.strokeStyle = burst.color;
-        ctx.lineWidth = 1.2;
+        ctx.lineWidth = 1.1;
         ctx.beginPath();
         for (let ray = 0; ray < 6; ray++) {
           const angle = (Math.PI * 2 * ray) / 6;
@@ -411,51 +506,63 @@ export default function NetworkBackground() {
       }
       ctx.globalAlpha = 1;
 
-      // Nodos (halos suaves con alpha en vez de shadowBlur)
+      // Micro-píldora sutil "MATCH" al completarse una conexión en la red
+      for (let i = matchPulses.length - 1; i >= 0; i--) {
+        const mp = matchPulses[i];
+        mp.life += step;
+        const p = Math.min(mp.life / mp.maxLife, 1);
+        const fadeIn = Math.min(1, p / 0.18);
+        const fadeOut = p > 0.62 ? Math.max(0, 1 - (p - 0.62) / 0.38) : 1;
+        const alpha = fadeIn * fadeOut * 0.92;
+        const floatY = mp.y - p * 14;
+        const pillW = 54;
+        const pillH = 20;
+        const rx = mp.x - pillW / 2;
+        const ry = floatY - pillH / 2 - 12;
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = 'rgba(8, 8, 12, 0.78)';
+        ctx.strokeStyle = 'rgba(212, 175, 55, 0.55)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(rx, ry, pillW, pillH, 999);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#fcf6ba';
+        ctx.font = '700 10px "Inter", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('MATCH', mp.x, ry + pillH / 2 + 0.5);
+        ctx.restore();
+
+        if (mp.life >= mp.maxLife) {
+          matchPulses.splice(i, 1);
+        }
+      }
+
+      // Nodos dorados minimalistas (sin etiquetas flotantes que tapen el contenido)
       for (let i = 0; i < nodes.length; i++) {
         const n = nodes[i];
-        const pulseFactor = 1 + Math.sin(n.pulse) * 0.25;
+        const pulseFactor = 1 + Math.sin(n.pulse) * 0.2;
         const r = n.radius * pulseFactor;
 
-        ctx.globalAlpha = n.alpha * 0.24;
+        ctx.globalAlpha = n.alpha * 0.2;
         ctx.fillStyle = n.color;
         ctx.beginPath();
-        ctx.arc(n.x, n.y, r * 3.8, 0, Math.PI * 2);
+        ctx.arc(n.x, n.y, r * 3.2, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = '#fff8dc';
+        ctx.globalAlpha = 0.92;
+        ctx.fillStyle = '#fcf6ba';
         ctx.beginPath();
         ctx.arc(n.x, n.y, r, 0, Math.PI * 2);
         ctx.fill();
-
-        if (n.label && r > 2.4) {
-          ctx.globalAlpha = n.alpha * 0.65;
-          ctx.fillStyle = '#fcd34d';
-          ctx.font = `bold ${Math.floor(r * 3)}px "Inter", monospace`;
-          ctx.textAlign = 'center';
-          ctx.fillText(n.label, n.x, n.y - r * 3 - 4);
-        }
       }
       ctx.globalAlpha = 1;
 
-      // Doble anillo interactivo del cursor en escritorio
-      if (!isMobile && mx > -200 && my > -200) {
-        ctx.globalAlpha = 0.35;
-        ctx.strokeStyle = '#f59e0b';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.arc(mx, my, 22, 0, Math.PI * 2);
-        ctx.stroke();
-
-        ctx.globalAlpha = 0.14;
-        ctx.beginPath();
-        ctx.arc(mx, my, 40, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.globalAlpha = 1;
-      }
-
-      // Viñeta final cacheada
+      // Viñeta final cacheada para máximo contraste del texto
       if (cachedVignette) {
         ctx.fillStyle = cachedVignette;
         ctx.fillRect(0, 0, W, H);
@@ -485,7 +592,6 @@ export default function NetworkBackground() {
       animFrameRef.current = requestAnimationFrame(tick);
     };
 
-    // Primer frame inmediato
     renderFrame(1);
     startLoop();
 
@@ -496,7 +602,6 @@ export default function NetworkBackground() {
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
-    // Pausa solo cuando el Hero sale de pantalla usando IntersectionObserver (evita congelar el canvas con content-visibility en Brave/Chromium)
     const handleContentVisibility = (event: Event) => {
       const skipped = Boolean((event as any).skipped);
       isOffscreen = skipped;
@@ -533,7 +638,7 @@ export default function NetworkBackground() {
   return (
     <div
       ref={containerRef}
-      className="network-background-canvas absolute inset-0 w-full h-full pointer-events-none"
+      className="network-background-canvas fixed inset-0 w-screen h-screen pointer-events-none"
       style={{ zIndex: 0 }}
     >
       <canvas ref={canvasRef} className="w-full h-full block" />

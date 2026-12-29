@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import NetworkBackground from "@/components/NetworkBackground";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
@@ -131,21 +132,52 @@ export default function BolsaPilot() {
   };
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100 overflow-x-hidden">
+    <div className="min-h-screen bg-transparent text-zinc-100 overflow-x-clip relative">
+      <NetworkBackground />
       <Navbar />
 
-      <main className="w-full max-w-4xl mx-auto px-3 sm:px-6 pt-24 pb-16 space-y-6">
-        <header className="rounded-2xl border border-amber-500/30 bg-zinc-900/90 p-4 sm:p-6 space-y-1.5">
-          <div className="inline-flex items-center gap-2 text-[11px] uppercase tracking-wider font-bold text-amber-400">
-            <ShieldCheck className="w-4 h-4 shrink-0" />
-            <span>Bolsa Colaborativa VECY</span>
+      <main id="main-content" className="relative z-10 w-full max-w-4xl mx-auto px-3 sm:px-6 pt-24 pb-16 space-y-6">
+        <header className="rounded-2xl border border-[#d4af37]/30 bg-[#0b0b10]/72 backdrop-blur-md p-4 sm:p-6 space-y-3 shadow-[0_12px_36px_rgba(0,0,0,0.48)]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-2 text-[11px] uppercase tracking-wider font-bold text-[#f5d77f]">
+              <ShieldCheck className="w-4 h-4 shrink-0 text-[#d4af37]" />
+              <span>Bolsa Colaborativa VECY · 40 / 10 / 10 / 40</span>
+            </div>
+            <a
+              href="/red-colaboracion"
+              className="text-[11px] font-bold text-zinc-300 hover:text-[#f5d77f] underline underline-offset-4 transition-colors"
+            >
+              ← Ver explicación del modelo 40/10/10/40
+            </a>
           </div>
-          <h1 className="text-xl sm:text-2xl font-black text-white leading-tight">
-            Fichas y seguimiento
+          <h1 className="flex flex-col items-start gap-1">
+            <span className="font-['Audiowide'] text-white text-[clamp(1.25rem,3vw,2.15rem)] tracking-[0.06em] sm:tracking-[0.1em] uppercase leading-tight">
+              TABLERO DE LA
+            </span>
+            <span className="font-['Audiowide'] text-gradient-gold text-[clamp(1.05rem,2.3vw,1.65rem)] tracking-[0.08em] sm:tracking-[0.14em] uppercase leading-tight">
+              BOLSA COLABORATIVA
+            </span>
           </h1>
           <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
-            Comparte fichas aprobadas de VECY y sigue tus visitas desde un solo lugar.
+            Comparte inmuebles verificados en tus redes con enlace rastreable. Gana por difusión (10 % de la comisión por puntos) y suma +40 % adicional si traes al comprador o arrendatario final.
           </p>
+
+          <details className="rounded-xl border border-[#d4af37]/25 bg-black/40 px-4 py-3 text-xs text-zinc-300">
+            <summary className="cursor-pointer font-bold text-[#fcf6ba] select-none">
+              ¿Qué es la Bolsa Colaborativa, quiénes participan y cuánto se gana?
+            </summary>
+            <div className="mt-3 space-y-2 leading-relaxed border-t border-white/10 pt-3">
+              <p>
+                <strong className="text-white">¿Quiénes pueden participar?</strong> Agentes inmobiliarios externos, referidores y cualquier persona que quiera generar ingresos ayudando a comercializar propiedades reales de la red.
+              </p>
+              <p>
+                <strong className="text-white">Modalidad 1 — Difusión en redes (10 %):</strong> Eliges un inmueble que te llame la atención, generas tu ficha limpia de marca blanca y la compartes en redes o WhatsApp. El sistema mide tu actividad real, te suma puntos y al cerrarse el negocio participas en el reparto del <strong className="text-[#f5d77f]">10 % de la comisión total</strong> (sobre el 3 % en venta/ventapermuta o el primer canon en arriendo).
+              </p>
+              <p>
+                <strong className="text-white">Modalidad 2 — Premio Doble (+40 % sumatorio):</strong> Si además de difundir eres quien consigue al comprador o arrendatario final, te llevas tu parte del <strong className="text-[#f5d77f]">10 % por difusión + el 40 % completo por cierre</strong>.
+              </p>
+            </div>
+          </details>
         </header>
 
         <nav className="grid grid-cols-3 gap-2" aria-label="Secciones de la Bolsa VECY">
@@ -153,10 +185,10 @@ export default function BolsaPilot() {
             type="button"
             data-testid="tab-bolsa-fichas"
             onClick={() => setActiveTab("fichas")}
-            className={`min-h-[44px] rounded-xl px-2 py-2 text-xs sm:text-sm font-bold border transition ${
+            className={`min-h-[44px] rounded-xl px-2 py-2 text-xs sm:text-sm font-bold transition cursor-pointer ${
               activeTab === "fichas"
-                ? "bg-amber-500 text-zinc-950 border-amber-400"
-                : "bg-zinc-900 text-zinc-300 border-zinc-800"
+                ? "btn-gold px-2 py-2"
+                : "bg-white/[0.04] text-zinc-200 border border-[#d4af37]/30 hover:border-[#d4af37]/70"
             }`}
           >
             Fichas ({offers.length})
@@ -165,10 +197,10 @@ export default function BolsaPilot() {
             type="button"
             data-testid="tab-bolsa-participaciones"
             onClick={() => setActiveTab("participaciones")}
-            className={`min-h-[44px] rounded-xl px-2 py-2 text-xs sm:text-sm font-bold border transition ${
+            className={`min-h-[44px] rounded-xl px-2 py-2 text-xs sm:text-sm font-bold transition cursor-pointer ${
               activeTab === "participaciones"
-                ? "bg-amber-500 text-zinc-950 border-amber-400"
-                : "bg-zinc-900 text-zinc-300 border-zinc-800"
+                ? "btn-gold px-2 py-2"
+                : "bg-white/[0.04] text-zinc-200 border border-[#d4af37]/30 hover:border-[#d4af37]/70"
             }`}
           >
             Mis participaciones ({participations.length})
@@ -177,10 +209,10 @@ export default function BolsaPilot() {
             type="button"
             data-testid="tab-bolsa-demandas"
             onClick={() => setActiveTab("demandas")}
-            className={`min-h-[44px] rounded-xl px-2 py-2 text-xs sm:text-sm font-bold border transition ${
+            className={`min-h-[44px] rounded-xl px-2 py-2 text-xs sm:text-sm font-bold transition cursor-pointer ${
               activeTab === "demandas"
-                ? "bg-amber-500 text-zinc-950 border-amber-400"
-                : "bg-zinc-900 text-zinc-300 border-zinc-800"
+                ? "btn-gold px-2 py-2"
+                : "bg-white/[0.04] text-zinc-200 border border-[#d4af37]/30 hover:border-[#d4af37]/70"
             }`}
           >
             Demandas ({demands.length})
@@ -208,7 +240,7 @@ export default function BolsaPilot() {
                     testIdPrefix={`bolsa-card-${offer.propertyId}`}
                   />
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[11px] font-mono px-2 py-1 rounded bg-amber-500/10 text-amber-300 border border-amber-500/30">
+                    <span className="text-[11px] font-mono px-2 py-1 rounded bg-[#d4af37]/10 text-[#f5d77f] border border-[#d4af37]/35">
                       {offer.publicRef}
                     </span>
                     <span className="text-xs text-zinc-400">
@@ -235,7 +267,7 @@ export default function BolsaPilot() {
                       data-testid={`enroll-offer-${offer.propertyId}`}
                       onClick={() => enrollMutation.mutate({ propertyId: offer.propertyId })}
                       disabled={!user || enrollMutation.isPending}
-                      className="w-full min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black text-sm px-4 py-2.5 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                      className="btn-gold w-full min-h-[44px] text-sm px-4 py-2.5 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                     >
                       <Share2 className="w-4 h-4 shrink-0" />
                       <span>{user ? "Participar" : "Iniciar sesión"}</span>
@@ -245,7 +277,7 @@ export default function BolsaPilot() {
                       type="button"
                       data-testid={`open-agenda-offer-${offer.propertyId}`}
                       onClick={() => handleOpenAgendaFromBolsa(offer.propertyId)}
-                      className="w-full min-h-[44px] rounded-xl border border-amber-500/40 bg-zinc-950 hover:bg-zinc-900 text-amber-300 font-bold text-sm px-4 py-2.5 flex items-center justify-center gap-2 cursor-pointer"
+                      className="btn-gold-outline w-full min-h-[44px] text-sm px-4 py-2.5 flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <CalendarCheck className="w-4 h-4 shrink-0" />
                       <span>Agendar visita</span>
@@ -262,7 +294,7 @@ export default function BolsaPilot() {
             {user && promoterDash && (
               <div
                 data-testid="bolsa-scoring-dashboard"
-                className="rounded-2xl border border-amber-500/35 bg-zinc-900/90 p-4 sm:p-5 space-y-4"
+                className="rounded-2xl border border-[#d4af37]/35 bg-white/[0.03] backdrop-blur-md p-4 sm:p-5 space-y-4"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
@@ -272,7 +304,7 @@ export default function BolsaPilot() {
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2 text-[11px] font-bold">
-                    <span className="px-2.5 py-1 rounded-full bg-zinc-950 border border-amber-500/30 text-amber-300">
+                    <span className="px-2.5 py-1 rounded-full bg-zinc-950 border border-[#d4af37]/35 text-[#f5d77f]">
                       Promotor: {promoterDash.quotas.promoterUsed} / {promoterDash.quotas.promoterLimit < 0 ? "∞" : promoterDash.quotas.promoterLimit}
                     </span>
                     <span className="px-2.5 py-1 rounded-full bg-zinc-950 border border-emerald-500/30 text-emerald-300">
@@ -292,11 +324,14 @@ export default function BolsaPilot() {
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div>
                             <p className="text-sm font-bold text-white">{item.propertyTitle}</p>
-                            <p className="text-[11px] text-zinc-400">
-                              {item.propertyZone}, {item.propertyCity} · {item.activePromotersCount}/{item.maxPromoters} promotores ({item.slotsRemaining} cupos libres)
+                            <p className="text-[11px] text-zinc-400 flex flex-wrap items-center gap-2 mt-0.5">
+                              <span>{item.propertyZone}, {item.propertyCity} · {item.activePromotersCount}/{item.maxPromoters} promotores</span>
+                              <span className={item.slotsRemaining > 0 ? "px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 font-bold" : "px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-bold"}>
+                                {item.slotsRemaining} cupos libres
+                              </span>
                             </p>
                           </div>
-                          <span className="text-xs font-mono px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                          <span className="text-xs font-mono px-2 py-0.5 rounded bg-[#d4af37]/15 text-[#f5d77f] border border-[#d4af37]/35">
                             {item.refCode}
                           </span>
                         </div>
@@ -333,7 +368,7 @@ export default function BolsaPilot() {
                           <button
                             type="button"
                             onClick={() => handleCopyShareLink(item.sharePath)}
-                            className="min-h-[38px] rounded-lg border border-amber-500/40 bg-zinc-900 text-amber-300 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                            className="btn-gold-outline min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                           >
                             <Copy className="w-3.5 h-3.5" />
                             <span>Copiar enlace</span>
@@ -473,7 +508,7 @@ export default function BolsaPilot() {
                       data-testid={`share-link-btn-${part.propertyId}`}
                       onClick={() => handleCopyShareLink(part.sharePath)}
                       disabled={part.status !== "active"}
-                      className="w-full min-h-[44px] rounded-xl border border-amber-500/40 bg-zinc-950 text-amber-300 font-bold text-xs px-3 py-2 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                      className="btn-gold-outline w-full min-h-[44px] text-xs px-3 py-2 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                     >
                       <Copy className="w-4 h-4 shrink-0" />
                       <span>Copiar enlace</span>
@@ -494,7 +529,7 @@ export default function BolsaPilot() {
                     data-testid={`request-visit-btn-${part.propertyId}`}
                     onClick={() => handleOpenAgendaFromBolsa(part.propertyId, part.enrollmentId)}
                     disabled={part.status !== "active"}
-                    className="w-full min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black text-sm px-4 py-2 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                    className="btn-gold w-full min-h-[44px] text-sm px-4 py-2 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                   >
                     <CalendarCheck className="w-4 h-4 shrink-0" />
                     <span>Agendar visita</span>
@@ -513,7 +548,7 @@ export default function BolsaPilot() {
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <strong className="text-white">{vr.clientName}</strong>
-                            <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 font-bold">
+                            <span className="px-2 py-0.5 rounded bg-[#d4af37]/15 text-[#f5d77f] font-bold">
                               {vr.status === "recibida_por_vecy"
                                 ? "Recibida por VECY"
                                 : vr.status === "confirmada_por_vecy"
@@ -578,7 +613,7 @@ export default function BolsaPilot() {
                     setProposalDemandId(proposalDemandId === dem.requirementId ? null : dem.requirementId)
                   }
                   disabled={!user}
-                  className="w-full min-h-[44px] rounded-xl bg-amber-500 text-zinc-950 font-black text-xs sm:text-sm px-4 py-2 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                  className="btn-gold w-full min-h-[44px] text-xs sm:text-sm px-4 py-2 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                 >
                   <Building2 className="w-4 h-4 shrink-0" />
                   <span>Proponer inmueble</span>
@@ -655,7 +690,7 @@ export default function BolsaPilot() {
                       notes: "Enviado desde Bolsa VECY",
                     })
                   }
-                  className="w-full min-h-[44px] rounded-xl border border-amber-500/40 bg-zinc-950 text-amber-300 font-bold text-sm px-4 py-2 cursor-pointer"
+                  className="btn-gold-outline w-full min-h-[44px] text-sm px-4 py-2 cursor-pointer"
                 >
                   Enviar a Mesa VECY
                 </button>

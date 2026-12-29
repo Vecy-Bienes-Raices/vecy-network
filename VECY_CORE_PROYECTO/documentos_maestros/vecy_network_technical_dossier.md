@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 28 de diciembre de 2026 — Rediseño UX/UI unificado, simetría 2:1 y Barra Mágica de MATCH con JanIA (`v35.12.0`)
+
+- `client/src/components/{PageHeroHeader,PropertyTypeIcon,SmartMatchSearchBar,Navbar,NetworkBackground,Footer,PropertyCard,ScrollReveal,JanIAFloatingButton}.tsx`, `client/src/components/publish/UnifiedPublishModal.tsx`, `client/src/index.css`, `client/src/pages/{Home,Properties,RequirementsMarketplace,RedColaboracion,BolsaPilot,Planes,Services,NuestraHistoria,Contact,Blog,Investors,TerminosCondiciones,PoliticaPrivacidad,PropertyDetail,AgentDashboard}.tsx`, `server/_core/planEntitlements.ts`, `shared/smartStoreMatch.ts`, `server/__tests__/smartStoreMatchV35_12.test.ts`: rediseño UX/UI unificado (`0 px` overflow en `360–1920 px`), simetría matemática 2:1 en `PageHeroHeader`, menú `MÁS ▾` controlado, historial de pagos privado en `AgentDashboard`, planes en español claro (`WOMPI_UI_REFS=0`) y Barra Mágica de MATCH con JanIA en `/ofertas` y `/demandas`.
+
 ### 28 de diciembre de 2026 — Blindaje anti-publicidad en Grupo 3 y grupos oficiales (`v35.11.0`)
 
 - `server/_core/jania/groupModerationService.ts`, `server/_core/jania/heuristics.ts`, `server/_core/whatsapp-match.ts`, `server/__tests__/group3PromoModerationFix.test.ts`: compuerta unificada `esMensajeSpamOBasura` + LID reincidente en Grupos 1, 2 y 3 (texto e imagen/flyer) antes de chat/stickers.

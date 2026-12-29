@@ -101,7 +101,7 @@ export default function Footer({ legalVariant = 'completo', className = '' }: Fo
   ];
 
   return (
-    <footer className={`bg-black/95 border-t border-white/10 py-14 relative z-10 ${className}`}>
+    <footer className={`bg-[#050507] border-t border-[#d4af37]/25 py-14 relative z-20 shadow-[0_-24px_60px_rgba(0,0,0,0.98)] ${className}`}>
       <div className="container max-w-4xl mx-auto px-4 text-center">
         
         {/* LOGO DORADO CENTRAL */}

@@ -33,7 +33,8 @@ import { getDisplayPropertyRefCode, matchesPropertyAdminSearch } from "../../../
 import { computeContrastRatio, evaluateBrandContrast, pickReadableTextColor } from "../../../shared/brandContrast";
 import { cropCircularPngAvatar } from "@/lib/imageOptimizer";
 
-type DashboardTab = "properties" | "crm" | "email_automation" | "links" | "branding" | "pro_tools" | "legal_suite" | "analytics" | "claim" | "publish";
+type DashboardTab = "properties" | "crm" | "email_automation" | "links" | "branding" | "pro_tools" | "legal_suite" | "alerts" | "billing" | "analytics" | "claim" | "publish";
+type DashboardModuleId = "inmuebles" | "crm_suite" | "sitio_ia" | "bolsa_suite" | "legal_alertas";
 type PersonalityOption = "normal" | "audaz" | "profesional" | "extrovertida" | "seria" | "cordial";
 
 const PERSONALITY_OPTIONS: Array<{ id: PersonalityOption; label: string; desc: string }> = [
@@ -61,6 +62,8 @@ export default function AgentDashboard() {
       t === "branding" ||
       t === "pro_tools" ||
       t === "legal_suite" ||
+      t === "alerts" ||
+      t === "billing" ||
       t === "links" ||
       t === "analytics" ||
       t === "claim" ||
@@ -495,18 +498,89 @@ export default function AgentDashboard() {
     });
   };
 
-  const tabs = [
-    { id: "properties", label: "Mis Inmuebles & Fichas", icon: BarChart3, count: myProperties?.length },
-    { id: "crm", label: "CRM Kanban", icon: Users, count: crmBoardSummary?.kpis?.totalLeads },
-    { id: "email_automation", label: "Correos Certificados", icon: Mail },
-    { id: "branding", label: "Mi Sitio & Marca Propia", icon: Palette },
-    { id: "pro_tools", label: "Herramientas Pro & Agente IA", icon: Bot },
-    { id: "legal_suite", label: "Suite Legal SaaS", icon: FileCheck2 },
-    { id: "links", label: "Enlaces & Marca Blanca", icon: Zap, count: stealthLinks?.length },
-    { id: "analytics", label: "Métricas SEO & Puntos", icon: TrendingUp, count: affiliateStats?.vPoints },
-    { id: "claim", label: "Captar de la Red", icon: Plus },
-    { id: "publish", label: "Subir Inmueble", icon: Sparkles },
+  const dashboardModules: Array<{
+    id: DashboardModuleId;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    count?: number;
+    defaultTab: DashboardTab;
+    subTabs: Array<{ id: DashboardTab; label: string; icon: React.ComponentType<{ className?: string }>; count?: number }>;
+  }> = [
+    {
+      id: "inmuebles",
+      label: "Inmuebles",
+      icon: BarChart3,
+      count: myProperties?.length,
+      defaultTab: "properties",
+      subTabs: [
+        { id: "properties", label: "Mis Inmuebles & Fichas", icon: BarChart3, count: myProperties?.length },
+        { id: "claim", label: "Captar de la Red", icon: Plus },
+        { id: "publish", label: "Subir por Link / IA", icon: Sparkles },
+      ],
+    },
+    {
+      id: "crm_suite",
+      label: "CRM & Correos",
+      icon: Users,
+      count: crmBoardSummary?.kpis?.totalLeads,
+      defaultTab: "crm",
+      subTabs: [
+        { id: "crm", label: "Tablero CRM Kanban", icon: Users, count: crmBoardSummary?.kpis?.totalLeads },
+        { id: "email_automation", label: "Correos Certificados", icon: Mail },
+      ],
+    },
+    {
+      id: "sitio_ia",
+      label: "Mi Sitio & Agente IA",
+      icon: Palette,
+      defaultTab: "branding",
+      subTabs: [
+        { id: "branding", label: "Personalizar Sitio (4 Plantillas)", icon: Palette },
+        { id: "pro_tools", label: "Configurar Agente IA", icon: Bot },
+      ],
+    },
+    {
+      id: "bolsa_suite",
+      label: "Bolsa & Ganancias",
+      icon: Zap,
+      count: affiliateStats?.vPoints,
+      defaultTab: "links",
+      subTabs: [
+        { id: "links", label: "Enlaces Compartidos", icon: Zap, count: stealthLinks?.length },
+        { id: "analytics", label: "Puntos y Métricas", icon: TrendingUp, count: affiliateStats?.vPoints },
+      ],
+    },
+    {
+      id: "legal_alertas",
+      label: "Legal, Alertas & Pagos",
+      icon: FileCheck2,
+      defaultTab: "legal_suite",
+      subTabs: [
+        { id: "legal_suite", label: "Suite Legal SaaS", icon: FileCheck2 },
+        { id: "alerts", label: "Alertas WhatsApp", icon: ShieldCheck },
+        { id: "billing", label: "Mi Plan y Pagos", icon: Sparkles },
+      ],
+    },
   ];
+
+  const activeModule =
+    dashboardModules.find((m) => m.subTabs.some((s) => s.id === activeTab)) || dashboardModules[0];
+
+  const handleModuleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
+    const total = dashboardModules.length;
+    let nextIndex = -1;
+    if (e.key === "ArrowRight") nextIndex = (currentIndex + 1) % total;
+    else if (e.key === "ArrowLeft") nextIndex = (currentIndex - 1 + total) % total;
+    else if (e.key === "Home") nextIndex = 0;
+    else if (e.key === "End") nextIndex = total - 1;
+    if (nextIndex >= 0) {
+      e.preventDefault();
+      const target = dashboardModules[nextIndex];
+      setActiveTab(target.defaultTab);
+      const nextBtn = document.getElementById(`vecy-module-tab-${target.id}`);
+      nextBtn?.focus();
+    }
+  };
 
   const mySiteSlug = subdomain || (myBrand?.id ? String(myBrand.id) : "");
   const hasCustomWebsiteAccess =
@@ -577,30 +651,31 @@ export default function AgentDashboard() {
     <div className="min-h-screen bg-background text-foreground">
       <Navbar />
 
-      <div className="pt-24 pb-16 px-4 sm:px-6 lg:px-8">
+      <main id="main-content" className="pt-24 pb-16 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto animate-fade-in">
 
-          {/* ===== HEADER ===== */}
-          <div className="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
+          {/* ===== HEADER LIMPIO (2 ACCIONES CLARAS) ===== */}
+          <div className="mb-7 flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div>
               <div className="flex items-center gap-3 mb-2">
                 <div className="w-8 h-8 rounded-lg bg-primary/10 border border-primary/30 flex items-center justify-center glow-gold-sm">
                   <Shield className="w-4 h-4 text-primary" />
                 </div>
                 <span className="text-xs font-bold text-muted-foreground uppercase tracking-[0.2em]">
-                  Centro de Comando · {mySubSummary?.entitlements?.plan?.name || "Vecy Semilla (Gratis)"}
+                  Plan Actual · {mySubSummary?.entitlements?.plan?.name || "Vecy Semilla (Gratis)"}
                 </span>
               </div>
               <h1 className="page-header-gold text-3xl md:text-5xl font-black tracking-tight">
-                ESTUDIO DE MARCA PROPIA & MURO DE FUEGO
+                MI PANEL VECY
               </h1>
               <p className="text-muted-foreground mt-2 max-w-2xl text-sm">
-                Sube inmuebles ilimitados con IA, descarga brochures PDF con tu propia marca o en Marca Blanca Neutra para terceros, activa tus herramientas Pro y acumula puntos de comisión en cada enlace compartido.
+                Gestiona tus inmuebles, clientes CRM, tu sitio web con Agente IA y tus ganancias en la Bolsa Colaborativa desde un solo lugar.
               </p>
             </div>
 
-            <div className="flex flex-wrap gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
               <button
+                type="button"
                 onClick={() => {
                   setEditingProperty(null);
                   setIsUnifiedModalOpen(true);
@@ -608,37 +683,10 @@ export default function AgentDashboard() {
                 className="btn-gold px-5 py-3 text-xs font-black uppercase tracking-widest flex items-center gap-2 shadow-xl cursor-pointer"
               >
                 <Sparkles className="w-4 h-4 text-black" />
-                <span>+ Subir Inmueble Completo (Estudio IA)</span>
+                <span>+ Publicar / Importar</span>
               </button>
 
-              <button
-                type="button"
-                onClick={() => setActiveTab("email_automation")}
-                className="px-4 py-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-black uppercase tracking-wider flex items-center gap-2 cursor-pointer"
-              >
-                <Mail className="w-4 h-4" />
-                <span>Redactar Correo</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => jumpToTab("branding", "branding-editor-section")}
-                className="px-4 py-3 rounded-xl bg-[#d4af37]/15 hover:bg-[#d4af37]/25 border border-[#d4af37]/45 text-[#fcf6ba] text-xs font-black uppercase tracking-wider flex items-center gap-2 cursor-pointer"
-              >
-                <Palette className="w-4 h-4 text-[#d4af37]" />
-                <span>Personalizar Sitio (4 Plantillas)</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => jumpToTab("pro_tools", "agent-ai-config-section")}
-                className="px-4 py-3 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-200 text-xs font-black uppercase tracking-wider flex items-center gap-2 cursor-pointer"
-              >
-                <Bot className="w-4 h-4 text-sky-300" />
-                <span>Configurar Agente IA</span>
-              </button>
-
-              {sitePreviewPath && (
+              {sitePreviewPath ? (
                 <a
                   href={sitePreviewPath}
                   target="_blank"
@@ -648,48 +696,66 @@ export default function AgentDashboard() {
                   <ExternalLink className="w-4 h-4 text-[#d4af37]" />
                   <span>{hasCustomWebsiteAccess ? "Ver Mi Sitio Web" : "Ver Mi Sitio Gratis"}</span>
                 </a>
+              ) : (
+                <a
+                  href="/planes"
+                  className="px-4 py-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-white text-xs font-black uppercase tracking-wider flex items-center gap-2"
+                >
+                  <Globe className="w-4 h-4 text-primary" />
+                  <span>Ver Planes</span>
+                </a>
               )}
             </div>
           </div>
 
-          <div className="separator-gold mb-8" />
+          <div className="separator-gold mb-6" />
 
-          {/* ===== STAT PILLS ===== */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 mb-8">
+          {/* ===== STAT PILLS (LENGUAJE HUMANO) ===== */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4 mb-7">
             {[
-              { label: "Inmuebles Captados", value: myProperties?.length ?? "0" },
-              { label: "Enlaces con Sensor", value: stealthLinks?.length ?? "0" },
-              { label: "Mis vPoints (Comisión)", value: affiliateStats?.vPoints ?? myBrand?.vPoints ?? 0 },
-              { label: "Lecturas / Descargas PDF", value: (affiliateStats?.engagedReads || 0) + (affiliateStats?.pdfDownloads || 0) },
-              { label: "Prospectos en Ledger", value: affiliateStats?.leadsAnchored ?? 0 },
+              { label: "Inmuebles Activos", value: myProperties?.length ?? "0" },
+              { label: "Enlaces Compartidos", value: stealthLinks?.length ?? "0" },
+              { label: "Puntos de Bolsa", value: affiliateStats?.vPoints ?? myBrand?.vPoints ?? 0 },
+              { label: "Lecturas / Fichas PDF", value: (affiliateStats?.engagedReads || 0) + (affiliateStats?.pdfDownloads || 0) },
+              { label: "Clientes Registrados", value: affiliateStats?.leadsAnchored ?? 0 },
             ].map((stat) => (
-              <div key={stat.label} className="panel-card px-5 py-4 flex flex-col">
+              <div key={stat.label} className="panel-card px-4 py-3.5 flex flex-col">
                 <span className="text-2xl sm:text-3xl font-black text-primary">{stat.value}</span>
                 <span className="text-[11px] text-muted-foreground uppercase tracking-wider mt-1 font-bold">{stat.label}</span>
               </div>
             ))}
           </div>
 
-          {/* ===== TABS ===== */}
-          <div className="flex flex-wrap gap-2 mb-8 p-1.5 bg-card rounded-2xl border border-border">
-            {tabs.map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
+          {/* ===== 5 MÓDULOS PRINCIPALES (UNA SOLA FILA ACCESIBLE) ===== */}
+          <div
+            role="tablist"
+            aria-label="Módulos de Mi Panel VECY"
+            className="vecy-tablist-scroll gap-1.5 mb-4 p-1.5 bg-card rounded-2xl border border-border"
+          >
+            {dashboardModules.map((mod, idx) => {
+              const Icon = mod.icon;
+              const isSelected = activeModule.id === mod.id;
               return (
                 <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id as DashboardTab)}
-                  className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-extrabold uppercase tracking-wider transition-all duration-300 cursor-pointer ${
-                    isActive
-                      ? "panel-tab-active shadow-[0_0_15px_rgba(191,149,63,0.3)]"
+                  key={mod.id}
+                  id={`vecy-module-tab-${mod.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  tabIndex={isSelected ? 0 : -1}
+                  onKeyDown={(e) => handleModuleKeyDown(e, idx)}
+                  onClick={() => setActiveTab(mod.defaultTab)}
+                  className={`vecy-tab-item flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-extrabold uppercase tracking-wider transition-colors duration-200 cursor-pointer ${
+                    isSelected
+                      ? "panel-tab-active shadow-[0_0_15px_rgba(191,149,63,0.25)]"
                       : "text-muted-foreground hover:text-foreground hover:bg-secondary"
                   }`}
                 >
-                  <Icon className="w-4 h-4" />
-                  {tab.label}
-                  {tab.count !== undefined && (
-                    <span className={`ml-1 px-2 py-0.5 rounded-full text-[10px] ${isActive ? "bg-black/20" : "bg-muted"}`}>
-                      {tab.count}
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span>{mod.label}</span>
+                  {mod.count !== undefined && (
+                    <span className={`ml-0.5 px-2 py-0.5 rounded-full text-[10px] ${isSelected ? "bg-black/20" : "bg-muted"}`}>
+                      {mod.count}
                     </span>
                   )}
                 </button>
@@ -697,11 +763,53 @@ export default function AgentDashboard() {
             })}
           </div>
 
+          {/* ===== SUB-SECCIONES CONTEXTUALES DEL MÓDULO ACTIVO ===== */}
+          {activeModule.subTabs.length > 1 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-7 pb-3 border-b border-border/70">
+              <div className="flex flex-wrap items-center gap-2">
+                {activeModule.subTabs.map((sub) => {
+                  const SubIcon = sub.icon;
+                  const isSubActive = activeTab === sub.id;
+                  return (
+                    <button
+                      key={sub.id}
+                      type="button"
+                      aria-pressed={isSubActive}
+                      onClick={() => setActiveTab(sub.id)}
+                      className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+                        isSubActive
+                          ? "bg-primary/15 text-primary border-primary/50"
+                          : "bg-secondary/40 text-muted-foreground border-transparent hover:text-foreground hover:bg-secondary"
+                      }`}
+                    >
+                      <SubIcon className="w-3.5 h-3.5 shrink-0" />
+                      <span>{sub.label}</span>
+                      {sub.count !== undefined && (
+                        <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-black/25">
+                          {sub.count}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {activeTab === "crm" && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("email_automation")}
+                  className="px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-black uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Mail className="w-3.5 h-3.5" />
+                  <span>Redactar Correo</span>
+                </button>
+              )}
+            </div>
+          )}
+
           {/* ══════════════════════════════════════════════════════════════════ */}
           {/* TAB 1: MIS INMUEBLES & DESCARGA DE FICHAS (CON MARCA Y NEUTRAS)    */}
           {/* ══════════════════════════════════════════════════════════════════ */}
-          {/* Panel Fase 1: Vinculación WhatsApp OTP y Alertas Multicanal */}
-          <WhatsappAlertsPanel />
 
           {activeTab === "properties" && (() => {
             const filteredMyProperties = (myProperties || []).filter((p) =>
@@ -2527,8 +2635,122 @@ export default function AgentDashboard() {
             <AgentCtlStudyTool />
           )}
 
+          {activeTab === "alerts" && (
+            <WhatsappAlertsPanel />
+          )}
+
+          {activeTab === "billing" && (
+            <section className="panel-card p-6 sm:p-8 space-y-6 animate-fade-in">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-white/10 pb-5">
+                <div>
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-widest text-emerald-400">
+                    <ShieldCheck className="w-4 h-4" />
+                    Área privada de facturación
+                  </span>
+                  <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tight text-white mt-1">
+                    Mi Plan y Pagos
+                  </h2>
+                  <p className="text-xs sm:text-sm text-zinc-400 mt-1">
+                    Solo tú puedes ver este resumen y el historial de tus transacciones.
+                  </p>
+                </div>
+                <a
+                  href="/planes"
+                  className="btn-gold w-full sm:w-auto inline-flex items-center justify-center px-5 py-2.5 text-xs font-black uppercase tracking-wider cursor-pointer"
+                >
+                  Cambiar o mejorar mi plan
+                </a>
+              </div>
+
+              {mySubSummary?.entitlements && (
+                <div className="rounded-2xl bg-black/40 border border-[#d4af37]/30 p-5 space-y-2">
+                  <div className="text-xs font-bold uppercase tracking-widest text-primary">
+                    Plan activo
+                  </div>
+                  <div className="text-lg sm:text-xl font-black text-white">
+                    {mySubSummary.entitlements.plan.name}
+                  </div>
+                  <p className="text-xs text-zinc-300">
+                    Inmuebles activos:{" "}
+                    <strong className="text-white">{mySubSummary.entitlements.usage.activeProperties}</strong> /{" "}
+                    {mySubSummary.entitlements.plan.maxActiveProperties < 0
+                      ? "Ilimitados"
+                      : mySubSummary.entitlements.plan.maxActiveProperties}{" "}
+                    · Requerimientos:{" "}
+                    <strong className="text-white">{mySubSummary.entitlements.usage.activeRequirements}</strong> /{" "}
+                    {mySubSummary.entitlements.plan.maxActiveRequirements < 0
+                      ? "Ilimitados"
+                      : mySubSummary.entitlements.plan.maxActiveRequirements}
+                  </p>
+                </div>
+              )}
+
+              <div>
+                <h3 className="text-base font-black uppercase tracking-tight text-white mb-3">
+                  Historial reciente de pagos
+                </h3>
+                {Array.isArray(mySubSummary?.recentTransactions) && mySubSummary.recentTransactions.length > 0 ? (
+                  <div className="overflow-x-auto rounded-xl border border-white/10">
+                    <table className="w-full text-left text-xs border-collapse min-w-[540px]">
+                      <thead>
+                        <tr className="border-b border-zinc-800 bg-black/40 text-zinc-400 uppercase tracking-wider">
+                          <th className="py-2.5 px-3">Referencia</th>
+                          <th className="py-2.5 px-3">Plan / Concepto</th>
+                          <th className="py-2.5 px-3">Valor</th>
+                          <th className="py-2.5 px-3">Estado</th>
+                          <th className="py-2.5 px-3">Fecha</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {mySubSummary.recentTransactions.map((tx: any) => {
+                          const st = String(tx.status || "PENDING").toUpperCase();
+                          const statusLabel =
+                            st === "APPROVED"
+                              ? "Aprobado"
+                              : st === "PENDING"
+                                ? "Pendiente"
+                                : "Rechazado";
+                          const statusClass =
+                            st === "APPROVED"
+                              ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/30"
+                              : st === "PENDING"
+                                ? "bg-amber-500/20 text-amber-300 border-amber-500/30"
+                                : "bg-red-500/20 text-red-300 border-red-500/30";
+                          const amountCop = new Intl.NumberFormat("es-CO", {
+                            style: "currency",
+                            currency: "COP",
+                            maximumFractionDigits: 0,
+                          }).format(Math.round(Number(tx.amountInCents || 0) / 100));
+                          return (
+                            <tr key={tx.id} className="border-b border-zinc-900 text-zinc-200">
+                              <td className="py-2.5 px-3 font-mono text-[11px] text-zinc-400">{tx.reference}</td>
+                              <td className="py-2.5 px-3 font-semibold uppercase">{tx.planCode}</td>
+                              <td className="py-2.5 px-3 font-bold text-primary">{amountCop}</td>
+                              <td className="py-2.5 px-3">
+                                <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${statusClass}`}>
+                                  {statusLabel}
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-3 text-zinc-400">
+                                {tx.createdAt ? new Date(tx.createdAt).toLocaleDateString("es-CO") : "—"}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p className="text-xs text-zinc-400 rounded-xl border border-white/10 bg-black/30 p-4">
+                    Aún no tienes pagos registrados en tu cuenta.
+                  </p>
+                )}
+              </div>
+            </section>
+          )}
+
         </div>
-      </div>
+      </main>
 
       {/* Modal Unificado de Publicación (19 tipos + fotos + fichas) */}
       <UnifiedPublishModal

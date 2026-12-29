@@ -3,14 +3,13 @@ import { useLocation } from "wouter";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import NetworkBackground from "@/components/NetworkBackground";
-import { ScrollReveal } from "@/components/ScrollReveal";
+import { PageHeroHeader } from "@/components/PageHeroHeader";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { toast } from "sonner";
 import {
   Check,
   Crown,
-  Sparkles,
   Building2,
   ShieldCheck,
   Zap,
@@ -28,6 +27,84 @@ function formatCop(amount: number): string {
     maximumFractionDigits: 0,
   }).format(amount);
 }
+
+const SPANISH_PLAN_COPY: Record<
+  string,
+  { name: string; description: string; features: string[] }
+> = {
+  free: {
+    name: "Plan Gratis",
+    description: "Para empezar sin costo con tu cuenta personal y probar VECY.",
+    features: [
+      "Para 1 persona (tu cuenta personal)",
+      "Hasta 5 inmuebles o búsquedas activas (15 días)",
+      "8 cargas automáticas al mes con JanIA (texto, foto o enlace)",
+      "Bolsa Colaborativa: difunde hasta 5 inmuebles y gana",
+      "Avisos de coincidencias (MATCH) en el Grupo Oficial",
+      "Agenda básica de visitas",
+    ],
+  },
+  agente_pro: {
+    name: "Plan Profesional",
+    description: "Para 1 asesor independiente con sitio propio, Agente IA y alertas privadas.",
+    features: [
+      "Para 1 asesor independiente",
+      "Hasta 40 inmuebles o búsquedas activas",
+      "50 cargas automáticas al mes con JanIA",
+      "Tu propio sitio web personalizable (4 plantillas y tus colores)",
+      "Tu Agente IA 24/7 con el nombre y avatar que elijas (500 respuestas/mes)",
+      "25 verificaciones de identidad en Agenda al mes",
+      "5 estudios jurídicos de documentos al mes (Tradición y Libertad, escrituras, gravámenes)",
+      "Bolsa Colaborativa: difunde 20 y sube 10 inmuebles propios",
+      "Avisos de MATCH por WhatsApp privado, correo y Grupo Oficial",
+    ],
+  },
+  inmobiliaria_growth: {
+    name: "Plan Inmobiliaria",
+    description: "Para inmobiliarias o equipos de hasta 5 colegas humanos trabajando juntos.",
+    features: [
+      "Hasta 5 colegas / asesores humanos en el mismo equipo",
+      "Hasta 150 inmuebles o búsquedas activas",
+      "150 cargas automáticas al mes con JanIA",
+      "Sitio web corporativo con tu propio dominio (.com / .co)",
+      "Agente IA para tu equipo (1.500 respuestas/mes + 5 avatares IA)",
+      "60 verificaciones de identidad en Agenda al mes",
+      "25 estudios jurídicos de documentos al mes (Tradición y Libertad, escrituras, gravámenes)",
+      "Bolsa Colaborativa: difunde 50 y sube 35 inmuebles propios",
+      "Avisos de MATCH para tu equipo + 500 correos certificados/mes",
+    ],
+  },
+  elite_ia: {
+    name: "Plan Corporativo IA",
+    description: "Marca blanca total para grandes equipos de hasta 10 colegas humanos.",
+    features: [
+      "Hasta 10 colegas / asesores humanos en el mismo equipo",
+      "Hasta 350 inmuebles o búsquedas activas",
+      "250 cargas automáticas al mes con JanIA",
+      "Marca blanca total con tu propio dominio y WhatsApp empresarial",
+      "Agente IA de alta capacidad (2.500 respuestas/mes + 10 avatares IA)",
+      "100 verificaciones de identidad en Agenda al mes",
+      "100 estudios jurídicos de documentos al mes (Tradición y Libertad, escrituras, gravámenes)",
+      "Bolsa Colaborativa: difunde 100 y sube 100 inmuebles propios",
+      "Prioridad en coincidencias (MATCH) + 1.500 correos certificados/mes",
+    ],
+  },
+};
+
+const SPANISH_ADDON_COPY: Record<string, { name: string; description: string }> = {
+  addon_ai_messages_1000: {
+    name: "+1.000 respuestas para tu Agente IA",
+    description: "Se suma al instante a las respuestas disponibles de tu asistente este mes.",
+  },
+  addon_agenda_verif_50: {
+    name: "+50 verificaciones de identidad en Agenda",
+    description: "Saldo adicional para validar identidad y antecedentes en tus citas.",
+  },
+  addon_extra_seat_1: {
+    name: "+1 colega humano adicional en tu equipo",
+    description: "Suma otro asesor humano activo a tu cuenta de inmobiliaria o corporativa.",
+  },
+};
 
 export default function Planes() {
   const [, navigate] = useLocation();
@@ -167,100 +244,62 @@ export default function Planes() {
   };
 
   return (
-    <div className="min-h-screen bg-background text-foreground relative flex flex-col">
+    <div className="min-h-screen bg-transparent text-foreground relative flex flex-col">
       <NetworkBackground />
       <Navbar />
 
-      <main className="flex-1 pt-28 pb-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full relative z-10">
-        <ScrollReveal>
-          <div className="text-center max-w-3xl mx-auto mb-12">
-            <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-primary/15 border border-primary/30 text-primary text-xs font-black uppercase tracking-widest mb-4">
-              <Sparkles className="w-3.5 h-3.5" />
-              SaaS PropTech Colombia — Tope Máximo $200.000 COP/mes
-            </span>
-            <h1 className="text-3xl sm:text-5xl font-black uppercase tracking-tight mb-4">
-              Planes <span className="text-gradient-gold">VECY Network</span>
-            </h1>
-            <p className="text-zinc-400 text-sm sm:text-base leading-relaxed">
-              Empieza gratis publicando inmuebles y requerimientos en VECY TIENDA, o escala a tu portal marca blanca en{" "}
-              <span className="text-primary font-semibold">vecygroup.com</span> con Importador URL, CRM IA y Agente JanIA privado.
-            </p>
+      <main id="main-content" className="flex-1 relative z-10">
+        <PageHeroHeader
+          eyebrow="Membresías & Herramientas Pro"
+          titleTop="PLANES VECY"
+          titleBottom="BIENES RAÍCES"
+          subtitle="Empieza gratis hoy o activa tu propio sitio web personalizable, tu Agente IA y trabajo en equipo."
+        >
+          <div className="mt-4 inline-flex items-center p-1 rounded-xl bg-white/[0.04] border border-[#d4af37]/30">
+            <button
+              type="button"
+              onClick={() => setBillingCycle("monthly")}
+              className={`px-5 py-2 rounded-lg text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${
+                billingCycle === "monthly"
+                  ? "btn-gold px-5 py-2"
+                  : "text-zinc-300 hover:text-white"
+              }`}
+            >
+              Mensual
+            </button>
+            <button
+              type="button"
+              onClick={() => setBillingCycle("annual")}
+              className={`px-5 py-2 rounded-lg text-xs font-black uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1.5 ${
+                billingCycle === "annual"
+                  ? "btn-gold px-5 py-2"
+                  : "text-zinc-300 hover:text-white"
+              }`}
+            >
+              Anual
+              <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${billingCycle === "annual" ? "bg-black/20 text-[#120e03]" : "bg-emerald-500/20 text-emerald-300 border border-emerald-500/35"}`}>
+                2 meses gratis
+              </span>
+            </button>
+          </div>
+        </PageHeroHeader>
 
-            <div className="mt-7 inline-flex items-center p-1 rounded-xl bg-zinc-900/90 border border-zinc-800">
-              <button
-                type="button"
-                onClick={() => setBillingCycle("monthly")}
-                className={`px-5 py-2 rounded-lg text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${
-                  billingCycle === "monthly"
-                    ? "bg-primary text-black shadow"
-                    : "text-zinc-400 hover:text-white"
-                }`}
-              >
-                Mensual
-              </button>
-              <button
-                type="button"
-                onClick={() => setBillingCycle("annual")}
-                className={`px-5 py-2 rounded-lg text-xs font-black uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1.5 ${
-                  billingCycle === "annual"
-                    ? "bg-primary text-black shadow"
-                    : "text-zinc-400 hover:text-white"
-                }`}
-              >
-                Anual
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold">
-                  2 meses gratis
-                </span>
-              </button>
-            </div>
-          </div>
-        </ScrollReveal>
-
-        <section className="mb-10 rounded-2xl border border-primary/25 bg-zinc-900/80 p-5 sm:p-6">
-          <div className="grid items-center gap-5 md:grid-cols-[1fr_auto]">
-            <div>
-              <h2 className="text-xl font-bold text-white">Revisa tu primera ficha con JanIA</h2>
-              <p className="mt-2 max-w-2xl text-sm leading-relaxed text-zinc-400">
-                Pega un inmueble o un requerimiento. JanIA te ayuda a confirmar los datos que cambian la búsqueda, como el presupuesto total del arriendo o si un parqueadero está asignado.
-              </p>
-              <p className="mt-2 text-sm text-zinc-300">
-                Si un cliente tiene un tope de $4.200.000 con administración, un canon de $3.800.000 más $450.000 excede el presupuesto en $50.000.
-              </p>
-            </div>
-            <a href="/jania" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-bold text-black transition-colors hover:bg-primary/90">
-              Revisar mi ficha <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </a>
-          </div>
-          <div className="mt-4 pt-4 border-t border-white/10 grid gap-3 sm:grid-cols-3 text-xs text-zinc-300">
-            <div>
-              <strong className="text-primary block mb-0.5">1. Plan Vecy Semilla (Gratis)</strong>
-              Hasta 5 fichas activas, 8 ingestas IA/mes y alertas en el Grupo Oficial sin costo.
-            </div>
-            <div>
-              <strong className="text-primary block mb-0.5">2. Vigencia de 15 días en vitrina</strong>
-              Cada oferta o demanda se mantiene vigente 15 días y se renueva al republicarse.
-            </div>
-            <div>
-              <strong className="text-primary block mb-0.5">3. Planes pagos</strong>
-              Activan tu sitio web propio, Agente IA personalizable, Agenda Pro verificada y alertas privadas.
-            </div>
-          </div>
-        </section>
+        <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-10 pb-20">
 
         {user && mySub?.entitlements && (
-          <div className="mb-10 rounded-2xl bg-zinc-900/80 border border-primary/30 p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-            <div>
+          <div className="mb-10 rounded-2xl bg-zinc-900/75 backdrop-blur-md border border-primary/30 p-4 sm:p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4 overflow-hidden">
+            <div className="min-w-0">
               <div className="flex items-center gap-2 text-xs uppercase tracking-widest text-primary font-black">
-                <ShieldCheck className="w-4 h-4" />
+                <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
                 Tu Suscripción Actual
               </div>
-              <p className="text-lg font-black text-white mt-1">
-                {mySub.entitlements.plan.name}{" "}
+              <p className="text-lg font-black text-white mt-1 break-words">
+                {SPANISH_PLAN_COPY[currentPlanCode]?.name || mySub.entitlements.plan.name}{" "}
                 <span className="text-xs font-mono text-zinc-400">
                   ({currentPlanCode})
                 </span>
               </p>
-              <p className="text-xs text-zinc-400 mt-1">
+              <p className="text-xs text-zinc-300 mt-1 break-words">
                 Inmuebles activos: <strong className="text-white">{mySub.entitlements.usage.activeProperties}</strong> /{" "}
                 {mySub.entitlements.plan.maxActiveProperties < 0 ? "Ilimitados" : mySub.entitlements.plan.maxActiveProperties} ·{" "}
                 Requerimientos: <strong className="text-white">{mySub.entitlements.usage.activeRequirements}</strong> /{" "}
@@ -268,24 +307,33 @@ export default function Planes() {
                 Importaciones URL ({mySub.entitlements.periodKey}): <strong className="text-white">{mySub.entitlements.usage.urlImportsUsed}</strong> /{" "}
                 {mySub.entitlements.plan.maxUrlImportsPerMonth < 0 ? "Ilimitadas" : mySub.entitlements.plan.maxUrlImportsPerMonth}
               </p>
+              {Array.isArray(mySub?.recentTransactions) && mySub.recentTransactions.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => navigate("/agent-dashboard?tab=billing")}
+                  className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-emerald-400 hover:text-emerald-300 underline underline-offset-4 cursor-pointer"
+                >
+                  Ver mi historial de pagos en Mi Panel →
+                </button>
+              )}
             </div>
-            <div className="flex flex-wrap gap-3">
+            <div className="flex flex-col sm:flex-row flex-wrap gap-2.5 sm:gap-3 shrink-0">
               {mySub.agency?.slug && (
                 <a
                   href={`https://${mySub.agency.slug}.vecygroup.com`}
                   target="_blank"
                   rel="noreferrer"
-                  className="px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-bold inline-flex items-center gap-1.5 text-zinc-100"
+                  className="w-full sm:w-auto justify-center px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-bold inline-flex items-center gap-1.5 text-zinc-100 break-all"
                 >
-                  <Globe className="w-3.5 h-3.5 text-primary" />
-                  {mySub.agency.slug}.vecygroup.com
-                  <ExternalLink className="w-3 h-3" />
+                  <Globe className="w-3.5 h-3.5 text-primary shrink-0" />
+                  <span>{mySub.agency.slug}.vecygroup.com</span>
+                  <ExternalLink className="w-3 h-3 shrink-0" />
                 </a>
               )}
               <button
                 type="button"
                 onClick={() => navigate("/agent-dashboard")}
-                className="btn-gold px-4 py-2 text-xs font-black uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer"
+                className="btn-gold w-full sm:w-auto justify-center px-4 py-2 text-xs font-black uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer"
               >
                 Ir a Mi Panel Agente
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -346,14 +394,18 @@ export default function Planes() {
               const displayPrice =
                 billingCycle === "annual" ? plan.annualPriceCop : plan.monthlyPriceCop;
               const isBusy = selectedPlan === plan.code && startCheckoutMutation.isPending;
+              const copy = SPANISH_PLAN_COPY[plan.code];
+              const planName = copy?.name || plan.name;
+              const planDescription = copy?.description || plan.description;
+              const planFeatures = copy?.features || plan.features;
 
               return (
                 <div
                   key={plan.code}
-                  className={`rounded-2xl p-6 flex flex-col justify-between transition-all relative overflow-hidden border ${
+                  className={`rounded-2xl p-6 flex flex-col justify-between transition-all relative overflow-hidden border backdrop-blur-md ${
                     isFeatured
-                      ? "bg-gradient-to-b from-zinc-900 via-zinc-900 to-black border-primary shadow-[0_0_35px_rgba(212,175,55,0.18)]"
-                      : "bg-zinc-950/90 border-zinc-800 hover:border-zinc-700"
+                      ? "bg-gradient-to-b from-zinc-900/85 via-zinc-900/80 to-black/85 border-primary shadow-[0_0_35px_rgba(212,175,55,0.18)]"
+                      : "bg-zinc-950/75 border-zinc-800 hover:border-zinc-700"
                   }`}
                 >
                   {isFeatured && (
@@ -365,27 +417,27 @@ export default function Planes() {
 
                   <div>
                     <h2 className="text-lg font-black text-white uppercase tracking-tight pr-16">
-                      {plan.name}
+                      {planName}
                     </h2>
-                    <p className="text-xs text-zinc-400 mt-2 min-h-[48px] leading-relaxed">
-                      {plan.description}
+                    <p className="text-xs text-zinc-300 mt-2 min-h-[40px] leading-relaxed">
+                      {planDescription}
                     </p>
 
                     <div className="mt-5 pb-5 border-b border-zinc-800">
-                      <div className="text-3xl font-black text-primary">
+                      <div className="text-3xl font-black text-white">
                         {formatCop(displayPrice)}
                       </div>
-                      <div className="text-[11px] text-zinc-500 font-semibold mt-1 uppercase tracking-wider">
+                      <div className={`text-[11px] font-semibold mt-1 uppercase tracking-wider ${displayPrice === 0 ? "text-emerald-400" : "text-zinc-400"}`}>
                         {displayPrice === 0
                           ? "Gratis para siempre"
                           : billingCycle === "annual"
                             ? "COP / año · 2 meses gratis"
-                            : "COP / mes · IVA incluido según normativa"}
+                            : "COP / mes"}
                       </div>
                     </div>
 
-                    <ul className="mt-5 space-y-2.5 text-xs text-zinc-300">
-                      {plan.features.map((feat, idx) => (
+                    <ul className="mt-5 space-y-2.5 text-xs text-zinc-200">
+                      {planFeatures.map((feat, idx) => (
                         <li key={idx} className="flex items-start gap-2">
                           <Check className="w-4 h-4 text-primary shrink-0 mt-0.5" />
                           <span>{feat}</span>
@@ -404,7 +456,7 @@ export default function Planes() {
                           ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 cursor-default"
                           : isFeatured
                             ? "btn-gold"
-                            : "bg-zinc-900 hover:bg-zinc-800 text-white border border-zinc-700"
+                            : "btn-gold-outline"
                       }`}
                     >
                       {isBusy ? (
@@ -445,6 +497,37 @@ export default function Planes() {
           Métodos aceptados: <strong className="text-zinc-200">PSE · Tarjetas débito y crédito · Nequi</strong> · Pago seguro cifrado. Puedes cambiar o cancelar cuando quieras sin perder tus datos.
         </p>
 
+        <section className="mt-12 rounded-2xl border border-primary/25 bg-zinc-900/75 backdrop-blur-md p-5 sm:p-6">
+          <div className="grid items-center gap-5 md:grid-cols-[1fr_auto]">
+            <div>
+              <h2 className="text-xl font-bold text-white">Revisa tu primera ficha con JanIA</h2>
+              <p className="mt-2 max-w-2xl text-sm leading-relaxed text-zinc-400">
+                Pega un inmueble o un requerimiento. JanIA te ayuda a confirmar los datos que cambian la búsqueda, como el presupuesto total del arriendo o si un parqueadero está asignado.
+              </p>
+              <p className="mt-2 text-sm text-zinc-300">
+                Si un cliente tiene un tope de $4.200.000 con administración, un canon de $3.800.000 más $450.000 excede el presupuesto en $50.000.
+              </p>
+            </div>
+            <a href="/jania" className="btn-gold min-h-11 gap-2 px-5 py-2.5 text-xs">
+              Revisar mi ficha <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </a>
+          </div>
+          <div className="mt-4 pt-4 border-t border-white/10 grid gap-3 sm:grid-cols-3 text-xs text-zinc-300">
+            <div>
+              <strong className="text-white block mb-0.5">1. Plan Gratis</strong>
+              Hasta 5 inmuebles o búsquedas activas, 8 cargas automáticas al mes y avisos en el Grupo Oficial.
+            </div>
+            <div>
+              <strong className="text-white block mb-0.5">2. Vigencia de 15 días</strong>
+              Cada oferta o búsqueda permanece visible 15 días y se renueva fácil al volver a publicarla.
+            </div>
+            <div>
+              <strong className="text-white block mb-0.5">3. Planes pagos</strong>
+              Activan tu sitio web propio, Agente IA personalizable, Agenda con validación de identidad y avisos privados.
+            </div>
+          </div>
+        </section>
+
         {addons.length > 0 && (
           <section className="mt-14">
             <div className="text-center max-w-2xl mx-auto mb-7">
@@ -458,14 +541,15 @@ export default function Planes() {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
               {addons.map((addon) => {
                 const isAddonBusy = selectedAddon === addon.code && startAddonCheckoutMutation.isPending;
+                const addonCopy = SPANISH_ADDON_COPY[addon.code];
                 return (
                   <div
                     key={addon.code}
-                    className="rounded-2xl bg-zinc-950/90 border border-zinc-800 p-5 flex flex-col justify-between gap-4"
+                    className="rounded-2xl bg-zinc-950/75 backdrop-blur-md border border-zinc-800 p-5 flex flex-col justify-between gap-4"
                   >
                     <div>
-                      <h3 className="text-base font-black text-white">{addon.name}</h3>
-                      <p className="text-xs text-zinc-400 mt-1.5 leading-relaxed">{addon.description}</p>
+                      <h3 className="text-base font-black text-white">{addonCopy?.name || addon.name}</h3>
+                      <p className="text-xs text-zinc-400 mt-1.5 leading-relaxed">{addonCopy?.description || addon.description}</p>
                       <div className="mt-4 text-2xl font-black text-primary">
                         {formatCop(addon.priceCop)}
                         <span className="text-[11px] font-semibold text-zinc-400 ml-1.5">
@@ -477,7 +561,7 @@ export default function Planes() {
                       type="button"
                       disabled={isAddonBusy}
                       onClick={() => handleSelectAddon(addon.code)}
-                      className="w-full py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white border border-zinc-700 text-xs font-black uppercase tracking-wider inline-flex items-center justify-center gap-2 cursor-pointer"
+                      className="btn-gold-outline w-full py-2.5 text-xs font-black uppercase tracking-wider inline-flex items-center justify-center gap-2 cursor-pointer"
                     >
                       {isAddonBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                       Continuar al pago
@@ -488,61 +572,7 @@ export default function Planes() {
             </div>
           </section>
         )}
-
-        {user && Array.isArray(mySub?.recentTransactions) && mySub.recentTransactions.length > 0 && (
-          <section className="mt-14 rounded-2xl bg-zinc-950/90 border border-zinc-800 p-5 sm:p-6">
-            <h2 className="text-lg font-black uppercase tracking-tight text-white mb-4">
-              Historial reciente de pagos
-            </h2>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead>
-                  <tr className="border-b border-zinc-800 text-zinc-400 uppercase tracking-wider">
-                    <th className="py-2 pr-3">Referencia</th>
-                    <th className="py-2 pr-3">Plan / Concepto</th>
-                    <th className="py-2 pr-3">Valor</th>
-                    <th className="py-2 pr-3">Estado</th>
-                    <th className="py-2">Fecha</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {mySub.recentTransactions.map((tx: any) => {
-                    const st = String(tx.status || "PENDING").toUpperCase();
-                    const statusLabel =
-                      st === "APPROVED"
-                        ? "Aprobado"
-                        : st === "PENDING"
-                          ? "Pendiente"
-                          : "Rechazado";
-                    const statusClass =
-                      st === "APPROVED"
-                        ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/30"
-                        : st === "PENDING"
-                          ? "bg-amber-500/20 text-amber-300 border-amber-500/30"
-                          : "bg-red-500/20 text-red-300 border-red-500/30";
-                    return (
-                      <tr key={tx.id} className="border-b border-zinc-900 text-zinc-200">
-                        <td className="py-2.5 pr-3 font-mono text-[11px] text-zinc-400">{tx.reference}</td>
-                        <td className="py-2.5 pr-3 font-semibold uppercase">{tx.planCode}</td>
-                        <td className="py-2.5 pr-3 font-bold text-primary">
-                          {formatCop(Math.round(Number(tx.amountInCents || 0) / 100))}
-                        </td>
-                        <td className="py-2.5 pr-3">
-                          <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${statusClass}`}>
-                            {statusLabel}
-                          </span>
-                        </td>
-                        <td className="py-2.5 text-zinc-400">
-                          {tx.createdAt ? new Date(tx.createdAt).toLocaleDateString("es-CO") : "—"}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        )}
+        </div>
       </main>
 
       <Footer />

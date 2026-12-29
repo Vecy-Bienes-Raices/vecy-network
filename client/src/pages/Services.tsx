@@ -30,6 +30,7 @@ import {
   CalendarCheck
 } from 'lucide-react';
 import { ScrollReveal } from '@/components/ScrollReveal';
+import { PageHeroHeader } from '@/components/PageHeroHeader';
 import { useLocation } from 'wouter';
 import { buildAgendaServiceUrl } from '../../../shared/agendaServices';
 
@@ -236,46 +237,25 @@ export default function Services() {
   };
 
   return (
-    <div className="min-h-screen bg-background text-foreground selection:bg-primary/30">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-transparent text-foreground selection:bg-primary/30 relative flex flex-col">
+      <NetworkBackground />
       <Navbar />
 
+      <main id="main-content" className="flex-1 relative z-10">
       {/* Hero Section */}
-      <section className="relative pt-36 pb-20 bg-gradient-to-b from-black via-zinc-950 to-background overflow-hidden border-b border-white/5">
-        <NetworkBackground />
-        {/* Glow de fondo áurico */}
-        <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-[650px] h-[320px] bg-primary/10 rounded-full blur-[140px] pointer-events-none" />
-        
-        <div className="container relative z-10 text-center max-w-4xl mx-auto px-4">
-          <ScrollReveal delay={0.1}>
-            <div className="flex items-center justify-center gap-3 mb-6">
-              <span className="vecy-accent-tag">Servicios Estratégicos & Consultoría</span>
-              <div className="h-px w-12 bg-primary/40"></div>
-            </div>
-
-            <h1 className="flex flex-col items-center mb-6">
-              <span className="font-['Audiowide'] text-white text-5xl sm:text-6xl md:text-7xl lg:text-8xl tracking-[0.16em] uppercase leading-none drop-shadow-[0_4px_30px_rgba(255,255,255,0.2)]">
-                PORTAFOLIO DE
-              </span>
-              <span className="font-['Audiowide'] text-gradient-gold text-2xl sm:text-3xl md:text-4xl lg:text-5xl tracking-[0.25em] uppercase leading-tight mt-3">
-                SERVICIOS
-              </span>
-            </h1>
-
-            <p className="vecy-subtitle max-w-2xl mx-auto mb-10 text-lg sm:text-xl md:text-2xl leading-relaxed text-zinc-300">
-              Soluciones inmobiliarias integrales con respaldo legal, tecnología de punta y acompañamiento personalizado.
-              <span className="text-white font-bold block mt-3 uppercase tracking-widest text-xs sm:text-sm">
-                Red Colaborativa, Financiación, Blindaje Legal y Match con IA
-              </span>
-            </p>
-          </ScrollReveal>
-        </div>
-      </section>
+      <PageHeroHeader
+        eyebrow="Servicios Estratégicos & Consultoría"
+        titleTop="PORTAFOLIO"
+        titleBottom="DE SERVICIOS"
+        subtitle="Soluciones inmobiliarias integrales con respaldo legal, tecnología de punta y acompañamiento personalizado."
+        subline="Red Colaborativa, Financiación, Blindaje Legal y Match con IA"
+      />
 
       {/* 🧠 SECCIÓN PROTAGONISTA: EL MOTOR DE MATCH CRUZADO CON IA (EL SANTO GRIAL DE VECY) */}
-      <section id="match-ia-section" className="py-24 bg-gradient-to-b from-black via-[#0a0a0a] to-background border-b border-primary/20 relative overflow-hidden">
+      <section id="match-ia-section" className="py-16 sm:py-24 bg-black/25 border-b border-primary/20 relative overflow-x-clip">
         {/* Luces neurales de fondo */}
-        <div className="absolute top-1/2 left-1/4 -translate-y-1/2 w-96 h-96 bg-primary/10 rounded-full blur-[120px] pointer-events-none" />
-        <div className="absolute top-1/2 right-1/4 -translate-y-1/2 w-96 h-96 bg-emerald-500/10 rounded-full blur-[120px] pointer-events-none" />
+        <div className="absolute top-1/2 left-1/4 -translate-y-1/2 w-96 max-w-[90vw] h-96 bg-primary/10 rounded-full blur-[120px] pointer-events-none" />
+        <div className="absolute top-1/2 right-1/4 -translate-y-1/2 w-96 max-w-[90vw] h-96 bg-emerald-500/10 rounded-full blur-[120px] pointer-events-none" />
 
         <div className="container max-w-7xl mx-auto px-4 sm:px-6 relative z-10">
           <ScrollReveal delay={0.1}>
@@ -436,7 +416,7 @@ export default function Services() {
       </section>
 
       {/* 🚀 SECCIÓN DESTACADA: TRÁMITES Y CERTIFICADOS GRATUITOS 24/7 CON JANIA */}
-      <section className="py-20 bg-gradient-to-b from-[#0a0a0a] to-background border-b border-primary/20 relative">
+      <section className="py-16 sm:py-20 bg-transparent border-b border-primary/20 relative overflow-x-clip">
         <div className="container max-w-7xl mx-auto px-4 sm:px-6">
           <ScrollReveal delay={0.1}>
             <div className="text-center max-w-3xl mx-auto mb-14">
@@ -506,7 +486,7 @@ export default function Services() {
       </section>
 
       {/* 💼 SERVICIOS ESTRATÉGICOS Y DE NEGOCIO (ASESORÍA INTEGRAL & PROPTECH) */}
-      <section className="py-24 bg-background">
+      <section className="py-16 sm:py-24 bg-black/25 overflow-x-clip">
         <div className="container max-w-7xl mx-auto px-4 sm:px-6">
           <ScrollReveal delay={0.1}>
             <div className="text-center max-w-3xl mx-auto mb-16">
@@ -585,10 +565,10 @@ export default function Services() {
       </section>
 
       {/* CTA Section Principal */}
-      <section className="py-24 bg-gradient-to-t from-black to-background border-t border-white/5">
+      <section className="py-16 sm:py-24 bg-transparent border-t border-white/5 overflow-x-clip">
         <div className="container max-w-5xl mx-auto px-4">
           <ScrollReveal>
-            <div className="vecy-card-apple p-10 sm:p-16 text-center border-primary/30 max-w-4xl mx-auto overflow-hidden relative shadow-[0_0_60px_rgba(191,149,63,0.15)]">
+            <div className="vecy-card-apple p-6 sm:p-12 md:p-16 text-center border-primary/30 max-w-4xl mx-auto overflow-hidden relative shadow-[0_0_60px_rgba(191,149,63,0.15)]">
                
                <div className="w-16 h-16 rounded-full bg-primary/20 border border-primary/40 flex items-center justify-center mx-auto mb-6 text-primary shadow-[0_0_30px_rgba(191,149,63,0.3)]">
                  <ShieldCheck className="w-8 h-8" />
@@ -627,6 +607,7 @@ export default function Services() {
           </ScrollReveal>
         </div>
       </section>
+      </main>
 
       <Footer />
     </div>

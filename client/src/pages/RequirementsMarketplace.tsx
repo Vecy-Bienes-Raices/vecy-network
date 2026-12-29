@@ -26,6 +26,8 @@ import {
 } from 'lucide-react';
 import NetworkBackground from '@/components/NetworkBackground';
 import { ScrollReveal } from '@/components/ScrollReveal';
+import { PageHeroHeader } from '@/components/PageHeroHeader';
+import { SmartMatchSearchBar } from '@/components/SmartMatchSearchBar';
 import { trpc } from '@/lib/trpc';
 import { useAuth } from '@/_core/hooks/useAuth';
 import UnifiedPublishModal from '@/components/publish/UnifiedPublishModal';
@@ -33,6 +35,24 @@ import { getParkingPropertyType, getPropertyCategoryGroup, LAND_CATALOG_FILTER, 
 import LandCatalogFilter, { type LandCatalogType } from '@/components/LandCatalogFilter';
 import { consumeReopenRequirementModalFlag } from '../../../shared/requirementDraftStorage';
 import { toast } from 'sonner';
+import {
+  buildDeterministicCriteriaFromText,
+  extractFirstUrl,
+  looksLikeUrl,
+  normalizeAiParsedToCriteria,
+  scoreDemandAgainstPropertyCriteria,
+  type SmartMatchCriteria,
+  type SmartMatchResult,
+} from '@shared/smartStoreMatch';
+
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('No se pudo leer el archivo.'));
+    reader.readAsDataURL(file);
+  });
+}
 
 const DEMAND_TYPE_LABELS: Record<string, string> = {
   all: 'Todos',
@@ -54,7 +74,7 @@ const TX_TYPE_LABELS: Record<string, string> = {
   venta: 'Compra',
   arriendo: 'Arriendo',
   venta_o_arriendo: 'Compra / Arriendo',
-  arriendo_con_opcion_de_compra: 'Arriendo c/ Opción',
+  arriendo_con_opcion_de_compra: 'Arriendo con opción de compra',
   permuta: 'Permuta',
   venta_permuta: 'Venta / Permuta',
   aporte: 'Aporte',
@@ -69,9 +89,15 @@ export default function RequirementsMarketplace() {
   const [typeFilter, setTypeFilter] = useState<string>('all');
   const [landType, setLandType] = useState<LandCatalogType>(LAND_CATALOG_FILTER);
   const [txFilter, setTxFilter] = useState<string>('all');
-  const [cityFilter, setCityFilter] = useState<string>('');
   const [isPublishOpen, setIsPublishOpen] = useState(false);
   const [publishDefaultTab, setPublishDefaultTab] = useState<'oferta' | 'demanda'>('demanda');
+  const [publishPrefillText, setPublishPrefillText] = useState<string | undefined>(undefined);
+  const [smartCriteria, setSmartCriteria] = useState<SmartMatchCriteria | null>(null);
+  const [isSmartAnalyzing, setIsSmartAnalyzing] = useState(false);
+  const [smartAnalyzingLabel, setSmartAnalyzingLabel] = useState<string>('Analizando...');
+
+  const parsePropertyTextMutation = trpc.properties.parseText.useMutation();
+  const extractFromLinkMutation = trpc.janIA.extractFromLink.useMutation();
 
   // Estado para Postulación de Inmueble con Acuerdo 40/20/40 (contacto blindado)
   const [proposeReq, setProposeReq] = useState<any | null>(null);
@@ -96,15 +122,126 @@ export default function RequirementsMarketplace() {
   }, [user]);
 
   const { data: requirementsData, isLoading: loading, refetch } = trpc.janIA.listActiveRequirements.useQuery({
-    search: debouncedFilter || undefined,
+    search: smartCriteria ? undefined : debouncedFilter || undefined,
     propertyType: typeFilter === 'land' ? landType : typeFilter === 'all' ? undefined : typeFilter,
     transactionType: txFilter === 'all' ? undefined : txFilter,
-    city: cityFilter.trim() || undefined,
     limit: 300,
   });
 
   const requirements = requirementsData || [];
-  const filteredRequirements = requirements;
+
+  const handleRunSmartMatch = async ({ text, file }: { text: string; file?: File | null }) => {
+    const cleanText = text.trim();
+    if (!cleanText && !file) return;
+
+    setIsSmartAnalyzing(true);
+    try {
+      if (file) {
+        const isPdf = file.type.includes('pdf') || /\.pdf$/i.test(file.name);
+        setSmartAnalyzingLabel(isPdf ? 'Leyendo PDF...' : 'Leyendo flyer...');
+        const base64 = await fileToBase64(file);
+        const aiRes = await parsePropertyTextMutation.mutateAsync({
+          text: cleanText,
+          pdfBase64: base64,
+          pdfMimeType: file.type || (isPdf ? 'application/pdf' : 'image/jpeg'),
+          fileName: file.name,
+        });
+        const merged = normalizeAiParsedToCriteria(
+          aiRes,
+          'property',
+          cleanText || file.name,
+          isPdf ? 'PDF' : 'Captura / Flyer',
+        );
+        setSmartCriteria(merged);
+        if (!cleanText && merged.title) setFilter(merged.title);
+        toast.success('Archivo analizado por JanIA. Mostrando compradores compatibles.');
+        return;
+      }
+
+      if (looksLikeUrl(cleanText)) {
+        const targetUrl = extractFirstUrl(cleanText) || cleanText;
+        setSmartAnalyzingLabel('Leyendo enlace...');
+        try {
+          const linkRes = await extractFromLinkMutation.mutateAsync({ url: targetUrl });
+          setSmartCriteria(
+            normalizeAiParsedToCriteria(linkRes, 'property', cleanText, 'Enlace web'),
+          );
+          toast.success('Enlace analizado por JanIA. Mostrando compradores compatibles.');
+          return;
+        } catch {
+          const detFallback = buildDeterministicCriteriaFromText(cleanText, 'property', 'Enlace web');
+          setSmartCriteria(detFallback);
+          toast.info('No pudimos abrir ese enlace externo; puedes pegar el texto o subir el PDF del inmueble.');
+          return;
+        }
+      }
+
+      // Respuesta instantánea determinista (0 ms) + enriquecimiento IA silencioso
+      setSmartAnalyzingLabel('Buscando compradores...');
+      const det = buildDeterministicCriteriaFromText(cleanText, 'property', 'Texto');
+      setSmartCriteria(det);
+      try {
+        const aiRes = await parsePropertyTextMutation.mutateAsync({ text: cleanText });
+        if (aiRes) {
+          setSmartCriteria(normalizeAiParsedToCriteria(aiRes, 'property', cleanText, 'Texto'));
+        }
+      } catch {
+        // Mantiene la evaluación determinista instantánea sin errores
+      }
+      toast.success('JanIA comparó tu inmueble contra las demandas activas.');
+    } catch (err: any) {
+      toast.error(err?.message || 'No pudimos analizar el inmueble o archivo. Intenta de nuevo.');
+    } finally {
+      setIsSmartAnalyzing(false);
+    }
+  };
+
+  const handlePublishPropertyFromCriteria = () => {
+    const prefill = smartCriteria?.rawText || filter.trim();
+    if (!user) {
+      try {
+        localStorage.setItem('vecy_login_return_url', '/demandas');
+      } catch (_) {}
+      toast.info('Inicia sesión gratis para publicar tu inmueble en la Tienda de Ofertas.');
+      navigate('/login?redirect=/demandas');
+      return;
+    }
+    setPublishPrefillText(prefill);
+    setPublishDefaultTab('oferta');
+    setIsPublishOpen(true);
+  };
+
+  const smartMatchRanked = useMemo(() => {
+    if (!smartCriteria) return null;
+    const scored: Array<{ req: any; match: SmartMatchResult }> = [];
+    for (const req of requirements as any[]) {
+      const match = scoreDemandAgainstPropertyCriteria(req, smartCriteria);
+      if (match.tier === 'match' || match.tier === 'close') {
+        scored.push({ req, match });
+      }
+    }
+    scored.sort((a, b) => b.match.score - a.match.score);
+    const exact = scored.filter((x) => x.match.tier === 'match');
+    const close = scored.filter((x) => x.match.tier === 'close');
+    return {
+      items: exact.length > 0 ? [...exact, ...close] : close,
+      exactCount: exact.length,
+      closeCount: close.length,
+      totalEvaluated: requirements.length,
+    };
+  }, [smartCriteria, requirements]);
+
+  const smartMatchMap = useMemo(() => {
+    const map = new Map<number, SmartMatchResult>();
+    if (smartMatchRanked) {
+      for (const row of smartMatchRanked.items) map.set(Number(row.req.id), row.match);
+    }
+    return map;
+  }, [smartMatchRanked]);
+
+  const filteredRequirements = smartMatchRanked
+    ? smartMatchRanked.items.map((x) => x.req)
+    : requirements;
 
   // Paginación Doctrinal y Selector de Lotes por Página
   const [pageSize, setPageSize] = useState<number>(9);
@@ -112,7 +249,7 @@ export default function RequirementsMarketplace() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [debouncedFilter, typeFilter, landType, txFilter, cityFilter, pageSize]);
+  }, [debouncedFilter, typeFilter, landType, txFilter, pageSize]);
 
   const totalItems = filteredRequirements.length;
   const totalPages = Math.ceil(totalItems / pageSize) || 1;
@@ -198,124 +335,104 @@ export default function RequirementsMarketplace() {
   };
 
   return (
-    <div className="min-h-screen bg-background text-foreground selection:bg-primary/30">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-transparent text-foreground selection:bg-primary/30 relative">
+      <NetworkBackground />
       <Navbar />
 
       {/* HERO SECTION */}
-      <section className="relative pt-36 pb-16 overflow-hidden border-b border-white/5 bg-gradient-to-b from-black via-zinc-950 to-background">
-        <NetworkBackground />
-        <div className="container relative z-10 text-center max-w-4xl mx-auto px-4">
-          <ScrollReveal delay={0.1}>
-            <div className="flex items-center justify-center gap-3 mb-6">
-              <span className="vecy-accent-tag">Marketplace de Demandas Calificadas</span>
-              <div className="h-px w-12 bg-primary/40"></div>
-            </div>
-
-            <h1 className="flex flex-col items-center mb-6">
-              <span className="font-['Audiowide'] text-white text-5xl sm:text-6xl md:text-7xl lg:text-8xl tracking-[0.16em] uppercase leading-none drop-shadow-[0_4px_30px_rgba(255,255,255,0.2)]">
-                TIENDA DE
-              </span>
-              <span className="font-['Audiowide'] text-gradient-gold text-2xl sm:text-3xl md:text-4xl lg:text-5xl tracking-[0.25em] uppercase leading-tight mt-3">
-                DEMANDAS
-              </span>
-            </h1>
-
-            <p className="vecy-subtitle max-w-2xl mx-auto mb-10 text-lg sm:text-xl md:text-2xl leading-relaxed text-zinc-300">
-              Conecta con asesores que ya tienen el comprador verificado. Si tienes el inventario que coincide con el requerimiento, tienes el cierre asegurado.
-              <span className="text-white font-bold block mt-3 uppercase tracking-widest text-xs sm:text-sm">
-                Compradores Reales y Filtro de Seguridad
-              </span>
-            </p>
-
-            {/* ── Contador de Demandas Calificadas y Acción Principal Contextual Única ── */}
-            <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-4">
-              <div className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-zinc-900/90 border border-white/10 shadow-lg backdrop-blur-md">
-                <Briefcase className="w-4 h-4 text-primary" />
-                <span className="text-xs font-black uppercase tracking-widest text-zinc-300">
-                  Demandas Activas:
-                </span>
-                <span className="px-2.5 py-0.5 rounded-full text-xs bg-primary/20 text-primary font-black">
-                  {requirements.length}
-                </span>
-              </div>
-
-              <button
-                onClick={() => {
-                  setPublishDefaultTab('demanda');
-                  setIsPublishOpen(true);
-                }}
-                className="btn-gold px-8 py-3.5 text-xs tracking-widest uppercase font-black gap-2.5 inline-flex items-center shadow-[0_0_30px_rgba(212,175,55,0.4)] hover:scale-105 transition-all cursor-pointer"
-                title="Publicar requerimiento o demanda de compra/arriendo con asistencia de JanIA"
-              >
-                <Plus className="w-4 h-4 text-black" />
-                <span>+ PUBLICAR DEMANDA</span>
-              </button>
-            </div>
-          </ScrollReveal>
-        </div>
-      </section>
-
-      {/* FILTROS NACIONALES Y POR TIPOLOGÍA */}
-      <section className="py-4 sm:py-5 bg-zinc-950 border-b border-white/10 sticky top-20 z-30 shadow-2xl">
-        <div className="container space-y-3">
-          <div className="flex flex-col md:flex-row items-center justify-between gap-3">
-            <div className="relative w-full md:flex-1">
-              <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
-              <input
-                type="text"
-                placeholder="Buscar por ciudad, localidad/comuna, barrio/vereda, título o especificación..."
-                className="w-full bg-zinc-900/90 border border-white/10 rounded-xl pl-11 pr-4 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-primary/60"
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-              />
-            </div>
-
-            <div className="flex items-center gap-2 w-full md:w-auto">
-              <input
-                type="text"
-                placeholder="Filtrar ciudad (ej: Medellín, Cali, Bogotá)..."
-                className="w-full md:w-52 bg-zinc-900/90 border border-white/10 rounded-xl px-3 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-primary/60"
-                value={cityFilter}
-                onChange={(e) => setCityFilter(e.target.value)}
-              />
-              <select
-                value={txFilter}
-                onChange={(e) => setTxFilter(e.target.value)}
-                className="bg-zinc-900/90 border border-white/10 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:border-primary/60"
-              >
-                <option value="all">Todo negocio</option>
-                <option value="venta">Compra / Venta</option>
-                <option value="arriendo">Arriendo</option>
-                <option value="venta_o_arriendo">Venta o Arriendo</option>
-                <option value="permuta">Permuta</option>
-              </select>
-            </div>
+      <PageHeroHeader
+        eyebrow="Marketplace de Demandas Calificadas"
+        titleTop="TIENDA DE"
+        titleBottom="DEMANDAS"
+        subtitle="Conecta con asesores que ya tienen el comprador verificado. Si tienes el inventario que coincide con el requerimiento, tienes el cierre asegurado."
+        subline="Compradores Reales y Filtro de Seguridad"
+        className="z-10"
+      >
+        {/* ── Contador de Demandas Calificadas y Acción Principal Contextual Única ── */}
+        <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-4">
+          <div className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-zinc-900/90 border border-white/10 shadow-lg backdrop-blur-md">
+            <Briefcase className="w-4 h-4 text-primary" />
+            <span className="text-xs font-black uppercase tracking-widest text-zinc-300">
+              Demandas Activas:
+            </span>
+            <span className="px-2.5 py-0.5 rounded-full text-xs bg-primary/20 text-primary font-black">
+              {requirements.length}
+            </span>
           </div>
 
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-            <Filter className="w-3.5 h-3.5 text-primary shrink-0 mr-1" />
-            {Object.entries(DEMAND_TYPE_LABELS).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                aria-pressed={typeFilter === key}
-                onClick={() => setTypeFilter(key)}
-                className={`px-3 py-1 rounded-full text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer ${
-                  typeFilter === key
-                    ? 'bg-primary text-black font-black shadow-sm'
-                    : 'bg-zinc-900 text-zinc-400 border border-white/10 hover:text-white'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          {typeFilter === 'land' && <LandCatalogFilter value={landType} onChange={setLandType} />}
+          <button
+            onClick={() => {
+              setPublishDefaultTab('demanda');
+              setIsPublishOpen(true);
+            }}
+            className="btn-gold px-8 py-3.5 text-xs tracking-widest uppercase font-black gap-2.5 inline-flex items-center shadow-[0_0_30px_rgba(212,175,55,0.4)] hover:scale-105 transition-all cursor-pointer"
+            title="Publicar requerimiento o demanda de compra/arriendo con asistencia de JanIA"
+          >
+            <Plus className="w-4 h-4 text-black" />
+            <span>PUBLICAR DEMANDA</span>
+          </button>
         </div>
-      </section>
+      </PageHeroHeader>
+
+      {/* BARRA MÁGICA DE MATCH CON JANIA + FILTROS RÁPIDOS DISCRETOS */}
+      <SmartMatchSearchBar
+        mode="demands"
+        value={filter}
+        onChange={(nextVal) => {
+          setFilter(nextVal);
+          if (!nextVal.trim() && smartCriteria) setSmartCriteria(null);
+        }}
+        onRunSmartMatch={handleRunSmartMatch}
+        onClearSmartMatch={() => setSmartCriteria(null)}
+        isAnalyzing={isSmartAnalyzing}
+        analyzingLabel={smartAnalyzingLabel}
+        activeCriteria={smartCriteria}
+        matchStats={smartMatchRanked}
+        onPublishFromCriteria={handlePublishPropertyFromCriteria}
+        quickFiltersSlot={
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2.5 w-full">
+              <label className="flex min-h-10 flex-1 sm:flex-initial min-w-[175px] items-center justify-between gap-2 rounded-xl border border-[#d4af37]/30 bg-white/[0.03] px-3 focus-within:border-[#d4af37]">
+                <span className="shrink-0 text-[10px] font-black uppercase tracking-widest text-[#f5d77f]">Tipo</span>
+                <select
+                  aria-label="Tipo de inmueble buscado"
+                  value={typeFilter}
+                  onChange={(e) => setTypeFilter(e.target.value)}
+                  className="min-w-0 flex-1 bg-transparent py-1.5 text-xs font-bold text-white cursor-pointer focus:outline-none"
+                >
+                  {Object.entries(DEMAND_TYPE_LABELS).map(([key, label]) => (
+                    <option key={key} value={key} className="bg-zinc-950 text-white">
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="flex min-h-10 flex-1 sm:flex-initial min-w-[160px] items-center justify-between gap-2 rounded-xl border border-[#d4af37]/30 bg-white/[0.03] px-3 focus-within:border-[#d4af37]">
+                <span className="shrink-0 text-[10px] font-black uppercase tracking-widest text-[#f5d77f]">Negocio</span>
+                <select
+                  aria-label="Tipo de negocio"
+                  value={txFilter}
+                  onChange={(e) => setTxFilter(e.target.value)}
+                  className="min-w-0 flex-1 bg-transparent py-1.5 text-xs font-bold text-white cursor-pointer focus:outline-none"
+                >
+                  <option value="all" className="bg-zinc-950 text-white">Todo negocio</option>
+                  <option value="venta" className="bg-zinc-950 text-white">Compra / Venta</option>
+                  <option value="arriendo" className="bg-zinc-950 text-white">Arriendo</option>
+                  <option value="venta_o_arriendo" className="bg-zinc-950 text-white">Venta o Arriendo</option>
+                  <option value="venta_permuta" className="bg-zinc-950 text-white">Venta / Permuta</option>
+                  <option value="permuta" className="bg-zinc-950 text-white">Permuta</option>
+                  <option value="arriendo_con_opcion_de_compra" className="bg-zinc-950 text-white">Arriendo con opción de compra</option>
+                </select>
+              </label>
+            </div>
+            {typeFilter === 'land' && <LandCatalogFilter value={landType} onChange={setLandType} />}
+          </div>
+        }
+      />
 
       {/* GRID DE REQUERIMIENTOS */}
-      <section className="py-14 bg-background relative" id="demandas-grid-anchor">
+      <section className="py-14 bg-transparent relative z-10" id="demandas-grid-anchor">
         <div className="container">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8 pb-4 border-b border-white/5">
             <div>
@@ -338,28 +455,24 @@ export default function RequirementsMarketplace() {
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              {/* Selector de Demandas por Página */}
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">
-                  Mostrar:
+              {/* Selector desplegable de Demandas por Página */}
+              <label className="flex items-center gap-2 rounded-xl border border-[#d4af37]/35 bg-white/[0.04] px-3 py-2">
+                <span className="text-[10px] font-black text-[#f5d77f] uppercase tracking-widest">
+                  Mostrar
                 </span>
-                <div className="inline-flex rounded-xl bg-zinc-900/90 border border-white/10 p-1">
+                <select
+                  aria-label="Demandas por página"
+                  value={pageSize}
+                  onChange={(e) => setPageSize(Number(e.target.value))}
+                  className="bg-transparent text-xs font-bold text-white cursor-pointer focus:outline-none"
+                >
                   {[6, 9, 12, 24, 150].map((size) => (
-                    <button
-                      key={size}
-                      onClick={() => setPageSize(size)}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                        pageSize === size 
-                          ? 'bg-primary text-black font-black shadow-sm' 
-                          : 'text-zinc-400 hover:text-white'
-                      }`}
-                      title={size === 150 ? 'Mostrar todas las demandas' : `Mostrar ${size} demandas por página`}
-                    >
-                      {size === 150 ? 'Todas' : size}
-                    </button>
+                    <option key={size} value={size} className="bg-zinc-950 text-white">
+                      {size === 150 ? 'Todas' : `${size} por página`}
+                    </option>
                   ))}
-                </div>
-              </div>
+                </select>
+              </label>
 
               {filter && (
                 <button
@@ -395,10 +508,32 @@ export default function RequirementsMarketplace() {
                 const localityLabel = req.addressLocality || '';
                 const barrioLabel = req.addressNeighborhood || extras?.vereda || req.zonaDeseada || 'Cualquier sector';
 
+                const matchInfo = smartMatchMap.get(Number(req.id));
+
                 return (
                 <ScrollReveal key={req.id} delay={0.08 * (idx % 3)} direction="up" className="h-full">
                   <div className="vecy-card-apple p-6 sm:p-7 flex flex-col justify-between h-full group hover:glow-gold transition-all duration-500 border-primary/20">
                     <div className="flex-1 flex flex-col">
+                      {matchInfo && (
+                        <div
+                          className={`mb-4 rounded-xl px-3 py-2 border text-[11px] flex flex-wrap items-center justify-between gap-2 ${
+                            matchInfo.tier === 'match'
+                              ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-200'
+                              : 'bg-amber-950/40 border-amber-500/35 text-amber-200'
+                          }`}
+                        >
+                          <span className="font-black uppercase tracking-wider shrink-0">
+                            {matchInfo.tier === 'match'
+                              ? `🔥 ${matchInfo.score}% MATCH`
+                              : `✨ ${matchInfo.score}% Cercano`}
+                          </span>
+                          {matchInfo.reasons.length > 0 && (
+                            <span className="text-[10px] text-zinc-200 truncate">
+                              {matchInfo.reasons.slice(0, 4).join(' · ')}
+                            </span>
+                          )}
+                        </div>
+                      )}
                       {/* Header: Tipo de Inmueble y Negocio */}
                       <div className="flex justify-between items-start gap-2 mb-5">
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -610,7 +745,7 @@ export default function RequirementsMarketplace() {
       </section>
 
       {/* CTA FINAL */}
-      <section className="py-32 bg-gradient-dark relative overflow-hidden">
+      <section className="py-20 sm:py-32 bg-black/30 relative overflow-x-clip z-10">
         <div className="absolute top-0 left-0 w-full h-px separator-gold" />
         <div className="container relative z-10 text-center">
           <ScrollReveal>
@@ -821,8 +956,12 @@ export default function RequirementsMarketplace() {
       {/* MODAL DE PUBLICACIÓN UNIFICADO */}
       <UnifiedPublishModal
         isOpen={isPublishOpen}
-        onClose={() => setIsPublishOpen(false)}
+        onClose={() => {
+          setIsPublishOpen(false);
+          setPublishPrefillText(undefined);
+        }}
         defaultTab={publishDefaultTab}
+        initialPrefillText={publishPrefillText}
         onSuccess={() => {
           refetch();
           refetchMyProps();

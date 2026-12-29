@@ -24,6 +24,7 @@ import { useLocation } from 'wouter';
 import { toast } from 'sonner';
 import PropertyShareSheetModal from '@/components/PropertyShareSheetModal';
 import BolsaJoinModal, { type BolsaStatusSummary } from '@/components/bolsa/BolsaJoinModal';
+import { PropertyTypeIcon, resolveVisualPropertyKind } from '@/components/PropertyTypeIcon';
 import { buildCardSummaryMetrics, safeEncodeURIComponent } from '../../../shared/propertyFichaTemplates';
 import { filterPublicSafePropertyImages } from '../../../shared/antiBypassSanitizer';
 
@@ -80,7 +81,7 @@ const getTransactionBadge = (type?: string) => {
   // 🟪 Arriendo Temporal / Opción Compra
   if (low.includes('arriendo_con_opcion') || low.includes('opcion_de_compra') || low.includes('arriendo_temporal') || low.includes('temporal')) {
     return { 
-      label: low.includes('temporal') ? 'Arriendo Temporal' : 'Opción Compra', 
+      label: low.includes('temporal') ? 'Arriendo Temporal' : 'Arriendo con opción de compra', 
       className: 'bg-gradient-to-r from-sky-600 to-blue-700 text-white border border-sky-500/40 shadow-lg shadow-sky-950/40' 
     };
   }
@@ -201,7 +202,9 @@ export default function PropertyCard({
   };
 
   const safePool = filterPublicSafePropertyImages(gallery && gallery.length > 0 ? gallery : [image]);
-  const images: string[] = safePool.map(formatImageUrl).filter(Boolean);
+  const images: string[] = safePool
+    .map(formatImageUrl)
+    .filter((u) => Boolean(u) && !u.includes('photo-1486406146926-c627a92ad1ab'));
   const validEntries = images
     .map((src, idx) => ({ src, idx }))
     .filter((entry) => !failedImages[entry.idx]);
@@ -210,13 +213,18 @@ export default function PropertyCard({
   const displayImage = activeEntry ? activeEntry.src : '';
 
   // ─── Desambiguación Doctrinal de Barrio, Localidad y Ciudad ───────────────────
-  const propertyLabel = PROPERTY_TYPE_LABELS[propertyType as PropertyType] || 'Inmueble';
+  const visualKind = resolveVisualPropertyKind(propertyType, name);
+  const propertyLabel =
+    visualKind === 'country_house'
+      ? 'Casa Campestre'
+      : PROPERTY_TYPE_LABELS[propertyType as PropertyType] || 'Inmueble';
 
-  // Limpiar texto de barrio evitando frases de scraping largas (ej: "Santa Paula Venta y Arriendo...")
+  // Limpiar texto de barrio evitando frases de scraping largas o valores basura (N/E, N/A)
   const cleanNeighborhood = (text?: string | null): string | null => {
     if (!text) return null;
     let clean = text.split(',')[0].split(';')[0].trim();
     clean = clean.replace(/\b(venta|arriendo|varios barrios|bogot[aá]|colombia|urbano)\b/gi, '').trim();
+    if (/^(n\/?e|n\/?a|sin\s+definir|no\s+especifica\w*|sin\s+especificar|ninguno|-+)$/i.test(clean)) return null;
     return clean.length > 1 && clean.length < 35 ? clean : null;
   };
 
@@ -293,26 +301,21 @@ export default function PropertyCard({
         ) : (
           <div
             onClick={() => (onViewDetails ? onViewDetails() : navigate(`/property/${id}`))}
-            className="w-full h-full bg-gradient-to-br from-[#161209] via-[#090909] to-black p-5 flex flex-col justify-between cursor-pointer border-b border-[#bf953f]/25"
+            className="w-full h-full bg-[#0a0a0e]/85 p-6 flex flex-col items-center justify-center text-center gap-3 cursor-pointer border-b border-white/10"
           >
-            <span className="inline-flex self-start items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#bf953f]/15 border border-[#bf953f]/35 text-[#fcf6ba] text-[9px] font-black uppercase tracking-widest">
-              <ShieldCheck className="w-3 h-3 text-primary" />
-              Fotos Bajo Solicitud · VECY
-            </span>
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-2 text-primary text-[10px] font-black uppercase tracking-widest">
-                <Building2 className="w-3.5 h-3.5" />
-                <span>{propertyLabel}</span>
-              </div>
-              <p className="text-sm font-black text-white uppercase leading-snug line-clamp-2">
-                {formattedTitle}
+            <div className="w-20 h-20 rounded-2xl bg-white/[0.04] border border-[#d4af37]/40 shadow-[0_0_24px_rgba(212,175,55,0.14)] flex items-center justify-center text-[#f5d77f]">
+              <PropertyTypeIcon propertyType={propertyType} title={name} className="w-10 h-10" />
+            </div>
+            <div className="space-y-1">
+              <p className="text-sm font-black uppercase tracking-[0.16em] text-white">
+                Fotos pendientes
               </p>
-              <p className="text-[11px] text-zinc-400 font-semibold truncate">
-                {locationText}
+              <p className="text-xs text-zinc-300">
+                Solicita galería actualizada
               </p>
             </div>
-            <span className="text-[9px] font-bold uppercase tracking-widest text-zinc-500">
-              Ficha #P{id} · Solicita galería con asesor oficial
+            <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">
+              {propertyLabel} · #{id}
             </span>
           </div>
         )}
@@ -454,7 +457,7 @@ export default function PropertyCard({
             <button 
               type="button"
               data-testid={`card-agendar-visita-${id}`}
-              className="btn-gold !px-2.5 sm:!px-4 text-[10px] min-h-[42px] py-2 tracking-widest font-black uppercase flex items-center justify-center gap-1.5 shadow-lg shadow-primary/20 hover:scale-[1.02] active:scale-95 touch-manipulation transition-all cursor-pointer"
+              className="btn-gold !px-2.5 sm:!px-4 text-[10px] min-h-[42px] py-2 tracking-widest font-black uppercase flex items-center justify-center gap-1.5 touch-manipulation cursor-pointer"
               onClick={(e) => {
                 e.stopPropagation();
                 const code = `ID-BOG-${(zone || locality || 'VECY').slice(0, 3).toUpperCase()}-${id}`;
@@ -491,7 +494,7 @@ export default function PropertyCard({
             <div className="pt-1 space-y-1.5">
               <div className="flex items-center justify-between text-[10px] font-bold px-1">
                 <span className="inline-flex items-center gap-1 text-zinc-400">
-                  <Users className="w-3 h-3 text-amber-400" />
+                  <Users className="w-3 h-3 text-[#d4af37]" />
                   Bolsa 40/10/10/40
                 </span>
                 <span className={bolsaStatus.isFull && !bolsaStatus.myEnrollment ? "text-red-300" : "text-emerald-400"}>
@@ -513,7 +516,7 @@ export default function PropertyCard({
                   }
                   setBolsaModalOpen(true);
                 }}
-                className="w-full min-h-[38px] py-2 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 hover:text-amber-200 text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 disabled:pointer-events-none"
+                className="w-full min-h-[38px] py-2 px-3 rounded-xl bg-white/[0.04] hover:bg-[#d4af37]/15 border border-[#d4af37]/45 text-[#fcf6ba] hover:text-white text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 disabled:pointer-events-none"
               >
                 <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                 <span>

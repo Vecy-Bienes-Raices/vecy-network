@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import NetworkBackground from '@/components/NetworkBackground';
-import { ScrollReveal } from '@/components/ScrollReveal';
+import { PageHeroHeader } from '@/components/PageHeroHeader';
 import { JANIA_AVATAR_URL } from '@/const';
 import {
   VECY_CORPORATE_EMAILS,
@@ -186,59 +186,41 @@ export default function Contact() {
   };
 
   return (
-    <div className="min-h-screen bg-background text-foreground selection:bg-primary/30">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-transparent text-foreground selection:bg-primary/30 relative flex flex-col">
+      <NetworkBackground />
       <Navbar />
 
+      <main id="main-content" className="flex-1 relative z-10">
       {/* HERO LIMPIO Y CERCANO */}
-      <section className="relative pt-32 sm:pt-36 pb-12 sm:pb-16 bg-gradient-to-b from-black via-zinc-950 to-background overflow-hidden border-b border-white/5">
-        <NetworkBackground />
-        <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-[620px] h-[300px] bg-[#bf953f]/10 rounded-full blur-[120px] pointer-events-none" />
+      <PageHeroHeader
+        eyebrow="Centro de Ayuda & Atención Oficial"
+        titleTop="CONTACTO"
+        titleBottom="Y AYUDA"
+        subtitle="Un ecosistema inmobiliario poderoso diseñado para ser fácil de usar en cualquier pantalla. Si tienes una duda o buscas un canal directo, aquí encuentras todo en un solo lugar."
+      >
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4">
+          <button
+            type="button"
+            onClick={() => navigate('/jania')}
+            className="btn-gold w-full sm:w-auto px-7 py-3.5 rounded-xl flex items-center justify-center gap-2.5 text-sm font-bold tracking-wider uppercase cursor-pointer"
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>Hablar con JanIA ahora</span>
+          </button>
 
-        <div className="container relative z-10 text-center max-w-4xl mx-auto px-4">
-          <ScrollReveal delay={0.08}>
-            <div className="flex items-center justify-center gap-3 mb-5">
-              <span className="vecy-accent-tag">Centro de Ayuda & Atención Oficial</span>
-              <div className="h-px w-10 sm:w-12 bg-primary/40" />
-            </div>
-
-            <h1 className="flex flex-col items-center mb-5">
-              <span className="font-['Audiowide'] text-white text-3xl sm:text-5xl md:text-6xl lg:text-7xl tracking-[0.14em] uppercase leading-none drop-shadow-[0_4px_30px_rgba(255,255,255,0.18)]">
-                CENTRO DE AYUDA
-              </span>
-              <span className="font-['Audiowide'] text-gradient-gold text-xl sm:text-3xl md:text-4xl tracking-[0.22em] uppercase leading-tight mt-3">
-                Y CONTACTO
-              </span>
-            </h1>
-
-            <p className="vecy-subtitle max-w-2xl mx-auto mb-8 text-base sm:text-lg md:text-xl leading-relaxed text-zinc-300">
-              Un ecosistema inmobiliario poderoso diseñado para ser fácil de usar en cualquier pantalla. Si tienes una duda o buscas un canal directo, aquí encuentras todo en un solo lugar.
-            </p>
-
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4">
-              <button
-                type="button"
-                onClick={() => navigate('/jania')}
-                className="btn-gold w-full sm:w-auto px-7 py-3.5 rounded-xl flex items-center justify-center gap-2.5 text-sm font-bold tracking-wider uppercase cursor-pointer"
-              >
-                <Sparkles className="w-4 h-4" />
-                <span>Hablar con JanIA ahora</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => navigate('/agenda')}
-                className="btn-gold-outline w-full sm:w-auto px-7 py-3.5 rounded-xl flex items-center justify-center gap-2.5 text-sm font-bold tracking-wider uppercase cursor-pointer"
-              >
-                <CalendarCheck className="w-4 h-4" />
-                <span>Agendar una Cita</span>
-              </button>
-            </div>
-          </ScrollReveal>
+          <button
+            type="button"
+            onClick={() => navigate('/agenda')}
+            className="btn-gold-outline w-full sm:w-auto px-7 py-3.5 rounded-xl flex items-center justify-center gap-2.5 text-sm font-bold tracking-wider uppercase cursor-pointer"
+          >
+            <CalendarCheck className="w-4 h-4" />
+            <span>Agendar una Cita</span>
+          </button>
         </div>
-      </section>
+      </PageHeroHeader>
 
       {/* BLOQUE PROTAGONISTA: JANIA TE GUÍA EN CUALQUIER MOMENTO */}
-      <section className="py-12 sm:py-16 bg-background relative">
+      <section className="py-12 sm:py-16 bg-transparent relative">
         <div className="container max-w-6xl mx-auto px-4 space-y-14">
           <div className="rounded-3xl bg-[#0a0a0a]/95 border border-[#bf953f]/35 p-6 sm:p-8 lg:p-10 shadow-[0_0_50px_rgba(191,149,63,0.1)]">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-8">
@@ -657,6 +639,7 @@ export default function Contact() {
           </div>
         </div>
       </section>
+      </main>
 
       <Footer />
     </div>

@@ -22,6 +22,7 @@ import { GiDinosaurRex } from 'react-icons/gi';
 import NetworkBackground from '@/components/NetworkBackground';
 import { useLocation } from 'wouter';
 import { ScrollReveal } from '@/components/ScrollReveal';
+import { PageHeroHeader } from '@/components/PageHeroHeader';
 
 export default function NuestraHistoria() {
   const [, navigate] = useLocation();
@@ -70,43 +71,22 @@ export default function NuestraHistoria() {
   ];
 
   return (
-    <div className="min-h-screen bg-background text-foreground selection:bg-primary/30">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-transparent text-foreground selection:bg-primary/30 relative flex flex-col">
+      <NetworkBackground />
       <Navbar />
 
+      <main id="main-content" className="flex-1 relative z-10">
       {/* ── HERO SECTION UNIFICADO ── */}
-      <section className="relative pt-36 pb-16 overflow-hidden border-b border-white/5 bg-gradient-to-b from-black via-zinc-950 to-background">
-        <NetworkBackground />
-        {/* Glow de fondo */}
-        <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-[650px] h-[320px] bg-primary/10 rounded-full blur-[120px] pointer-events-none" />
-
-        <div className="container relative z-10 text-center max-w-4xl mx-auto px-4">
-          <ScrollReveal delay={0.1}>
-            <div className="flex items-center justify-center gap-3 mb-6">
-              <span className="vecy-accent-tag">Identidad Corporativa & Trayectoria</span>
-              <div className="h-px w-12 bg-primary/40"></div>
-            </div>
-
-            <h1 className="flex flex-col items-center mb-6">
-              <span className="font-['Audiowide'] text-white text-5xl sm:text-6xl md:text-7xl lg:text-8xl tracking-[0.16em] uppercase leading-none drop-shadow-[0_4px_30px_rgba(255,255,255,0.2)]">
-                NUESTRA
-              </span>
-              <span className="font-['Audiowide'] text-gradient-gold text-2xl sm:text-3xl md:text-4xl lg:text-5xl tracking-[0.25em] uppercase leading-tight mt-3">
-                HISTORIA
-              </span>
-            </h1>
-
-            <p className="vecy-subtitle max-w-2xl mx-auto mb-10 text-lg sm:text-xl md:text-2xl leading-relaxed text-zinc-300">
-              Liderando la evolución inmobiliaria en Colombia con 8 años de visión tecnológica, corretaje virtual de élite y un compromiso inquebrantable con la transparencia y el medio ambiente.
-              <span className="text-white font-bold block mt-3 uppercase tracking-widest text-xs sm:text-sm">
-                8+ Años de Trayectoria • 100% Digital y Sostenible
-              </span>
-            </p>
-          </ScrollReveal>
-        </div>
-      </section>
+      <PageHeroHeader
+        eyebrow="Identidad Corporativa & Trayectoria"
+        titleTop="NUESTRA"
+        titleBottom="HISTORIA"
+        subtitle="Liderando la evolución inmobiliaria en Colombia con 8 años de visión tecnológica, corretaje virtual de élite y un compromiso inquebrantable con la transparencia y el medio ambiente."
+        subline="8+ Años de Trayectoria • 100% Digital y Sostenible"
+      />
 
       {/* ── MANIFIESTO COMPARATIVO: DINOSAURIOS VS EVOLUCIÓN INEVITABLE ── */}
-      <section className="py-20 sm:py-24 bg-gradient-dark border-b border-white/5 relative">
+      <section className="py-16 sm:py-24 bg-black/25 border-b border-white/5 relative overflow-x-clip">
         <div className="container px-4 sm:px-6">
           <ScrollReveal delay={0.1}>
             <div className="text-center mb-14">
@@ -212,7 +192,7 @@ export default function NuestraHistoria() {
       </section>
 
       {/* ── MISIÓN, VISIÓN 2026-2030 Y VALORES AGREGADOS ── */}
-      <section className="py-20 sm:py-28 bg-background relative overflow-hidden border-b border-white/5">
+      <section className="py-16 sm:py-28 bg-transparent relative overflow-x-clip border-b border-white/5">
         <div className="container px-4 sm:px-6 max-w-6xl mx-auto">
           <ScrollReveal delay={0.1}>
             <div className="text-center mb-16">
@@ -356,7 +336,7 @@ export default function NuestraHistoria() {
       </section>
 
       {/* ── TRAYECTORIA HISTÓRICA CON AÑOS LUMINOSOS Y DESTACADOS ── */}
-      <section className="py-20 sm:py-28 bg-background relative overflow-hidden">
+      <section className="py-16 sm:py-28 bg-transparent relative overflow-x-clip">
         <div className="container px-4 sm:px-6">
           <ScrollReveal>
             <div className="text-center mb-16 sm:mb-20">
@@ -450,7 +430,7 @@ export default function NuestraHistoria() {
       </section>
 
       {/* ── COMPROMISO VERDE & DEFENSORÍA AMBIENTAL: LA DOCTRINA CERO AVISOS Y CERO PAPEL ── */}
-      <section className="py-20 sm:py-28 bg-gradient-dark border-y border-white/5 relative overflow-hidden">
+      <section className="py-16 sm:py-28 bg-black/25 border-y border-white/5 relative overflow-x-clip">
         <div className="container relative z-10 max-w-6xl mx-auto px-4">
           <ScrollReveal delay={0.15}>
             <div className="text-center max-w-3xl mx-auto mb-16">
@@ -523,10 +503,10 @@ export default function NuestraHistoria() {
       </section>
 
       {/* ── CTA FINAL CON BOTÓN DORADO 3D ── */}
-      <section className="py-24 sm:py-32 bg-background relative overflow-hidden">
+      <section className="py-20 sm:py-28 bg-transparent relative overflow-x-clip">
         <div className="container text-center relative z-10 max-w-3xl mx-auto px-4">
           <ScrollReveal>
-            <h2 className="vecy-title-hero text-3xl sm:text-5xl font-black">
+            <h2 className="vecy-title-hero text-2xl sm:text-5xl font-black">
               SÉ PARTE DE LA <span className="text-gradient-gold uppercase">Evolución</span>
             </h2>
             <p className="vecy-subtitle max-w-xl mx-auto text-sm sm:text-base mb-10 text-gray-300">
@@ -534,13 +514,14 @@ export default function NuestraHistoria() {
             </p>
             <button 
               onClick={() => navigate('/agent-dashboard')} 
-              className="btn-gold px-12 py-4 text-sm sm:text-base tracking-widest uppercase cursor-pointer"
+              className="btn-gold w-full sm:w-auto justify-center px-8 sm:px-12 py-4 text-sm sm:text-base tracking-widest uppercase cursor-pointer"
             >
               Empezar Ahora en la Red
             </button>
           </ScrollReveal>
         </div>
       </section>
+      </main>
 
       <Footer />
     </div>

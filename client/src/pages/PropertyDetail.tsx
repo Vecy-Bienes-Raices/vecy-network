@@ -236,7 +236,8 @@ export default function PropertyDetail() {
       : null;
 
   return (
-    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-background text-foreground selection:bg-primary/30 relative">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-transparent text-foreground selection:bg-primary/30 relative">
+      <NetworkBackground />
       <Navbar />
 
       {/* Indicador de Modo White-Label (Solo visible en Stealth) */}
@@ -254,11 +255,6 @@ export default function PropertyDetail() {
           </button>
         </div>
       )}
-
-      {/* Fondo de red interactiva dinámico */}
-      <div className="fixed inset-0 pointer-events-none z-0">
-        <NetworkBackground />
-      </div>
 
       <main id="main-content" tabIndex={-1} className={`container relative z-10 py-8 ${isStealth ? 'pt-16' : 'pt-28 sm:pt-32'}`}>
         

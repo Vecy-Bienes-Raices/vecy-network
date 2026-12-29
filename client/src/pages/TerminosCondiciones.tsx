@@ -2,7 +2,7 @@ import React from 'react';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import NetworkBackground from '@/components/NetworkBackground';
-import { ScrollReveal } from '@/components/ScrollReveal';
+import { PageHeroHeader } from '@/components/PageHeroHeader';
 import { 
   Printer, 
   ArrowRight,
@@ -32,72 +32,54 @@ export default function TerminosCondiciones() {
   };
 
   return (
-    <div className="min-h-screen bg-background text-foreground selection:bg-primary/30 print:bg-white print:text-black">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-transparent text-foreground selection:bg-primary/30 relative print:bg-white print:text-black">
+      <div className="no-print print:hidden">
+        <NetworkBackground />
+      </div>
       <Navbar />
 
-      {/* CABECERO SUPERIOR WEB (ESTILO LIMPIO CON RAYITA 3D) */}
-      <section className="relative pt-36 pb-12 bg-gradient-to-b from-black via-zinc-950 to-background overflow-hidden border-b border-white/5 no-print print:hidden">
-        <NetworkBackground />
-        <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-[650px] h-[320px] bg-primary/10 rounded-full blur-[120px] pointer-events-none" />
+      {/* CABECERO SUPERIOR WEB UNIFICADO */}
+      <PageHeroHeader
+        eyebrow="Marco Jurídico Institucional"
+        titleTop="TÉRMINOS Y"
+        titleBottom="CONDICIONES"
+        subtitle="Régimen General de Uso del Ecosistema Tecnológico, Corretaje Inmobiliario, Aceleración en Red y Contratación Digital de VECY BIENES RAÍCES."
+        subline="Ley 527 de 1999 • Código de Comercio de Colombia"
+        className="z-10 no-print print:hidden"
+      >
+        {/* Barra de herramientas para descargar/imprimir */}
+        <div className="flex flex-wrap items-center justify-center gap-3 mt-4">
+          <button
+            onClick={handlePrint}
+            className="btn-gold px-6 py-2.5 rounded-lg flex items-center gap-2 text-xs sm:text-sm font-bold shadow-lg cursor-pointer"
+            title="Descargar o imprimir documento oficial membretado en hoja blanca y letra negra"
+          >
+            <Printer className="w-4 h-4" />
+            <span>Descargar PDF / Imprimir Documento</span>
+          </button>
 
-        <div className="container relative z-10 text-center max-w-4xl mx-auto px-4">
-          <ScrollReveal delay={0.1}>
-            <div className="flex items-center justify-center gap-3 mb-6">
-              <span className="vecy-accent-tag">Marco Jurídico Institucional</span>
-              <div className="h-px w-12 bg-primary/40"></div>
-            </div>
-
-            <h1 className="flex flex-col items-center mb-6">
-              <span className="font-['Audiowide'] text-white text-5xl sm:text-6xl md:text-7xl lg:text-8xl tracking-[0.16em] uppercase leading-none drop-shadow-[0_4px_30px_rgba(255,255,255,0.2)]">
-                TÉRMINOS &
-              </span>
-              <span className="font-['Audiowide'] text-gradient-gold text-2xl sm:text-3xl md:text-4xl lg:text-5xl tracking-[0.25em] uppercase leading-tight mt-3">
-                CONDICIONES
-              </span>
-            </h1>
-
-            <p className="vecy-subtitle max-w-2xl mx-auto mb-10 text-lg sm:text-xl md:text-2xl leading-relaxed text-zinc-300">
-              Régimen General de Uso del Ecosistema Tecnológico, Corretaje Inmobiliario, Aceleración en Red y Contratación Digital de VECY BIENES RAÍCES.
-              <span className="text-white font-bold block mt-3 uppercase tracking-widest text-xs sm:text-sm">
-                Ley 527 de 1999 • Código de Comercio de Colombia
-              </span>
-            </p>
-
-            {/* Barra de herramientas para descargar/imprimir */}
-            <div className="flex flex-wrap items-center justify-center gap-3 mt-6">
-              <button
-                onClick={handlePrint}
-                className="btn-gold px-6 py-2.5 rounded-lg flex items-center gap-2 text-xs sm:text-sm font-bold shadow-lg cursor-pointer"
-                title="Descargar o imprimir documento oficial membretado en hoja blanca y letra negra"
-              >
-                <Printer className="w-4 h-4" />
-                <span>Descargar PDF / Imprimir Documento</span>
-              </button>
-
-              <button
-                onClick={() => navigate('/politica-privacidad')}
-                className="btn-gold-outline px-5 py-2.5 rounded-lg text-xs sm:text-sm font-medium flex items-center gap-2 transition-all cursor-pointer"
-              >
-                <span>Ver Política de Privacidad</span>
-                <ArrowRight className="w-3.5 h-3.5 text-primary" />
-              </button>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-center gap-3 mt-4 text-[11px] font-mono text-gray-400">
-              <span>Ley 527 de 1999</span>
-              <span>•</span>
-              <span>Decreto 2364 de 2012</span>
-              <span>•</span>
-              <span>Arts. 1340 - 1346 C.Co.</span>
-              <span>•</span>
-              <span className="text-primary font-semibold">Vigencia: Noviembre 2026 ({VECY_VERSION})</span>
-            </div>
-          </ScrollReveal>
+          <button
+            onClick={() => navigate('/politica-privacidad')}
+            className="btn-gold-outline px-5 py-2.5 rounded-lg text-xs sm:text-sm font-medium flex items-center gap-2 transition-all cursor-pointer"
+          >
+            <span>Ver Política de Privacidad</span>
+            <ArrowRight className="w-3.5 h-3.5 text-primary" />
+          </button>
         </div>
-      </section>
+
+        <div className="flex flex-wrap items-center justify-center gap-3 mt-4 text-[11px] font-mono text-gray-400">
+          <span>Ley 527 de 1999</span>
+          <span>•</span>
+          <span>Decreto 2364 de 2012</span>
+          <span>•</span>
+          <span>Arts. 1340 - 1346 C.Co.</span>
+          <span>•</span>
+          <span className="text-primary font-semibold">Vigencia: Noviembre 2026 ({VECY_VERSION})</span>
+        </div>
+      </PageHeroHeader>
 
       {/* DOCUMENTO FORMAL (CARD TIPO VIDRIO ESMERILADO CON ILUMINACIÓN TRASERA & CONVERSIÓN MONOCROMÁTICA EN IMPRESIÓN/PDF) */}
-      <main className="container max-w-4xl mx-auto px-4 py-8 sm:py-12 print:max-w-none print:w-full print:p-0 print:m-0">
+      <main className="relative z-10 container max-w-4xl mx-auto px-4 py-8 sm:py-12 print:max-w-none print:w-full print:p-0 print:m-0">
         <article className="print-document-sheet relative w-full bg-[#0a0a0a]/90 backdrop-blur-2xl border border-[#bf953f]/30 rounded-3xl shadow-[0_0_60px_rgba(191,149,63,0.12)] overflow-hidden flex flex-col font-sans transition-all print:bg-white print:text-black print:border-none print:shadow-none print:rounded-none print:p-0">
           
           {/* CABECERO CON ACCENTO DORADO Y CRISTAL TRANSLÚCIDO */}

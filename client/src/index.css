@@ -256,46 +256,51 @@
     border: 1px solid rgba(212, 175, 55, 0.15);
   }
 
-  /* TARJETAS CON BORDES ELÉCTRICOS Y CRISTAL ESMERILADO */
+  /* TARJETAS CON BORDES DORADOS EN VIDRIO ESMERILADO (SEPARACIÓN LIMPIA SOBRE RED FIJA) */
   .card-float {
     @apply rounded-3xl transition-[border-color,box-shadow,transform] duration-300;
-    background: rgba(10, 10, 10, 0.9);
-    backdrop-filter: blur(24px);
-    -webkit-backdrop-filter: blur(24px);
-    border: 1px solid rgba(191, 149, 63, 0.3);
-    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.45), 0 0 50px rgba(191, 149, 63, 0.12);
+    background: rgba(10, 10, 14, 0.72);
+    backdrop-filter: blur(16px) saturate(130%);
+    -webkit-backdrop-filter: blur(16px) saturate(130%);
+    border: 1px solid rgba(212, 175, 55, 0.3);
+    box-shadow: 0 12px 38px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.08);
     position: relative;
     overflow: hidden;
+    isolation: isolate;
   }
 
   .card-float:hover {
-    border-color: rgba(212, 175, 55, 0.6);
-    box-shadow: 0 15px 50px rgba(0, 0, 0, 0.6), 0 0 60px rgba(191, 149, 63, 0.25);
-    transform: translateY(-4px);
+    border-color: rgba(212, 175, 55, 0.62);
+    box-shadow: 0 14px 44px rgba(0, 0, 0, 0.62), 0 0 48px rgba(212, 175, 55, 0.2);
+    transform: translateY(-3px);
   }
 
-  /* BOTONES OFICIALES VECY (ESTILO DORADO 3D METÁLICO & CRISTAL/VIDRIO) */
+  /* BOTONES OFICIALES VECY (ORO BRILLANTE METÁLICO SUAVE & CRISTAL CON BORDE DORADO — CERO RAYAS GPU) */
   .btn-gold {
-    @apply inline-flex items-center justify-center px-6 py-3 rounded-xl font-black uppercase tracking-wider transition-[transform,box-shadow,filter] duration-200 cursor-pointer select-none;
-    background: linear-gradient(180deg, #ffe89c 0%, #d4af37 22%, #fff6c4 48%, #f3c442 53%, #b38118 82%, #7f5405 100%);
+    @apply inline-flex items-center justify-center px-6 py-3 rounded-xl font-black uppercase tracking-wider transition-[transform,box-shadow,background] duration-200 cursor-pointer select-none;
+    background-color: #d4af37;
+    background-image: linear-gradient(135deg, #fcf6ba 0%, #ebd074 28%, #d4af37 64%, #b68923 100%);
+    background-repeat: no-repeat;
+    background-clip: padding-box;
     color: #120e03;
-    border-top: 1px solid rgba(255, 255, 255, 0.75);
-    border-bottom: 1px solid rgba(0, 0, 0, 0.55);
-    border-left: 1px solid rgba(255, 255, 255, 0.25);
-    border-right: 1px solid rgba(0, 0, 0, 0.35);
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(212, 175, 55, 0.35), inset 0 1px 1px rgba(255, 255, 255, 0.8), inset 0 -2px 3px rgba(0, 0, 0, 0.45);
-    text-shadow: 0 1px 0 rgba(255, 245, 192, 0.35);
+    border: 1px solid rgba(252, 246, 186, 0.65);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45), 0 2px 10px rgba(212, 175, 55, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+    text-shadow: 0 1px 0 rgba(255, 248, 210, 0.4);
+    isolation: isolate;
+    backface-visibility: hidden;
+    transform: translateZ(0);
   }
-  
+
   .btn-gold:hover {
-    filter: brightness(1.08);
-    box-shadow: 0 6px 22px rgba(212, 175, 55, 0.65), 0 2px 10px rgba(0, 0, 0, 0.6), inset 0 1px 2px rgba(255, 255, 255, 0.95), inset 0 -2px 4px rgba(0, 0, 0, 0.5);
-    transform: translateY(-1.5px) scale(1.01);
+    background-color: #e5c158;
+    background-image: linear-gradient(135deg, #fff9d6 0%, #f5da7c 30%, #e0b842 68%, #c4962c 100%);
+    box-shadow: 0 6px 20px rgba(212, 175, 55, 0.52), 0 2px 10px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    transform: translate3d(0, -1px, 0);
   }
 
   .btn-gold:active {
-    transform: translateY(1px) scale(0.98);
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6), inset 0 2px 4px rgba(0, 0, 0, 0.55);
+    transform: translate3d(0, 1px, 0);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55), inset 0 1px 3px rgba(0, 0, 0, 0.35);
   }
 
   .btn-gold-outline,
@@ -470,24 +475,24 @@
 
   /* PANELES INTERNOS — Panel de Captador y Admin */
   .panel-card {
-    background: rgba(10, 10, 10, 0.92);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    border: 1px solid rgba(191, 149, 63, 0.25);
+    background: #0b0b0e;
+    border: 1px solid rgba(212, 175, 55, 0.24);
     border-radius: 1.5rem;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4), 0 0 30px rgba(191, 149, 63, 0.08);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.42), 0 0 28px rgba(212, 175, 55, 0.08);
     transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    isolation: isolate;
   }
 
   .panel-card:hover {
     border-color: rgba(212, 175, 55, 0.5);
-    box-shadow: 0 15px 40px rgba(0, 0, 0, 0.5), 0 0 40px rgba(191, 149, 63, 0.18);
+    box-shadow: 0 15px 40px rgba(0, 0, 0, 0.5), 0 0 40px rgba(212, 175, 55, 0.16);
   }
 
   .panel-tab-active {
-    background: linear-gradient(135deg, #bf953f 0%, #d4af37 100%);
-    color: #000000;
-    font-weight: 700;
+    background-color: #d4af37;
+    background-image: linear-gradient(135deg, #fcf6ba 0%, #e5c158 40%, #d4af37 100%);
+    color: #120e03;
+    font-weight: 800;
   }
 
   .input-vecy {
@@ -636,13 +641,17 @@
   /* ── VECY GLOBAL TYPOGRAPHY UTILITIES ───────────────────────────────────────── */
   
   .vecy-title-hero {
-    @apply text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-bold uppercase tracking-[0.14em] text-white mb-6 leading-tight;
+    @apply text-2xl sm:text-4xl md:text-5xl lg:text-6xl font-bold uppercase tracking-[0.06em] sm:tracking-[0.14em] text-white mb-6 leading-tight;
     font-family: var(--font-brand, "Audiowide", cursive, sans-serif);
+    overflow-wrap: break-word;
+    text-wrap: balance;
   }
 
   .vecy-title-section {
-    @apply text-xl sm:text-2xl md:text-3xl lg:text-4xl font-bold uppercase tracking-[0.12em] text-white mb-4;
+    @apply text-xl sm:text-2xl md:text-3xl lg:text-4xl font-bold uppercase tracking-[0.06em] sm:tracking-[0.12em] text-white mb-4;
     font-family: var(--font-brand, "Audiowide", cursive, sans-serif);
+    overflow-wrap: break-word;
+    text-wrap: balance;
   }
 
   /* ── DEGRADADO DORADO ELEGANTE, PLANO, BRILLANTE & 0% 3D ── */
@@ -679,15 +688,16 @@
     text-shadow: 0 0 10px rgba(191, 149, 63, 0.5);
   }
 
-  /* ── VECY SIGNATURE FROSTED GLASS CARDS (ESTILO OFICIAL TÉRMINOS Y POLÍTICA) ── */
+  /* ── VECY SIGNATURE FROSTED GLASS CARDS (VIDRIO ESMERILADO SOBRE RED FIJA) ── */
   .vecy-card-apple,
   .vecy-card-glass {
     @apply rounded-[2rem] transition-[border-color,box-shadow,transform] duration-300 overflow-hidden relative;
-    background: rgba(10, 10, 10, 0.92) !important;
-    backdrop-filter: blur(14px) !important;
-    -webkit-backdrop-filter: blur(14px) !important;
-    border: 1px solid rgba(191, 149, 63, 0.3) !important;
-    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.45), 0 0 50px rgba(191, 149, 63, 0.12) !important;
+    background: rgba(10, 10, 14, 0.72) !important;
+    backdrop-filter: blur(16px) saturate(130%) !important;
+    -webkit-backdrop-filter: blur(16px) saturate(130%) !important;
+    border: 1px solid rgba(212, 175, 55, 0.3) !important;
+    box-shadow: 0 12px 38px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+    isolation: isolate;
   }
 
   .vecy-card-apple:hover,
@@ -1313,4 +1323,40 @@ progress.vecy-loading-spinner:indeterminate {
     animation: none !important;
   }
 }
+
+/* Protección global anti-overflow horizontal sin romper position: sticky */
+html,
+body {
+  overflow-x: clip;
+  max-width: 100%;
+}
+
+/* Pestañas accesibles horizontales */
+
+.vecy-tablist-scroll {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: inline proximity;
+  -webkit-overflow-scrolling: touch;
+}
+
+.vecy-tablist-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.vecy-tab-item {
+  position: relative;
+  flex: none;
+  scroll-snap-align: start;
+}
+
+.vecy-tab-item[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0.75rem 0;
+  border-block-end: 2px solid #d4af37;
+}
+
 

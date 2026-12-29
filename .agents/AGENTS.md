@@ -19,6 +19,10 @@
 
 ---
 
+### 28 de diciembre de 2026 — Rediseño UX/UI unificado, simetría 2:1 y Barra Mágica de MATCH con JanIA (`v35.12.0`)
+
+- Unifica el fondo animado fijo con pulso `MATCH` y `Footer` opaco, tarjetas vidrio esmerilado, `PropertyTypeIcon.tsx` (13 íconos + `Fotos pendientes`), planes en español sencillo sin jerga (`WOMPI_UI_REFS=0`), `Historial reciente de pagos` privado en `AgentDashboard.tsx` (`?tab=billing`), menú `MÁS ▾` React controlado, `BOLSA` → `/red-colaboracion` + `TABLERO BOLSA (FICHAS)` → `/bolsa`, `ScrollReveal.tsx` restaurado y `PageHeroHeader.tsx` con simetría matemática 2:1 en 11 páginas (`0 px` overflow en `360–1920 px`). Incorpora la **Barra Mágica de MATCH con JanIA** (`shared/smartStoreMatch.ts`, `SmartMatchSearchBar.tsx`, `Properties.tsx`, `RequirementsMarketplace.tsx`, `UnifiedPublishModal.tsx`). Validado con **102/102** pruebas en 12 suites (`smartStoreMatchV35_12.test.ts` 5/5) y `npm run check`.
+
 ### 28 de diciembre de 2026 — Blindaje anti-publicidad en Grupo 3 y grupos oficiales (`v35.11.0`)
 
 - Conecta `esMensajeSpamOBasura`, patrones de marketing/campañas/algoritmo y el LID `6206244520102@lid` como compuerta obligatoria antes del chat y stickers en Grupos 1, 2 y 3 (también para imágenes/flyers). Validado con `group3PromoModerationFix.test.ts` (4/4), sin bloquear preguntas legítimas a JanIA ni mensajes del fundador.

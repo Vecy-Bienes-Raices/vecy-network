@@ -8,7 +8,7 @@ import { useState } from 'react';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import NetworkBackground from '@/components/NetworkBackground';
-import { ScrollReveal } from '@/components/ScrollReveal';
+import { PageHeroHeader } from '@/components/PageHeroHeader';
 import { Calendar, User, ArrowRight, Sparkles } from 'lucide-react';
 
 interface BlogPost {
@@ -99,43 +99,22 @@ export default function Blog() {
       : blogPosts.filter((post) => post.category === selectedCategory);
 
   return (
-    <div className="min-h-screen bg-background text-foreground selection:bg-primary/30">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-transparent text-foreground selection:bg-primary/30 relative flex flex-col">
+      <NetworkBackground />
       <Navbar />
 
+      <main id="main-content" className="flex-1 relative z-10">
       {/* Hero Section Unificado */}
-      <section className="relative pt-36 pb-16 bg-gradient-to-b from-black via-zinc-950 to-background overflow-hidden border-b border-white/5">
-        <NetworkBackground />
-        {/* Glow de fondo */}
-        <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-[650px] h-[320px] bg-primary/10 rounded-full blur-[120px] pointer-events-none" />
-
-        <div className="container relative z-10 text-center max-w-4xl mx-auto px-4">
-          <ScrollReveal delay={0.1}>
-            <div className="flex items-center justify-center gap-3 mb-6">
-              <span className="vecy-accent-tag">Análisis & Tendencias Sectoriales</span>
-              <div className="h-px w-12 bg-primary/40"></div>
-            </div>
-
-            <h1 className="flex flex-col items-center mb-6">
-              <span className="font-['Audiowide'] text-white text-5xl sm:text-6xl md:text-7xl lg:text-8xl tracking-[0.16em] uppercase leading-none drop-shadow-[0_4px_30px_rgba(255,255,255,0.2)]">
-                BLOG &
-              </span>
-              <span className="font-['Audiowide'] text-gradient-gold text-2xl sm:text-3xl md:text-4xl lg:text-5xl tracking-[0.25em] uppercase leading-tight mt-3">
-                TENDENCIAS
-              </span>
-            </h1>
-
-            <p className="vecy-subtitle max-w-2xl mx-auto mb-10 text-lg sm:text-xl md:text-2xl leading-relaxed text-zinc-300">
-              Análisis, tendencias, modelos predictivos e insights del mercado inmobiliario colombiano respaldados por JanIA.
-              <span className="text-white font-bold block mt-3 uppercase tracking-widest text-xs sm:text-sm">
-                PropTech, Jurisprudencia y Visión Estratégica
-              </span>
-            </p>
-          </ScrollReveal>
-        </div>
-      </section>
+      <PageHeroHeader
+        eyebrow="Análisis & Tendencias Sectoriales"
+        titleTop="BLOG VECY"
+        titleBottom="Y NOTICIAS"
+        subtitle="Análisis, tendencias, modelos predictivos e insights del mercado inmobiliario colombiano respaldados por JanIA."
+        subline="PropTech, Jurisprudencia y Visión Estratégica"
+      />
 
       {/* Categorías */}
-      <section className="py-12 bg-background">
+      <section className="py-12 bg-transparent">
         <div className="container">
           <div className="flex flex-wrap gap-4 justify-center">
             {categories.map((cat) => (
@@ -156,7 +135,7 @@ export default function Blog() {
       </section>
 
       {/* Blog Posts Grid */}
-      <section className="py-12 bg-background">
+      <section className="py-12 bg-transparent">
         <div className="container">
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
             {filteredPosts.map((post, idx) => (
@@ -248,7 +227,7 @@ export default function Blog() {
       </section>
 
       {/* Newsletter CTA */}
-      <section className="py-20 bg-background">
+      <section className="py-16 sm:py-20 bg-transparent">
         <div className="container max-w-2xl mx-auto text-center">
           <h2 className="text-4xl font-bold text-white mb-4 uppercase tracking-wider">
             Suscríbete a Nuestro <span className="text-accent">Newsletter</span>
@@ -256,16 +235,17 @@ export default function Blog() {
           <p className="text-gray-300 mb-8">
             Recibe los últimos artículos, análisis de mercado y oportunidades de inversión directamente en tu correo
           </p>
-          <form className="flex gap-4">
+          <form className="flex flex-col sm:flex-row gap-3 sm:gap-4">
             <input
               type="email"
               placeholder="Tu correo electrónico"
-              className="flex-1 px-6 py-3 bg-black border border-white/10 rounded-lg text-white placeholder-zinc-600 focus:outline-none focus:border-accent transition-colors"
+              className="flex-1 min-w-0 px-5 py-3 bg-black/70 border border-white/15 rounded-lg text-white placeholder-zinc-500 focus:outline-none focus:border-accent transition-colors"
             />
-            <button className="btn-gold">SUSCRIBIR</button>
+            <button className="btn-gold w-full sm:w-auto shrink-0 justify-center">SUSCRIBIR</button>
           </form>
         </div>
       </section>
+      </main>
 
       {/* Modal de artículo */}
       {selectedPost && (

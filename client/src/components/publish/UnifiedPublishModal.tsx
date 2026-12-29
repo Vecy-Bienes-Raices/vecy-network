@@ -39,6 +39,7 @@ interface UnifiedPublishModalProps {
   onClose: () => void;
   defaultTab?: 'oferta' | 'demanda';
   initialAssistantTab?: 'url' | 'text' | 'pdf';
+  initialPrefillText?: string;
   onSuccess?: () => void;
   editProperty?: any;
 }
@@ -343,6 +344,7 @@ export default function UnifiedPublishModal({
   onClose,
   defaultTab = 'oferta',
   initialAssistantTab = 'text',
+  initialPrefillText,
   onSuccess,
   editProperty,
 }: UnifiedPublishModalProps) {
@@ -359,8 +361,15 @@ export default function UnifiedPublishModal({
     if (isOpen && !editProperty) {
       setJaniaAssistantTab(initialAssistantTab);
       setPropWizardStep(1);
+      if (initialPrefillText?.trim()) {
+        if (defaultTab === 'demanda') {
+          setReqRawText(initialPrefillText.trim());
+        } else {
+          setPropRawText(initialPrefillText.trim());
+        }
+      }
     }
-  }, [isOpen, initialAssistantTab, editProperty]);
+  }, [isOpen, initialAssistantTab, initialPrefillText, defaultTab, editProperty]);
 
   // Cerrar con Escape y bloquear scroll
   useEffect(() => {

@@ -28,10 +28,28 @@ import {
   Link2
 } from 'lucide-react';
 import { ScrollReveal } from '@/components/ScrollReveal';
+import { PageHeroHeader } from '@/components/PageHeroHeader';
+import { SmartMatchSearchBar } from '@/components/SmartMatchSearchBar';
 import { useAuth } from '@/_core/hooks/useAuth';
 import UnifiedPublishModal from '@/components/publish/UnifiedPublishModal';
 import { toast } from 'sonner';
 import LandCatalogFilter, { type LandCatalogType } from '@/components/LandCatalogFilter';
+import {
+  buildDeterministicCriteriaFromText,
+  normalizeAiParsedToCriteria,
+  scoreOfferAgainstDemandCriteria,
+  type SmartMatchCriteria,
+  type SmartMatchResult,
+} from '@shared/smartStoreMatch';
+
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('No se pudo leer el archivo.'));
+    reader.readAsDataURL(file);
+  });
+}
 import { LAND_CATALOG_FILTER } from '@shared/colombiaCatalog';
 
 // ─── Tipos y Filtros Doctrinales ──────────────────────────────────────────────
@@ -78,7 +96,14 @@ export default function Properties() {
   const [isPublishOpen, setIsPublishOpen] = useState(false);
   const [publishTab, setPublishTab] = useState<'oferta' | 'demanda'>('oferta');
   const [publishAssistantTab, setPublishAssistantTab] = useState<'url' | 'text' | 'pdf'>('text');
+  const [publishPrefillText, setPublishPrefillText] = useState<string | undefined>(undefined);
+  const [smartCriteria, setSmartCriteria] = useState<SmartMatchCriteria | null>(null);
+  const [isSmartAnalyzing, setIsSmartAnalyzing] = useState(false);
+  const [smartAnalyzingLabel, setSmartAnalyzingLabel] = useState<string>('Analizando...');
   const { user } = useAuth();
+
+  const parseReqTextMutation = trpc.janIA.parseRequirementText.useMutation();
+  const parseReqFlyerMutation = trpc.janIA.parseRequirementFlyer.useMutation();
 
   // Paginación Doctrinal y Selector de Lotes por Página (del lado del servidor)
   const [pageSize, setPageSize] = useState<number>(9);
@@ -93,9 +118,73 @@ export default function Properties() {
       navigate('/login?redirect=/ofertas');
       return;
     }
+    setPublishPrefillText(undefined);
     setPublishTab('oferta');
     setPublishAssistantTab(assistantTab);
     setIsPublishOpen(true);
+  };
+
+  const handlePublishFromSmartCriteria = () => {
+    const prefill = smartCriteria?.rawText || searchQuery.trim();
+    if (!user) {
+      try {
+        localStorage.setItem('vecy_login_return_url', '/ofertas');
+      } catch (_) {}
+      toast.info('Inicia sesión gratis para publicar tu búsqueda y recibir alertas de MATCH.');
+      navigate('/login?redirect=/ofertas');
+      return;
+    }
+    setPublishPrefillText(prefill);
+    setPublishTab('demanda');
+    setPublishAssistantTab('text');
+    setIsPublishOpen(true);
+  };
+
+  const handleRunSmartMatch = async ({ text, file }: { text: string; file?: File | null }) => {
+    const cleanText = text.trim();
+    if (!cleanText && !file) return;
+
+    setIsSmartAnalyzing(true);
+    try {
+      if (file) {
+        setSmartAnalyzingLabel('Leyendo captura...');
+        const base64 = await fileToBase64(file);
+        const aiRes = await parseReqFlyerMutation.mutateAsync({
+          imageBase64: base64,
+          mimeType: file.type || 'image/jpeg',
+        });
+        const merged = normalizeAiParsedToCriteria(
+          aiRes,
+          'demand',
+          aiRes.rawTranscription || cleanText,
+          'Captura / Flyer',
+        );
+        setSmartCriteria(merged);
+        if (!cleanText && aiRes.rawTranscription) {
+          setSearchQuery(aiRes.rawTranscription.slice(0, 260));
+        }
+        toast.success('Captura analizada por JanIA. Mostrando coincidencias.');
+        return;
+      }
+
+      // Respuesta instantánea determinista (0 ms) + enriquecimiento IA silencioso
+      setSmartAnalyzingLabel('Calculando MATCH...');
+      const det = buildDeterministicCriteriaFromText(cleanText, 'demand', 'Texto');
+      setSmartCriteria(det);
+      try {
+        const aiRes = await parseReqTextMutation.mutateAsync({ text: cleanText });
+        if (aiRes) {
+          setSmartCriteria(normalizeAiParsedToCriteria(aiRes, 'demand', cleanText, 'Texto'));
+        }
+      } catch {
+        // Mantiene el criterio determinista ya activo sin bloquear al usuario
+      }
+      toast.success('JanIA evaluó tu búsqueda contra las ofertas activas.');
+    } catch (err: any) {
+      toast.error(err?.message || 'No pudimos analizar la imagen o el texto. Intenta de nuevo.');
+    } finally {
+      setIsSmartAnalyzing(false);
+    }
   };
 
   useEffect(() => {
@@ -107,221 +196,206 @@ export default function Properties() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeFilter, landType, transactionFilter, debouncedSearch, onlyWithPhotos, sortBy, pageSize]);
+  }, [activeFilter, landType, transactionFilter, debouncedSearch, onlyWithPhotos, sortBy, pageSize, smartCriteria]);
 
   // Consulta paginada en PostgreSQL priorizando publicaciones completas con fotos propias
   const { data: catalogData, isLoading, isFetching, refetch } = trpc.properties.listCatalog.useQuery({
     type: activeFilter === 'land' ? landType : activeFilter === 'all' ? undefined : activeFilter,
     transactionType: transactionFilter === 'all' ? undefined : transactionFilter,
-    search: debouncedSearch || undefined,
+    search: smartCriteria ? undefined : debouncedSearch || undefined,
     onlyWithPhotos: onlyWithPhotos || undefined,
     sortBy,
     page: currentPage,
     pageSize,
   });
 
-  const paginatedProperties = useMemo(() => catalogData?.items || [], [catalogData]);
-  const totalItems = catalogData?.total ?? paginatedProperties.length;
-  const totalPages = catalogData?.totalPages ?? 1;
+  // Inventario ampliado cuando el modo MATCH con JanIA está activo
+  const { data: allOffersForMatch = [], isLoading: isLoadingMatchPool } = trpc.properties.list.useQuery(
+    { limit: 300 },
+    { enabled: Boolean(smartCriteria || isSmartAnalyzing) },
+  );
+
+  const smartMatchRanked = useMemo(() => {
+    if (!smartCriteria) return null;
+    const scored: Array<{ prop: any; match: SmartMatchResult }> = [];
+    for (const prop of allOffersForMatch as any[]) {
+      const match = scoreOfferAgainstDemandCriteria(prop, smartCriteria);
+      if (match.tier === 'match' || match.tier === 'close') {
+        scored.push({ prop, match });
+      }
+    }
+    scored.sort((a, b) => b.match.score - a.match.score);
+    const exact = scored.filter((x) => x.match.tier === 'match');
+    const close = scored.filter((x) => x.match.tier === 'close');
+    return {
+      items: exact.length > 0 ? [...exact, ...close] : close,
+      exactCount: exact.length,
+      closeCount: close.length,
+      totalEvaluated: allOffersForMatch.length,
+    };
+  }, [smartCriteria, allOffersForMatch]);
+
+  const paginatedProperties = useMemo(
+    () => (smartMatchRanked ? smartMatchRanked.items.map((x) => x.prop) : catalogData?.items || []),
+    [smartMatchRanked, catalogData],
+  );
+  const smartMatchMap = useMemo(() => {
+    const map = new Map<number, SmartMatchResult>();
+    if (smartMatchRanked) {
+      for (const row of smartMatchRanked.items) map.set(Number(row.prop.id), row.match);
+    }
+    return map;
+  }, [smartMatchRanked]);
+  const totalItems = smartMatchRanked ? smartMatchRanked.items.length : (catalogData?.total ?? paginatedProperties.length);
+  const totalPages = smartMatchRanked ? 1 : (catalogData?.totalPages ?? 1);
 
   return (
-    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-background text-foreground selection:bg-primary/30">
+    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-transparent text-foreground selection:bg-primary/30 relative">
+      <NetworkBackground />
       <Navbar />
 
-      <main id="main-content" tabIndex={-1}>
+      <main id="main-content" tabIndex={-1} className="relative z-10">
       {/* ── HERO SECTION GOLD LUXURY ── */}
-      <section className="relative pt-28 sm:pt-36 pb-12 sm:pb-16 overflow-hidden border-b border-white/5 bg-gradient-to-b from-black via-zinc-950 to-background">
-        <NetworkBackground />
-        {/* Glow de fondo */}
-        <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-[650px] h-[320px] bg-primary/10 rounded-full blur-[120px] pointer-events-none" />
-
-        <div className="container relative z-10 text-center max-w-4xl mx-auto px-4">
-          <ScrollReveal delay={0.1}>
-            <div className="flex items-center justify-center gap-3 mb-6">
-              <span className="vecy-accent-tag">Red Colaborativa de Inmuebles Auditados</span>
-              <div className="h-px w-12 bg-primary/40"></div>
-            </div>
-
-            <h1 className="flex flex-col items-center mb-6">
-              <span className="font-['Audiowide'] text-white text-3xl sm:text-5xl md:text-7xl lg:text-8xl tracking-[0.1em] sm:tracking-[0.16em] uppercase leading-none drop-shadow-[0_4px_30px_rgba(255,255,255,0.2)]">
-                TIENDA DE
-              </span>
-              <span className="font-['Audiowide'] text-gradient-gold text-2xl sm:text-3xl md:text-4xl lg:text-5xl tracking-[0.2em] sm:tracking-[0.25em] uppercase leading-tight mt-3">
-                OFERTAS
-              </span>
-            </h1>
-
-            <p className="vecy-subtitle max-w-2xl mx-auto mb-10 text-base sm:text-xl md:text-2xl leading-relaxed text-zinc-300">
-              Explora inventario inmobiliario verificado en tiempo real. Contacta captadores oficiales, coordina visitas y cierra negocios con respaldo legal.
-              <span className="text-white font-bold block mt-3 uppercase tracking-widest text-xs sm:text-sm">
-                Inmuebles Auditados con Respaldo Jurídico
-              </span>
-            </p>
-
-            {/* ── Contador de Ofertas Auditadas y Acción Principal Contextual Única ── */}
-            <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4">
-              <div className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-zinc-900/90 border border-white/10 shadow-lg backdrop-blur-md">
-                <Home className="w-4 h-4 text-primary" />
-                <span className="text-xs font-black uppercase tracking-widest text-zinc-300">
-                  Ofertas Activas:
-                </span>
-                <span className="px-2.5 py-0.5 rounded-full text-xs bg-primary/20 text-primary font-black">
-                  {totalItems}
-                </span>
-              </div>
-
-              <button
-                onClick={() => handleOpenPublishOffer('text')}
-                className="btn-gold w-full sm:w-auto justify-center px-7 py-3.5 text-xs tracking-widest uppercase font-black gap-2.5 inline-flex items-center shadow-[0_0_30px_rgba(212,175,55,0.4)] hover:scale-105 transition-all cursor-pointer"
-                title="Publicar nuevo inmueble u oferta con asistencia instantánea de JanIA"
-              >
-                <PlusCircle className="w-4 h-4 text-black" />
-                <span>+ PUBLICAR OFERTA</span>
-              </button>
-
-              <button
-                onClick={() => handleOpenPublishOffer('url')}
-                className="btn-gold-outline w-full sm:w-auto justify-center px-6 py-3.5 text-xs tracking-widest uppercase font-black gap-2 inline-flex items-center hover:scale-105 transition-all cursor-pointer"
-                title="Importar ficha técnica desde enlaces públicos de portales o CRM externos"
-              >
-                <Link2 className="w-4 h-4 text-primary" />
-                <span>IMPORTAR POR URL</span>
-              </button>
-            </div>
-          </ScrollReveal>
-        </div>
-      </section>
-
-      {/* ── BARRA DE FILTROS, BÚSQUEDA Y CONTROL ── */}
-      <section className="py-4 sm:py-6 bg-zinc-950 border-b border-white/10 xl:sticky xl:top-20 z-30 shadow-2xl transition-all">
-        <div className="container space-y-3 sm:space-y-4">
-          <div role="group" aria-label="Tipo de inmueble" className="hidden xl:flex flex-wrap items-center gap-2 pb-2">
-            {FILTER_CONFIG.map((f) => {
-              const isSelected = activeFilter === f.id;
-              return (
-                <button
-                  type="button"
-                  key={f.id}
-                  aria-pressed={isSelected}
-                  onClick={() => setActiveFilter(f.id)}
-                  className={`shrink-0 px-4 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider whitespace-nowrap transition-all duration-300 cursor-pointer ${
-                    isSelected
-                      ? 'bg-gradient-to-r from-[#bf953f] to-[#aa771c] text-black shadow-[0_0_20px_rgba(191,149,63,0.35)]'
-                      : 'bg-zinc-900/80 text-zinc-400 hover:text-white hover:bg-zinc-800 border border-white/5'
-                  }`}
-                >
-                  {f.label}
-                </button>
-              );
-            })}
+      <PageHeroHeader
+        eyebrow="Red Colaborativa de Inmuebles Auditados"
+        titleTop="TIENDA DE"
+        titleBottom="OFERTAS"
+        subtitle="Explora inventario inmobiliario verificado en tiempo real. Contacta captadores oficiales, coordina visitas y cierra negocios con respaldo legal."
+        subline="Inmuebles Auditados con Respaldo Jurídico"
+      >
+        {/* ── Contador de Ofertas Auditadas y Acción Principal Contextual Única ── */}
+        <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4">
+          <div className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-zinc-900/90 border border-white/10 shadow-lg backdrop-blur-md">
+            <Home className="w-4 h-4 text-primary" />
+            <span className="text-xs font-black uppercase tracking-widest text-zinc-300">
+              Ofertas Activas:
+            </span>
+            <span className="px-2.5 py-0.5 rounded-full text-xs bg-primary/20 text-primary font-black">
+              {totalItems}
+            </span>
           </div>
 
-          {activeFilter === 'land' && <LandCatalogFilter value={landType} onChange={setLandType} />}
+          <button
+            onClick={() => handleOpenPublishOffer('text')}
+            className="btn-gold w-full sm:w-auto justify-center px-7 py-3.5 text-xs tracking-widest uppercase font-black gap-2.5 inline-flex items-center shadow-[0_0_30px_rgba(212,175,55,0.4)] hover:scale-105 transition-all cursor-pointer"
+            title="Publicar nuevo inmueble u oferta con asistencia instantánea de JanIA"
+          >
+            <PlusCircle className="w-4 h-4 text-black" />
+            <span>PUBLICAR OFERTA</span>
+          </button>
 
-          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 sm:gap-4">
-            <div className="grid w-full min-w-0 gap-2 sm:grid-cols-2 xl:block xl:w-96">
-              <div className="relative min-w-0">
-                <Search aria-hidden="true" className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  aria-label="Buscar inmuebles"
-                  placeholder="Ciudad, zona o código"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full min-h-11 bg-zinc-900/90 border border-white/10 rounded-xl pl-10 pr-10 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-primary/60 focus:ring-1 focus:ring-primary/40 transition-all shadow-inner"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    aria-label="Borrar búsqueda"
-                    className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-xl text-zinc-400 hover:text-white transition-colors"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-              <label className="flex min-h-11 min-w-0 items-center gap-2 rounded-xl border border-white/10 bg-zinc-900/90 px-3 focus-within:border-primary/60 xl:hidden">
-                <span className="shrink-0 text-xs font-bold text-zinc-400">Tipo de inmueble</span>
+          <button
+            onClick={() => handleOpenPublishOffer('url')}
+            className="btn-gold-outline w-full sm:w-auto justify-center px-6 py-3.5 text-xs tracking-widest uppercase font-black gap-2 inline-flex items-center hover:scale-105 transition-all cursor-pointer"
+            title="Importar ficha técnica desde enlaces públicos de portales o CRM externos"
+          >
+            <Link2 className="w-4 h-4 text-primary" />
+            <span>IMPORTAR POR URL</span>
+          </button>
+        </div>
+      </PageHeroHeader>
+
+      {/* ── BARRA MÁGICA DE MATCH CON JANIA + FILTROS RÁPIDOS DISCRETOS ── */}
+      <SmartMatchSearchBar
+        mode="offers"
+        value={searchQuery}
+        onChange={(nextVal) => {
+          setSearchQuery(nextVal);
+          if (!nextVal.trim() && smartCriteria) setSmartCriteria(null);
+        }}
+        onRunSmartMatch={handleRunSmartMatch}
+        onClearSmartMatch={() => setSmartCriteria(null)}
+        isAnalyzing={isSmartAnalyzing}
+        analyzingLabel={smartAnalyzingLabel}
+        activeCriteria={smartCriteria}
+        matchStats={smartMatchRanked}
+        onPublishFromCriteria={handlePublishFromSmartCriteria}
+        quickFiltersSlot={
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2.5 w-full">
+              {/* Desplegable limpio de Tipo de inmueble */}
+              <label className="flex min-h-10 flex-1 sm:flex-initial min-w-[175px] items-center justify-between gap-2 rounded-xl border border-[#d4af37]/30 bg-white/[0.03] px-3 focus-within:border-[#d4af37]">
+                <span className="shrink-0 text-[10px] font-black uppercase tracking-widest text-[#f5d77f]">Tipo</span>
                 <select
+                  aria-label="Tipo de inmueble"
                   value={activeFilter}
                   onChange={(e) => setActiveFilter(e.target.value as FilterType)}
-                  className="min-w-0 flex-1 bg-transparent py-2.5 text-sm font-bold text-zinc-200"
+                  className="min-w-0 flex-1 bg-transparent py-1.5 text-xs font-bold text-white cursor-pointer focus:outline-none"
                 >
                   {FILTER_CONFIG.map(({ id, label }) => (
-                    <option key={id} value={id} className="bg-zinc-900 text-white">{label}</option>
+                    <option key={id} value={id} className="bg-zinc-950 text-white">{label}</option>
                   ))}
                 </select>
               </label>
-            </div>
 
-            <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full xl:w-auto sm:justify-end">
+              {/* Filtro de Negocio */}
+              <label className="flex min-h-10 flex-1 sm:flex-initial min-w-[165px] items-center justify-between gap-2 rounded-xl border border-[#d4af37]/30 bg-white/[0.03] px-3 focus-within:border-[#d4af37]">
+                <span className="shrink-0 text-[10px] text-[#f5d77f] uppercase tracking-widest font-black">Negocio</span>
+                <select
+                  value={transactionFilter}
+                  onChange={(e) => setTransactionFilter(e.target.value)}
+                  className="min-w-0 flex-1 bg-transparent py-1.5 text-xs font-bold text-white cursor-pointer focus:outline-none"
+                >
+                  <option value="all" className="bg-zinc-950 text-white">Todos</option>
+                  <option value="venta" className="bg-zinc-950 text-white">Venta</option>
+                  <option value="arriendo" className="bg-zinc-950 text-white">Arriendo</option>
+                  <option value="venta_o_arriendo" className="bg-zinc-950 text-white">Venta o Arriendo</option>
+                  <option value="venta_permuta" className="bg-zinc-950 text-white">Venta / Permuta</option>
+                  <option value="permuta" className="bg-zinc-950 text-white">Permuta</option>
+                  <option value="arriendo_con_opcion_de_compra" className="bg-zinc-950 text-white">Arriendo con opción de compra</option>
+                </select>
+              </label>
+
+              {/* Ordenar */}
+              <label className="flex min-h-10 flex-1 sm:flex-initial min-w-[155px] items-center justify-between gap-2 rounded-xl border border-[#d4af37]/30 bg-white/[0.03] px-3 focus-within:border-[#d4af37]">
+                <ArrowUpDown className="w-3.5 h-3.5 text-[#d4af37] shrink-0" />
+                <select
+                  aria-label="Ordenar ofertas"
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+                  className="min-w-0 flex-1 bg-transparent py-1.5 text-xs font-bold text-white cursor-pointer focus:outline-none"
+                >
+                  <option value="recommended" className="bg-zinc-950 text-white">Destacados</option>
+                  <option value="recent" className="bg-zinc-950 text-white">Más Recientes</option>
+                  <option value="price_asc" className="bg-zinc-950 text-white">Menor Precio</option>
+                  <option value="price_desc" className="bg-zinc-950 text-white">Mayor Precio</option>
+                  <option value="area_desc" className="bg-zinc-950 text-white">Mayor Área (m²)</option>
+                </select>
+              </label>
+
               <button
                 type="button"
                 aria-pressed={onlyWithPhotos}
                 onClick={() => setOnlyWithPhotos((v) => !v)}
-                className={`px-3 py-2 rounded-xl text-xs font-bold border inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                className={`min-h-10 px-3.5 py-1.5 rounded-xl text-xs font-bold border inline-flex items-center gap-1.5 transition-all cursor-pointer ${
                   onlyWithPhotos
-                    ? 'bg-primary/20 text-primary border-primary/50'
-                    : 'bg-zinc-900/90 text-zinc-300 border-white/10 hover:text-white'
+                    ? 'btn-gold text-xs px-3.5 py-1.5'
+                    : 'bg-white/[0.03] text-zinc-200 border-[#d4af37]/30 hover:border-[#d4af37] hover:text-white'
                 }`}
                 title="Mostrar solo inmuebles que ya tienen fotos"
               >
                 Solo con fotos
               </button>
 
-              {/* Filtro de Negocio */}
-              <label className="basis-full sm:basis-auto sm:flex-initial flex min-w-0 items-center justify-between gap-2 bg-zinc-900/90 px-3 py-2 rounded-xl border border-white/10">
-                <span className="shrink-0 text-[10px] text-zinc-400 uppercase tracking-widest font-black">Negocio</span>
-                <select
-                  value={transactionFilter}
-                  onChange={(e) => setTransactionFilter(e.target.value)}
-                  className="min-w-0 bg-transparent text-zinc-200 text-xs font-bold cursor-pointer"
-                >
-                  <option value="all" className="bg-zinc-900 text-white">Todos</option>
-                  <option value="venta" className="bg-zinc-900 text-white">Venta</option>
-                  <option value="arriendo" className="bg-zinc-900 text-white">Arriendo</option>
-                  <option value="venta_o_arriendo" className="bg-zinc-900 text-white">Venta o Arriendo</option>
-                  <option value="venta_permuta" className="bg-zinc-900 text-white">Venta / Permuta</option>
-                  <option value="permuta" className="bg-zinc-900 text-white">Permuta</option>
-                  <option value="arriendo_con_opcion_de_compra" className="bg-zinc-900 text-white">Opción Compra</option>
-                </select>
-              </label>
-
-              {/* Ordenar */}
-              <div className="flex-1 min-w-0 sm:flex-initial flex items-center justify-between sm:justify-start gap-2 bg-zinc-900/90 px-3 py-2 rounded-xl border border-white/10">
-                <ArrowUpDown className="w-3.5 h-3.5 text-primary shrink-0" />
-                <select
-                  aria-label="Ordenar ofertas"
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-                  className="min-w-0 bg-transparent text-zinc-200 text-xs font-bold cursor-pointer"
-                >
-                  <option value="recommended" className="bg-zinc-900 text-white">Destacados</option>
-                  <option value="recent" className="bg-zinc-900 text-white">Más Recientes</option>
-                  <option value="price_asc" className="bg-zinc-900 text-white">Menor Precio</option>
-                  <option value="price_desc" className="bg-zinc-900 text-white">Mayor Precio</option>
-                  <option value="area_desc" className="bg-zinc-900 text-white">Mayor Área (m²)</option>
-                </select>
-              </div>
-
-              {/* Botón Refrescar */}
               <button
+                type="button"
                 onClick={() => refetch()}
-                className={`p-2.5 rounded-xl bg-zinc-900 border border-white/10 text-zinc-400 hover:text-white hover:border-primary/40 active:scale-95 touch-manipulation transition-all cursor-pointer shrink-0 ${
-                  isFetching ? 'animate-spin text-primary' : ''
+                className={`min-h-10 min-w-10 inline-flex items-center justify-center rounded-xl bg-white/[0.03] border border-[#d4af37]/30 text-[#f5d77f] hover:border-[#d4af37] hover:text-white active:scale-95 touch-manipulation transition-all cursor-pointer shrink-0 ${
+                  isFetching ? 'animate-spin' : ''
                 }`}
                 title="Actualizar catálogo"
+                aria-label="Actualizar catálogo"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
               </button>
             </div>
+            {activeFilter === 'land' && <LandCatalogFilter value={landType} onChange={setLandType} />}
           </div>
-        </div>
-      </section>
+        }
+      />
 
       {/* ── LISTADO DE INMUEBLES AUDITADOS ── */}
-      <section className="py-14 bg-background" id="ofertas-grid-anchor">
+      <section className="py-14 bg-transparent relative z-10" id="ofertas-grid-anchor">
         <div className="container">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8 pb-4 border-b border-white/5">
             <div>
@@ -350,16 +424,16 @@ export default function Properties() {
 
             <div className="flex flex-wrap items-center gap-3">
               {/* Selector de Inmuebles por Página */}
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 max-w-full">
                 <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">
                   Mostrar:
                 </span>
-                <div className="inline-flex rounded-xl bg-zinc-900/90 border border-white/10 p-1">
+                <div className="inline-flex flex-wrap rounded-xl bg-zinc-900/90 border border-white/10 p-1 max-w-full">
                   {[6, 9, 12, 24, 150].map((size) => (
                     <button
                       key={size}
                       onClick={() => setPageSize(size)}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      className={`px-2 sm:px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                         pageSize === size 
                           ? 'bg-primary text-black font-black shadow-sm' 
                           : 'text-zinc-400 hover:text-white'
@@ -388,7 +462,7 @@ export default function Properties() {
             </div>
           </div>
 
-          {isLoading ? (
+          {(isLoading || (Boolean(smartCriteria) && isLoadingMatchPool)) ? (
             <div className="flex flex-col justify-center items-center py-36 text-zinc-400 gap-4">
               <Loader2 className="animate-spin w-10 h-10 text-primary" />
               <p className="text-xs uppercase tracking-widest font-bold text-zinc-500 animate-pulse">
@@ -407,6 +481,7 @@ export default function Properties() {
               <button
                 onClick={() => {
                   setSearchQuery('');
+                  setSmartCriteria(null);
                   setOnlyWithPhotos(false);
                   setActiveFilter('all');
                   setTransactionFilter('all');
@@ -424,9 +499,32 @@ export default function Properties() {
                   const area = prop.areaTotal ? Number(prop.areaTotal) : 0;
                   const piso = (prop as any).floorDetail || (prop.amenities as any)?.pisoEdificio || undefined;
 
+                  const matchInfo = smartMatchMap.get(Number(prop.id));
+
                   return (
                     <ScrollReveal key={prop.id} delay={(idx % 3) * 0.08} direction="up">
-                      <PropertyCard 
+                      <div className="space-y-2 h-full flex flex-col">
+                        {matchInfo && (
+                          <div
+                            className={`rounded-xl px-3 py-2 border text-[11px] flex flex-wrap items-center justify-between gap-2 ${
+                              matchInfo.tier === 'match'
+                                ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-200'
+                                : 'bg-amber-950/40 border-amber-500/35 text-amber-200'
+                            }`}
+                          >
+                            <span className="font-black uppercase tracking-wider shrink-0">
+                              {matchInfo.tier === 'match'
+                                ? `🔥 ${matchInfo.score}% MATCH`
+                                : `✨ ${matchInfo.score}% Cercano`}
+                            </span>
+                            {matchInfo.reasons.length > 0 && (
+                              <span className="text-[10px] text-zinc-200 truncate">
+                                {matchInfo.reasons.slice(0, 4).join(' · ')}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        <PropertyCard 
                         id={prop.id}
                         name={prop.name}
                         propertyType={prop.propertyType as any}
@@ -454,6 +552,7 @@ export default function Properties() {
                         agentName={user?.name || undefined}
                         bolsaStatus={(prop as any).bolsaStatus || null}
                       />
+                      </div>
                     </ScrollReveal>
                   );
                 })}
@@ -528,7 +627,7 @@ export default function Properties() {
       </section>
 
       {/* ── BANNER ASESORÍA Y CAPTACIÓN ── */}
-      <section className="py-24 bg-gradient-to-t from-black via-zinc-950 to-background border-t border-white/5">
+      <section className="py-24 bg-gradient-to-t from-[#050507] via-[#050507]/70 to-transparent border-t border-white/10 relative z-10">
         <div className="container text-center max-w-3xl">
           <ScrollReveal>
             <h2 className="vecy-title-hero uppercase text-2xl sm:text-4xl mb-4">
@@ -561,9 +660,13 @@ export default function Properties() {
       {/* Modal Unificado de Publicación */}
       <UnifiedPublishModal
         isOpen={isPublishOpen}
-        onClose={() => setIsPublishOpen(false)}
+        onClose={() => {
+          setIsPublishOpen(false);
+          setPublishPrefillText(undefined);
+        }}
         defaultTab={publishTab}
         initialAssistantTab={publishAssistantTab}
+        initialPrefillText={publishPrefillText}
         onSuccess={() => refetch()}
       />
     </div>

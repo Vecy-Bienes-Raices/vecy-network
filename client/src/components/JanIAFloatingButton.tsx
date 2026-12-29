@@ -8,7 +8,11 @@ import { X } from 'lucide-react';
 import { JANIA_AVATAR_URL } from '@/const';
 import { isWhiteLabelOrCleanRoute } from '../../../shared/whitelabel';
 
-const HINT_TEXT = '¿Te perdiste o tienes dudas? Pregúntame';
+const HINT_MESSAGES = [
+  '👋 Hola, soy JanIA, la IA de VECY ✨',
+  '🤔⁉️ ¿Tienes preguntas? Dime y te ayudo 💡',
+  '¿Te perdiste o tienes dudas? Pregúntame',
+];
 const SESSION_DISMISS_KEY = 'vecy_jania_hint_dismissed';
 
 export default function JanIAFloatingButton() {
@@ -32,6 +36,9 @@ export default function JanIAFloatingButton() {
   const [cycleCount, setCycleCount] = useState(0);
   const [typedChars, setTypedChars] = useState(0);
 
+  const currentMessage = HINT_MESSAGES[cycleCount % HINT_MESSAGES.length];
+  const currentChars = Array.from(currentMessage);
+
   useEffect(() => {
     if (isSuppressedRoute || dismissed) {
       setIsVisible(false);
@@ -43,7 +50,8 @@ export default function JanIAFloatingButton() {
     let holdTimer: number | undefined;
     let nextCycleTimer: number | undefined;
 
-    const initialDelay = cycleCount === 0 ? 900 : 0;
+    const initialDelay = cycleCount === 0 ? 800 : 0;
+    const totalChars = Array.from(HINT_MESSAGES[cycleCount % HINT_MESSAGES.length]).length;
 
     const startTimer = window.setTimeout(() => {
       if (cancelled) return;
@@ -56,7 +64,7 @@ export default function JanIAFloatingButton() {
         count += 1;
         setTypedChars(count);
 
-        if (count >= HINT_TEXT.length) {
+        if (count >= totalChars) {
           if (typeInterval) window.clearInterval(typeInterval);
           holdTimer = window.setTimeout(() => {
             if (cancelled) return;
@@ -65,10 +73,10 @@ export default function JanIAFloatingButton() {
             nextCycleTimer = window.setTimeout(() => {
               if (cancelled) return;
               setCycleCount((prev) => prev + 1);
-            }, 3000);
-          }, 5000);
+            }, 1600);
+          }, 4200);
         }
-      }, 48);
+      }, 42);
     }, initialDelay);
 
     return () => {
@@ -85,8 +93,8 @@ export default function JanIAFloatingButton() {
     return null;
   }
 
-  const visibleText = HINT_TEXT.slice(0, typedChars);
-  const isTypingDone = typedChars >= HINT_TEXT.length;
+  const visibleText = currentChars.slice(0, typedChars).join('');
+  const isTypingDone = typedChars >= currentChars.length;
 
   const handleDismissHint = (e: React.MouseEvent) => {
     e.stopPropagation();

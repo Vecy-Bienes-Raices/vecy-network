@@ -7,6 +7,12 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 28 de diciembre de 2026 — Rediseño UX/UI unificado, simetría 2:1 y Barra Mágica de MATCH con JanIA (`v35.12.0`)
+
+- **Solicitudes y aprobaciones de Eduardo:** pulido visual en local (fondo fijo con pulso `MATCH` + `Footer` opaco, vidrio esmerilado, 13 íconos por tipo de inmueble con `Fotos pendientes`, planes en español sencillo, `MÁS ▾` fiable, limpieza de `/planes` e historial de pagos privado en `MI PANEL`, `BOLSA` → `/red-colaboracion`, simetría 2:1 en títulos Hero, eliminación de campo `Ciudad` redundante y aprobación entusiasta de la **Barra Mágica de MATCH con JanIA** en ambas tiendas) y luz verde para desplegar a producción.
+- **Acciones desplegadas:** `PageHeroHeader.tsx` (escala matemática 2:1 `Audiowide`, doble rayita centrada, `Δ = 0 px`, `1/1` líneas en 7 páginas principales + 4 secundarias), `PropertyTypeIcon.tsx`, `Navbar.tsx` controlado, `ScrollReveal.tsx` con animación restaurada y `0 px` overflow móvil/tablet, `AgentDashboard.tsx` (`?tab=billing`), `planEntitlements.ts` en español claro, `shared/smartStoreMatch.ts`, `SmartMatchSearchBar.tsx`, integración en `Properties.tsx` (texto + captura → `% MATCH` ofertas) y `RequirementsMarketplace.tsx` (texto + enlace web + PDF/flyer → `% MATCH` compradores) y precarga 1-clic en `UnifiedPublishModal.tsx`.
+- **Verificación:** `12` suites / `102/102` pruebas en verde (`smartStoreMatchV35_12.test.ts` 5/5), `npm run check`, `npm run build`, `WOMPI_UI_REFS=0` y verificación empírica en Puppeteer (`360–1920 px`).
+
 ### 28 de diciembre de 2026 — Blindaje anti-publicidad en Grupo 3 (caso Carolina Rodríguez) (`v35.11.0`)
 
 - **Causa raíz:** Carolina Rodríguez (`6206244520102@lid`) ofreció servicios de campañas/marketing inmobiliario en Grupo 3; `isPromotionalAd()` solo verificaba teléfono y no LID, y la compuerta no frenaba el chat conversacional ni el sticker de agradecimiento.
