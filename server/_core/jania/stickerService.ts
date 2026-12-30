@@ -268,10 +268,20 @@ export function selectContextualStickerForDm(
     return getJaniaStickerByKey(extracted.stickerKey);
   }
 
-  // No enviar stickers en mensajes de error técnico
-  if (aLower.includes("intermitencia temporal") || aLower.includes("error procesando")) {
+  // No enviar stickers en mensajes de error técnico ni en acuses de trámites en segundo plano
+  if (
+    aLower.includes("intermitencia temporal") ||
+    aLower.includes("error procesando") ||
+    aLower.includes("consulta oficial en proceso") ||
+    aLower.includes("trámite en proceso oficial") ||
+    aLower.includes("radicado trm-")
+  ) {
     return null;
   }
+
+  const hasNewOperationalRequest =
+    uLower.includes("?") ||
+    /\b(?:averigu\w*|consult\w*|verific\w*|busca\w*|necesito|dime|ay[uú]dame|env[ií]ame|descarg\w*|sacar?|gener\w*|elabor\w*|nit|chip|c[eé]dula|predial|rues|catastro|certificado|estudio\s+de\s+t[ií]tulos|aval[uú]o|sondeo|minuta|contrato)\b/i.test(uLower);
 
   const now = Date.now();
   const prev = userStickerHistoryMap.get(userId);
@@ -325,7 +335,11 @@ export function selectContextualStickerForDm(
     chosenKey = prev?.lastKey === "gracias_alegre" ? "gracias_brillo" : "gracias_alegre";
   }
   // Regla H: Agradecimiento del usuario o aceptación de alianza 40/20/40 -> Gracias con ternura / brillo / alegre
-  else if (/\b(?:muchas\s+gracias|mil\s+gracias|gracias|agradecid[ao]|excelente|genial|buen[ií]simo|s[uú]per|acepto\s+el\s+40\/20\/40|claro\s+que\s+s[ií]\s+acepto)\b/i.test(uLower)) {
+  // (No disparar sticker ¡Gracias! si el mismo mensaje trae una nueva solicitud técnica o consulta.)
+  else if (
+    /\b(?:acepto\s+el\s+40\/20\/40|claro\s+que\s+s[ií]\s+acepto)\b/i.test(uLower) ||
+    (!hasNewOperationalRequest && /\b(?:muchas\s+gracias|mil\s+gracias|gracias|agradecid[ao]|excelente|genial|buen[ií]simo|s[uú]per)\b/i.test(uLower))
+  ) {
     if (prev?.lastKey === "gracias_ternura") {
       chosenKey = "gracias_brillo";
     } else if (prev?.lastKey === "gracias_brillo") {

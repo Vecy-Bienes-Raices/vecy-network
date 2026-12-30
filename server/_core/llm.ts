@@ -445,6 +445,7 @@ async function invokeGemini(
   // FASE 1 (100% Pool Gratuito — $0 COP): agotar TODOS los modelos y claves gratuitas antes de tocar Nivel 2 Pago
   for (const currentModel of targetModels) {
     let modelUnavailable = false;
+    let model503Count = 0;
     const keysTriedThisModel = new Set<string>();
     const modelPayload: any = { ...payload };
     for (let keyAttempt = 0; keyAttempt < freeAttemptsPerModel; keyAttempt++) {
@@ -517,7 +518,12 @@ async function invokeGemini(
           }
 
           if (status === 503) {
+            model503Count += 1;
             geminiKeyManager.markKeyCooldown(activeKey, 45, "Google Server Saturation (503 UNAVAILABLE)", currentModel);
+            if (model503Count >= 2) {
+              console.warn(`[JanIA-LLM] ⚠️ Modelo ${currentModel} saturado en Google (503 x${model503Count}). Saltando al siguiente modelo sano de inmediato.`);
+              modelUnavailable = true;
+            }
             break;
           }
 

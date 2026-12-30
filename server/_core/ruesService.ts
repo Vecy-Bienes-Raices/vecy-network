@@ -985,6 +985,30 @@ export async function queryRuesDirectHttp(query: string): Promise<RuesCompanyDet
   }
 
   try {
+    // MOTOR 0 (Capa 0 Croma Oficial < 1.5s con caché 7d cuando no hay proxy colombiano configurado)
+    let cromaAlreadyTried = false;
+    if (!process.env.RUES_PROXY_URL) {
+      try {
+        const { isCromaConfigured, queryCromaRues } = await import("./cromaPublicDataService");
+        if (isCromaConfigured()) {
+          cromaAlreadyTried = true;
+          const cromaFast = await queryCromaRues({
+            nit: baseNit || undefined,
+            name: baseNit ? undefined : targetRazonName,
+          });
+          if (cromaFast && cromaFast.found) {
+            ruesCache.set(cacheKey, { data: cromaFast, timestamp: Date.now() });
+            if (cromaFast.nit) {
+              ruesCache.set(`NIT:${cromaFast.nit}`, { data: cromaFast, timestamp: Date.now() });
+            }
+            return cromaFast;
+          }
+        }
+      } catch (_) {
+        // Degradar silenciosamente al MOTOR 1 (Elastic) y MOTOR 2 (Socrata gratuito)
+      }
+    }
+
     // MOTOR 1: Endpoint directo ElasticSearch RUES (elasticprd.rues.org.co)
     let bestPrincipalRecord: any = null;
     let mainRegistrosBatch: any[] = [];
@@ -1102,23 +1126,25 @@ export async function queryRuesDirectHttp(query: string): Promise<RuesCompanyDet
       }
 
     // MOTOR 1.5: Respaldo oficial RUES vía Croma (incluye representantes legales cuando Elastic está bloqueado)
-    try {
-      const { isCromaConfigured, queryCromaRues } = await import("./cromaPublicDataService");
-      if (isCromaConfigured()) {
-        const cromaRues = await queryCromaRues({
-          nit: baseNit || undefined,
-          name: baseNit ? undefined : targetRazonName,
-        });
-        if (cromaRues && cromaRues.found) {
-          ruesCache.set(cacheKey, { data: cromaRues, timestamp: Date.now() });
-          if (cromaRues.nit) {
-            ruesCache.set(`NIT:${cromaRues.nit}`, { data: cromaRues, timestamp: Date.now() });
+    if (!cromaAlreadyTried) {
+      try {
+        const { isCromaConfigured, queryCromaRues } = await import("./cromaPublicDataService");
+        if (isCromaConfigured()) {
+          const cromaRues = await queryCromaRues({
+            nit: baseNit || undefined,
+            name: baseNit ? undefined : targetRazonName,
+          });
+          if (cromaRues && cromaRues.found) {
+            ruesCache.set(cacheKey, { data: cromaRues, timestamp: Date.now() });
+            if (cromaRues.nit) {
+              ruesCache.set(`NIT:${cromaRues.nit}`, { data: cromaRues, timestamp: Date.now() });
+            }
+            return cromaRues;
           }
-          return cromaRues;
         }
+      } catch (_) {
+        // Degradar silenciosamente al respaldo Socrata gratuito
       }
-    } catch (_) {
-      // Degradar silenciosamente al respaldo Socrata gratuito
     }
 
     // MOTOR 2: Respaldo directo Socrata Datos Abiertos de Colombia (57 Cámaras de Comercio — 0 Geo-Block desde VPS)

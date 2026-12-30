@@ -7,6 +7,12 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 30 de diciembre de 2026 — Fix reporte RUES completo (`TRM-4TRRKG`), Croma Capa 0, sticker inteligente y salto rápido `503` (`v35.34.0`)
+
+- **Reporte de Eduardo:** compartió captura de `NIT 900.455.950-1` (`TRM-4TRRKG`) donde JanIA devolvió solo 1 línea y un sticker `¡Gracias!`, preguntando si se habían perdido las skills.
+- **Diagnóstico real en Contabo:** las **24 herramientas** de JanIA siguen intactas y activas; `queryEmpresaOrNit("900.455.950-1")` sí obtuvo el reporte completo de 1.735 chars (`INVERSIONES PRS S A S`, matrícula `2128316`, C.C. `1.019.037.412` Cindy Gisel Puin Salamanca, sin insolvencia), pero `dmHandler.ts` (L1395) lo truncaba a 1 línea al irse a `runHeavyTaskWithFastRace` (disparado por `5 s` de timeout de `elasticprd.rues.org.co`).
+- **Cambios ejecutados:** `server/_core/jania/handlers/dmHandler.ts`, `server/_core/ruesService.ts`, `server/_core/jania/stickerService.ts`, `server/_core/llm.ts`, `server/__tests__/ruesFullReportAndStickerGuardV35_34.test.ts`, `package.json` (`35.34.0`), `shared/const.ts` (`v35.34`) y las 4 bitácoras.
+
 ### 30 de diciembre de 2026 — Botón «Armar mi sitio con JanIA en 15 segundos» (`$0 COP`) y Foto de Portada editorial en Hero (`v35.33.0`)
 
 - **Solicitud de Eduardo:** avanzar con el botón «Armar mi sitio con JanIA en 15 segundos» para mejorar los sitios web de los agentes usando el motor Gemini gratuito que ya opera en VECY.

@@ -19,6 +19,10 @@
 
 ---
 
+### 30 de diciembre de 2026 — Fix reporte RUES completo (fin de truncado `TRM-4TRRKG`), Croma Capa 0, sticker inteligente y salto rápido `503` (`v35.34.0`)
+
+- Resuelve los 4 fallos detectados en la consulta real `NIT 900.455.950-1` (*INVERSIONES PRS S A S*): (1) `dmHandler.ts` (`consultar_empresa_o_nit`) ahora preserva el `rawEmp.reportText` completo (1.735 chars + `followUpQuestionText`) en vez de sobrescribirlo con 1 renglón; (2) `shouldDirectBypassToolResponse` quita el techo artificial de `<= 40` caracteres para reportes de empresa y cédula; (3) `ruesService.ts` prioriza **MOTOR 0 (Croma RUES `< 1.5s`, `cromaAlreadyTried`)** antes del timeout de `elasticprd.rues.org.co` desde Contabo; (4) `stickerService.ts` suprime stickers `¡Gracias!` en acuses `TRM-...` y mensajes con nueva solicitud técnica; (5) `llm.ts` salta de modelo tras `2` respuestas `503 UNAVAILABLE`. Agrega `server/__tests__/ruesFullReportAndStickerGuardV35_34.test.ts`.
+
 ### 30 de diciembre de 2026 — Botón «Armar mi sitio con JanIA en 15 segundos» (`$0 COP`) y Foto de Portada editorial en Hero (`v35.33.0`)
 
 - Crea `server/_core/websiteAiBuilderService.ts` (propuesta estructurada sobre las 4 plantillas con Gemini gratis `allowPaidFailover: false`, fallback determinístico `$0 COP`, limpieza de términos prohibidos y validación automática de contraste `>= 4.5:1`), agrega `generateSiteProposalWithJania` y campos JSONB `heroTitle`/`heroBannerUrl`/`trustHighlights` en `server/routers/agent.ts` (limpios en `isFreeStandardSite`), y habilita subida pública `hero_banner` en `server/_core/index.ts`.

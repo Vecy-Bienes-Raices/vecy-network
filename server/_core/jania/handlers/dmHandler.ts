@@ -1390,11 +1390,16 @@ export async function executeJaniaDmTool(
           fastTimeoutMs: DEFAULT_PUPPETEER_FAST_RACE_MS,
           execute: async () => {
             const rawEmp = await queryEmpresaOrNit(q, userId);
+            const baseReport = String(rawEmp?.reportText || "").trim();
+            const followUp = String(rawEmp?.followUpQuestionText || "").trim();
+            const fullReport = baseReport
+              ? (followUp && !baseReport.includes(followUp) ? `${baseReport}\n\n${followUp}` : baseReport)
+              : rawEmp?.razonSocial
+                ? `🏢 *VERIFICACIÓN EMPRESARIAL RUES:* ${rawEmp.razonSocial} (NIT ${rawEmp.nitCompleto || rawEmp.nit || q}) — Estado: ${rawEmp.estado || "ACTIVA"}`
+                : undefined;
             return {
               ...rawEmp,
-              reportText: rawEmp?.razonSocial
-                ? `🏢 *VERIFICACIÓN EMPRESARIAL RUES:* ${rawEmp.razonSocial} (NIT ${rawEmp.nitCompleto || rawEmp.nit || q}) — Estado: ${rawEmp.estado || "ACTIVA"}`
-                : undefined,
+              reportText: fullReport,
             };
           },
           onBackgroundComplete: (rec) => deliverCompletedAsyncJobToWhatsApp(userId, rec),
@@ -1444,8 +1449,13 @@ export async function executeJaniaDmTool(
           establecimientos: empRes.establecimientos || [],
           direccionComercial: empRes.direccionComercial,
           telefonoComercial: empRes.telefonoComercial,
-          reporteOficial: empRes.reportText || "Consulta empresarial procesada",
-          preguntaSeguimiento: ""
+          reporteOficial: (() => {
+            const baseReport = String(empRes.reportText || "").trim();
+            const followUp = String(empRes.followUpQuestionText || "").trim();
+            if (!baseReport) return "Consulta empresarial procesada";
+            return followUp && !baseReport.includes(followUp) ? `${baseReport}\n\n${followUp}` : baseReport;
+          })(),
+          preguntaSeguimiento: empRes.followUpQuestionText || ""
         }
       };
     }
@@ -2437,13 +2447,23 @@ export function shouldDirectBypassToolResponse(
     return true;
   }
 
-  const isDirectDocumentLookup =
-    (toolType === "cedula" || toolType === "empresa") &&
+  const isDirectEmpresaReport =
+    toolType === "empresa" &&
+    Boolean(rawReport) &&
+    rawReport.includes("VERIFICACIÓN OFICIAL DE EMPRESA");
+
+  const isDirectCedulaReport =
+    toolType === "cedula" &&
     Boolean(rawReport) &&
     (rawReport.includes("VERIFICACIÓN OFICIAL DE IDENTIDAD") ||
-     rawReport.includes("VERIFICACIÓN OFICIAL DE EMPRESA") ||
      rawReport.includes("Alerta de Validación de Identidad")) &&
-    (/^\s*(?:cc|ce|nit|pasaporte|ti|ppt|c[eé]dula|verificar|consulta|antecedentes)?\s*[\d\.\-]{5,18}\s*$/i.test(userMessage.trim()) || userMessage.trim().length <= 40);
+    (
+      /^\s*(?:cc|ce|nit|pasaporte|ti|ppt|c[eé]dula|verificar|consulta|antecedentes)?\s*[\d\.\-]{5,18}\s*$/i.test(userMessage.trim()) ||
+      userMessage.trim().length <= 40 ||
+      /\b(?:c[eé]dula|cc|ce|pasaporte|ppt|antecedentes|identidad|adres|eps|polic[ií]a|procuradur[ií]a|contralor[ií]a|verific\w*|averigu\w*|consult\w*)\b/i.test(userMessage)
+    );
+
+  const isDirectDocumentLookup = isDirectEmpresaReport || isDirectCedulaReport;
 
   return Boolean(
     rawReport && (

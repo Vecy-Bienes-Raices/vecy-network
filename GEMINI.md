@@ -1,3 +1,8 @@
+### 30 de diciembre de 2026 — Reporte RUES completo (`TRM-4TRRKG`), Croma Capa 0, sticker inteligente y salto rápido `503` (`v35.34.0`)
+
+- **Causa raíz real en Contabo:** las 24 herramientas de JanIA siguen activas y RUES SÍ obtuvo los **1.735 caracteres** completos de *INVERSIONES PRS S A S*, pero `dmHandler.ts` (L1395) los pisaba con una sola línea al pasar a segundo plano por esperar `5 s` al Elastic geobloqueado de Confecámaras.
+- **Solución (`dmHandler.ts`, `ruesService.ts`, `stickerService.ts`, `llm.ts`, `ruesFullReportAndStickerGuardV35_34.test.ts`):** preserva `rawEmp.reportText` + `followUpQuestionText`, elimina el límite de `<= 40` chars en bypass directo de empresa/cédula, agrega MOTOR 0 Croma RUES (`cromaAlreadyTried`), suprime stickers `¡Gracias!` ante acuses `TRM-...`/nuevas solicitudes y activa `model503Count >= 2` ante saturación `503` de Google.
+
 ### 30 de diciembre de 2026 — Asistente «Armar mi sitio con JanIA en 15 segundos» (`$0 COP`) y Foto de Portada editorial (`v35.33.0`)
 
 - **Backend `$0 COP` (`websiteAiBuilderService.ts`, `agent.ts`, `index.ts`):** genera `agencyName`, `heroTitle`, `slogan`, `biography`, `templateStyle`, `primaryColor`/`secondaryColor` (`>= 4.5:1` garantizado), `suggestedSubdomain`, 3 `trustHighlights` y `aiWelcomeMessage` usando solo llaves gratuitas Gemini (`allowPaidFailover: false`) con fallback determinístico; `uploadPurpose === "hero_banner"` público; `heroTitle`/`heroBannerUrl`/`trustHighlights` en `users.theme_config` (sin migración SQL).

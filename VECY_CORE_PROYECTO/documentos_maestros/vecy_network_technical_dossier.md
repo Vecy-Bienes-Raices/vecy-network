@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 30 de diciembre de 2026 — Reporte RUES completo, Croma Capa 0, sticker inteligente y salto `503` (`v35.34.0`)
+
+- `dmHandler.ts`, `ruesService.ts`, `stickerService.ts`, `llm.ts`, `ruesFullReportAndStickerGuardV35_34.test.ts`: elimina el truncado de `rawEmp.reportText` en `runHeavyTaskWithFastRace`, remueve el tope `<= 40` chars de `shouldDirectBypassToolResponse` para empresa/cédula, añade MOTOR 0 Croma RUES (`cromaAlreadyTried`), suprime stickers `¡Gracias!` en acuses `TRM-...` y nuevas solicitudes técnicas, y añade `model503Count >= 2` en `invokeGemini`.
+
 ### 30 de diciembre de 2026 — Asistente IA de sitios web (`$0 COP`) y Hero Banner editorial (`v35.33.0`)
 
 - `websiteAiBuilderService.ts`, `server/_core/index.ts`, `server/routers/agent.ts`, `AgentDashboard.tsx`, `AgentMicrosite.tsx`, `websiteAiBuilderAndHeroV35_33.test.ts`: generación de identidad inicial sobre las 4 plantillas con Gemini gratis (`allowPaidFailover: false`, rate limit 12/10 min, fallback determinístico), subida pública `hero_banner`, persistencia JSONB sin migraciones (`heroTitle`, `heroBannerUrl`, `trustHighlights`) y scrim de contraste WCAG en el Hero.
