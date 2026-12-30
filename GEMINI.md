@@ -1,3 +1,8 @@
+### 30 de diciembre de 2026 — Asistente «Armar mi sitio con JanIA en 15 segundos» (`$0 COP`) y Foto de Portada editorial (`v35.33.0`)
+
+- **Backend `$0 COP` (`websiteAiBuilderService.ts`, `agent.ts`, `index.ts`):** genera `agencyName`, `heroTitle`, `slogan`, `biography`, `templateStyle`, `primaryColor`/`secondaryColor` (`>= 4.5:1` garantizado), `suggestedSubdomain`, 3 `trustHighlights` y `aiWelcomeMessage` usando solo llaves gratuitas Gemini (`allowPaidFailover: false`) con fallback determinístico; `uploadPurpose === "hero_banner"` público; `heroTitle`/`heroBannerUrl`/`trustHighlights` en `users.theme_config` (sin migración SQL).
+- **UI y pruebas (`AgentDashboard.tsx`, `AgentMicrosite.tsx`, `websiteAiBuilderAndHeroV35_33.test.ts`):** botón `Armar mi sitio con JanIA en 15 segundos`, editor de portada y 3 pilares de confianza, Vista Previa en Vivo actualizada, Hero con imagen de portada + scrim de contraste accesible y 3 pruebas unitarias nuevas.
+
 ### 30 de diciembre de 2026 — Playbook Comercial claro para el gremio y blindaje real de `AgentMicrosite.tsx` (`v35.32.0`)
 
 - **Playbook y Barra Mágica (`promptRagService.ts`, `founderKnowledgeService.ts`, `SmartMatchSearchBar.tsx`):** Paso 1 exacto (*inmueble (Oferta)* o enlace de Wasi/portal → `/demandas`; *requerimiento (Demanda)* → `/ofertas`), lenguaje sencillo sin decir *"pega un enlace"* a secas, honestidad sobre las 4 plantillas web (cero promesa de diseño web libre por IA) y refresco en `UPDATED_GROUP_GUIDE_SEEDS`.

@@ -7,6 +7,11 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 30 de diciembre de 2026 — Botón «Armar mi sitio con JanIA en 15 segundos» (`$0 COP`) y Foto de Portada editorial en Hero (`v35.33.0`)
+
+- **Solicitud de Eduardo:** avanzar con el botón «Armar mi sitio con JanIA en 15 segundos» para mejorar los sitios web de los agentes usando el motor Gemini gratuito que ya opera en VECY.
+- **Cambios ejecutados:** `server/_core/websiteAiBuilderService.ts` (propuesta estructurada con guardarraíl de contraste `>= 4.5:1` y solo llaves gratuitas `allowPaidFailover: false`), `server/_core/index.ts` (`hero_banner` público), `server/routers/agent.ts` (`generateSiteProposalWithJania` + `heroTitle`/`heroBannerUrl`/`trustHighlights` en `theme_config`), `client/src/pages/AgentDashboard.tsx`, `client/src/pages/AgentMicrosite.tsx`, `server/__tests__/websiteAiBuilderAndHeroV35_33.test.ts`, `package.json` (`35.33.0`), `shared/const.ts` (`v35.33`) y las 4 bitácoras.
+
 ### 30 de diciembre de 2026 — Corrección del Playbook Comercial de JanIA, lenguaje sencillo en Barra Mágica y blindaje real de `AgentMicrosite.tsx` (`v35.32.0`)
 
 - **Solicitud de Eduardo:** corrigió el Paso 1 del Playbook de JanIA (diferenciar *inmueble (Oferta)* o enlace de Wasi/portal en `/demandas` vs. *requerimiento (Demanda)* en `/ofertas`, sin asumir que todo el gremio entiende qué significa *"pega un enlace"*), preguntó con franqueza si los sitios web de agentes realmente cumplen o son mediocres, y pidió mirar referentes del mercado e IAs / Google AI Studio.

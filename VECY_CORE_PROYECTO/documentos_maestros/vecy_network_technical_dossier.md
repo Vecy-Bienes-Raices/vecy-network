@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 30 de diciembre de 2026 — Asistente IA de sitios web (`$0 COP`) y Hero Banner editorial (`v35.33.0`)
+
+- `websiteAiBuilderService.ts`, `server/_core/index.ts`, `server/routers/agent.ts`, `AgentDashboard.tsx`, `AgentMicrosite.tsx`, `websiteAiBuilderAndHeroV35_33.test.ts`: generación de identidad inicial sobre las 4 plantillas con Gemini gratis (`allowPaidFailover: false`, rate limit 12/10 min, fallback determinístico), subida pública `hero_banner`, persistencia JSONB sin migraciones (`heroTitle`, `heroBannerUrl`, `trustHighlights`) y scrim de contraste WCAG en el Hero.
+
 ### 30 de diciembre de 2026 — Playbook Comercial claro (`inmueble (Oferta)` / `requerimiento (Demanda)`) y blindaje de `AgentMicrosite.tsx` (`v35.32.0`)
 
 - `promptRagService.ts`, `founderKnowledgeService.ts`, `SmartMatchSearchBar.tsx`, `AgentMicrosite.tsx`, `phase1EntitlementsBillingWhatsappAlertsV35_02.test.ts`: Paso 1 exacto con lenguaje no técnico, regla anti-sobrepromesa sobre diseño web libre por IA, `UPDATED_GROUP_GUIDE_SEEDS` refrescando la semilla comercial, soporte real de `rentPrice` en tarjetas del micrositio, fallback `PropertyTypeIcon` + `"Fotos pendientes"` (sin Unsplash genérico), `canonicalSiteUrl` en `https://vecygroup.com/@${agent.subdomain}`, `wa.me/${normalizedWhatsappDigits}` en cabecera, mensaje WhatsApp flotante sin `"en VECY"`, ancla `#contacto-agencia` y contraste en `VECY Minimal`.

@@ -19,6 +19,11 @@
 
 ---
 
+### 30 de diciembre de 2026 — Botón «Armar mi sitio con JanIA en 15 segundos» (`$0 COP`) y Foto de Portada editorial en Hero (`v35.33.0`)
+
+- Crea `server/_core/websiteAiBuilderService.ts` (propuesta estructurada sobre las 4 plantillas con Gemini gratis `allowPaidFailover: false`, fallback determinístico `$0 COP`, limpieza de términos prohibidos y validación automática de contraste `>= 4.5:1`), agrega `generateSiteProposalWithJania` y campos JSONB `heroTitle`/`heroBannerUrl`/`trustHighlights` en `server/routers/agent.ts` (limpios en `isFreeStandardSite`), y habilita subida pública `hero_banner` en `server/_core/index.ts`.
+- Integra el asistente **`Armar mi sitio con JanIA en 15 segundos`** + subida/edición de portada y pilares de confianza en `AgentDashboard.tsx` (actualizando la Vista Previa en Vivo), renderiza portada editorial con overlay de contraste WCAG y `trustHighlights` en `AgentMicrosite.tsx`, y agrega `server/__tests__/websiteAiBuilderAndHeroV35_33.test.ts`.
+
 ### 30 de diciembre de 2026 — Corrección del Playbook Comercial de JanIA (lenguaje sencillo) y blindaje real de `AgentMicrosite.tsx` (`v35.32.0`)
 
 - Corrige el Paso 1 del Playbook de JanIA (`promptRagService.ts`, `founderKnowledgeService.ts` + refresco automático en `UPDATED_GROUP_GUIDE_SEEDS`) y los textos de `SmartMatchSearchBar.tsx`: invita a pegar un **inmueble (Oferta)** —o el enlace de donde lo tenga publicado en Wasi o en cualquier portal o tienda inmobiliaria— en `/demandas`, o un **requerimiento (Demanda)** en `/ofertas`, prohibiendo decir *"pega un enlace"* sin contexto y prohibiendo prometer diseño web libre por IA (son 4 plantillas profesionales personalizables).

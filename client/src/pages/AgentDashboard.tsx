@@ -115,10 +115,22 @@ export default function AgentDashboard() {
   const [nit, setNit] = useState("");
   const [showNetworkCatalog, setShowNetworkCatalog] = useState(true);
   const [biography, setBiography] = useState("");
+  const [heroTitle, setHeroTitle] = useState("");
+  const [heroBannerUrl, setHeroBannerUrl] = useState("");
+  const [uploadingHeroBanner, setUploadingHeroBanner] = useState(false);
+  const [trustHighlights, setTrustHighlights] = useState<string[]>([]);
   const [tiktokUrl, setTiktokUrl] = useState("");
   const [aiAvatarUrl, setAiAvatarUrl] = useState("");
   const [aiWhatsappFallback, setAiWhatsappFallback] = useState("");
   const [uploadingAiAvatar, setUploadingAiAvatar] = useState(false);
+
+  // Estados del asistente "Armar mi sitio con JanIA en 15 segundos" ($0 COP)
+  const [aiBuilderOpen, setAiBuilderOpen] = useState(false);
+  const [aiBuilderCity, setAiBuilderCity] = useState("");
+  const [aiBuilderSpecialty, setAiBuilderSpecialty] = useState("residencial");
+  const [aiBuilderStyle, setAiBuilderStyle] = useState<"auto" | CanonicalVecyTemplateStyle>("auto");
+  const [aiBuilderTone, setAiBuilderTone] = useState<"cercano" | "ejecutivo" | "lujo" | "moderno">("ejecutivo");
+  const [aiBuilderStatusMsg, setAiBuilderStatusMsg] = useState("");
 
   // Estados de Herramientas Pro (Vecy Agenda Pro + Widget Agente IA Personalizable)
   const [agendaProEnabled, setAgendaProEnabled] = useState(true);
@@ -147,6 +159,7 @@ export default function AgentDashboard() {
   const { data: crmBoardSummary } = trpc.crm.getBoard.useQuery({ scopeMode: "agency" }, { retry: false });
   const { data: mySubSummary } = trpc.billing.mySubscription.useQuery(undefined, { retry: false });
   const generateAiAvatarMutation = trpc.agent.generateAiAvatar.useMutation();
+  const generateSiteProposalMutation = trpc.agent.generateSiteProposalWithJania.useMutation();
 
   useEffect(() => {
     if (myBrand) {
@@ -170,6 +183,9 @@ export default function AgentDashboard() {
       setNit(th.nit || "");
       setShowNetworkCatalog(th.showNetworkCatalog !== false);
       setBiography(th.biography || "");
+      setHeroTitle(th.heroTitle || "");
+      setHeroBannerUrl(th.heroBannerUrl || "");
+      setTrustHighlights(Array.isArray(th.trustHighlights) ? th.trustHighlights.slice(0, 3) : []);
       setTiktokUrl(th.tiktokUrl || "");
       setAiAvatarUrl(tl.aiAgentWidget?.avatarUrl || "");
       setAiWhatsappFallback(tl.aiAgentWidget?.whatsappFallback || th.contactPhone || myBrand.phone || "");
@@ -259,6 +275,74 @@ export default function AgentDashboard() {
     }
   };
 
+  const handleUploadHeroBanner = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!file.type.startsWith("image/") || file.size > 8 * 1024 * 1024) {
+      toast.error("Selecciona una imagen PNG, JPG o WebP menor a 8 MB.");
+      return;
+    }
+    setUploadingHeroBanner(true);
+    try {
+      const formData = new FormData();
+      formData.append("purpose", "hero_banner");
+      formData.append("file", file);
+      const res = await fetch("/api/janIA/upload?purpose=hero_banner", { method: "POST", body: formData });
+      if (!res.ok) throw new Error("Error subiendo portada");
+      const data = await res.json();
+      if (data?.fileUrl) {
+        setHeroBannerUrl(data.fileUrl);
+        toast.success("Foto de portada subida. Guarda tu configuración para publicarla.");
+      } else {
+        throw new Error("URL no recibida");
+      }
+    } catch {
+      toast.error("No se pudo subir la foto de portada. Puedes pegar una URL directa.");
+    } finally {
+      setUploadingHeroBanner(false);
+    }
+  };
+
+  const handleGenerateSiteWithJania = async () => {
+    const cleanCity = aiBuilderCity.trim();
+    if (cleanCity.length < 2) {
+      toast.error("Cuéntale a JanIA en qué ciudad o zonas trabajas.");
+      return;
+    }
+    setAiBuilderStatusMsg("JanIA está armando la propuesta de tu sitio web...");
+    try {
+      const res = await generateSiteProposalMutation.mutateAsync({
+        agencyName: agencyName.trim() || undefined,
+        cityOrZones: cleanCity,
+        specialty: aiBuilderSpecialty,
+        stylePreference: aiBuilderStyle,
+        tone: aiBuilderTone,
+      });
+      if (!agencyName.trim() && res.agencyName) setAgencyName(res.agencyName);
+      setHeroTitle(res.heroTitle);
+      setSlogan(res.slogan);
+      setBiography(res.biography);
+      setTemplateStyle(res.templateStyle);
+      setPrimaryColor(res.primaryColor);
+      setSecondaryColor(res.secondaryColor);
+      setTrustHighlights(res.trustHighlights || []);
+      if (!subdomain.trim() && res.suggestedSubdomain) setSubdomain(res.suggestedSubdomain);
+      if (!aiWelcomeMessage.trim() && res.aiWelcomeMessage) setAiWelcomeMessage(res.aiWelcomeMessage);
+      const sourceLabel = res.source === "gemini_free" ? "con JanIA" : "con plantilla optimizada";
+      setAiBuilderStatusMsg(
+        `¡Listo ${sourceLabel}! Aplicamos titular, eslogan, biografía, plantilla, colores y 3 pilares de confianza en tu Vista Previa.`,
+      );
+      toast.success("¡JanIA armó tu propuesta de sitio web!", {
+        description: "Revisa la Vista Previa en Vivo abajo, edita lo que quieras y pulsa Guardar.",
+      });
+    } catch (err: any) {
+      const msg = err?.message || "No se pudo generar la propuesta ahora. Intenta nuevamente.";
+      setAiBuilderStatusMsg(msg);
+      toast.error("No se pudo generar la propuesta", { description: msg });
+    }
+  };
+
   const handleSaveBrandAndTools = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     updateBrandMutation.mutate({
@@ -276,6 +360,9 @@ export default function AgentDashboard() {
         contactEmail,
         nit,
         biography,
+        heroTitle,
+        heroBannerUrl,
+        trustHighlights: trustHighlights.map((t) => t.trim()).filter(Boolean).slice(0, 3),
         tiktokUrl,
         showNetworkCatalog,
       },
@@ -1042,6 +1129,131 @@ export default function AgentDashboard() {
                 )}
               </div>
 
+              {/* Asistente Rápido: Armar mi sitio con JanIA en 15 segundos ($0 COP) */}
+              <div className="rounded-2xl border border-[#d4af37]/40 bg-gradient-to-br from-[#d4af37]/12 via-[#0d0d11]/90 to-[#0a0a0e]/95 p-4 sm:p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-1">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-[#fcf6ba]">
+                      <Wand2 className="w-3.5 h-3.5 text-[#d4af37]" />
+                      Asistente gratuito sobre las 4 plantillas
+                    </span>
+                    <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed">
+                      Dinos tu ciudad y especialidad y JanIA redacta tu <strong>titular, eslogan, biografía, 3 pilares de confianza</strong> y te sugiere plantilla y colores armónicos con alto contraste.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="btn-jania-site-builder"
+                    aria-expanded={aiBuilderOpen}
+                    onClick={() => setAiBuilderOpen((v) => !v)}
+                    className="btn-gold px-5 py-3 text-xs font-black uppercase tracking-wider shrink-0 inline-flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Wand2 className="w-4 h-4" />
+                    <span>{aiBuilderOpen ? "Cerrar asistente" : "Armar mi sitio con JanIA en 15 segundos"}</span>
+                  </button>
+                </div>
+
+                {aiBuilderOpen && (
+                  <div className="pt-4 border-t border-white/10 space-y-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+                      <div className="space-y-1.5 lg:col-span-2">
+                        <label htmlFor="ai-builder-city" className="text-[11px] font-bold text-zinc-300 uppercase tracking-wider block">
+                          Ciudad o zonas donde trabajas *
+                        </label>
+                        <input
+                          id="ai-builder-city"
+                          type="text"
+                          placeholder="Ej: Bogotá (Cedritos, Colina, Chicó) y Chía"
+                          value={aiBuilderCity}
+                          onChange={(e) => setAiBuilderCity(e.target.value)}
+                          className="w-full bg-black/70 border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-400 outline-none focus:border-[#d4af37]"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label htmlFor="ai-builder-specialty" className="text-[11px] font-bold text-zinc-300 uppercase tracking-wider block">
+                          Especialidad
+                        </label>
+                        <select
+                          id="ai-builder-specialty"
+                          value={aiBuilderSpecialty}
+                          onChange={(e) => setAiBuilderSpecialty(e.target.value)}
+                          className="w-full bg-black/70 border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white outline-none focus:border-[#d4af37]"
+                        >
+                          <option value="residencial">Vivienda familiar</option>
+                          <option value="lujo">Lujo y alto perfil</option>
+                          <option value="arriendos">Arriendos ágiles</option>
+                          <option value="comercial">Locales, oficinas y bodegas</option>
+                          <option value="rural">Fincas, lotes y campestre</option>
+                          <option value="inversion">Inversión y rentabilidad</option>
+                        </select>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label htmlFor="ai-builder-tone" className="text-[11px] font-bold text-zinc-300 uppercase tracking-wider block">
+                          Tono de marca
+                        </label>
+                        <select
+                          id="ai-builder-tone"
+                          value={aiBuilderTone}
+                          onChange={(e) => setAiBuilderTone(e.target.value as any)}
+                          className="w-full bg-black/70 border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white outline-none focus:border-[#d4af37]"
+                        >
+                          <option value="ejecutivo">Ejecutivo y confiable</option>
+                          <option value="cercano">Cercano y familiar</option>
+                          <option value="lujo">Editorial de lujo</option>
+                          <option value="moderno">Moderno y ágil</option>
+                        </select>
+                      </div>
+
+                      <div className="space-y-1.5 md:col-span-2 lg:col-span-2">
+                        <label htmlFor="ai-builder-style" className="text-[11px] font-bold text-zinc-300 uppercase tracking-wider block">
+                          Preferencia de plantilla
+                        </label>
+                        <select
+                          id="ai-builder-style"
+                          value={aiBuilderStyle}
+                          onChange={(e) => setAiBuilderStyle(e.target.value as any)}
+                          className="w-full bg-black/70 border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white outline-none focus:border-[#d4af37]"
+                        >
+                          <option value="auto">Que JanIA elija la mejor plantilla</option>
+                          <option value="vecy-executive">VECY Ejecutiva (oscura metálica)</option>
+                          <option value="vecy-editorial">VECY Autor (editorial de galería)</option>
+                          <option value="vecy-minimal">VECY Minimal (fondo claro luminoso)</option>
+                          <option value="vecy-crystal">VECY Cristal (moderna translúcida)</option>
+                        </select>
+                      </div>
+
+                      <div className="md:col-span-2 lg:col-span-2 flex items-end justify-end">
+                        <button
+                          type="button"
+                          data-testid="btn-run-jania-site-builder"
+                          disabled={generateSiteProposalMutation.isPending}
+                          onClick={handleGenerateSiteWithJania}
+                          className="btn-gold w-full sm:w-auto px-6 py-2.5 text-xs font-black uppercase tracking-wider inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                        >
+                          {generateSiteProposalMutation.isPending ? (
+                            <>
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                              <span>Armando propuesta...</span>
+                            </>
+                          ) : (
+                            <>
+                              <Sparkles className="w-4 h-4" />
+                              <span>Generar propuesta ahora</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div role="status" aria-live="polite" className="min-h-[18px] text-xs text-emerald-300 font-medium">
+                      {aiBuilderStatusMsg}
+                    </div>
+                  </div>
+                )}
+              </div>
+
               {/* Galería Visual de las 4 Plantillas Web */}
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1112,13 +1324,16 @@ export default function AgentDashboard() {
               {(() => {
                 const isPreviewLight = templateStyle === "vecy-minimal";
                 const isPreviewCrystal = templateStyle === "vecy-crystal";
+                const hasPreviewBanner = Boolean(heroBannerUrl.trim());
+                const previewDarkText = isPreviewLight && !hasPreviewBanner;
                 const previewTextOnPrimary = pickReadableTextColor(primaryColor);
                 const previewAccent =
-                  computeContrastRatio(primaryColor, isPreviewLight ? "#fafafa" : "#0b0b0e") >= 4.5
+                  computeContrastRatio(primaryColor, previewDarkText ? "#fafafa" : "#0b0b0e") >= 4.5
                     ? primaryColor
-                    : (isPreviewLight ? "#92400e" : "#f5d061");
+                    : (previewDarkText ? "#92400e" : "#f5d061");
                 const displayAgency = agencyName.trim() || myBrand?.name || "Tu Marca Inmobiliaria";
                 const displaySlogan = slogan.trim() || "Portafolio Inmobiliario Certificado • Asesoría Personalizada";
+                const visibleHighlights = trustHighlights.map((t) => t.trim()).filter(Boolean).slice(0, 3);
                 return (
                   <div className="rounded-2xl border border-white/15 overflow-hidden bg-[#09090b]">
                     <div className="px-4 py-2 bg-[#141418] border-b border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px]">
@@ -1131,7 +1346,7 @@ export default function AgentDashboard() {
                       </span>
                     </div>
                     <div
-                      className="p-5 sm:p-6 relative"
+                      className="p-5 sm:p-6 relative overflow-hidden"
                       style={{
                         background: isPreviewLight
                           ? `radial-gradient(circle at top right, ${primaryColor}22 0%, #fafafa 60%, #f4f4f5 100%)`
@@ -1140,7 +1355,23 @@ export default function AgentDashboard() {
                             : `radial-gradient(circle at top right, ${primaryColor}30 0%, ${secondaryColor} 68%, #09090b 100%)`,
                       }}
                     >
-                      <div className="flex items-center justify-between gap-3 pb-4 border-b border-white/10">
+                      {hasPreviewBanner && (
+                        <>
+                          <img
+                            src={heroBannerUrl}
+                            alt={`Vista previa portada de ${displayAgency}`}
+                            className="absolute inset-0 w-full h-full object-cover object-center"
+                          />
+                          <div
+                            aria-hidden="true"
+                            className="absolute inset-0"
+                            style={{
+                              background: `linear-gradient(180deg, rgba(9,9,11,0.58) 0%, rgba(9,9,11,0.74) 70%, ${secondaryColor}ee 100%)`,
+                            }}
+                          />
+                        </>
+                      )}
+                      <div className="relative z-10 flex items-center justify-between gap-3 pb-4 border-b border-white/15">
                         <div className="flex items-center gap-2.5 min-w-0">
                           {customLogoUrl ? (
                             <img src={customLogoUrl} alt={displayAgency} className="w-9 h-9 rounded-lg object-contain bg-black/50 p-0.5 shrink-0" />
@@ -1153,10 +1384,10 @@ export default function AgentDashboard() {
                             </div>
                           )}
                           <div className="min-w-0">
-                            <p className={`text-sm font-black truncate ${isPreviewLight ? "text-zinc-900" : "text-white"}`}>
+                            <p className={`text-sm font-black truncate ${previewDarkText ? "text-zinc-900" : "text-white"}`}>
                               {displayAgency}
                             </p>
-                            <p className={`text-[10px] truncate ${isPreviewLight ? "text-zinc-600" : "text-zinc-300"}`}>
+                            <p className={`text-[10px] truncate ${previewDarkText ? "text-zinc-600" : "text-zinc-200"}`}>
                               {displaySlogan}
                             </p>
                           </div>
@@ -1169,15 +1400,37 @@ export default function AgentDashboard() {
                         </span>
                       </div>
 
-                      <div className="mt-5 grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
+                      <div className="relative z-10 mt-5 grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
                         <div className="md:col-span-2 space-y-2.5">
-                          <h3 className={`text-lg sm:text-xl font-black leading-tight ${isPreviewLight ? "text-zinc-900" : "text-white"}`}>
-                            Encuentra tu próximo inmueble con{" "}
-                            <span style={{ color: previewAccent }}>{displayAgency}</span>
+                          <h3 className={`text-lg sm:text-xl font-black leading-tight ${previewDarkText ? "text-zinc-900" : "text-white"}`}>
+                            {heroTitle.trim() ? (
+                              heroTitle.trim()
+                            ) : (
+                              <>
+                                Encuentra tu próximo inmueble con{" "}
+                                <span style={{ color: previewAccent }}>{displayAgency}</span>
+                              </>
+                            )}
                           </h3>
-                          <p className={`text-xs ${isPreviewLight ? "text-zinc-600" : "text-zinc-300"}`}>
+                          <p className={`text-xs ${previewDarkText ? "text-zinc-600" : "text-zinc-200"}`}>
                             {biography.trim() || "Descarga fichas técnicas personalizadas y agenda visitas con validación de seguridad."}
                           </p>
+                          {visibleHighlights.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5 pt-0.5">
+                              {visibleHighlights.map((item, idx) => (
+                                <span
+                                  key={`${idx}-${item}`}
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                    previewDarkText
+                                      ? "bg-white border-zinc-300 text-zinc-800"
+                                      : "bg-black/45 border-white/20 text-zinc-100"
+                                  }`}
+                                >
+                                  ✓ {item}
+                                </span>
+                              ))}
+                            </div>
+                          )}
                           <div className="flex flex-wrap items-center gap-2 pt-1">
                             <span
                               className="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider"
@@ -1189,9 +1442,9 @@ export default function AgentDashboard() {
                               type="button"
                               onClick={() => jumpToTab("pro_tools", "agent-ai-config-section")}
                               className={`px-3 py-1.5 rounded-lg text-[10px] font-bold border inline-flex items-center gap-1.5 cursor-pointer ${
-                                isPreviewLight
+                                previewDarkText
                                   ? "border-zinc-300 bg-white text-zinc-900 hover:bg-zinc-100"
-                                  : "border-white/20 bg-white/10 text-white hover:bg-white/20"
+                                  : "border-white/25 bg-black/40 text-white hover:bg-white/20"
                               }`}
                             >
                               <Bot className="w-3.5 h-3.5" style={{ color: previewAccent }} />
@@ -1202,17 +1455,17 @@ export default function AgentDashboard() {
 
                         <div
                           className={`rounded-xl p-3 border text-xs space-y-2 ${
-                            isPreviewLight
+                            isPreviewLight && !hasPreviewBanner
                               ? "bg-white border-zinc-200 text-zinc-900 shadow-sm"
-                              : isPreviewCrystal
-                                ? "bg-white/10 backdrop-blur-md border-white/20 text-white"
+                              : isPreviewCrystal || hasPreviewBanner
+                                ? "bg-black/55 backdrop-blur-md border-white/20 text-white"
                                 : "bg-zinc-900/90 border-white/15 text-white"
                           }`}
                         >
                           <div className="h-16 rounded-lg opacity-85" style={{ background: `linear-gradient(135deg, ${primaryColor}55, ${secondaryColor})` }} />
                           <p className="font-bold text-[11px] truncate">Apartamento en Venta · Muestra</p>
                           <div className="flex items-center justify-between text-[10px]">
-                            <span className={isPreviewLight ? "text-zinc-500" : "text-zinc-400"}>120 m² · 3 hab</span>
+                            <span className={isPreviewLight && !hasPreviewBanner ? "text-zinc-500" : "text-zinc-300"}>120 m² · 3 hab</span>
                             <span className="font-black" style={{ color: previewAccent }}>$850M</span>
                           </div>
                         </div>
@@ -1409,6 +1662,86 @@ export default function AgentDashboard() {
                     );
                   })()}
                 </div>
+
+                <div className="md:col-span-2 lg:col-span-3 grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider block">
+                      Titular Principal del Sitio (Opcional)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Ej: Encuentra tu próximo hogar con respaldo en Bogotá"
+                      value={heroTitle}
+                      onChange={(e) => setHeroTitle(e.target.value)}
+                      className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm text-foreground outline-none focus:border-primary"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider block">
+                      Foto de Portada del Sitio Web (Hero Banner)
+                    </label>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {heroBannerUrl && (
+                        <img
+                          src={heroBannerUrl}
+                          alt="Portada del sitio"
+                          className="w-16 h-11 rounded-xl object-cover bg-black border border-[#bf953f]/35 shrink-0"
+                        />
+                      )}
+                      <input
+                        type="url"
+                        placeholder="https://.../portada.jpg o sube una foto horizontal"
+                        value={heroBannerUrl}
+                        onChange={(e) => setHeroBannerUrl(e.target.value)}
+                        className="flex-1 min-w-[160px] bg-background border border-border rounded-xl px-4 py-3 text-sm text-foreground outline-none focus:border-primary"
+                      />
+                      <label className="px-3.5 py-3 rounded-xl bg-[#d4af37] hover:bg-[#e5c258] text-black text-xs font-black uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer shrink-0">
+                        {uploadingHeroBanner ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                        <span>{uploadingHeroBanner ? "Subiendo..." : "Subir Portada"}</span>
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          className="sr-only"
+                          onChange={handleUploadHeroBanner}
+                          disabled={uploadingHeroBanner}
+                        />
+                      </label>
+                      {heroBannerUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setHeroBannerUrl("")}
+                          className="px-3 py-3 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-zinc-200 text-xs font-bold cursor-pointer shrink-0"
+                        >
+                          Quitar
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {trustHighlights.length > 0 && (
+                  <div className="md:col-span-2 lg:col-span-3 space-y-2">
+                    <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider block">
+                      Pilares de Confianza (3 frases cortas bajo el titular)
+                    </label>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                      {[0, 1, 2].map((idx) => (
+                        <input
+                          key={idx}
+                          type="text"
+                          placeholder={`Pilar ${idx + 1}`}
+                          value={trustHighlights[idx] || ""}
+                          onChange={(e) => {
+                            const next = [...trustHighlights];
+                            next[idx] = e.target.value;
+                            setTrustHighlights(next);
+                          }}
+                          className="w-full bg-background border border-border rounded-xl px-4 py-2.5 text-sm text-foreground outline-none focus:border-primary"
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 <div className="md:col-span-2 lg:col-span-3 grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="space-y-2">

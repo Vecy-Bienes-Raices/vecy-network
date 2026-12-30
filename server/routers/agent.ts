@@ -40,6 +40,7 @@ import { evaluateBrandContrast } from "../../shared/brandContrast";
 import { isAdminUser } from "../../shared/authRouting";
 import { checkAiWidgetRateLimit } from "../_core/aiWidgetRateLimiter";
 import { generateCustomAgentAvatar } from "../_core/aiAvatarGeneratorService";
+import { generateAgentWebsiteProposal } from "../_core/websiteAiBuilderService";
 import { resolveUserTenantScope } from "../_core/crmService";
 import { analyzeCtlFromWhatsAppInput } from "../_core/ctlTitleStudyService";
 import { persistWebGeneratedPdf } from "../_core/jania/handlers/webChatService";
@@ -304,6 +305,15 @@ export const agentRouter = router({
           : (baseTheme.accentColor || baseTheme.primaryColor || agencyRow?.primaryColor || "#f5d061"),
         contactPhone: baseTheme.contactPhone || agencyRow?.whatsappBusinessPhone || baseAgent.phone || "",
         contactEmail: baseTheme.contactEmail || agencyRow?.contactEmail || baseAgent.email || "",
+        heroTitle: isFreeStandardSite ? "" : (baseTheme.heroTitle || agencyTheme.heroTitle || ""),
+        heroBannerUrl: isFreeStandardSite ? "" : (baseTheme.heroBannerUrl || agencyTheme.heroBannerUrl || ""),
+        trustHighlights: isFreeStandardSite
+          ? []
+          : (Array.isArray(baseTheme.trustHighlights)
+              ? baseTheme.trustHighlights
+              : Array.isArray(agencyTheme.trustHighlights)
+                ? agencyTheme.trustHighlights
+                : []),
       };
 
       const agent = {
@@ -445,6 +455,9 @@ export const agentRouter = router({
         linkedinUrl: z.string().optional(),
         tiktokUrl: z.string().optional(),
         biography: z.string().max(1200).optional(),
+        heroTitle: z.string().max(140).optional(),
+        heroBannerUrl: z.string().max(600).optional(),
+        trustHighlights: z.array(z.string().max(80)).max(3).optional(),
         enableDemandsStore: z.boolean().optional(),
         availabilitySchedule: z.object({
           days: z.array(z.string()).default(["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"]),
@@ -589,6 +602,44 @@ export const agentRouter = router({
         .returning();
 
       return { ...updated[0], contrastWarning: contrastCheck.warning, contrastRatio: contrastCheck.ratio };
+    }),
+
+  // Protected: Armar propuesta de sitio web con JanIA en 15 segundos ($0 COP, solo llaves gratuitas Gemini)
+  generateSiteProposalWithJania: protectedProcedure
+    .input(z.object({
+      agencyName: z.string().max(100).optional(),
+      cityOrZones: z.string().min(2).max(140),
+      specialty: z.string().min(2).max(60),
+      stylePreference: z
+        .enum(["auto", "vecy-executive", "vecy-editorial", "vecy-minimal", "vecy-crystal"])
+        .default("auto"),
+      tone: z.enum(["cercano", "ejecutivo", "lujo", "moderno"]).default("ejecutivo"),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const rl = checkAiWidgetRateLimit(
+        `sitebuilder:${ctx.user.id}`,
+        ctx.user.id,
+        Date.now(),
+        12,
+        10 * 60 * 1000,
+      );
+      if (!rl.allowed) {
+        throw new TRPCError({
+          code: "TOO_MANY_REQUESTS",
+          message: `Has generado varias propuestas seguidas. Espera ${rl.retryAfterSeconds} segundos para intentar de nuevo.`,
+        });
+      }
+      return await generateAgentWebsiteProposal(
+        {
+          agencyName: input.agencyName,
+          userName: ctx.user.name || undefined,
+          cityOrZones: input.cityOrZones,
+          specialty: input.specialty,
+          stylePreference: input.stylePreference,
+          tone: input.tone,
+        },
+        { userId: String(ctx.user.id) },
+      );
     }),
 
   // Protected: Generar avatar circular con IA descontando de la cuota mensual del plan

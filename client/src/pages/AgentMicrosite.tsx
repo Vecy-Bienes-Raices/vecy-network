@@ -40,6 +40,7 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
   const [shareConfig, setShareConfig] = useState({ url: '', text: '', title: '' });
   const [shareProperty, setShareProperty] = useState<any>(null);
   const [failedImageIds, setFailedImageIds] = useState<Record<number, boolean>>({});
+  const [heroBannerFailed, setHeroBannerFailed] = useState(false);
   const [leadName, setLeadName] = useState('');
   const [leadEmail, setLeadEmail] = useState('');
   const [leadPhone, setLeadPhone] = useState('');
@@ -91,11 +92,18 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
   const isMinimalLight = templateStyle === 'vecy-minimal';
   const isEditorial = templateStyle === 'vecy-editorial';
   const isCrystal = templateStyle === 'vecy-crystal';
+  const heroTitle = !isFreeStandardSite && typeof theme.heroTitle === 'string' ? theme.heroTitle.trim() : '';
+  const heroBannerUrl = !isFreeStandardSite && typeof theme.heroBannerUrl === 'string' ? theme.heroBannerUrl.trim() : '';
+  const trustHighlights: string[] = !isFreeStandardSite && Array.isArray(theme.trustHighlights)
+    ? theme.trustHighlights.filter((item: any) => typeof item === 'string' && item.trim()).slice(0, 3)
+    : [];
+  const hasHeroBanner = Boolean(heroBannerUrl) && !heroBannerFailed;
+  const heroUseDarkText = isMinimalLight && !hasHeroBanner;
   const textOnPrimary = pickReadableTextColor(primaryColor);
   const heroAccentColor =
-    computeContrastRatio(primaryColor, isMinimalLight ? '#fafafa' : '#09090b') >= 4.5
+    computeContrastRatio(primaryColor, heroUseDarkText ? '#fafafa' : '#09090b') >= 4.5
       ? primaryColor
-      : (isMinimalLight ? '#92400e' : '#f5d061');
+      : (heroUseDarkText ? '#92400e' : '#f5d061');
   const aiWidgetEnabled = tools?.aiAgentWidget?.enabled !== false;
   const normalizedWhatsappDigits = (() => {
     const d = String(contactPhone || '').replace(/\D/g, '');
@@ -106,6 +114,10 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
     ? `https://wa.me/${normalizedWhatsappDigits}?text=${encodeURIComponent(`Hola ${agencyName}, vi tu portafolio inmobiliario y quiero más información.`)}`
     : '';
   const resolvedMicrositeLogo = agent?.customLogoUrl || (isAdminUser(agent as any) ? '/logo-vecy.png' : '');
+
+  useEffect(() => {
+    setHeroBannerFailed(false);
+  }, [heroBannerUrl]);
 
   useEffect(() => {
     if (agent && agencyName) {
@@ -248,7 +260,7 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
       {/* HERO BANNER CON COLORES DE LA MARCA DEL SUSCRIPTOR                 */}
       {/* ══════════════════════════════════════════════════════════════════ */}
       <section
-        className={`py-10 sm:py-14 px-4 border-b relative overflow-hidden ${isMinimalLight ? 'border-zinc-200' : 'border-white/10'}`}
+        className={`py-12 sm:py-16 px-4 border-b relative overflow-hidden ${isMinimalLight ? 'border-zinc-200' : 'border-white/10'}`}
         style={{
           background: isMinimalLight
             ? `radial-gradient(circle at top right, ${primaryColor}22 0%, #fafafa 60%, #f4f4f5 100%)`
@@ -257,30 +269,73 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
               : `radial-gradient(circle at top right, ${primaryColor}33 0%, ${secondaryColor} 70%, #09090b 100%)`,
         }}
       >
-        <div className="max-w-7xl mx-auto text-center space-y-5">
-          <div className={`inline-flex items-center gap-2 px-3.5 py-1 rounded-full border text-xs font-bold ${isMinimalLight ? 'bg-white border-zinc-200 text-zinc-800 shadow-sm' : 'bg-white/10 border-white/15 text-white'}`}>
+        {hasHeroBanner && (
+          <>
+            <img
+              src={heroBannerUrl}
+              alt={`Portada de ${agencyName}`}
+              fetchPriority="high"
+              decoding="async"
+              onError={() => setHeroBannerFailed(true)}
+              className="absolute inset-0 w-full h-full object-cover object-center"
+            />
+            <div
+              aria-hidden="true"
+              className="absolute inset-0"
+              style={{
+                background: `linear-gradient(180deg, rgba(9,9,11,0.58) 0%, rgba(9,9,11,0.72) 65%, ${secondaryColor}eb 100%)`,
+              }}
+            />
+          </>
+        )}
+        <div className="relative z-10 max-w-7xl mx-auto text-center space-y-5">
+          <div className={`inline-flex items-center gap-2 px-3.5 py-1 rounded-full border text-xs font-bold ${heroUseDarkText ? 'bg-white border-zinc-200 text-zinc-800 shadow-sm' : 'bg-black/45 backdrop-blur-sm border-white/20 text-white'}`}>
             <ShieldCheck className="w-4 h-4" style={{ color: heroAccentColor }} />
             <span>Portafolio Inmobiliario Verificado</span>
           </div>
 
-          <h2 className={`text-2xl sm:text-5xl font-black tracking-tight max-w-3xl mx-auto leading-tight break-words ${isMinimalLight ? 'text-zinc-900' : 'text-white'}`}>
-            Encuentra tu próximo inmueble con <span style={{ color: heroAccentColor }}>{agencyName}</span>
+          <h2 className={`text-2xl sm:text-5xl font-black tracking-tight max-w-3xl mx-auto leading-tight break-words [text-wrap:balance] ${heroUseDarkText ? 'text-zinc-900' : 'text-white'}`}>
+            {heroTitle ? (
+              heroTitle
+            ) : (
+              <>
+                Encuentra tu próximo inmueble con <span style={{ color: heroAccentColor }}>{agencyName}</span>
+              </>
+            )}
           </h2>
-          <p className={`text-sm sm:text-base max-w-2xl mx-auto ${isMinimalLight ? 'text-zinc-600' : 'text-zinc-300'}`}>
+          <p className={`text-sm sm:text-base max-w-2xl mx-auto ${heroUseDarkText ? 'text-zinc-600' : 'text-zinc-200'}`}>
             {theme.biography || "Descarga fichas técnicas personalizadas, simula tu financiación y agenda visitas con validación de seguridad en línea."}
           </p>
+
+          {trustHighlights.length > 0 && (
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5">
+              {trustHighlights.map((item, idx) => (
+                <span
+                  key={`${idx}-${item}`}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] font-bold ${
+                    heroUseDarkText
+                      ? 'bg-white/90 border-zinc-200 text-zinc-800 shadow-sm'
+                      : 'bg-black/45 backdrop-blur-sm border-white/20 text-zinc-100'
+                  }`}
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" style={{ color: heroAccentColor }} />
+                  <span>{item}</span>
+                </span>
+              ))}
+            </div>
+          )}
 
           <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
             <a href={`/agenda?agentId=${agent.id}&servicio=${safeEncodeURIComponent('Visitar inmueble')}`} className="px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider shadow" style={{ backgroundColor: primaryColor, color: textOnPrimary }}>
               Agendar visita
             </a>
-            <a href={`/agenda?agentId=${agent.id}&servicio=${safeEncodeURIComponent('Solicitar información')}`} className={`px-4 py-2 rounded-xl text-xs font-bold border ${isMinimalLight ? 'border-zinc-300 bg-white hover:bg-zinc-100 text-zinc-900' : 'border-white/20 bg-white/5 hover:bg-white/10 text-white'}`}>
+            <a href={`/agenda?agentId=${agent.id}&servicio=${safeEncodeURIComponent('Solicitar información')}`} className={`px-4 py-2 rounded-xl text-xs font-bold border ${heroUseDarkText ? 'border-zinc-300 bg-white hover:bg-zinc-100 text-zinc-900' : 'border-white/25 bg-black/35 backdrop-blur-sm hover:bg-white/15 text-white'}`}>
               Solicitar información
             </a>
-            <a href={`/agenda?agentId=${agent.id}&servicio=${safeEncodeURIComponent('Consultar servicios')}`} className={`px-4 py-2 rounded-xl text-xs font-bold border ${isMinimalLight ? 'border-zinc-300 bg-white hover:bg-zinc-100 text-zinc-900' : 'border-white/20 bg-white/5 hover:bg-white/10 text-white'}`}>
+            <a href={`/agenda?agentId=${agent.id}&servicio=${safeEncodeURIComponent('Consultar servicios')}`} className={`px-4 py-2 rounded-xl text-xs font-bold border ${heroUseDarkText ? 'border-zinc-300 bg-white hover:bg-zinc-100 text-zinc-900' : 'border-white/25 bg-black/35 backdrop-blur-sm hover:bg-white/15 text-white'}`}>
               Consultar servicios
             </a>
-            <a href="#contacto-agencia" className={`px-4 py-2 rounded-xl text-xs font-bold border ${isMinimalLight ? 'border-zinc-300 bg-white hover:bg-zinc-100 text-zinc-900' : 'border-white/20 bg-white/5 hover:bg-white/10 text-white'}`}>
+            <a href="#contacto-agencia" className={`px-4 py-2 rounded-xl text-xs font-bold border ${heroUseDarkText ? 'border-zinc-300 bg-white hover:bg-zinc-100 text-zinc-900' : 'border-white/25 bg-black/35 backdrop-blur-sm hover:bg-white/15 text-white'}`}>
               Contacto
             </a>
           </div>
@@ -288,19 +343,19 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
           {/* Buscador y Filtros */}
           <div className="max-w-3xl mx-auto pt-4 flex flex-col sm:flex-row gap-3">
             <div className="flex-1 relative">
-              <Search className={`w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 ${isMinimalLight ? 'text-zinc-500' : 'text-zinc-400'}`} />
+              <Search className={`w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 ${heroUseDarkText ? 'text-zinc-500' : 'text-zinc-300'}`} />
               <input
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Buscar por barrio, zona o tipo de inmueble..."
-                className={`w-full pl-11 pr-4 py-3.5 rounded-2xl border text-sm outline-none ${isMinimalLight ? 'bg-white border-zinc-300 text-zinc-900 placeholder-zinc-500 focus:border-zinc-500 shadow-sm' : 'bg-black/70 border-white/15 text-white focus:border-white/40'}`}
+                className={`w-full pl-11 pr-4 py-3.5 rounded-2xl border text-sm outline-none ${heroUseDarkText ? 'bg-white border-zinc-300 text-zinc-900 placeholder-zinc-500 focus:border-zinc-500 shadow-sm' : 'bg-black/65 backdrop-blur-sm border-white/20 text-white placeholder-zinc-300 focus:border-white/45'}`}
               />
             </div>
             <select
               value={txFilter}
               onChange={(e) => setTxFilter(e.target.value)}
-              className={`px-4 py-3.5 rounded-2xl border text-sm font-semibold outline-none ${isMinimalLight ? 'bg-white border-zinc-300 text-zinc-900 focus:border-zinc-500 shadow-sm' : 'bg-black/70 border-white/15 text-white'}`}
+              className={`px-4 py-3.5 rounded-2xl border text-sm font-semibold outline-none ${heroUseDarkText ? 'bg-white border-zinc-300 text-zinc-900 focus:border-zinc-500 shadow-sm' : 'bg-black/65 backdrop-blur-sm border-white/20 text-white'}`}
             >
               <option value="all">Todos los Negocios</option>
               <option value="venta">En Venta</option>

@@ -944,7 +944,10 @@ async function startServer() {
         // Fase 2 (v35.03): Imágenes de portada, logos de marca y avatares deben ser accesibles públicamente
         // para Open Graph (og:image), micrositios y vista previa en WhatsApp/redes.
         const isPublicImagePurpose =
-          (uploadPurpose === "property_photo" || uploadPurpose === "brand_logo" || uploadPurpose === "agent_avatar") &&
+          (uploadPurpose === "property_photo" ||
+            uploadPurpose === "brand_logo" ||
+            uploadPurpose === "agent_avatar" ||
+            uploadPurpose === "hero_banner") &&
           String(req.file.mimetype || "").startsWith("image/");
         if (isPublicImagePurpose) {
           const publicDir = path.resolve(process.cwd(), "public/uploads");
