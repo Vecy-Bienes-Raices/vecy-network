@@ -23,6 +23,10 @@ import {
   buildCompactDmSystemPrompt,
   buildCompactWebSystemPrompt,
 } from "../_core/jania/promptRagService";
+import {
+  executePredialAssistanceFromWhatsApp,
+  extractChipAndCedulaForPredial,
+} from "../_core/predialService";
 
 describe("v35.27.0 — Honestidad catastral, IDECA Bogotá y guardarraíl anti-URLs .gov.co falsas", () => {
   it("1. sanitizeOfficialGovUrls y sanitizeResponseMarkdown corrigen subdominios .gov.co inventados preservando puntuación y URLs válidas", () => {
@@ -308,5 +312,64 @@ describe("v35.27.0 — Honestidad catastral, IDECA Bogotá y guardarraíl anti-U
     expect(webPrompt).toContain("DESDE EL PRIMER MENSAJE");
     expect(webPrompt).toContain(CATASTRO_BOGOTA_EN_LINEA_URL);
     expect(webPrompt).toContain("PROHIBIDO inventar subdominios .gov.co");
+  });
+
+  it("6. extractChipAndCedulaForPredial detecta NIT corporativo 9 dígitos sin DV (8903002794 -> 890300279) sin afectar cédulas", () => {
+    const rawNoKeyword = extractChipAndCedulaForPredial("AAA0058EEXS 8903002794");
+    expect(rawNoKeyword.tipoDoc).toBe("NIT");
+    expect(rawNoKeyword.nit).toBe("890300279");
+
+    const withKeyword = extractChipAndCedulaForPredial(
+      "Predial AAA0058EEXS: el propietario es el banco de Occidente y creo que este es su NIT: 8903002794",
+    );
+    expect(withKeyword.tipoDoc).toBe("NIT");
+    expect(withKeyword.nit).toBe("890300279");
+
+    const cc10 = extractChipAndCedulaForPredial("AAA0058EEXS 1019010406");
+    expect(cc10.tipoDoc).toBe("CC");
+    expect(cc10.cedula).toBe("1019010406");
+
+    const cc8 = extractChipAndCedulaForPredial("AAA0058EEXS 79123456");
+    expect(cc8.tipoDoc).toBe("CC");
+    expect(cc8.cedula).toBe("79123456");
+  });
+
+  it("7. executePredialAssistanceFromWhatsApp evita auto-handoff a Eduardo cuando isFounder=true y lo mantiene para externos", async () => {
+    const founderRes = await executePredialAssistanceFromWhatsApp(
+      "AAA0058EEXS NIT 890300279",
+      "573166569719@s.whatsapp.net",
+      true,
+      { skipDownload: true, isFounder: true },
+    );
+    expect(founderRes.handoffRequired).toBe(true);
+    expect(founderRes.reportText).not.toContain("Eduardo puede revisar");
+    expect(founderRes.reportText).not.toContain("honorarios");
+    expect(founderRes.reportText).not.toContain("wa.me/573166569719");
+    expect(founderRes.reportText).toContain("sin el dígito de verificación");
+
+    const externalRes = await executePredialAssistanceFromWhatsApp(
+      "AAA0058EEXS NIT 890300279",
+      "573001112233@s.whatsapp.net",
+      true,
+      { skipDownload: true },
+    );
+    expect(externalRes.handoffRequired).toBe(true);
+    expect(externalRes.reportText).toContain("Eduardo puede revisar");
+    expect(externalRes.reportText).toContain("honorarios");
+  });
+
+  it("8. executeJaniaDmTool consultar_factura_predial_bogota preserva NIT 9 dígitos sin auto-handoff a Eduardo", async () => {
+    const res = await executeJaniaDmTool(
+      "consultar_factura_predial_bogota",
+      { chip: "AAA0058EEXS", documentoTitular: "8903002794" },
+      "573166569719@s.whatsapp.net",
+      "Eduardo",
+      "El propietario es el banco de Occidente y creo que este es su NIT: 8903002794",
+      false,
+    );
+    expect(res.toolType).toBe("predial");
+    expect(res.resultJson.reporteOficial).toContain("sin el dígito de verificación");
+    expect(res.resultJson.reporteOficial).not.toContain("Eduardo puede revisar");
+    expect(res.resultJson.reporteOficial).not.toContain("wa.me/573166569719");
   });
 });

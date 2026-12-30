@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 30 de diciembre de 2026 — Fix NIT 9 dígitos en Predial, `isFounder` sin auto-handoff y CHIP desde historial (`v35.29.0`)
+
+- `predialService.ts`, `dmHandler.ts`, `promptRagService.ts`, `catastroHonestyAndUrlGuardV35_27.test.ts`: `isColombianCorporateNitDigits` (`800/830/860/890/891/892/899/900/901`), preservación explícita de `tipoDocumento` (`NIT`/`CE`/`CC`) en `consultar_factura_predial_bogota`, supresión de auto-handoff con honorarios para fundadores (preservando `consultationHandoff.test.ts` para externos) y rescate de último CHIP `AAA...` desde historial en `ficha_catastral_bogota`.
+
 ### 30 de diciembre de 2026 — Espejo oficial IDECA en ArcGIS Online sin geobloqueo en Contabo (`v35.28.0`)
 
 - `server/_core/bogotaCatastroPublicService.ts`, `server/__tests__/catastroHonestyAndUrlGuardV35_27.test.ts`: migración de fuente primaria a `services1.arcgis.com/J5ltM0ovtzXUbp7B/ArcGIS/rest/services/lote/FeatureServer/{3,1}` (`HTTP 200` desde Contabo, `$0 COP`) con fallback a `serviciosgis.catastrobogota.gov.co`, más `nupre`, `direccionSecundaria`, `anioActualizacion`, `regimenPropiedad` (`PH/NPH`) y `estratoIdeca`.

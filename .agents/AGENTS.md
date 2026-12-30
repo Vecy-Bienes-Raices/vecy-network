@@ -19,6 +19,10 @@
 
 ---
 
+### 30 de diciembre de 2026 — Fix NIT 9 dígitos sin DV en Predial, cero auto-handoff a fundadores y rescate de CHIP del historial (`v35.29.0`)
+
+- Corrige el bug detectado en logs reales de Contabo (`TRM-R6REBS`): `consultar_factura_predial_bogota` en `dmHandler.ts` perdía la etiqueta `"NIT"` al armar `queryStr`, enviando `CC 8903002794` a la Secretaría de Hacienda en lugar de `NIT 890300279` (9 dígitos sin DV). Añade `tipoDocumento`, `isColombianCorporateNitDigits` en `predialService.ts`, suprime el auto-handoff con honorarios para fundadores (`isFounder: true`, intacto para externos), y rescata el último CHIP `AAA...` del historial reciente para `ficha_catastral_bogota` en `dmHandler.ts` + `promptRagService.ts`.
+
 ### 30 de diciembre de 2026 — Conector oficial IDECA en ArcGIS Online (0 % geobloqueo desde Contabo) + NUPRE/PH/NPH/Estrato respaldo (`v35.28.0`)
 
 - Resuelve el timeout (`ERR=28`) de `serviciosgis.catastrobogota.gov.co` desde la IP extranjera de Contabo migrando `server/_core/bogotaCatastroPublicService.ts` al espejo oficial de IDECA en ArcGIS Online (`services1.arcgis.com/J5ltM0ovtzXUbp7B/ArcGIS/rest/services/lote/FeatureServer/3` y `/1`), manteniendo fallback automático a `serviciosgis.catastrobogota.gov.co`. Enriquecido con `nupre` (`PRENUPRE`), `direccionSecundaria` (`PREDSI`), `anioActualizacion` (`PREVACTUAL`), `regimenPropiedad` (`PH/NPH`) y `estratoIdeca` gratuito. Actualiza `catastroHonestyAndUrlGuardV35_27.test.ts`.

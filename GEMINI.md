@@ -1,3 +1,8 @@
+### 30 de diciembre de 2026 — Fix NIT 9 dígitos sin DV en Predial, cero auto-handoff a fundadores y rescate de CHIP del historial (`v35.29.0`)
+
+- **Causa raíz (`TRM-R6REBS`, logs Contabo):** `dmHandler.ts` (`consultar_factura_predial_bogota`) enviaba `${chip} ${doc}` sin preservar `"NIT"`, provocando `CC 8903002794` en vez de `NIT 890300279` (Banco de Occidente) ante la Secretaría de Hacienda; y `predialService.ts` enviaba auto-handoff con honorarios al propio Eduardo.
+- **Solución:** `tipoDocumento` y normalización `NIT`/`CE`/`CC` en `dmHandler.ts`, `isColombianCorporateNitDigits` + `options.isFounder` en `predialService.ts` (preservando el handoff comercial para externos), rescate automático del último CHIP `AAA...` en historial para `ficha_catastral_bogota` (`dmHandler.ts` + `promptRagService.ts`), y 3 nuevas pruebas en `catastroHonestyAndUrlGuardV35_27.test.ts`.
+
 ### 30 de diciembre de 2026 — Conector oficial IDECA en ArcGIS Online sin geobloqueo en Contabo (`v35.28.0`)
 
 - **Causa raíz detectada en producción (`v35.27.0`):** `serviciosgis.catastrobogota.gov.co` hacía timeout (`ERR=28`) desde la IP del VPS Contabo.

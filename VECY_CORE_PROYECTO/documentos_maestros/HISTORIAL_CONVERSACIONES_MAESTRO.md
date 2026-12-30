@@ -7,6 +7,11 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 30 de diciembre de 2026 — Fix NIT 9 dígitos sin DV en Predial, cero auto-handoff a fundadores y rescate de CHIP del historial (`v35.29.0`)
+
+- **Reporte real de Eduardo (`media_1798654723510_45b1fb80.jpg`):** confirmó la salida de `FICHA CATASTRAL INFORMATIVA BOGOTÁ` en logs de Contabo (`13:18`), y mostró dos bugs en Predial (`TRM-R6REBS`): envió `CC 8903002794` en vez de `NIT 890300279` (sin DV) y le respondió al propio Eduardo que le escribiera a Eduardo Rivera por honorarios; además la ficha catastral esperó un turno extra cuando el CHIP estaba en el mensaje anterior.
+- **Cambios ejecutados:** `server/_core/predialService.ts` (`isColombianCorporateNitDigits`, `options.isFounder`), `server/_core/jania/handlers/dmHandler.ts` (`tipoDocumento` en `consultar_factura_predial_bogota`, rescate de CHIP en historial para `consultar_procesos_judiciales_y_catastro`), `server/_core/jania/promptRagService.ts`, `server/__tests__/catastroHonestyAndUrlGuardV35_27.test.ts`, `package.json` (`35.29.0`), `shared/const.ts` (`v35.29`) y las 4 bitácoras.
+
 ### 30 de diciembre de 2026 — Conector oficial IDECA en ArcGIS Online sin geobloqueo en Contabo (`v35.28.0`)
 
 - **Hallazgo en verificación real (`v35.27.0`):** desde la IP del VPS Contabo, `serviciosgis.catastrobogota.gov.co` respondía timeout (`ERR=28`). Se verificó en vivo desde Contabo el espejo oficial de IDECA en ArcGIS Online (`services1.arcgis.com/J5ltM0ovtzXUbp7B/ArcGIS/rest/services/lote/FeatureServer/3` y `/1`), con `HTTP 200 <1s` y todos los datos reales de `AAA0058EEXS`.

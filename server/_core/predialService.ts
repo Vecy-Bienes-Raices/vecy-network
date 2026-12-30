@@ -119,6 +119,11 @@ export function decodeSdhMessage(raw: any): string {
  *   "860.003.020-1"   → "860003020"  (NIT sin DV)
  *   "8.600.030.201"   → "8600030201"
  */
+export function isColombianCorporateNitDigits(digits: string): boolean {
+  const clean = String(digits || "").replace(/\D/g, "");
+  return /^(?:800|830|860|890|891|892|899|900|901)\d{6,7}$/.test(clean);
+}
+
 export function sanitizeDocumentNumber(raw: string, isNit = false): string {
   if (!raw) return '';
   // Primero eliminar todo excepto dígitos y guión (para detectar DV al final)
@@ -196,7 +201,8 @@ export function extractChipAndCedulaForPredial(text: string): PredialDetectionRe
     const numWithPuncMatch = clean.match(/\b([\d]{1,3}(?:[.,][\d]{3})+(?:-\d)?)\b/);
     if (numWithPuncMatch && numWithPuncMatch[1]) {
       const raw = numWithPuncMatch[1];
-      const hasNitKeyword = lower.includes('nit');
+      const rawDigitsOnly = raw.replace(/\D/g, "");
+      const hasNitKeyword = lower.includes('nit') || isColombianCorporateNitDigits(rawDigitsOnly);
       const cleaned = sanitizeDocumentNumber(raw, hasNitKeyword);
       if (cleaned.length >= 6 && cleaned.length <= 12) {
         if (hasNitKeyword) {
@@ -210,7 +216,7 @@ export function extractChipAndCedulaForPredial(text: string): PredialDetectionRe
       const anyNumberMatch = clean.match(/\b([0-9]{6,12})\b/);
       if (anyNumberMatch && anyNumberMatch[1] && (!chipMatch || !chipMatch[0].includes(anyNumberMatch[1]))) {
         const candidate = anyNumberMatch[1];
-        const hasNitKeyword = lower.includes('nit');
+        const hasNitKeyword = lower.includes('nit') || isColombianCorporateNitDigits(candidate);
         if (hasNitKeyword) {
           nit = sanitizeDocumentNumber(candidate, true);
           tipoDoc = 'NIT';
@@ -806,7 +812,7 @@ export async function executePredialAssistanceFromWhatsApp(
   text: string,
   senderId?: string,
   isPrivateDm?: boolean,
-  options?: { skipDownload?: boolean }
+  options?: { skipDownload?: boolean; isFounder?: boolean }
 ): Promise<PredialReportResult> {
   if (isPrivateDm === false) {
     const redirect = getGroupConsultationRedirect({ text });
@@ -826,7 +832,11 @@ export async function executePredialAssistanceFromWhatsApp(
       const rawNumMatch = text.match(/([\d]{1,3}(?:[.,][\d]{3})+(?:-\d)?|\b\d{6,12}\b)/);
       if (rawNumMatch && rawNumMatch[1]) {
         const lower = text.toLowerCase();
-        const isNitContext = lower.includes('nit') || lower.includes('n.i.t');
+        const rawDigitsOnly = rawNumMatch[1].replace(/\D/g, "");
+        const isNitContext =
+          lower.includes('nit') ||
+          lower.includes('n.i.t') ||
+          isColombianCorporateNitDigits(rawDigitsOnly);
         const cleanedNum = sanitizeDocumentNumber(rawNumMatch[1], isNitContext);
         if (cleanedNum.length >= 6) {
           detection = {
@@ -974,7 +984,9 @@ export async function executePredialAssistanceFromWhatsApp(
         `⚠️ *Respuesta oficial de la Secretaría de Hacienda:* ${downloadResult.errorMessage}`
       );
     }
-    const baseHandoff = buildEduardoHandoff("unverified-predial");
+    const baseHandoff = options?.isFounder
+      ? `⚠️ *No se pudo obtener la factura oficial de la Secretaría de Hacienda en este intento.*`
+      : buildEduardoHandoff("unverified-predial");
     const reportText = diagnosticTips.length > 0
       ? `${baseHandoff}\n\n${diagnosticTips.join('\n\n')}`
       : baseHandoff;

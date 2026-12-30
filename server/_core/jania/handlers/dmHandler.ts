@@ -304,7 +304,8 @@ export const JANIA_DM_TOOLS = [
           type: "OBJECT",
           properties: {
             chip: { type: "STRING", description: "Código CHIP del predio" },
-            documentoTitular: { type: "STRING", description: "Número de cédula o NIT del titular si se conoce" }
+            documentoTitular: { type: "STRING", description: "Número de cédula o NIT del titular (si es NIT puede venir con o sin dígito de verificación)" },
+            tipoDocumento: { type: "STRING", description: "Tipo de documento del titular: 'NIT' (empresas, bancos, fiducias, personas jurídicas), 'CC' (cédula de ciudadanía) o 'CE' (extranjería)" }
           },
           required: ["chip"]
         }
@@ -1208,8 +1209,43 @@ export async function executeJaniaDmTool(
     case "consultar_factura_predial_bogota": {
       const chip = String(args.chip || rawUserText || "").trim();
       const doc = args.documentoTitular ? String(args.documentoTitular).trim() : undefined;
-      const { executePredialAssistanceFromWhatsApp } = await import("../../predialService");
-      const queryStr = doc ? `${chip} ${doc}` : chip;
+      const {
+        executePredialAssistanceFromWhatsApp,
+        isColombianCorporateNitDigits,
+        sanitizeDocumentNumber,
+      } = await import("../../predialService");
+
+      const argDocType = String(args.tipoDocumento || "").trim().toUpperCase();
+      const combinedDocCtx = `${doc || ""} ${rawUserText || ""}`;
+      const rawDocDigits = (doc || "").split("-")[0].replace(/\D/g, "");
+      let resolvedDocType: "NIT" | "CE" | "CC" = "CC";
+      if (argDocType === "NIT" || argDocType === "CE" || argDocType === "CC") {
+        resolvedDocType = argDocType;
+      } else if (/\b(?:nit|n\.i\.t\.?|banco|fiduci|sociedad|s\.?a\.?s?\.?|ltda|leasing)\b/i.test(combinedDocCtx)) {
+        resolvedDocType = "NIT";
+      } else if (/\b(?:c\.?e\.?|extranjer[ií]a)\b/i.test(combinedDocCtx)) {
+        resolvedDocType = "CE";
+      } else if (isColombianCorporateNitDigits(rawDocDigits)) {
+        resolvedDocType = "NIT";
+      }
+
+      let queryStr = chip;
+      if (doc) {
+        if (resolvedDocType === "NIT") {
+          const cleanNit = sanitizeDocumentNumber(doc, true);
+          queryStr = `${chip} NIT ${cleanNit}`;
+        } else if (resolvedDocType === "CE") {
+          const cleanCe = sanitizeDocumentNumber(doc, false);
+          queryStr = `${chip} CE ${cleanCe}`;
+        } else if (/\b(?:nit|ce|cc|c\.?e\.?|c\.?c\.?)\b/i.test(doc)) {
+          queryStr = `${chip} ${doc}`;
+        } else {
+          const cleanCc = sanitizeDocumentNumber(doc, false);
+          queryStr = `${chip} CC ${cleanCc}`;
+        }
+      }
+
+      const isFounderCaller = caller?.channel === "web" ? caller.isAdmin : isEduardoOrJani(userId, true);
       let res: any;
       if (process.env.NODE_ENV !== "test") {
         const predialRace = await runHeavyTaskWithFastRace({
@@ -1218,7 +1254,7 @@ export async function executeJaniaDmTool(
           channel: "whatsapp",
           queryLabel: queryStr,
           fastTimeoutMs: DEFAULT_PUPPETEER_FAST_RACE_MS,
-          execute: () => executePredialAssistanceFromWhatsApp(queryStr, userId, true),
+          execute: () => executePredialAssistanceFromWhatsApp(queryStr, userId, true, { isFounder: isFounderCaller }),
           onBackgroundComplete: (rec, result) => deliverCompletedAsyncJobToWhatsApp(userId, rec, result?.pdfBuffer),
         });
         if (predialRace.deferred) {
@@ -1236,17 +1272,20 @@ export async function executeJaniaDmTool(
         }
         res = predialRace.result;
       } else {
-        res = await executePredialAssistanceFromWhatsApp(queryStr, userId, true);
+        res = await executePredialAssistanceFromWhatsApp(queryStr, userId, true, { isFounder: isFounderCaller });
       }
       if (res.pdfBuffer) {
         setLatestDmPdf(userId, { pdfBuffer: res.pdfBuffer, pdfFileName: res.pdfFileName || `Factura_Predial_${chip}_2026.pdf` });
       }
+      const fallbackPredialError = isFounderCaller
+        ? `⚠️ *No se pudo obtener la factura oficial de la Secretaría de Hacienda en este intento.*`
+        : buildEduardoHandoff("unverified-predial");
       return {
         toolType: "predial",
         resultJson: {
           solicitud: "factura_predial_bogota",
           chip,
-          reporteOficial: res?.reportText || buildEduardoHandoff("unverified-predial"),
+          reporteOficial: res?.reportText || fallbackPredialError,
           handoffRequired: res?.handoffRequired || !res?.isPredialRequest,
           exitoso: Boolean(res?.isPredialRequest && !res.handoffRequired),
         }
@@ -1431,7 +1470,23 @@ export async function executeJaniaDmTool(
       const nombreOEmpresa = String(args.nombreOEmpresa || args.nombre || args.empresa || args.razonSocial || "").trim();
       const radicado = String(args.radicado || "").replace(/\D/g, "");
       const matricula = String(args.matriculaInmobiliaria || args.matricula || args.folio || "").trim();
-      const chip = String(args.chip || rawUserText?.match(/\b(AAA[0-9A-Z]{6,12})\b/i)?.[1] || "").trim().toUpperCase();
+      let chip = String(args.chip || rawUserText?.match(/\b(AAA[0-9A-Z]{6,12})\b/i)?.[1] || "").trim().toUpperCase();
+      if (
+        !chip &&
+        userId &&
+        /catastr|certificado|ficha|estrato|predio/i.test(`${rawTipo} ${rawUserText || ""}`)
+      ) {
+        try {
+          const hist = await getOrLoadDmHistory(userId);
+          for (let i = hist.length - 1; i >= Math.max(0, hist.length - 6); i--) {
+            const m = String(hist[i]?.content || "").match(/\b(AAA[0-9A-Z]{6,12})\b/i);
+            if (m?.[1]) {
+              chip = m[1].toUpperCase();
+              break;
+            }
+          }
+        } catch (_) {}
+      }
       const municipioInput = String(args.municipio || "").trim();
       const zonaInput = args.zona === "rural" ? "rural" : "urban";
       const latNum = args.latitud !== undefined ? Number(args.latitud) : NaN;
