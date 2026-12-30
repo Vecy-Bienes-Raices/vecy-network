@@ -1,3 +1,9 @@
+### 29 de diciembre de 2026 — Preparación del Episodio 3 (`mié 30 dic · 9:00 a. m.`): multimedia real y copy paso a paso (`v35.26.0`)
+
+- **Activos instalados (`client/public/assets/jania/lanzamiento-2027/`):** `dia03-web-crm-agente-ia.jpg` (optimizada a `1080×1080` JPEG progresivo) y `dia03-web-crm-agente-ia.mp4` (`6,3 MB`, añadida con `git add -f`).
+- **Copy didáctico y encuesta en los 4 destinos (`launch2027CampaignService.ts`):** detalla tu propio Sitio Web (`vecygroup.com/@tu-marca`, 4 plantillas *Ejecutiva/Autor/Minimal/Cristal* y vista previa gratis), Agente IA 24/7 con nombre/avatar propio sobre inventario real, CRM «Mis Inmuebles» y fichas PDF *Con Tu Marca* / *Marca Blanca Neutra*; `pollTargets: ["canal", "grupo1", "grupo2", "grupo3"]` (12 envíos bajo triple candado anti-duplicados `v35.18.0`).
+- **Confirmación Ep. 2 (`29 dic · 6:00 p. m.`):** salió 1 sola vez (`2026-12-29T23:01:27.882Z`, `12/12` entregas `ok: true`, `inFlightEpisodes: {}`). Actualizada prueba `launch2027CampaignV35_15.test.ts`.
+
 ### 29 de diciembre de 2026 — Botones `135deg` unificados (sin franja blanca 3D) y vidrio esmerilado real en `/admin` (`v35.25.0`)
 
 - **Causa raíz de botones antiguos:** `client/src/components/ui/button.tsx` (variantes `default`/`gold` y `outline`/`glass`) y `client/src/components/FloatingScrollToTop.tsx` conservaban el viejo gradiente vertical `180deg` de 6 paradas con franja blanca (visible en `Exportar CSV` y todos los `<Button>`). Reemplazados por oro metálico diagonal `135deg` y vidrio esmerilado idénticos a `.btn-gold` / `.btn-gold-outline`.

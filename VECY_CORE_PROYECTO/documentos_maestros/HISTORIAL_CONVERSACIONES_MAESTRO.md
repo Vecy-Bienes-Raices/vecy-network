@@ -7,6 +7,12 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 29 de diciembre de 2026 — Preparación del Episodio 3 (`mié 30 dic · 9:00 a. m.`): Sitio Web, CRM, 4 Plantillas y Agente IA 24/7 (`v35.26.0`)
+
+- **Solicitud de Eduardo:** dejar listo de una vez el Episodio 3 de mañana miércoles 30 dic a las `9:00 a. m.` con la imagen publicitaria y el video entregados.
+- **Confirmación en Contabo:** el Episodio 2 de hoy (`6:00 p. m.`) salió limpio **1 sola vez** (`2026-12-29T23:01:27.882Z`, `12/12` entregas `ok: true`, `inFlightEpisodes: {}`).
+- **Cambios ejecutados:** instalados `dia03-web-crm-agente-ia.jpg` (`1080×1080` progresivo) y `dia03-web-crm-agente-ia.mp4` (`6,3 MB`), ampliado el copy explicativo del Episodio 3 con encuesta en los 4 destinos (`launch2027CampaignService.ts`) y actualizada `launch2027CampaignV35_15.test.ts`.
+
 ### 29 de diciembre de 2026 — Botones `135deg` unificados, vidrio esmerilado interno en Admin y diagnóstico de alerta `VCY-DM-5143` (`v35.25.0`)
 
 - **Solicitud de Eduardo:** preguntar qué hacer con la alerta `1` en *Portero IA y Bolsa* y señalar que el botón superior de `/admin` (`Exportar CSV`) y los paneles internos seguían con el estilo anterior.

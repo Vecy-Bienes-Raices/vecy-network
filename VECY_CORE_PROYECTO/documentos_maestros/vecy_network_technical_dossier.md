@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 29 de diciembre de 2026 — Episodio 3 (`mié 30 dic · 9:00 a. m.`) multimedia real y encuesta en 4 destinos (`v35.26.0`)
+
+- `client/public/assets/jania/lanzamiento-2027/dia03-web-crm-agente-ia.{jpg,mp4}`, `launch2027CampaignService.ts`, `launch2027CampaignV35_15.test.ts`: optimización `1080×1080` progresivo + video `6,3 MB`, copy paso a paso de Sitio Web propio (`4` plantillas), Agente IA `24/7` libre, CRM «Mis Inmuebles» y fichas PDF *Con Tu Marca* / *Marca Blanca Neutra*, `pollTargets` en Canal + Grupos 1–3. Confirmado Ep. 2 `12/12` único en Contabo.
+
 ### 29 de diciembre de 2026 — Botones `135deg` unificados y vidrio esmerilado interno en Admin (`v35.25.0`)
 
 - `ui/button.tsx`, `FloatingScrollToTop.tsx`, `AdminMatches.tsx`, `AdminBolsaPilot.tsx`, `Group1MatchAudit.tsx`, `AdminProperties.tsx`, `AdminRequirements.tsx`, `AdminAgenda.tsx`, `Admin.tsx`: erradica el gradiente `180deg` de 6 paradas con franja blanca horizontal (0 ocurrencias en `client/src/`), unifica `<Button>` con `.btn-gold`/`.btn-gold-outline` (`135deg`) y pasa KPIs, Match Rápido, sticky toolbar, tarjetas de cruce y bloques de *Portero IA y Bolsa* a vidrio esmerilado `bg-[#0a0a0f]/74`–`/82` sobre `NetworkBackground`.

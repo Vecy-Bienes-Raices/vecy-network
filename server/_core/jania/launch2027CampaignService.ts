@@ -205,31 +205,51 @@ Entra gratis y pruébalo sin registrarte:
     videoUrl: "/assets/jania/lanzamiento-2027/dia03-web-crm-agente-ia.mp4",
     mediaBrief:
       "Mockup de laptop y celular negro/oro mostrando sitio web propio con burbuja de chat Agente IA y 4 mini-tarjetas de plantillas: 'TU PROPIO SITIO WEB + AGENTE IA' (1080×1080).",
-    channelFullText: `🌐🤖 *EPISODIO 3 — TU PROPIA OFICINA INMOBILIARIA DIGITAL CON IA*
+    channelFullText: `🌐🤖 *EPISODIO 3 — TU PROPIO SITIO WEB, CRM Y AGENTE IA 24/7*
 
-Más que un portal: al activar tu plan en *vecygroup.com* pasas de trabajar en chats sueltos a tener todo tu negocio organizado en un solo lugar:
+En *VECY Bienes Raíces* no solo publicas en las dos tiendas: al entrar a *vecygroup.com* pasas de manejar tu negocio en chats sueltos y hojas de cálculo a tener tu propia oficina inmobiliaria digital en un solo lugar.
 
-• *CRM «Mis Inmuebles»:* gestiona ofertas, búsquedas, clientes y estados sin hojas de cálculo.
-• *Fichas PDF en 1 clic:* *Con Tu Marca* (logo y colores) o *Marca Blanca Neutra* para compartir seguro con colegas.
-• *Tu propio Sitio Web (vecygroup.com/@tu-marca):* elige entre *4 plantillas elegantes* y personaliza tus colores y logo.
-• *Tu Agente IA 24/7:* ponle el *nombre y avatar que tú elijas*, entrenado solo con tu inventario real.
+Esto es todo lo que incluye tu panel paso a paso:
 
-👉 Mira los planes y prueba la vista previa en tu panel:
-https://vecygroup.com/planes
+1️⃣ *Tu propio Sitio Web (vecygroup.com/@tu-marca):*
+Elige entre *4 plantillas* profesionales (*Ejecutiva, Autor, Minimal y Cristal*), sube tu logotipo y configura tus colores. Además, con tu cuenta gratis (\$0 COP, sin tarjeta) puedes entrar hoy mismo a tu panel y probar la vista previa interactiva antes de activar un plan.
 
-🌆 *Hoy a las 6:00 p. m. (Ep. 4):* Los Talentos de JanIA (Estudios de Títulos, Avalúos ACM, Predial/IDU/RUES y Flyers).`,
+2️⃣ *Tu propio Agente IA 24/7 (con el nombre que tú elijas):*
+Puedes bautizar a tu asistente como quieras y ponerle tu propio avatar (foto PNG propia sin costo o avatar generado con IA). Atiende día y noche únicamente con tu inventario real, resuelve dudas y captura prospectos directamente en tu panel sin inventar precios ni mezclar inmuebles de terceros.
+
+3️⃣ *CRM «Mis Inmuebles» + Fichas PDF en 1 clic:*
+Organiza tus ofertas, búsquedas, clientes y estados en un solo tablero. Desde cada inmueble generas fichas PDF listas para enviar:
+• *Con Tu Marca:* con tu logo, colores y datos de contacto para tus clientes.
+• *Marca Blanca Neutra:* sin tus datos ni teléfonos, para compartir de forma segura con otros colegas.
+
+🔎 *Pruébalo ahora mismo:*
+👉 Ver planes y beneficios: https://vecygroup.com/planes
+👉 Entrar a mi panel y vista previa: https://vecygroup.com/agent-dashboard
+
+🌆 *Hoy miércoles a las 6:00 p. m. (Ep. 4):* Los Talentos de JanIA 24/7 (Estudios de Títulos, Avalúos ACM, Predial/IDU/RUES y Flyers).`,
     groupPreambleText: `@todos
 
-🌐🤖 *EPISODIO 3: TU PROPIO SITIO WEB + CRM + AGENTE IA 24/7*
+🌐🤖 *EPISODIO 3: TU PROPIO SITIO WEB, CRM Y AGENTE IA 24/7*
 
-En *vecygroup.com/planes* no solo publicas en la Tienda web: también tienes CRM «Mis Inmuebles», fichas PDF *Con Tu Marca* o *Marca Blanca Neutra*, *4 plantillas* de sitio propio y tu *Agente IA con el nombre que tú elijas*.
+Más que un portal: en *VECY Bienes Raíces* tienes tu propia oficina inmobiliaria digital lista para trabajar contigo todo el día:
 
-📖 Lee el detalle completo en nuestro Canal Oficial 👉 ${VECY_OFFICIAL_CHANNEL_LINK}
+• *Tu propio Sitio Web (vecygroup.com/@tu-marca):* con *4 plantillas* (*Ejecutiva, Autor, Minimal y Cristal*), tu logo y tus colores. Incluso con cuenta gratis puedes probar la vista previa en tu panel.
+• *Tu propio Agente IA 24/7:* tú eliges el *nombre* y el *avatar* (PNG propio sin costo o IA). Responde solo con tu inventario real y guarda prospectos en tu panel sin inventar precios.
+• *CRM «Mis Inmuebles» + Fichas PDF en 1 clic:* *Con Tu Marca* para clientes o *Marca Blanca Neutra* para compartir seguro con colegas.
 
-👇 *Cuéntanos qué te llama más la atención:*`,
-    publicSocialCopy: `🏢✨ En VECY no solo conectamos inmuebles: equipamos a los mejores asesores del país con tecnología real para atenderte más rápido, con información clara y seguimiento profesional 24/7.
+📖 Lee la guía completa en nuestro Canal Oficial 👉 ${VECY_OFFICIAL_CHANNEL_LINK}
+👉 Mira los planes: https://vecygroup.com/planes | Panel: https://vecygroup.com/agent-dashboard
 
-Conoce la nueva experiencia inmobiliaria: https://vecygroup.com`,
+👇 *Cuéntanos en la encuesta cuál herramienta te urge más para crecer en 2027:*`,
+    publicSocialCopy: `🏢✨ En VECY Bienes Raíces no solo conectamos inmuebles: equipamos a los asesores e inmobiliarias de Colombia con su propia oficina digital en un solo lugar.
+
+🌐 Tu propio Sitio Web (vecygroup.com/@tu-marca) con 4 plantillas profesionales, tu logo y tus colores.
+🤖 Tu propio Agente IA 24/7 con el nombre y avatar que tú elijas, entrenado únicamente con tu inventario real para atender dudas y capturar clientes sin inventar precios.
+📊 CRM «Mis Inmuebles» y fichas PDF en 1 clic: Con Tu Marca (para tus clientes) o Marca Blanca Neutra (para compartir con colegas de forma segura).
+
+Conoce los planes o entra gratis a probar la vista previa en tu panel:
+👉 https://vecygroup.com/planes
+👉 https://vecygroup.com/agent-dashboard`,
     groupPoll: {
       question: "¿Cuál herramienta te urge más para crecer en 2027? 🌐",
       options: [
@@ -240,7 +260,7 @@ Conoce la nueva experiencia inmobiliaria: https://vecygroup.com`,
       ],
       selectableCount: 1,
     },
-    pollTargets: ["grupo1", "grupo2", "grupo3"],
+    pollTargets: ["canal", "grupo1", "grupo2", "grupo3"],
   },
   {
     episode: 4,

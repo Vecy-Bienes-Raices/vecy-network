@@ -19,6 +19,10 @@
 
 ---
 
+### 29 de diciembre de 2026 — Preparación del Episodio 3 (`mié 30 dic · 9:00 a. m.`): Sitio Web + CRM + 4 Plantillas + Agente IA 24/7 (`v35.26.0`)
+
+- Instala `dia03-web-crm-agente-ia.jpg` (`1080×1080` JPEG progresivo) y `dia03-web-crm-agente-ia.mp4` (`6,3 MB`, `git add -f`). Amplía el copy explicativo del Episodio 3 en `launch2027CampaignService.ts` (Sitio propio `vecygroup.com/@tu-marca` con 4 plantillas, Agente IA con nombre/avatar libre sobre inventario real, CRM «Mis Inmuebles» y fichas PDF Con Tu Marca / Marca Blanca Neutra) y habilita encuesta en los 4 destinos (`pollTargets: ["canal", "grupo1", "grupo2", "grupo3"]`). Actualiza `launch2027CampaignV35_15.test.ts`. Confirma que el Ep. 2 de hoy (`6:00 p. m.`) salió una sola vez (`12/12` envíos en Contabo).
+
 ### 29 de diciembre de 2026 — Botones unificados `135deg` (fin de franja blanca 3D) y vidrio esmerilado real en paneles internos de Admin (`v35.25.0`)
 
 - Reemplaza el gradiente antiguo 3D `180deg` de 6 paradas con franja blanca horizontal en `client/src/components/ui/button.tsx` (`default`/`gold` → oro metálico diagonal `135deg` idéntico a `.btn-gold`; `outline`/`glass` → vidrio esmerilado) y `client/src/components/FloatingScrollToTop.tsx`. Convierte a vidrio esmerilado real sobre `NetworkBackground` los paneles internos opacos de `AdminMatches.tsx` (4 KPIs, Módulo 5, Match Rápido, barra sticky, tarjetas de cruce y paginación), `AdminBolsaPilot.tsx`, `Group1MatchAudit.tsx`, `AdminProperties.tsx`, `AdminRequirements.tsx`, `AdminAgenda.tsx` y `BotStatusWidget` en `Admin.tsx`. Explica a Eduardo la alerta `1` de Portero IA (`VCY-DM-5143`, Plan Gratis retenido por regla Opción B).
