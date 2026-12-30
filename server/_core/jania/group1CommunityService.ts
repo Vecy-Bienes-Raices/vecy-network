@@ -10,7 +10,7 @@
 import { createHash } from "node:crypto";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { getDb } from "../../db";
-import { pendingSessions, properties, propertyMatches, requirements } from "../../../drizzle/schema";
+import { pendingSessions, properties, propertyMatches, propertyPublicationHistory, requirements } from "../../../drizzle/schema";
 import { checkMatchArea, getMatchAreaBounds, getOfferedMatchArea, readPublishedBaths } from "../../../shared/colombianRealEstateParser";
 import { readMatchStrata } from "../../../shared/matchRequiredFeatures";
 import { resolveOfficialVecyGroupKey, VECY_OFFICIAL_GROUPS } from "../../../shared/const";
@@ -1540,6 +1540,24 @@ export async function dispatchPendingGroup1MatchAlerts(options?: {
       };
       if (Object.keys(next).length > 0) prevMap.set(listingId, next);
     }
+
+    // Incluir también ofertas históricas recientes del Grupo 1 registradas en property_publication_history
+    try {
+      const legacyG1Offers = await db
+        .select({ propertyId: propertyPublicationHistory.propertyId })
+        .from(propertyPublicationHistory)
+        .where(
+          and(
+            eq(propertyPublicationHistory.grupo, VECY_OFFICIAL_GROUPS.grupo1.name),
+            sql`${propertyPublicationHistory.fecha} >= NOW() - INTERVAL '15 days'`,
+          ),
+        );
+      for (const r of legacyG1Offers) {
+        if (Number.isSafeInteger(r.propertyId) && r.propertyId > 0) {
+          g1OfferIds.add(r.propertyId);
+        }
+      }
+    } catch (_) {}
 
     // Matches vigentes ≥ 85 %
     const rows = await db

@@ -333,4 +333,43 @@ describe("v35.16.0 — Guardas multi-barrio, extracción limpia, anti-rebote Gru
     expect(idSrc).toContain("Promise.allSettled([");
     expect(idSrc).toContain("Intermitencia temporal en los portales estatales");
   });
+
+  it("8. v35.30.0: participante LID enriquecido con phoneNumber de advisors resuelve alerta Grupo 1 sin no_recipient", () => {
+    const payload = buildGroup1CounterpartMatchAlertPayload({
+      isIncomingProperty: false,
+      incomingRecord: {
+        id: 5155,
+        tipoInmuebleDeseado: "apartment",
+        tipoNegocioDeseado: "arriendo",
+        zonaDeseada: "Santa Bárbara",
+        presupuestoMax: "9000000",
+        areaMin: "120",
+      },
+      memberRecordMatches: [
+        {
+          id: 8680,
+          matchId: 16524,
+          score: 88.75,
+          propertyType: "apartment",
+          transactionType: "arriendo",
+          zone: "Santa Bárbara",
+          rentPrice: "8500000",
+          areaTotal: "100",
+        },
+      ],
+      memberWhatsappId: "573012403562",
+      memberFallbackName: "marinaangelicanieto",
+      groupParticipants: [
+        {
+          id: "60692266758247@lid",
+          phoneNumber: "573012403562@s.whatsapp.net",
+        },
+      ],
+    });
+    expect(payload).not.toBeNull();
+    expect(payload!.mentions).toContain("60692266758247@lid");
+    expect(payload!.matchCodes).toEqual(["#M16524"]);
+    expect(payload!.text).toContain("@60692266758247");
+    expect(payload!.text).toContain("Sobre tu Oferta (#O8680)");
+  });
 });

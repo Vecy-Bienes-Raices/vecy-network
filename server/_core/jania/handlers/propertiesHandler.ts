@@ -1363,7 +1363,17 @@ async function saveProperty(
     const updatedCount = (existing[0].republicacionesCount || 0) + 1;
     const snapshot = insertDataWithCalif;
     const publishedAt = new Date();
-    await rememberGroup1Publication(true, existing[0]);
+    const isCurrentFromG1 = resolveOfficialVecyGroupKey(insertDataWithCalif.origenId ?? undefined) === "grupo1";
+    await rememberGroup1Publication(true, existing[0], {
+      publisherJid: isCurrentFromG1 ? userId : existing[0].idUsuarioWhatsapp,
+      publisherName: isCurrentFromG1 ? realName : existing[0].nombreUsuarioWhatsapp,
+      ...(isCurrentFromG1
+        ? {
+            waMessageId: data?._sourceWaMessageId || null,
+            messageSnippet: String(data?.rawText || data?.name || "").trim().slice(0, 160) || null,
+          }
+        : {}),
+    });
     const [updated] = await db
       .update(properties)
       .set({
@@ -1929,7 +1939,17 @@ async function saveRequirement(
     const publishedAt = new Date();
     const repCount = ((existing[0] as any).republicacionesCount || 0) + 1;
 
-    await rememberGroup1Publication(false, existing[0]);
+    const isCurrentReqFromG1 = resolveOfficialVecyGroupKey(insertDataWithCalif.origenId ?? undefined) === "grupo1";
+    await rememberGroup1Publication(false, existing[0], {
+      publisherJid: isCurrentReqFromG1 ? userId : existing[0].idUsuarioWhatsapp,
+      publisherName: isCurrentReqFromG1 ? realName : existing[0].nombreUsuarioWhatsapp,
+      ...(isCurrentReqFromG1
+        ? {
+            waMessageId: data?._sourceWaMessageId || null,
+            messageSnippet: String(data?.rawText || data?.name || "").trim().slice(0, 160) || null,
+          }
+        : {}),
+    });
     const [updated] = await db
       .update(requirements)
       .set({

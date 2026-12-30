@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, gte, like } from "drizzle-orm";
+import { and, desc, eq, gte, like, sql } from "drizzle-orm";
 import { pendingSessions, propertyPublicationHistory } from "../../../drizzle/schema";
 import { resolveOfficialVecyGroupKey, VECY_OFFICIAL_GROUPS } from "../../../shared/const";
 import { getDb } from "../../db";
@@ -56,7 +56,10 @@ export async function rememberGroup1Publication(
       .values({ jid, sessionData, updatedAt: publishedAt })
       .onConflictDoUpdate({
         target: pendingSessions.jid,
-        set: { sessionData, updatedAt: publishedAt },
+        set: {
+          sessionData: sql`COALESCE(${pendingSessions.sessionData}, '{}'::jsonb) || ${JSON.stringify(sessionData)}::jsonb`,
+          updatedAt: publishedAt,
+        },
       });
   } catch {
     console.warn("[Grupo 1] No se pudo conservar la procedencia de una publicación");

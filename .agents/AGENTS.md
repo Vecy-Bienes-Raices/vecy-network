@@ -19,6 +19,10 @@
 
 ---
 
+### 30 de diciembre de 2026 — Erradicación de `no_recipient` en alertas MATCH Grupo 1 (LID↔advisors, merge JSONB, historial y rescate) (`v35.30.0`)
+
+- Resuelve las 3 causas raíz detectadas en Contabo (`#M16524` de `marinaangelicanieto` y `#M16523` de `Diego Gomez` omitidas con `no_recipient` hoy 30 dic): (1) conecta `lookupAdvisorSync` (`advisors.whatsapp_lids ↔ phone`) en `resolvePhoneForLid` y `registerGroup1MatchAlertSender` (`whatsapp-match.ts`); (2) aplica merge JSONB en `rememberGroup1Publication` (`group1MatchAuditService.ts`) y pasa `publisher` en `propertiesHandler.ts` (L1366/L1932) para no borrar `publisherJid`/`waMessageId`; (3) incluye `property_publication_history` en `dispatchPendingGroup1MatchAlerts` (`group1CommunityService.ts`), agrega barrido de refuerzo `17:30` Bogotá (`cronService.ts`) y rescate único `45s` post-arranque.
+
 ### 30 de diciembre de 2026 — Fix NIT 9 dígitos sin DV en Predial, cero auto-handoff a fundadores y rescate de CHIP del historial (`v35.29.0`)
 
 - Corrige el bug detectado en logs reales de Contabo (`TRM-R6REBS`): `consultar_factura_predial_bogota` en `dmHandler.ts` perdía la etiqueta `"NIT"` al armar `queryStr`, enviando `CC 8903002794` a la Secretaría de Hacienda en lugar de `NIT 890300279` (9 dígitos sin DV). Añade `tipoDocumento`, `isColombianCorporateNitDigits` en `predialService.ts`, suprime el auto-handoff con honorarios para fundadores (`isFounder: true`, intacto para externos), y rescata el último CHIP `AAA...` del historial reciente para `ficha_catastral_bogota` en `dmHandler.ts` + `promptRagService.ts`.

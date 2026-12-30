@@ -7,6 +7,12 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 30 de diciembre de 2026 — Erradicación de `no_recipient` en alertas MATCH Grupo 1 (`#M16524`, `#M16523`) y rescate automático (`v35.30.0`)
+
+- **Consulta de Eduardo:** reportó no ver más alertas MATCH en el Grupo 1.
+- **Diagnóstico en Contabo (BD + PM2):** el motor SÍ generó **6 matches `>= 85 %`** hoy `30 dic` (y el Episodio 3 de las `9:00 a. m.` salió limpio 1 sola vez). Las alertas de `#M16524` (`marinaangelicanieto`, `#8680`) y `#M16523` (`Diego Gomez`, `#8047`) fallaron con **`no_recipient`** por 3 causas: `resolvePhoneForLid` sin respaldo en `advisors`, `onConflictDoUpdate` pisando `publisherJid` en republicaciones, y `dispatchPendingGroup1MatchAlerts` omitiendo `property_publication_history`.
+- **Cambios ejecutados:** `server/_core/whatsapp-match.ts`, `server/_core/jania/group1MatchAuditService.ts`, `server/_core/jania/handlers/propertiesHandler.ts`, `server/_core/jania/group1CommunityService.ts`, `server/_core/cronService.ts` (`30 17 * * *`), `server/__tests__/group1MultiBarrioMatchAndMorningSweepV35_16.test.ts`, `package.json` (`35.30.0`), `shared/const.ts` (`v35.30`) y las 4 bitácoras.
+
 ### 30 de diciembre de 2026 — Fix NIT 9 dígitos sin DV en Predial, cero auto-handoff a fundadores y rescate de CHIP del historial (`v35.29.0`)
 
 - **Reporte real de Eduardo (`media_1798654723510_45b1fb80.jpg`):** confirmó la salida de `FICHA CATASTRAL INFORMATIVA BOGOTÁ` en logs de Contabo (`13:18`), y mostró dos bugs en Predial (`TRM-R6REBS`): envió `CC 8903002794` en vez de `NIT 890300279` (sin DV) y le respondió al propio Eduardo que le escribiera a Eduardo Rivera por honorarios; además la ficha catastral esperó un turno extra cuando el CHIP estaba en el mensaje anterior.

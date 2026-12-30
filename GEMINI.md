@@ -1,3 +1,8 @@
+### 30 de diciembre de 2026 — Erradicación de `no_recipient` en alertas MATCH Grupo 1 y rescate de `#M16524` / `#M16523` (`v35.30.0`)
+
+- **Causas raíz en producción (`30 dic 2026`):** (1) `whatsapp-match.ts` solo consultaba `lidToPhoneMap` en RAM sin respaldarse en `advisors` (`lookupAdvisorSync`); (2) `propertiesHandler.ts` y `group1MatchAuditService.ts` borraban `publisherJid`/`publisherName` al republicar (`#8680`); (3) `dispatchPendingGroup1MatchAlerts()` omitía ofertas del Grupo 1 registradas solo en `property_publication_history` (`#8047`).
+- **Solución:** respaldo `lookupAdvisorSync` (`!isLidIdentifier`) en `resolvePhoneForLid` y `registerGroup1MatchAlertSender`, merge JSONB en `rememberGroup1Publication`, preservación de `publisher` en `propertiesHandler.ts`, inclusión de `property_publication_history` en `group1CommunityService.ts`, barrido de refuerzo `30 17 * * *` (`cronService.ts`), rescate único `45s` post-arranque y test #8 en `group1MultiBarrioMatchAndMorningSweepV35_16.test.ts`.
+
 ### 30 de diciembre de 2026 — Fix NIT 9 dígitos sin DV en Predial, cero auto-handoff a fundadores y rescate de CHIP del historial (`v35.29.0`)
 
 - **Causa raíz (`TRM-R6REBS`, logs Contabo):** `dmHandler.ts` (`consultar_factura_predial_bogota`) enviaba `${chip} ${doc}` sin preservar `"NIT"`, provocando `CC 8903002794` en vez de `NIT 890300279` (Banco de Occidente) ante la Secretaría de Hacienda; y `predialService.ts` enviaba auto-handoff con honorarios al propio Eduardo.

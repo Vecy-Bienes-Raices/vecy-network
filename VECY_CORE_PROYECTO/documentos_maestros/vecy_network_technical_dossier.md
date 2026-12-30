@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 30 de diciembre de 2026 — Resolución LID→PN con `advisors`, merge JSONB y barrido `17:30` en Grupo 1 (`v35.30.0`)
+
+- `whatsapp-match.ts`, `group1MatchAuditService.ts`, `propertiesHandler.ts`, `group1CommunityService.ts`, `cronService.ts`, `group1MultiBarrioMatchAndMorningSweepV35_16.test.ts`: elimina el `no_recipient` conectando `lookupAdvisorSync` en `resolvePhoneForLid` y `registerGroup1MatchAlertSender`, preserva metadatos de autor con merge JSONB, lee también `property_publication_history`, añade cron `30 17 * * *` y barrido único `45s` post-arranque.
+
 ### 30 de diciembre de 2026 — Fix NIT 9 dígitos en Predial, `isFounder` sin auto-handoff y CHIP desde historial (`v35.29.0`)
 
 - `predialService.ts`, `dmHandler.ts`, `promptRagService.ts`, `catastroHonestyAndUrlGuardV35_27.test.ts`: `isColombianCorporateNitDigits` (`800/830/860/890/891/892/899/900/901`), preservación explícita de `tipoDocumento` (`NIT`/`CE`/`CC`) en `consultar_factura_predial_bogota`, supresión de auto-handoff con honorarios para fundadores (preservando `consultationHandoff.test.ts` para externos) y rescate de último CHIP `AAA...` desde historial en `ficha_catastral_bogota`.

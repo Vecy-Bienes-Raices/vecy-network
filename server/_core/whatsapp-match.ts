@@ -44,6 +44,7 @@ import { getGroupConsultationRedirect, hasPrivateConsultationIdentifier, JANIA_P
 import type { PublicationProcessing, recordWhatsAppPublicationProgress } from './whatsappInboxService';
 import { cleanRawUserName } from './nameAndGenderResolver';
 import { getDmHistory, isEduardoOrJani } from './jania/sessionManager';
+import { isLidIdentifier, lookupAdvisorSync } from './advisors';
 import {
   buildBlueMentionTag,
   buildGroup1QueryRedirectMessage,
@@ -74,6 +75,7 @@ import {
   buildMuteGroupNotificationsTutorialMessage,
   detectGroupNotificationComplaint,
   enqueueGroup1NewParticipants,
+  dispatchPendingGroup1MatchAlerts,
   getGroup1ActiveInventoryStats,
   handleGroup1DirectMention,
   hydrateGroup1WelcomeQueueFromDb,
@@ -1588,7 +1590,16 @@ export class JaniaMatchBot {
   public resolvePhoneForLid(lidOrJid?: string | null): string | null {
     if (!lidOrJid) return null;
     const cleanLid = String(lidOrJid).split('@')[0].split(':')[0].replace(/\D/g, '');
-    return this.lidToPhoneMap.get(cleanLid) || null;
+    const fromRam = this.lidToPhoneMap.get(cleanLid);
+    if (fromRam) return fromRam;
+    const adv = lookupAdvisorSync(lidOrJid) || lookupAdvisorSync(cleanLid);
+    if (adv?.phone) {
+      const advDigits = String(adv.phone).replace(/\D/g, '');
+      if (advDigits.length >= 10 && advDigits.length <= 15 && !isLidIdentifier(advDigits)) {
+        return advDigits;
+      }
+    }
+    return null;
   }
 
   public registerAgendaNotification(phoneOrJid: string, confirmationText: string, solicitudId?: string | number) {
@@ -2486,7 +2497,14 @@ export class JaniaMatchBot {
             if (Array.isArray(meta?.participants)) {
               participants = meta.participants.map((p: any) => {
                 const idOrLid = p?.id || p?.lid;
-                const mappedPhone = !p?.phoneNumber && idOrLid ? this.resolvePhoneForLid(idOrLid) : null;
+                let mappedPhone = !p?.phoneNumber && idOrLid ? this.resolvePhoneForLid(idOrLid) : null;
+                if (!mappedPhone && !p?.phoneNumber && idOrLid) {
+                  const adv = lookupAdvisorSync(String(idOrLid));
+                  const advDigits = adv?.phone ? String(adv.phone).replace(/\D/g, '') : '';
+                  if (advDigits.length >= 10 && advDigits.length <= 15 && !isLidIdentifier(advDigits)) {
+                    mappedPhone = advDigits;
+                  }
+                }
                 const mappedLid = !p?.lid && (p?.phoneNumber || p?.id) ? this.resolveLidForPhone(p?.phoneNumber || p?.id) : null;
                 return {
                   ...p,
@@ -2542,6 +2560,14 @@ export class JaniaMatchBot {
           ).catch(err => console.warn('[Grupo 1] No se pudo registrar la alerta en el historial:', err));
           return sent.key.id;
         });
+        if (process.env.NODE_ENV !== 'test' && !(globalThis as any).__vecyGroup1StartupSweepScheduled) {
+          (globalThis as any).__vecyGroup1StartupSweepScheduled = true;
+          setTimeout(() => {
+            dispatchPendingGroup1MatchAlerts()
+              .then((res) => console.log('[GROUP1-STARTUP-SWEEP] Rescate post-arranque:', res))
+              .catch((err) => console.warn('[GROUP1-STARTUP-SWEEP] Error:', err?.message || err));
+          }, 45_000);
+        }
       }
     });
 
