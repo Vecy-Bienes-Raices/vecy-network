@@ -24,6 +24,7 @@ import {
 } from "../advisors";
 import { CanonicalBarrioItem } from "./types";
 import { COMMON_COLOMBIAN_SURNAMES, resolveNameAndGender } from "../nameAndGenderResolver";
+import { sanitizeOfficialGovUrls } from "./officialGovUrlGuard";
 
 export function generarHashMensaje(rawText: string, remitente: string): string {
   const normalizado = (rawText || "")
@@ -2364,6 +2365,9 @@ export function sanitizeResponseMarkdown(text: string): string {
       return "https://chat.whatsapp.com/Jyn7o5JDfk59DBRytREeKR";
     }
   );
+
+  // 9B. Guardarraíl determinístico anti-URLs `.gov.co` alucinadas (ej. catastrovirtual.catastrobogota.gov.co -> catastroenlinea)
+  clean = sanitizeOfficialGovUrls(clean);
 
   // 10. Limpieza final de espacios antes de URLs precedidas por viñetas/emojis
   clean = clean.replace(/([:👉🔗])\s{2,}(https?:\/\/)/g, "$1 $2");

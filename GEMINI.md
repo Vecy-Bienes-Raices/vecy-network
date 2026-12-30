@@ -1,3 +1,9 @@
+### 30 de diciembre de 2026 — Honestidad en Certificados Catastrales, Ficha Catastral Informativa IDECA Bogotá y Guardarraíl anti-URLs `.gov.co` falsas (`v35.27.0`)
+
+- **Guardarraíl determinístico (`server/_core/jania/officialGovUrlGuard.ts`):** lista blanca `ALLOWED_GOV_CO_HOSTS` y `sanitizeOfficialGovUrls()` conectados a `parsers.ts` (`sanitizeResponseMarkdown`, cubriendo DM/Grupos/Baileys) y `server/routers/janIA.ts` (Chat Web, respetando Markdown). Corrige automáticamente subdominios inventados (ej. `catastrovirtual.catastrobogota.gov.co` → `https://catastroenlinea.catastrobogota.gov.co/cel`).
+- **Ficha Catastral Informativa Bogotá (`server/_core/bogotaCatastroPublicService.ts`, `dmHandler.ts`, `cromaPublicDataService.ts`):** consulta en vivo IDECA gratuito (`catastro/lote/MapServer/3`, `construccion/MapServer/0`, `usopredominante/MapServer/0`) junto con Estrato (explicando `Estrato 0` no residencial) y Metro L1 vía `consultar_procesos_judiciales_y_catastro` (`tipoConsulta='ficha_catastral_bogota'`), con bypass directo y aclaración honesta de que NO sustituye el Certificado Catastral oficial con firma digital de la UAECD.
+- **Prompts y pruebas (`promptRagService.ts`, `founderKnowledgeService.ts`, `catastroHonestyAndUrlGuardV35_27.test.ts`):** honestidad desde el primer mensaje para Certificado Catastral/CTL, requisito explícito de Factura Predial (`CHIP + cédula o NIT`), semilla `seed-honestidad-certificado-catastral-urls-v35-27` y 5 pruebas unitarias dedicadas.
+
 ### 29 de diciembre de 2026 — Preparación del Episodio 3 (`mié 30 dic · 9:00 a. m.`): multimedia real y copy paso a paso (`v35.26.0`)
 
 - **Activos instalados (`client/public/assets/jania/lanzamiento-2027/`):** `dia03-web-crm-agente-ia.jpg` (optimizada a `1080×1080` JPEG progresivo) y `dia03-web-crm-agente-ia.mp4` (`6,3 MB`, añadida con `git add -f`).

@@ -7,6 +7,12 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 30 de diciembre de 2026 — Honestidad en Certificados Catastrales, Ficha Catastral Informativa IDECA Bogotá y Guardarraíl anti-URLs `.gov.co` falsas (`v35.27.0`)
+
+- **Solicitud de Eduardo:** captura real de WhatsApp DM (`AAA0058EEXS`) donde JanIA (1) prometió emitir el Certificado Catastral oficial, (2) solo devolvió `Estrato 0` + Metro L1 sin los datos catastrales públicos reales ni explicar qué es `Estrato 0`, y (3) alucinó el enlace roto `https://catastrovirtual.catastrobogota.gov.co`.
+- **Diagnóstico real:** el enlace `catastrovirtual.catastrobogota.gov.co` no resuelve por DNS (NXDOMAIN); los portales oficiales verificados `HTTP 200` son `https://catastroenlinea.catastrobogota.gov.co/cel` y `https://www.catastrobogota.gov.co`. Además IDECA público (`catastro/lote/MapServer/3`) sí devuelve en vivo `DG 115A 70B 08`, barrio `POTOSI`, cédula catastral `SB U 106 51 28`, área terreno `304.8 m²`, área construida `443.58 m²`, vetustez `1970` y destino `21` (Comercial puntual).
+- **Cambios ejecutados:** `server/_core/jania/officialGovUrlGuard.ts`, `server/_core/bogotaCatastroPublicService.ts`, `parsers.ts`, `server/routers/janIA.ts`, `cromaPublicDataService.ts`, `dmHandler.ts`, `promptRagService.ts`, `founderKnowledgeService.ts`, `server/__tests__/catastroHonestyAndUrlGuardV35_27.test.ts`, `package.json` (`35.27.0`), `shared/const.ts` (`v35.27`) y las 4 bitácoras.
+
 ### 29 de diciembre de 2026 — Preparación del Episodio 3 (`mié 30 dic · 9:00 a. m.`): Sitio Web, CRM, 4 Plantillas y Agente IA 24/7 (`v35.26.0`)
 
 - **Solicitud de Eduardo:** dejar listo de una vez el Episodio 3 de mañana miércoles 30 dic a las `9:00 a. m.` con la imagen publicitaria y el video entregados.

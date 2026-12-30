@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 30 de diciembre de 2026 — Ficha Catastral Informativa IDECA Bogotá y Guardarraíl anti-URLs `.gov.co` alucinadas (`v35.27.0`)
+
+- `server/_core/jania/officialGovUrlGuard.ts`, `server/_core/bogotaCatastroPublicService.ts`, `parsers.ts`, `server/routers/janIA.ts`, `cromaPublicDataService.ts`, `dmHandler.ts`, `promptRagService.ts`, `founderKnowledgeService.ts`, `server/__tests__/catastroHonestyAndUrlGuardV35_27.test.ts`: validación determinística de URLs `.gov.co` en DM/Grupos/Baileys y Chat Web (`catastrovirtual.catastrobogota.gov.co` → `https://catastroenlinea.catastrobogota.gov.co/cel`), consulta pública IDECA gratuita (`catastro/lote/MapServer/3`, `construccion/MapServer/0`, `usopredominante/MapServer/0`) unificada con Estrato (`Estrato 0` explicado) y Metro L1, bypass directo en `dmHandler.ts`, honestidad desde el primer turno sobre certificados oficiales UAECD/SNR y requisito explícito `CHIP + cédula/NIT` en Factura Predial.
+
 ### 29 de diciembre de 2026 — Episodio 3 (`mié 30 dic · 9:00 a. m.`) multimedia real y encuesta en 4 destinos (`v35.26.0`)
 
 - `client/public/assets/jania/lanzamiento-2027/dia03-web-crm-agente-ia.{jpg,mp4}`, `launch2027CampaignService.ts`, `launch2027CampaignV35_15.test.ts`: optimización `1080×1080` progresivo + video `6,3 MB`, copy paso a paso de Sitio Web propio (`4` plantillas), Agente IA `24/7` libre, CRM «Mis Inmuebles» y fichas PDF *Con Tu Marca* / *Marca Blanca Neutra*, `pollTargets` en Canal + Grupos 1–3. Confirmado Ep. 2 `12/12` único en Contabo.

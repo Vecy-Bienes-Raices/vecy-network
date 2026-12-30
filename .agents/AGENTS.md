@@ -19,6 +19,10 @@
 
 ---
 
+### 30 de diciembre de 2026 — Honestidad en Certificados Catastrales, Ficha Catastral Informativa IDECA Bogotá y Guardarraíl anti-URLs `.gov.co` alucinadas (`v35.27.0`)
+
+- Crea `server/_core/jania/officialGovUrlGuard.ts` (`ALLOWED_GOV_CO_HOSTS` + `sanitizeOfficialGovUrls`) y lo conecta a todos los canales: `sanitizeResponseMarkdown` en `parsers.ts` (DM, Grupos y Baileys) y `server/routers/janIA.ts` (Chat Web, sin tocar `**negritas**`), corrigiendo de forma determinística subdominios inventados como `catastrovirtual.catastrobogota.gov.co` → `https://catastroenlinea.catastrobogota.gov.co/cel`. Crea `server/_core/bogotaCatastroPublicService.ts` (endpoints gratuitos IDECA `catastro/lote/MapServer/3`, `construccion/MapServer/0` y `usopredominante/MapServer/0`) y lo integra en `dmHandler.ts` (`ficha_catastral_bogota` + bypass directo), explica `Estrato 0` no residencial en `cromaPublicDataService.ts`, actualiza `promptRagService.ts` + `founderKnowledgeService.ts` (honestidad desde el primer turno sobre Certificado Catastral/CTL y requisito real de Factura Predial `CHIP + cédula/NIT`), y agrega `server/__tests__/catastroHonestyAndUrlGuardV35_27.test.ts`.
+
 ### 29 de diciembre de 2026 — Preparación del Episodio 3 (`mié 30 dic · 9:00 a. m.`): Sitio Web + CRM + 4 Plantillas + Agente IA 24/7 (`v35.26.0`)
 
 - Instala `dia03-web-crm-agente-ia.jpg` (`1080×1080` JPEG progresivo) y `dia03-web-crm-agente-ia.mp4` (`6,3 MB`, `git add -f`). Amplía el copy explicativo del Episodio 3 en `launch2027CampaignService.ts` (Sitio propio `vecygroup.com/@tu-marca` con 4 plantillas, Agente IA con nombre/avatar libre sobre inventario real, CRM «Mis Inmuebles» y fichas PDF Con Tu Marca / Marca Blanca Neutra) y habilita encuesta en los 4 destinos (`pollTargets: ["canal", "grupo1", "grupo2", "grupo3"]`). Actualiza `launch2027CampaignV35_15.test.ts`. Confirma que el Ep. 2 de hoy (`6:00 p. m.`) salió una sola vez (`12/12` envíos en Contabo).

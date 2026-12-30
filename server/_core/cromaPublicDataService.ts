@@ -1389,7 +1389,9 @@ export function parseCromaBogotaStratumResponse(payload: any, cleanChip: string)
         `🏷️ *ESTRATO OFICIAL BOGOTÁ — VECY BIENES RAÍCES* 🇨🇴`,
         ``,
         `• *CHIP:* \`${chip}\``,
-        `• *Estrato socioeconómico oficial:* *Estrato ${stratumNum}*`,
+        stratumNum === 0
+          ? `• *Estrato socioeconómico oficial:* *Estrato 0* _(sin estrato residencial asignado — habitual en predios comerciales, industriales, dotacionales o lotes)_`
+          : `• *Estrato socioeconómico oficial:* *Estrato ${stratumNum}*`,
         ...(lotCode ? [`• *Código lote catastral:* \`${lotCode}\``] : []),
         ...(blockCode ? [`• *Manzana catastral:* \`${blockCode}\``] : []),
         ...(asOf ? [`• *Fecha corte oficial:* ${asOf.slice(0, 10)}`] : []),

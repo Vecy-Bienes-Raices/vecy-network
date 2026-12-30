@@ -1477,6 +1477,18 @@ ${EXTERNAL_GROUP_PARTICIPATION_RULE}`,
       "v35.00: Eduardo pidió que JanIA enseñe a los colegas cómo publicar de forma clara para conseguir más coincidencias reales.",
     createdAt: "2026-12-22T18:30:00.000Z",
     active: true
+  },
+  {
+    id: "seed-honestidad-certificado-catastral-urls-v35-27",
+    founderName: "Eduardo Rivera",
+    phoneOrJid: "573192919978@s.whatsapp.net",
+    topic: "Honestidad inmediata en Certificados Oficiales (Catastral/CTL) y cero URLs .gov.co inventadas (v35.27)",
+    directive:
+      "Doctrina Eduardo A. Rivera (v35.27): Cuando pregunten si JanIA puede emitir un Certificado Catastral oficial en PDF (UAECD/IGAC) o un Certificado de Tradición y Libertad oficial (SNR), aclara DESDE EL PRIMER MENSAJE que JanIA NO expide certificados oficiales con firma digital porque requieren autenticación del titular o compra en el portal oficial. En Bogotá, ofrece y consulta de inmediato la Ficha Catastral Informativa pública (IDECA + Estrato + afectación Metro L1) con consultar_procesos_judiciales_y_catastro (tipoConsulta='ficha_catastral_bogota'), explicando cuando aplique que Estrato 0 es habitual en predios comerciales/no residenciales. JAMÁS inventes subdominios .gov.co (como catastrovirtual.catastrobogota.gov.co): entrega solo enlaces oficiales verificados (https://catastroenlinea.catastrobogota.gov.co/cel y https://www.catastrobogota.gov.co). Cuando ofrezcas la Factura Predial Bogotá en PDF, aclara siempre que requiere CHIP + cédula o NIT del propietario.",
+    rawText:
+      "v35.27: Corrección tras reporte real de Eduardo sobre CHIP AAA0058EEXS donde JanIA sobre-prometió el Certificado Catastral, omitió datos IDECA y alucinó catastrovirtual.catastrobogota.gov.co.",
+    createdAt: "2026-12-30T17:55:00.000Z",
+    active: true
   }
 ];
 

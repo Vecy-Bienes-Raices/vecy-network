@@ -605,13 +605,13 @@ export const JANIA_DM_TOOLS = [
       },
       {
         name: "consultar_procesos_judiciales_y_catastro",
-        description: "Consulta registros públicos oficiales de Colombia vía Croma: (1) procesos judiciales en Rama Judicial por radicado (23 dígitos), documento (cédula/NIT) o nombre; (2) insolvencia/reorganización en Supersociedades; (3) historial IGAC por folio de matrícula (ej. 50N-20123456); (4) estrato socioeconómico oficial de Bogotá por CHIP (AAA...); (5) proximidad/afectación del Metro de Bogotá por CHIP o coordenadas lat/lon; (6) precios comerciales rurales UPRA por municipio; (7) zonas geoeconómicas y veredas IGAC por municipio (842 municipios fuera de Bogotá/Medellín/Cali/Barranquilla/Antioquia). REGLA INMUTABLE: jamás inventes datos ni uses teléfonos/LIDs.",
+        description: "Consulta registros públicos oficiales de Colombia: (1) Ficha Catastral Informativa de Bogotá por CHIP (AAA...) vía IDECA público gratuito (dirección, barrio, cédula catastral, área terreno, área construida, vetustez, pisos, destino económico) + estrato oficial + afectación Metro L1 (NO expide Certificado Catastral oficial firmado por UAECD); (2) procesos judiciales en Rama Judicial por radicado (23 dígitos), documento (cédula/NIT) o nombre; (3) insolvencia/reorganización en Supersociedades; (4) historial IGAC por folio de matrícula (ej. 50N-20123456); (5) estrato socioeconómico oficial de Bogotá por CHIP (AAA...); (6) proximidad/afectación del Metro de Bogotá por CHIP o coordenadas lat/lon; (7) precios comerciales rurales UPRA por municipio; (8) zonas geoeconómicas y veredas IGAC por municipio (842 municipios fuera de Bogotá/Medellín/Cali/Barranquilla/Antioquia). REGLA INMUTABLE: jamás inventes datos, URLs .gov.co ni uses teléfonos/LIDs.",
         parameters: {
           type: "OBJECT",
           properties: {
             tipoConsulta: {
               type: "STRING",
-              description: "Tipo: 'rama_judicial', 'insolvencia_supersociedades', 'igac_folio', 'estrato_chip_bogota', 'metro_bogota', 'precios_rurales_upra' o 'zonas_igac'"
+              description: "Tipo: 'ficha_catastral_bogota', 'rama_judicial', 'insolvencia_supersociedades', 'igac_folio', 'estrato_chip_bogota', 'metro_bogota', 'precios_rurales_upra' o 'zonas_igac'"
             },
             numeroDocumento: {
               type: "STRING",
@@ -1454,20 +1454,8 @@ export async function executeJaniaDmTool(
         };
       }
 
-      if (!isCromaConfigured()) {
-        return {
-          toolType: "consulta_publica_judicial_catastro",
-          resultJson: {
-            solicitud: "consultar_procesos_judiciales_y_catastro",
-            tipoConsulta: rawTipo || "rama_judicial",
-            exitoso: false,
-            reporteOficial:
-              "Esta consulta avanzada de fuentes públicas no está disponible temporalmente en este instante. Si requieres revisión jurídica inmediata, comunícate con Eduardo y Jani al +57 316 656 9719.",
-          },
-        };
-      }
-
       type ExtendedCromaMode =
+        | "ficha_catastral_bogota"
         | "rama_judicial"
         | "insolvencia_supersociedades"
         | "igac_folio"
@@ -1477,7 +1465,13 @@ export async function executeJaniaDmTool(
         | "zonas_igac";
 
       let resolvedTipo: ExtendedCromaMode;
-      if (rawTipo === "estrato_chip_bogota" || /estrato/.test(rawTipo) || (!rawTipo && chip && !/metro/.test(rawUserText || ""))) {
+      if (
+        rawTipo === "ficha_catastral_bogota" ||
+        /ficha|catastr|certificado/.test(rawTipo) ||
+        (chip && /catastr|certificado|ficha/.test(rawUserText || ""))
+      ) {
+        resolvedTipo = "ficha_catastral_bogota";
+      } else if (rawTipo === "estrato_chip_bogota" || /estrato/.test(rawTipo) || (!rawTipo && chip && !/metro/.test(rawUserText || ""))) {
         resolvedTipo = "estrato_chip_bogota";
       } else if (rawTipo === "metro_bogota" || /metro/.test(rawTipo) || (!rawTipo && Number.isFinite(latNum) && Number.isFinite(lonNum))) {
         resolvedTipo = "metro_bogota";
@@ -1501,13 +1495,60 @@ export async function executeJaniaDmTool(
         return found?.codigoMpio || "";
       };
 
-      if (resolvedTipo === "estrato_chip_bogota") {
-        const [stratRes, metroRes] = await Promise.all([
-          queryCromaBogotaStratum(chip),
-          chip ? queryCromaMetroBogotaParcelsByChip(chip) : Promise.resolve(null),
+      // Ficha Catastral Informativa Bogotá (IDECA público gratuito + Estrato/Metro Croma si está activo)
+      if (resolvedTipo === "ficha_catastral_bogota" || resolvedTipo === "estrato_chip_bogota") {
+        const {
+          buildBogotaCadastralInformativeReport,
+          queryBogotaIdecaCadastralByChip,
+        } = await import("../../bogotaCatastroPublicService");
+        const cromaActive = isCromaConfigured();
+        const [idecaRes, stratRes, metroRes] = await Promise.all([
+          chip ? queryBogotaIdecaCadastralByChip(chip) : Promise.resolve(null),
+          cromaActive && chip ? queryCromaBogotaStratum(chip) : Promise.resolve(null),
+          cromaActive && chip ? queryCromaMetroBogotaParcelsByChip(chip) : Promise.resolve(null),
         ]);
+
+        if (resolvedTipo === "ficha_catastral_bogota" || idecaRes?.found) {
+          const fullReport = buildBogotaCadastralInformativeReport({
+            chip,
+            ideca: idecaRes,
+            stratum: stratRes,
+            metro: metroRes,
+          });
+          return {
+            toolType: "consulta_publica_judicial_catastro",
+            resultJson: {
+              solicitud: "consultar_procesos_judiciales_y_catastro",
+              tipoConsulta: resolvedTipo,
+              exitoso: Boolean(idecaRes?.found || stratRes?.found),
+              chip,
+              stratum: stratRes?.stratum,
+              idecaFound: Boolean(idecaRes?.found),
+              reporteOficial: fullReport,
+            },
+          };
+        }
+
+        if (!cromaActive) {
+          return {
+            toolType: "consulta_publica_judicial_catastro",
+            resultJson: {
+              solicitud: "consultar_procesos_judiciales_y_catastro",
+              tipoConsulta: resolvedTipo,
+              exitoso: false,
+              chip,
+              reporteOficial: buildBogotaCadastralInformativeReport({
+                chip,
+                ideca: idecaRes,
+                stratum: null,
+                metro: null,
+              }),
+            },
+          };
+        }
+
         const combinedReport = [
-          stratRes.formattedReport,
+          stratRes?.formattedReport,
           metroRes?.formattedReport ? `\n${metroRes.formattedReport}` : "",
         ].filter(Boolean).join("\n");
         return {
@@ -1515,11 +1556,24 @@ export async function executeJaniaDmTool(
           resultJson: {
             solicitud: "consultar_procesos_judiciales_y_catastro",
             tipoConsulta: resolvedTipo,
-            exitoso: stratRes.success,
+            exitoso: Boolean(stratRes?.success),
             chip,
-            stratum: stratRes.stratum,
+            stratum: stratRes?.stratum,
             reporteOficial:
               combinedReport || "No fue posible consultar el estrato oficial en Datos Abiertos Bogotá en este intento.",
+          },
+        };
+      }
+
+      if (!isCromaConfigured()) {
+        return {
+          toolType: "consulta_publica_judicial_catastro",
+          resultJson: {
+            solicitud: "consultar_procesos_judiciales_y_catastro",
+            tipoConsulta: rawTipo || "rama_judicial",
+            exitoso: false,
+            reporteOficial:
+              "Esta consulta avanzada de fuentes públicas no está disponible temporalmente en este instante. Si requieres revisión jurídica inmediata, comunícate con Eduardo y Jani al +57 316 656 9719.",
           },
         };
       }
@@ -2347,6 +2401,7 @@ export function shouldDirectBypassToolResponse(
       rawReport.includes("MATCH") ||
       (toolType === "sondeo" && !toolJson?.omitted && Boolean(toolJson?.reporteAcmEstructurado)) ||
       (toolType === "consulta_publica_judicial_catastro" && (
+        rawReport.includes("FICHA CATASTRAL INFORMATIVA BOGOTÁ") ||
         rawReport.includes("CONSULTA OFICIAL RAMA JUDICIAL") ||
         rawReport.includes("INSOLVENCIA EMPRESARIAL") ||
         rawReport.includes("HISTORIAL CATASTRAL IGAC") ||

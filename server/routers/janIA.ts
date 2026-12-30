@@ -574,6 +574,11 @@ export const janIARouter = router({
           janIAResponse = sanitizeMatchPublicText(janIAResponse) || janIAResponse;
         }
 
+        // Guardarraíl determinístico anti-URLs `.gov.co` alucinadas en Chat Web (sin romper **negritas** Markdown)
+        const { sanitizeOfficialGovUrls } = await import("../_core/jania/officialGovUrlGuard");
+        if (janIAResponse) janIAResponse = sanitizeOfficialGovUrls(janIAResponse);
+        if (voiceResponse) voiceResponse = sanitizeOfficialGovUrls(voiceResponse);
+
         // Detectar radicado TRM-... en respuesta si no vino directo del skill
         if (!asyncJobId && janIAResponse) {
           const { extractTramiteJobCode } = await import("../../shared/asyncTramiteTracker");
