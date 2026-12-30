@@ -1,3 +1,8 @@
+### 30 de diciembre de 2026 — Conector oficial IDECA en ArcGIS Online sin geobloqueo en Contabo (`v35.28.0`)
+
+- **Causa raíz detectada en producción (`v35.27.0`):** `serviciosgis.catastrobogota.gov.co` hacía timeout (`ERR=28`) desde la IP del VPS Contabo.
+- **Solución oficial (`server/_core/bogotaCatastroPublicService.ts`):** migra la fuente primaria al espejo oficial de IDECA en ArcGIS Online (`lote/FeatureServer/3` y `/1`, `HTTP 200 <1s` desde Contabo, `$0 COP`, sin API key) con fallback automático a `serviciosgis.catastrobogota.gov.co`, e incorpora `nupre`, `direccionSecundaria`, `anioActualizacion`, `regimenPropiedad` (`PH/NPH`) y `estratoIdeca` de respaldo.
+
 ### 30 de diciembre de 2026 — Honestidad en Certificados Catastrales, Ficha Catastral Informativa IDECA Bogotá y Guardarraíl anti-URLs `.gov.co` falsas (`v35.27.0`)
 
 - **Guardarraíl determinístico (`server/_core/jania/officialGovUrlGuard.ts`):** lista blanca `ALLOWED_GOV_CO_HOSTS` y `sanitizeOfficialGovUrls()` conectados a `parsers.ts` (`sanitizeResponseMarkdown`, cubriendo DM/Grupos/Baileys) y `server/routers/janIA.ts` (Chat Web, respetando Markdown). Corrige automáticamente subdominios inventados (ej. `catastrovirtual.catastrobogota.gov.co` → `https://catastroenlinea.catastrobogota.gov.co/cel`).

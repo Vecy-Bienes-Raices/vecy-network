@@ -19,6 +19,10 @@
 
 ---
 
+### 30 de diciembre de 2026 — Conector oficial IDECA en ArcGIS Online (0 % geobloqueo desde Contabo) + NUPRE/PH/NPH/Estrato respaldo (`v35.28.0`)
+
+- Resuelve el timeout (`ERR=28`) de `serviciosgis.catastrobogota.gov.co` desde la IP extranjera de Contabo migrando `server/_core/bogotaCatastroPublicService.ts` al espejo oficial de IDECA en ArcGIS Online (`services1.arcgis.com/J5ltM0ovtzXUbp7B/ArcGIS/rest/services/lote/FeatureServer/3` y `/1`), manteniendo fallback automático a `serviciosgis.catastrobogota.gov.co`. Enriquecido con `nupre` (`PRENUPRE`), `direccionSecundaria` (`PREDSI`), `anioActualizacion` (`PREVACTUAL`), `regimenPropiedad` (`PH/NPH`) y `estratoIdeca` gratuito. Actualiza `catastroHonestyAndUrlGuardV35_27.test.ts`.
+
 ### 30 de diciembre de 2026 — Honestidad en Certificados Catastrales, Ficha Catastral Informativa IDECA Bogotá y Guardarraíl anti-URLs `.gov.co` alucinadas (`v35.27.0`)
 
 - Crea `server/_core/jania/officialGovUrlGuard.ts` (`ALLOWED_GOV_CO_HOSTS` + `sanitizeOfficialGovUrls`) y lo conecta a todos los canales: `sanitizeResponseMarkdown` en `parsers.ts` (DM, Grupos y Baileys) y `server/routers/janIA.ts` (Chat Web, sin tocar `**negritas**`), corrigiendo de forma determinística subdominios inventados como `catastrovirtual.catastrobogota.gov.co` → `https://catastroenlinea.catastrobogota.gov.co/cel`. Crea `server/_core/bogotaCatastroPublicService.ts` (endpoints gratuitos IDECA `catastro/lote/MapServer/3`, `construccion/MapServer/0` y `usopredominante/MapServer/0`) y lo integra en `dmHandler.ts` (`ficha_catastral_bogota` + bypass directo), explica `Estrato 0` no residencial en `cromaPublicDataService.ts`, actualiza `promptRagService.ts` + `founderKnowledgeService.ts` (honestidad desde el primer turno sobre Certificado Catastral/CTL y requisito real de Factura Predial `CHIP + cédula/NIT`), y agrega `server/__tests__/catastroHonestyAndUrlGuardV35_27.test.ts`.

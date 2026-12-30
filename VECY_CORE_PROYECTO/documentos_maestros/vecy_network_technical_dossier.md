@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 30 de diciembre de 2026 — Espejo oficial IDECA en ArcGIS Online sin geobloqueo en Contabo (`v35.28.0`)
+
+- `server/_core/bogotaCatastroPublicService.ts`, `server/__tests__/catastroHonestyAndUrlGuardV35_27.test.ts`: migración de fuente primaria a `services1.arcgis.com/J5ltM0ovtzXUbp7B/ArcGIS/rest/services/lote/FeatureServer/{3,1}` (`HTTP 200` desde Contabo, `$0 COP`) con fallback a `serviciosgis.catastrobogota.gov.co`, más `nupre`, `direccionSecundaria`, `anioActualizacion`, `regimenPropiedad` (`PH/NPH`) y `estratoIdeca`.
+
 ### 30 de diciembre de 2026 — Ficha Catastral Informativa IDECA Bogotá y Guardarraíl anti-URLs `.gov.co` alucinadas (`v35.27.0`)
 
 - `server/_core/jania/officialGovUrlGuard.ts`, `server/_core/bogotaCatastroPublicService.ts`, `parsers.ts`, `server/routers/janIA.ts`, `cromaPublicDataService.ts`, `dmHandler.ts`, `promptRagService.ts`, `founderKnowledgeService.ts`, `server/__tests__/catastroHonestyAndUrlGuardV35_27.test.ts`: validación determinística de URLs `.gov.co` en DM/Grupos/Baileys y Chat Web (`catastrovirtual.catastrobogota.gov.co` → `https://catastroenlinea.catastrobogota.gov.co/cel`), consulta pública IDECA gratuita (`catastro/lote/MapServer/3`, `construccion/MapServer/0`, `usopredominante/MapServer/0`) unificada con Estrato (`Estrato 0` explicado) y Metro L1, bypass directo en `dmHandler.ts`, honestidad desde el primer turno sobre certificados oficiales UAECD/SNR y requisito explícito `CHIP + cédula/NIT` en Factura Predial.

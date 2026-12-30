@@ -21,6 +21,8 @@ import type {
   CromaMetroProximityResult,
 } from "./cromaPublicDataService";
 
+const IDECA_AGOL_LOTE_URL =
+  "https://services1.arcgis.com/J5ltM0ovtzXUbp7B/ArcGIS/rest/services/lote/FeatureServer";
 const IDECA_BASE_URL = "https://serviciosgis.catastrobogota.gov.co/arcgis/rest/services";
 
 export interface BogotaIdecaCadastralResult {
@@ -28,13 +30,18 @@ export interface BogotaIdecaCadastralResult {
   found: boolean;
   chip: string;
   cedulaCatastral?: string;
+  nupre?: string;
   direccionOficial?: string;
+  direccionSecundaria?: string;
   barrioCatastral?: string;
   codigoLote?: string;
   codigoManzana?: string;
   areaTerrenoM2?: number;
   areaConstruidaM2?: number;
   vetustez?: number;
+  anioActualizacion?: number;
+  regimenPropiedad?: "Propiedad Horizontal (PH)" | "No Propiedad Horizontal (NPH)";
+  estratoIdeca?: number;
   destinoCodigo?: string;
   destinoDescripcion?: string;
   usoCodigo?: string;
@@ -117,7 +124,7 @@ export async function queryBogotaIdecaCadastralByChip(
   chip: string,
   options?: BogotaIdecaQueryOptions,
 ): Promise<BogotaIdecaCadastralResult> {
-  const source = "IDECA / Catastro Distrital Bogotá (Datos Abiertos ArcGIS)";
+  const source = "IDECA / Catastro Distrital Bogotá (ArcGIS Oficial)";
   const cleanChip = sanitizeChipLiteral(chip);
 
   if (!/^AAA[0-9A-Z]{6,12}$/.test(cleanChip)) {
@@ -148,17 +155,49 @@ export async function queryBogotaIdecaCadastralByChip(
   const fetchImpl = options?.fetchFn ?? fetch;
   const timeoutMs = options?.timeoutMs ?? 7000;
 
-  const predioUrl =
-    `${IDECA_BASE_URL}/catastro/lote/MapServer/3/query` +
+  // Fuente primaria: Espejo oficial IDECA / Catastro Bogotá en ArcGIS Online (sin geobloqueo)
+  const agolPredioUrl =
+    `${IDECA_AGOL_LOTE_URL}/3/query` +
     `?where=${encodeURIComponent(`PRECHIP='${cleanChip}'`)}` +
-    `&outFields=PRECHIP,PRECEDCATA,PREDIRECC,PRENBARRIO,PREATERRE,PREACONST,BARMANPRE,PRECDESTIN,PRECUSO,PREVETUSTZ&f=json`;
+    `&outFields=PRECHIP,PRECEDCATA,PRENUPRE,PREDIRECC,PREDSI,PRENBARRIO,PREATERRE,PREACONST,BARMANPRE,PRECDESTIN,PRECUSO,PREVETUSTZ,PREVACTUAL,PREUSOPH,PREUSONPH,PRECLASE&f=json`;
+  const agolEstratoUrl =
+    `${IDECA_AGOL_LOTE_URL}/1/query` +
+    `?where=${encodeURIComponent(`ESOCHIP='${cleanChip}'`)}` +
+    `&outFields=ESOCHIP,ESOESTRATO,ESOCLOTE&f=json`;
 
-  const predioData = await fetchIdecaJsonWithTimeout(predioUrl, fetchImpl, timeoutMs);
+  let [predioData, estratoData] = await Promise.all([
+    fetchIdecaJsonWithTimeout(agolPredioUrl, fetchImpl, timeoutMs),
+    fetchIdecaJsonWithTimeout(agolEstratoUrl, fetchImpl, Math.min(timeoutMs, 5000)),
+  ]);
+
+  let usedLegacyFallback = false;
+  if (!predioData) {
+    // Fallback automático al servicio directo serviciosgis.catastrobogota.gov.co
+    const legacyPredioUrl =
+      `${IDECA_BASE_URL}/catastro/lote/MapServer/3/query` +
+      `?where=${encodeURIComponent(`PRECHIP='${cleanChip}'`)}` +
+      `&outFields=PRECHIP,PRECEDCATA,PREDIRECC,PRENBARRIO,PREATERRE,PREACONST,BARMANPRE,PRECDESTIN,PRECUSO,PREVETUSTZ&f=json`;
+    predioData = await fetchIdecaJsonWithTimeout(legacyPredioUrl, fetchImpl, Math.min(timeoutMs, 5000));
+    usedLegacyFallback = Boolean(predioData);
+  }
+
+  const rawEstrato = estratoData?.features?.[0]?.attributes?.ESOESTRATO;
+  const estratoIdeca =
+    rawEstrato !== undefined &&
+    rawEstrato !== null &&
+    rawEstrato !== "" &&
+    Number.isFinite(Number(rawEstrato)) &&
+    Number(rawEstrato) >= 0 &&
+    Number(rawEstrato) <= 6
+      ? Number(rawEstrato)
+      : undefined;
+
   if (!predioData) {
     return {
       success: false,
       found: false,
       chip: cleanChip,
+      estratoIdeca,
       source,
       isNetworkError: true,
       error: "No fue posible conectar con el servicio público de IDECA en este momento.",
@@ -171,6 +210,7 @@ export async function queryBogotaIdecaCadastralByChip(
       success: true,
       found: false,
       chip: cleanChip,
+      estratoIdeca,
       source,
     };
   }
@@ -180,11 +220,31 @@ export async function queryBogotaIdecaCadastralByChip(
   const destinoCodigo = attr.PRECDESTIN !== undefined && attr.PRECDESTIN !== null
     ? String(attr.PRECDESTIN).trim()
     : undefined;
+  const direccionOficial = attr.PREDIRECC ? String(attr.PREDIRECC).trim() : undefined;
+  const rawDireccionSecundaria = attr.PREDSI ? String(attr.PREDSI).trim() : undefined;
+  const direccionSecundaria =
+    rawDireccionSecundaria && rawDireccionSecundaria !== direccionOficial
+      ? rawDireccionSecundaria
+      : undefined;
+
+  let regimenPropiedad: BogotaIdecaCadastralResult["regimenPropiedad"];
+  const phFlag = String(attr.PREUSOPH || "").trim().toUpperCase();
+  const nphFlag = String(attr.PREUSONPH || "").trim().toUpperCase();
+  const claseFlag = String(attr.PRECLASE || "").trim().toUpperCase();
+  if (phFlag === "S" && nphFlag !== "S") {
+    regimenPropiedad = "Propiedad Horizontal (PH)";
+  } else if (nphFlag === "S") {
+    regimenPropiedad = "No Propiedad Horizontal (NPH)";
+  } else if (claseFlag === "P") {
+    regimenPropiedad = "Propiedad Horizontal (PH)";
+  } else if (claseFlag === "N") {
+    regimenPropiedad = "No Propiedad Horizontal (NPH)";
+  }
 
   let pisosExistentes: number | undefined;
   let usoPredominanteManzana: string | undefined;
 
-  if (lotCode) {
+  if (usedLegacyFallback && lotCode) {
     const safeLot = sanitizeChipLiteral(lotCode);
     const safeManzana = blockCode ? sanitizeChipLiteral(blockCode) : "";
     const [constrData, usoData] = await Promise.all([
@@ -193,7 +253,7 @@ export async function queryBogotaIdecaCadastralByChip(
           `?where=${encodeURIComponent(`LOTECODIGO='${safeLot}'`)}` +
           `&outFields=CONNPISOS,CONALTURA&returnGeometry=false&f=json`,
         fetchImpl,
-        Math.min(timeoutMs, 5000),
+        3500,
       ),
       safeManzana
         ? fetchIdecaJsonWithTimeout(
@@ -201,7 +261,7 @@ export async function queryBogotaIdecaCadastralByChip(
               `?where=${encodeURIComponent(`MANCODIGO='${safeManzana}'`)}` +
               `&outFields=GRUPOUSOECON&returnGeometry=false&resultRecordCount=3&f=json`,
             fetchImpl,
-            Math.min(timeoutMs, 5000),
+            3500,
           )
         : Promise.resolve(null),
     ]);
@@ -226,13 +286,19 @@ export async function queryBogotaIdecaCadastralByChip(
     found: true,
     chip: String(attr.PRECHIP || cleanChip).trim().toUpperCase(),
     cedulaCatastral: attr.PRECEDCATA ? String(attr.PRECEDCATA).trim() : undefined,
-    direccionOficial: attr.PREDIRECC ? String(attr.PREDIRECC).trim() : undefined,
+    nupre: attr.PRENUPRE ? String(attr.PRENUPRE).trim() : undefined,
+    direccionOficial,
+    direccionSecundaria,
     barrioCatastral: attr.PRENBARRIO ? String(attr.PRENBARRIO).trim() : undefined,
     codigoLote: lotCode,
     codigoManzana: blockCode,
     areaTerrenoM2: typeof attr.PREATERRE === "number" && attr.PREATERRE > 0 ? attr.PREATERRE : undefined,
     areaConstruidaM2: typeof attr.PREACONST === "number" && attr.PREACONST > 0 ? attr.PREACONST : undefined,
     vetustez: typeof attr.PREVETUSTZ === "number" && attr.PREVETUSTZ > 1800 ? attr.PREVETUSTZ : undefined,
+    anioActualizacion:
+      typeof attr.PREVACTUAL === "number" && attr.PREVACTUAL > 1990 ? attr.PREVACTUAL : undefined,
+    regimenPropiedad,
+    estratoIdeca,
     destinoCodigo,
     destinoDescripcion: destinoCodigo ? decodeBogotaEconomicDestination(destinoCodigo) : undefined,
     usoCodigo: attr.PRECUSO !== undefined && attr.PRECUSO !== null ? String(attr.PRECUSO).trim() : undefined,
@@ -265,8 +331,10 @@ export function buildBogotaCadastralInformativeReport(
 
   if (ideca?.found) {
     if (ideca.direccionOficial) lines.push(`• *Dirección oficial:* ${ideca.direccionOficial}`);
+    if (ideca.direccionSecundaria) lines.push(`• *Dirección secundaria:* ${ideca.direccionSecundaria}`);
     if (ideca.barrioCatastral) lines.push(`• *Barrio catastral:* ${ideca.barrioCatastral}`);
     if (ideca.cedulaCatastral) lines.push(`• *Cédula catastral:* \`${ideca.cedulaCatastral}\``);
+    if (ideca.nupre) lines.push(`• *Número Predial Nacional (NUPRE):* \`${ideca.nupre}\``);
     if (ideca.codigoLote) lines.push(`• *Código lote catastral:* \`${ideca.codigoLote}\``);
     if (ideca.codigoManzana) lines.push(`• *Manzana catastral:* \`${ideca.codigoManzana}\``);
     if (ideca.areaTerrenoM2 !== undefined) {
@@ -277,6 +345,12 @@ export function buildBogotaCadastralInformativeReport(
     }
     if (ideca.vetustez !== undefined) {
       lines.push(`• *Año de construcción (vetustez):* ${ideca.vetustez}`);
+    }
+    if (ideca.anioActualizacion !== undefined) {
+      lines.push(`• *Última actualización catastral:* ${ideca.anioActualizacion}`);
+    }
+    if (ideca.regimenPropiedad) {
+      lines.push(`• *Régimen:* ${ideca.regimenPropiedad}`);
     }
     if (ideca.pisosExistentes !== undefined) {
       lines.push(`• *Pisos construidos:* ${ideca.pisosExistentes}`);
@@ -297,17 +371,21 @@ export function buildBogotaCadastralInformativeReport(
     lines.push(`• _No se encontraron registros públicos abiertos para este CHIP en IDECA._`);
   }
 
-  if (stratum?.found && stratum.stratum !== undefined) {
+  const effectiveStratum =
+    stratum?.found && stratum.stratum !== undefined
+      ? stratum.stratum
+      : ideca?.estratoIdeca;
+  if (effectiveStratum !== undefined) {
     lines.push(``);
     lines.push(`🏷️ *ESTRATO SOCIOECONÓMICO OFICIAL*`);
-    if (stratum.stratum === 0) {
+    if (effectiveStratum === 0) {
       lines.push(
         `• *Estrato 0* _(sin estrato residencial asignado — habitual en predios comerciales, industriales, dotacionales o lotes)_`,
       );
     } else {
-      lines.push(`• *Estrato ${stratum.stratum}*`);
+      lines.push(`• *Estrato ${effectiveStratum}*`);
     }
-    if (stratum.asOf) {
+    if (stratum?.found && stratum.asOf) {
       lines.push(`• *Fecha corte oficial:* ${stratum.asOf.slice(0, 10)}`);
     }
   }

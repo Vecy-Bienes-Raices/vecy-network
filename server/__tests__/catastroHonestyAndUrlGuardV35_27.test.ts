@@ -53,13 +53,81 @@ describe("v35.27.0 — Honestidad catastral, IDECA Bogotá y guardarraíl anti-U
     expect(mdGuarded).toContain("*Catastro*");
   });
 
-  it("2. queryBogotaIdecaCadastralByChip parsea datos reales de IDECA (AAA0058EEXS) y no hace red real en test sin fetchFn", async () => {
+  it("2. queryBogotaIdecaCadastralByChip usa AGOL oficial (sin geobloqueo), parsea NUPRE/NPH/estratoIdeca y hace fallback a serviciosgis", async () => {
     const disabledInTest = await queryBogotaIdecaCadastralByChip("AAA0058EEXS");
     expect(disabledInTest.success).toBe(false);
     expect(disabledInTest.found).toBe(false);
 
-    const mockFetch = vi.fn(async (url: any) => {
+    const mockFetchAgol = vi.fn(async (url: any) => {
       const u = String(url);
+      if (u.includes("services1.arcgis.com") && u.includes("lote/FeatureServer/3")) {
+        return {
+          ok: true,
+          json: async () => ({
+            features: [
+              {
+                attributes: {
+                  PRECHIP: "AAA0058EEXS",
+                  PRECEDCATA: "SB U 106 51 28",
+                  PRENUPRE: "110010154110100170008000000000",
+                  PREDIRECC: "DG 115A 70B 08",
+                  PREDSI: "DG 115A 70B 04",
+                  PRENBARRIO: "POTOSI",
+                  PREATERRE: 304.8,
+                  PREACONST: 443.58,
+                  BARMANPRE: "005401017008",
+                  PRECDESTIN: "21",
+                  PRECUSO: "020",
+                  PREVETUSTZ: 1970,
+                  PREVACTUAL: 2024,
+                  PREUSOPH: "N",
+                  PREUSONPH: "S",
+                  PRECLASE: "N",
+                },
+              },
+            ],
+          }),
+        } as any;
+      }
+      if (u.includes("services1.arcgis.com") && u.includes("lote/FeatureServer/1")) {
+        return {
+          ok: true,
+          json: async () => ({
+            features: [{ attributes: { ESOCHIP: "AAA0058EEXS", ESOESTRATO: 0, ESOCLOTE: "005401017008" } }],
+          }),
+        } as any;
+      }
+      return { ok: false, json: async () => null } as any;
+    });
+
+    const ideca = await queryBogotaIdecaCadastralByChip("aaa0058eexs", {
+      fetchFn: mockFetchAgol as any,
+    });
+
+    expect(mockFetchAgol).toHaveBeenCalledTimes(2);
+    expect(ideca.success).toBe(true);
+    expect(ideca.found).toBe(true);
+    expect(ideca.direccionOficial).toBe("DG 115A 70B 08");
+    expect(ideca.direccionSecundaria).toBe("DG 115A 70B 04");
+    expect(ideca.barrioCatastral).toBe("POTOSI");
+    expect(ideca.cedulaCatastral).toBe("SB U 106 51 28");
+    expect(ideca.nupre).toBe("110010154110100170008000000000");
+    expect(ideca.areaTerrenoM2).toBe(304.8);
+    expect(ideca.areaConstruidaM2).toBe(443.58);
+    expect(ideca.vetustez).toBe(1970);
+    expect(ideca.anioActualizacion).toBe(2024);
+    expect(ideca.regimenPropiedad).toBe("No Propiedad Horizontal (NPH)");
+    expect(ideca.estratoIdeca).toBe(0);
+    expect(ideca.destinoDescripcion).toBe("Comercial puntual");
+    expect(decodeBogotaEconomicDestination("01")).toBe("Residencial / Habitacional");
+    expect(decodeBogotaEconomicDestination("99")).toBe("Destino catastral código 99");
+
+    // Fallback a serviciosgis cuando AGOL falla
+    const mockFetchFallback = vi.fn(async (url: any) => {
+      const u = String(url);
+      if (u.includes("services1.arcgis.com")) {
+        return { ok: false, json: async () => null } as any;
+      }
       if (u.includes("catastro/lote/MapServer/3")) {
         return {
           ok: true,
@@ -75,7 +143,6 @@ describe("v35.27.0 — Honestidad catastral, IDECA Bogotá y guardarraíl anti-U
                   PREACONST: 443.58,
                   BARMANPRE: "005401017008",
                   PRECDESTIN: "21",
-                  PRECUSO: "020",
                   PREVETUSTZ: 1970,
                 },
               },
@@ -86,39 +153,24 @@ describe("v35.27.0 — Honestidad catastral, IDECA Bogotá y guardarraíl anti-U
       if (u.includes("catastro/construccion/MapServer/0")) {
         return {
           ok: true,
-          json: async () => ({
-            features: [{ attributes: { CONNPISOS: 2, CONALTURA: 6 } }],
-          }),
+          json: async () => ({ features: [{ attributes: { CONNPISOS: 2, CONALTURA: 6 } }] }),
         } as any;
       }
       if (u.includes("catastro/usopredominante/MapServer/0")) {
         return {
           ok: true,
-          json: async () => ({
-            features: [{ attributes: { GRUPOUSOECON: "RESIDENCIAL" } }],
-          }),
+          json: async () => ({ features: [{ attributes: { GRUPOUSOECON: "RESIDENCIAL" } }] }),
         } as any;
       }
       return { ok: false, json: async () => null } as any;
     });
 
-    const ideca = await queryBogotaIdecaCadastralByChip("aaa0058eexs", {
-      fetchFn: mockFetch as any,
+    const idecaFallback = await queryBogotaIdecaCadastralByChip("AAA0058EEXS", {
+      fetchFn: mockFetchFallback as any,
     });
-
-    expect(mockFetch).toHaveBeenCalledTimes(3);
-    expect(ideca.success).toBe(true);
-    expect(ideca.found).toBe(true);
-    expect(ideca.direccionOficial).toBe("DG 115A 70B 08");
-    expect(ideca.barrioCatastral).toBe("POTOSI");
-    expect(ideca.cedulaCatastral).toBe("SB U 106 51 28");
-    expect(ideca.areaTerrenoM2).toBe(304.8);
-    expect(ideca.areaConstruidaM2).toBe(443.58);
-    expect(ideca.vetustez).toBe(1970);
-    expect(ideca.pisosExistentes).toBe(2);
-    expect(ideca.destinoDescripcion).toBe("Comercial puntual");
-    expect(decodeBogotaEconomicDestination("01")).toBe("Residencial / Habitacional");
-    expect(decodeBogotaEconomicDestination("99")).toBe("Destino catastral código 99");
+    expect(idecaFallback.found).toBe(true);
+    expect(idecaFallback.pisosExistentes).toBe(2);
+    expect(idecaFallback.usoPredominanteManzana).toBe("RESIDENCIAL");
   });
 
   it("3. buildBogotaCadastralInformativeReport y Estrato 0 explican honestamente el alcance y solo usan URLs verificadas", () => {
@@ -161,20 +213,25 @@ describe("v35.27.0 — Honestidad catastral, IDECA Bogotá y guardarraíl anti-U
         found: true,
         chip: "AAA0058EEXS",
         direccionOficial: "DG 115A 70B 08",
+        direccionSecundaria: "DG 115A 70B 04",
         barrioCatastral: "POTOSI",
         cedulaCatastral: "SB U 106 51 28",
+        nupre: "110010154110100170008000000000",
         codigoLote: "005401017008",
         codigoManzana: "005401017",
         areaTerrenoM2: 304.8,
         areaConstruidaM2: 443.58,
         vetustez: 1970,
+        anioActualizacion: 2024,
+        regimenPropiedad: "No Propiedad Horizontal (NPH)",
+        estratoIdeca: 0,
         pisosExistentes: 2,
         destinoCodigo: "21",
         destinoDescripcion: "Comercial puntual",
         usoPredominanteManzana: "RESIDENCIAL",
         source: "IDECA",
       },
-      stratum: stratumZero,
+      stratum: null,
       metro: {
         success: true,
         stationsWithin1km: 0,
@@ -188,6 +245,9 @@ describe("v35.27.0 — Honestidad catastral, IDECA Bogotá y guardarraíl anti-U
 
     expect(report).toContain("FICHA CATASTRAL INFORMATIVA BOGOTÁ");
     expect(report).toContain("DG 115A 70B 08");
+    expect(report).toContain("DG 115A 70B 04");
+    expect(report).toContain("110010154110100170008000000000");
+    expect(report).toContain("No Propiedad Horizontal (NPH)");
     expect(report).toContain("POTOSI");
     expect(report).toContain("Comercial puntual");
     expect(report).toContain("sin estrato residencial asignado");

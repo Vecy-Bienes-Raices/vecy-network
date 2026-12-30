@@ -7,6 +7,11 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 30 de diciembre de 2026 — Conector oficial IDECA en ArcGIS Online sin geobloqueo en Contabo (`v35.28.0`)
+
+- **Hallazgo en verificación real (`v35.27.0`):** desde la IP del VPS Contabo, `serviciosgis.catastrobogota.gov.co` respondía timeout (`ERR=28`). Se verificó en vivo desde Contabo el espejo oficial de IDECA en ArcGIS Online (`services1.arcgis.com/J5ltM0ovtzXUbp7B/ArcGIS/rest/services/lote/FeatureServer/3` y `/1`), con `HTTP 200 <1s` y todos los datos reales de `AAA0058EEXS`.
+- **Cambios ejecutados:** `server/_core/bogotaCatastroPublicService.ts` (primaria AGOL + fallback `serviciosgis`, campos `nupre`, `direccionSecundaria`, `anioActualizacion`, `regimenPropiedad` PH/NPH y `estratoIdeca`), `server/__tests__/catastroHonestyAndUrlGuardV35_27.test.ts`, `package.json` (`35.28.0`), `shared/const.ts` (`v35.28`) y las 4 bitácoras.
+
 ### 30 de diciembre de 2026 — Honestidad en Certificados Catastrales, Ficha Catastral Informativa IDECA Bogotá y Guardarraíl anti-URLs `.gov.co` falsas (`v35.27.0`)
 
 - **Solicitud de Eduardo:** captura real de WhatsApp DM (`AAA0058EEXS`) donde JanIA (1) prometió emitir el Certificado Catastral oficial, (2) solo devolvió `Estrato 0` + Metro L1 sin los datos catastrales públicos reales ni explicar qué es `Estrato 0`, y (3) alucinó el enlace roto `https://catastrovirtual.catastrobogota.gov.co`.
