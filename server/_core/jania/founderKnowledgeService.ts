@@ -1489,6 +1489,18 @@ ${EXTERNAL_GROUP_PARTICIPATION_RULE}`,
       "v35.27: Corrección tras reporte real de Eduardo sobre CHIP AAA0058EEXS donde JanIA sobre-prometió el Certificado Catastral, omitió datos IDECA y alucinó catastrovirtual.catastrobogota.gov.co.",
     createdAt: "2026-12-30T17:55:00.000Z",
     active: true
+  },
+  {
+    id: "seed-planes-efecto-senuelo-venta-consultiva-v35-31",
+    founderName: "Eduardo Rivera",
+    phoneOrJid: "573192919978@s.whatsapp.net",
+    topic: "Nueva escalera de planes (Profesional WhatsApp directo vs Inmobiliaria con Agente IA) y Playbook Comercial (v35.31)",
+    directive:
+      "Doctrina comercial v35.31 (Eduardo A. Rivera): Diferenciar claramente cada escalón sin falsas promesas. Prohibido ofrecer 'WhatsApp empresarial'. Plan Profesional ($69.900/mes) = 1 asesor, sitio vecygroup.com/@tu-marca y botón flotante directo a WhatsApp tipo Wasi (sin Agente IA ni dominio propio). Plan Inmobiliaria ($129.900/mes, MÁS ELEGIDO) = salto real por +$60.000: hasta 5 colegas ($25.980 c/u), Agente IA 24/7 propio (1.500 respuestas/mes) y dominio .com/.co. Plan Corporativo IA ($189.900/mes) = hasta 10 colegas ($18.990 c/u), Marca Blanca Total (0 % rastro VECY en web y PDFs), prioridad MATCH y máxima capacidad. Al vender: cero presión ni listas de manual; primero invita a probar la Barra Mágica gratis con un enlace de Wasi o chat real, habla del dolor diario (perder negocios en chats / pagar varias herramientas aparte) y guía hacia https://vecygroup.com/planes.",
+    rawText:
+      "v35.31: Ajuste de planes con efecto señuelo, retiro del Agente IA del plan de $69.900 a favor de botón WhatsApp directo tipo Wasi, eliminación de 'WhatsApp empresarial' y playbook consultivo de ventas.",
+    createdAt: "2026-12-30T19:25:00.000Z",
+    active: true
   }
 ];
 

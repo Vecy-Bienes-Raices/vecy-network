@@ -46,47 +46,47 @@ const SPANISH_PLAN_COPY: Record<
   },
   agente_pro: {
     name: "Plan Profesional",
-    description: "Para 1 asesor independiente con sitio propio, Agente IA y alertas privadas.",
+    description: "Para 1 asesor independiente con visibilidad en Tienda Pública, sitio web propio y botón directo a tu WhatsApp.",
     features: [
       "Para 1 asesor independiente",
-      "Hasta 40 inmuebles o búsquedas activas en Tienda pública web (15 días)",
+      "Hasta 40 inmuebles o búsquedas en Tienda pública web (15 días)",
       "50 cargas automáticas al mes con JanIA",
-      "Tu propio sitio web personalizable (4 plantillas y tus colores)",
-      "Tu Agente IA 24/7 con el nombre y avatar que elijas (500 respuestas/mes)",
+      "Tu sitio web en vecygroup.com/@tu-marca (4 plantillas, tu logo y colores)",
+      "Botón flotante directo a tu WhatsApp (tipo Wasi · sin Agente IA)",
       "25 verificaciones de identidad en Agenda al mes",
       "5 estudios jurídicos de documentos al mes (Tradición y Libertad, escrituras, gravámenes)",
-      "Bolsa Colaborativa: difunde 20 y sube 10 inmuebles propios",
-      "Avisos de MATCH por WhatsApp privado, correo y Grupo Oficial",
+      "Bolsa Colaborativa: sube 10 inmuebles propios y difunde 20",
+      "Avisos privados de MATCH por WhatsApp, correo y Grupo Oficial",
     ],
   },
   inmobiliaria_growth: {
     name: "Plan Inmobiliaria",
-    description: "Para inmobiliarias o equipos de hasta 5 colegas humanos trabajando juntos.",
+    description: "El favorito: hasta 5 colegas, tu propio dominio .com/.co y Agente IA 24/7 (solo $25.980/colega).",
     features: [
-      "Hasta 5 colegas / asesores humanos en el mismo equipo",
-      "Hasta 150 inmuebles o búsquedas activas en Tienda pública web",
-      "150 cargas automáticas al mes con JanIA",
+      "Hasta 5 colegas humanos ($25.980/mes por asesor)",
+      "Tu propio Agente IA 24/7 con nombre y avatar libres (1.500 respuestas/mes + 5 avatares IA)",
       "Sitio web corporativo con tu propio dominio (.com / .co)",
-      "Agente IA para tu equipo (1.500 respuestas/mes + 5 avatares IA)",
+      "Hasta 150 inmuebles o búsquedas en Tienda pública web",
+      "150 cargas automáticas al mes con JanIA",
       "60 verificaciones de identidad en Agenda al mes",
       "25 estudios jurídicos de documentos al mes (Tradición y Libertad, escrituras, gravámenes)",
-      "Bolsa Colaborativa: difunde 50 y sube 35 inmuebles propios",
-      "Avisos de MATCH para tu equipo + 500 correos certificados/mes",
+      "Bolsa Colaborativa: sube 35 inmuebles propios y difunde 50",
+      "Alertas de MATCH para todo tu equipo + 500 correos certificados/mes",
     ],
   },
   elite_ia: {
     name: "Plan Corporativo IA",
-    description: "Marca blanca total para grandes equipos de hasta 10 colegas humanos.",
+    description: "Marca blanca total (0 % rastro VECY) y máxima capacidad para equipos de hasta 10 colegas ($18.990/colega).",
     features: [
-      "Hasta 10 colegas / asesores humanos en el mismo equipo",
-      "Hasta 350 inmuebles o búsquedas activas en Tienda pública web",
-      "250 cargas automáticas al mes con JanIA",
-      "Marca blanca total con tu propio dominio y WhatsApp empresarial",
+      "Marca blanca total (0 % rastro VECY en web y fichas PDF) + tu propio dominio (.com / .co)",
+      "Hasta 10 colegas humanos ($18.990/mes por asesor)",
       "Agente IA de alta capacidad (2.500 respuestas/mes + 10 avatares IA)",
+      "Hasta 350 inmuebles o búsquedas en Tienda pública web",
+      "250 cargas automáticas al mes con JanIA",
       "100 verificaciones de identidad en Agenda al mes",
       "100 estudios jurídicos de documentos al mes (Tradición y Libertad, escrituras, gravámenes)",
-      "Bolsa Colaborativa: difunde 100 y sube 100 inmuebles propios",
-      "Prioridad en coincidencias (MATCH) + 1.500 correos certificados/mes",
+      "Bolsa Colaborativa máxima: sube 100 propios y difunde 100",
+      "Prioridad en Mesa de Coincidencias (MATCH) + 1.500 correos certificados/mes",
     ],
   },
 };
@@ -411,14 +411,29 @@ export default function Planes() {
                   {isFeatured && (
                     <div className="absolute top-3 right-3 px-2.5 py-0.5 rounded-full bg-primary text-black text-[10px] font-black uppercase tracking-wider flex items-center gap-1">
                       <Crown className="w-3 h-3" />
-                      Recomendado
+                      Más elegido · Mejor valor
                     </div>
                   )}
 
                   <div>
-                    <h2 className="text-lg font-black text-white uppercase tracking-tight pr-16">
+                    <h2 className={`text-lg font-black text-white uppercase tracking-tight ${isFeatured ? "pr-28" : ""}`}>
                       {planName}
                     </h2>
+                    {plan.code === "agente_pro" && (
+                      <p className="text-[11px] font-bold text-zinc-400 mt-1">
+                        1 asesor · Sitio @tu-marca + WhatsApp directo
+                      </p>
+                    )}
+                    {plan.code === "inmobiliaria_growth" && (
+                      <p className="text-[11px] font-bold text-emerald-400 mt-1">
+                        Solo $25.980/mes por colega · Incluye Agente IA 24/7 + Dominio .com/.co
+                      </p>
+                    )}
+                    {plan.code === "elite_ia" && (
+                      <p className="text-[11px] font-bold text-primary mt-1">
+                        Marca Blanca 0 % VECY · $18.990/mes por colega
+                      </p>
+                    )}
                     <p className="text-xs text-zinc-300 mt-2 min-h-[40px] leading-relaxed">
                       {planDescription}
                     </p>

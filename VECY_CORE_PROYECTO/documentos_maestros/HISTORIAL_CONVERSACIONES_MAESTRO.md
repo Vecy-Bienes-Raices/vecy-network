@@ -7,6 +7,11 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 30 de diciembre de 2026 — Escalera de planes diferenciada (Efecto Señuelo), WhatsApp directo tipo Wasi y Playbook Comercial de JanIA (`v35.31.0`)
+
+- **Solicitud de Eduardo:** diferenciar de verdad el plan de `$69.900` vs `$129.900` (quitando Agente IA del individual y poniéndole botón flotante de WhatsApp tipo Wasi), eliminar la promesa confusa de *«WhatsApp empresarial»* en el de `$189.900`, y aplicar marketing real (Efecto Señuelo + dolores reales + cero fatiga publicitaria) también en las respuestas de venta de JanIA.
+- **Cambios ejecutados:** `server/_core/planEntitlements.ts`, `client/src/pages/AgentMicrosite.tsx` (`microsite-whatsapp-float`), `client/src/pages/AgentDashboard.tsx`, `client/src/pages/Planes.tsx`, `server/_core/jania/promptRagService.ts` (`planes_ventas_consultivas`), `server/_core/jania/founderKnowledgeService.ts`, `server/__tests__/phase1EntitlementsBillingWhatsappAlertsV35_02.test.ts`, `package.json` (`35.31.0`), `shared/const.ts` (`v35.31`), sincronización de `plan_entitlements` en PostgreSQL Contabo y las 4 bitácoras.
+
 ### 30 de diciembre de 2026 — Erradicación de `no_recipient` en alertas MATCH Grupo 1 (`#M16524`, `#M16523`) y rescate automático (`v35.30.0`)
 
 - **Consulta de Eduardo:** reportó no ver más alertas MATCH en el Grupo 1.

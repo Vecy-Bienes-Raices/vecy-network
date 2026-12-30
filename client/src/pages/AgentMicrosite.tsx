@@ -7,7 +7,7 @@ import { isAdminUser } from '../../../shared/authRouting';
 import { JANIA_AVATAR_URL } from '@/const';
 import { VECY_CONTACT_EMAIL } from '../../../shared/const';
 import {
-  Building2, MapPin, Bed, Bath, Car, Ruler, Phone, Mail,
+  Building2, MapPin, Bed, Bath, Car, Ruler, Phone, Mail, MessageCircle,
   CalendarCheck, Download, EyeOff, Palette, Search, Sparkles,
   ShieldCheck, ExternalLink, Loader2, Share2, Globe, Send, CheckCircle2
 } from 'lucide-react';
@@ -68,6 +68,7 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
   const properties = data?.properties || [];
   const showNetworkCatalog = data?.showNetworkCatalog ?? true;
   const ownCount = data?.ownCount ?? 0;
+  const isFreeStandardSite = Boolean((data as any)?.isFreeStandardSite);
 
   const theme = (agent?.themeConfig as any) || {};
   const tools = (agent?.activeTools as any) || {};
@@ -93,6 +94,14 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
       ? primaryColor
       : (isMinimalLight ? '#92400e' : '#f5d061');
   const aiWidgetEnabled = tools?.aiAgentWidget?.enabled !== false;
+  const normalizedWhatsappDigits = (() => {
+    const d = String(contactPhone || '').replace(/\D/g, '');
+    if (!d) return '';
+    return d.length === 10 && d.startsWith('3') ? `57${d}` : d;
+  })();
+  const whatsappFloatHref = normalizedWhatsappDigits
+    ? `https://wa.me/${normalizedWhatsappDigits}?text=${encodeURIComponent(`Hola ${agencyName}, vi tu portafolio inmobiliario en VECY y quiero más información.`)}`
+    : '';
   const resolvedMicrositeLogo = agent?.customLogoUrl || (isAdminUser(agent as any) ? '/logo-vecy.png' : '');
 
   useEffect(() => {
@@ -664,6 +673,19 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
           agent={agent as any}
           propertyContext={`Sitio web oficial de ${agencyName} con ${filteredProperties.length} inmuebles activos.`}
         />
+      ) : !isFreeStandardSite && whatsappFloatHref ? (
+        <a
+          href={whatsappFloatHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          data-testid="microsite-whatsapp-float"
+          aria-label={`Escribir por WhatsApp a ${agencyName}`}
+          title={`Escribir por WhatsApp a ${agencyName}`}
+          className="fixed bottom-6 right-6 md:bottom-8 md:right-8 z-40 print:hidden inline-flex items-center gap-2 rounded-full bg-[#25D366] hover:bg-[#1fb858] text-white font-black text-xs uppercase tracking-wider px-4 py-3.5 shadow-[0_8px_28px_rgba(37,211,102,0.45)] border border-white/25 transition-transform hover:scale-105"
+        >
+          <MessageCircle className="w-5 h-5 fill-white/15 shrink-0" />
+          <span className="hidden sm:inline">WhatsApp</span>
+        </a>
       ) : null}
 
       <ShareModal

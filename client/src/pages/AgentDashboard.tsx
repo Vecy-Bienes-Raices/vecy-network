@@ -1607,14 +1607,14 @@ export default function AgentDashboard() {
                         Modo Experiencia en Vivo — Agente IA Propio
                       </span>
                       <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed">
-                        Puedes ponerle <strong>el nombre que tú quieras</strong>, elegir género, personalidad, saludo y ver cómo lucirá tu asistente en tiempo real. Para publicarlo 24/7 en tu sitio web (desde 500 mensajes/mes), activa <strong>Vecy Agente Pro</strong>.
+                        En tu <strong>Plan Profesional</strong> tu sitio web muestra tu <strong>Botón Flotante Directo a WhatsApp</strong> (tipo Wasi). Para encender tu propio <strong>Agente IA 24/7</strong> (con el nombre, avatar y saludo que elijas · 1.500 respuestas/mes) y tu dominio <strong>.com/.co</strong>, activa el <strong>Plan Inmobiliaria ($129.900/mes)</strong> — mientras tanto puedes probarlo en la Vista Previa interactiva.
                       </p>
                     </div>
                     <a
                       href="/planes"
                       className="btn-gold px-5 py-3 text-xs font-black uppercase tracking-widest shrink-0 text-center"
                     >
-                      Activar Plan Pro
+                      Mejorar Plan
                     </a>
                   </div>
                 )}

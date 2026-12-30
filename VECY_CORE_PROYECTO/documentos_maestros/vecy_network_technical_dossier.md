@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 30 de diciembre de 2026 — Escalera de planes Efecto Señuelo, WhatsApp flotante y Playbook Comercial (`v35.31.0`)
+
+- `planEntitlements.ts`, `AgentMicrosite.tsx`, `AgentDashboard.tsx`, `Planes.tsx`, `promptRagService.ts`, `founderKnowledgeService.ts`, `phase1EntitlementsBillingWhatsappAlertsV35_02.test.ts`: `agente_pro` (`$69.900`) sin Agente IA ni dominio propio con botón flotante `microsite-whatsapp-float` tipo Wasi; `inmobiliaria_growth` (`$129.900`) como plan central con Agente IA 24/7 + dominio `.com/.co` + 5 colegas; `elite_ia` sin mención comercial a *«WhatsApp empresarial»*; `autoRepublishStore: fallback.autoRepublishStore` y módulo `planes_ventas_consultivas`.
+
 ### 30 de diciembre de 2026 — Resolución LID→PN con `advisors`, merge JSONB y barrido `17:30` en Grupo 1 (`v35.30.0`)
 
 - `whatsapp-match.ts`, `group1MatchAuditService.ts`, `propertiesHandler.ts`, `group1CommunityService.ts`, `cronService.ts`, `group1MultiBarrioMatchAndMorningSweepV35_16.test.ts`: elimina el `no_recipient` conectando `lookupAdvisorSync` en `resolvePhoneForLid` y `registerGroup1MatchAlertSender`, preserva metadatos de autor con merge JSONB, lee también `property_publication_history`, añade cron `30 17 * * *` y barrido único `45s` post-arranque.

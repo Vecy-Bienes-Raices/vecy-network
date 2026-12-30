@@ -1,4 +1,5 @@
 import fs from "fs";
+import path from "path";
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_PLAN_ADDONS,
@@ -29,7 +30,7 @@ import {
 import { explicarMatch } from "../_core/matching";
 
 describe("Fase 1 (v35.02.0) — plan_entitlements, recargas, Wompi, RBAC, WhatsApp OTP, alertas multicanal y #16469", () => {
-  it("1. Matriz exacta de plan_entitlements (cero cuotas -1 sin techo) y precios <= $200.000 COP", () => {
+  it("1. Matriz exacta de plan_entitlements (cero cuotas -1 sin techo) y precios <= $200.000 COP", async () => {
     const byCode = Object.fromEntries(DEFAULT_PLAN_CATALOG.map((p) => [p.code, p]));
     expect(DEFAULT_PLAN_CATALOG).toHaveLength(4);
     for (const p of DEFAULT_PLAN_CATALOG) {
@@ -51,8 +52,10 @@ describe("Fase 1 (v35.02.0) — plan_entitlements, recargas, Wompi, RBAC, WhatsA
     expect(byCode.agente_pro.annualPriceCop).toBe(699000);
     expect(byCode.agente_pro.maxActiveProperties).toBe(40);
     expect(byCode.agente_pro.maxJaniaIngestsMonth).toBe(50);
-    expect(byCode.agente_pro.maxAiMessagesMonth).toBe(500);
-    expect(byCode.agente_pro.maxAiAvatarsMonth).toBe(2);
+    expect(byCode.agente_pro.maxAiMessagesMonth).toBe(0);
+    expect(byCode.agente_pro.maxAiAvatarsMonth).toBe(0);
+    expect(byCode.agente_pro.privateJaniaEnabled).toBe(false);
+    expect(byCode.agente_pro.customDomainEnabled).toBe(false);
     expect(byCode.agente_pro.maxAgendaVerificationsMonth).toBe(25);
     expect(byCode.agente_pro.bolsaPromoterLimit).toBe(20);
     expect(byCode.agente_pro.bolsaOwnPropertiesLimit).toBe(10);
@@ -81,6 +84,29 @@ describe("Fase 1 (v35.02.0) — plan_entitlements, recargas, Wompi, RBAC, WhatsA
 
     expect(checkQuotaLimit({ isAdmin: false, label: "mensajes IA", limit: 500, used: 499 }).allowed).toBe(true);
     expect(checkQuotaLimit({ isAdmin: false, label: "mensajes IA", limit: 500, used: 500 }).allowed).toBe(false);
+
+    // v35.31.0: cero "WhatsApp empresarial", cero "Wompi", botón flotante WhatsApp tipo Wasi y playbook consultivo
+    const planesSrc = fs.readFileSync(path.resolve("client/src/pages/Planes.tsx"), "utf-8");
+    const micrositeSrc = fs.readFileSync(path.resolve("client/src/pages/AgentMicrosite.tsx"), "utf-8");
+    const { buildCompactDmSystemPrompt } = await import("../_core/jania/promptRagService");
+    expect(planesSrc).not.toMatch(/whatsapp\s+empresarial/i);
+    expect(planesSrc).not.toMatch(/wompi/i);
+    expect(JSON.stringify(DEFAULT_PLAN_CATALOG)).not.toMatch(/whatsapp\s+empresarial/i);
+    expect(micrositeSrc).toContain("microsite-whatsapp-float");
+    const salesPrompt = buildCompactDmSystemPrompt({
+      colombiaTimeFormatted: "02:30 p. m.",
+      timeOfDay: "tarde",
+      timeSalutation: "Buenas tardes",
+      isOngoingChat: false,
+      isFirstTimeUser: true,
+      displayName: "Camila",
+      userGender: "F",
+      userMessage: "¿Cuáles son los planes y precios de VECY?",
+    });
+    expect(salesPrompt).toContain("$69.900");
+    expect(salesPrompt).toContain("$129.900");
+    expect(salesPrompt).toContain("SIN Agente IA");
+    expect(salesPrompt).toContain("Efecto Señuelo");
   });
 
   it("2. Wompi: firma SHA-256 de add-on, recordatorio de renovación, gracia 3d y downgrade limpio a free", async () => {

@@ -1,3 +1,8 @@
+### 30 de diciembre de 2026 — Escalera de planes con Efecto Señuelo, WhatsApp flotante tipo Wasi (`$69.900`), fin de «WhatsApp empresarial» y Playbook Comercial (`v35.31.0`)
+
+- **Planes (`planEntitlements.ts`, `Planes.tsx`, `AgentDashboard.tsx`):** `agente_pro` (`$69.900`) pasa a `maxAiMessagesMonth: 0` / `maxAiAvatarsMonth: 0` / `privateJaniaEnabled: false` con sitio `vecygroup.com/@tu-marca` + botón WhatsApp directo; `inmobiliaria_growth` (`$129.900`, **`Más elegido · Mejor valor`**) concentra **Agente IA 24/7 + dominio `.com/.co` + 5 colegas (`$25.980`/colega)**; `elite_ia` (`$189.900`) elimina la promesa comercial *«WhatsApp empresarial»* y resalta **Marca Blanca Total (`0 %` VECY)**; `listSubscriptionPlans()` corrige `autoRepublishStore: fallback.autoRepublishStore`.
+- **Micrositio y JanIA (`AgentMicrosite.tsx`, `promptRagService.ts`, `founderKnowledgeService.ts`):** agrega `microsite-whatsapp-float` verde `#25D366` cuando `!aiWidgetEnabled && !isFreeStandardSite`, y entrena a JanIA con el módulo `planes_ventas_consultivas` (venta consultiva de 4 pasos + Efecto Señuelo + cero humo). Sincronizado en `plan_entitlements` de Contabo.
+
 ### 30 de diciembre de 2026 — Erradicación de `no_recipient` en alertas MATCH Grupo 1 y rescate de `#M16524` / `#M16523` (`v35.30.0`)
 
 - **Causas raíz en producción (`30 dic 2026`):** (1) `whatsapp-match.ts` solo consultaba `lidToPhoneMap` en RAM sin respaldarse en `advisors` (`lookupAdvisorSync`); (2) `propertiesHandler.ts` y `group1MatchAuditService.ts` borraban `publisherJid`/`publisherName` al republicar (`#8680`); (3) `dispatchPendingGroup1MatchAlerts()` omitía ofertas del Grupo 1 registradas solo en `property_publication_history` (`#8047`).

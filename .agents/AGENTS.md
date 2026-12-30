@@ -19,6 +19,10 @@
 
 ---
 
+### 30 de diciembre de 2026 — Nueva escalera de planes (Efecto Señuelo), botón flotante WhatsApp tipo Wasi en Plan Profesional, fin de «WhatsApp empresarial» y Playbook Comercial de JanIA (`v35.31.0`)
+
+- Diferencia cada escalón de forma real en código y UI (`planEntitlements.ts`, `Planes.tsx`, `AgentMicrosite.tsx`, `AgentDashboard.tsx`): **Plan Profesional (`$69.900`)** queda sin Agente IA (`maxAiMessagesMonth: 0`, `maxAiAvatarsMonth: 0`, `privateJaniaEnabled: false`, `customDomainEnabled: false`) y estrena **botón flotante directo a WhatsApp** (`microsite-whatsapp-float`, tipo Wasi); **Plan Inmobiliaria (`$129.900`, `Más elegido · Mejor valor`)** desbloquea los 3 grandes saltos (**5 colegas `$25.980`/c.u.**, **Agente IA 24/7 `1.500` resp./mes** y **dominio propio `.com/.co`**); **Plan Corporativo IA (`$189.900`, `$18.990`/colega)** elimina toda mención comercial a *«WhatsApp empresarial»* y destaca **Marca Blanca Total (`0 %` rastro VECY en web y PDFs)**. Corrige `autoRepublishStore: fallback.autoRepublishStore` en `listSubscriptionPlans()`, suma el módulo `planes_ventas_consultivas` en `promptRagService.ts` y la semilla `seed-planes-efecto-senuelo-venta-consultiva-v35-31`.
+
 ### 30 de diciembre de 2026 — Erradicación de `no_recipient` en alertas MATCH Grupo 1 (LID↔advisors, merge JSONB, historial y rescate) (`v35.30.0`)
 
 - Resuelve las 3 causas raíz detectadas en Contabo (`#M16524` de `marinaangelicanieto` y `#M16523` de `Diego Gomez` omitidas con `no_recipient` hoy 30 dic): (1) conecta `lookupAdvisorSync` (`advisors.whatsapp_lids ↔ phone`) en `resolvePhoneForLid` y `registerGroup1MatchAlertSender` (`whatsapp-match.ts`); (2) aplica merge JSONB en `rememberGroup1Publication` (`group1MatchAuditService.ts`) y pasa `publisher` en `propertiesHandler.ts` (L1366/L1932) para no borrar `publisherJid`/`waMessageId`; (3) incluye `property_publication_history` en `dispatchPendingGroup1MatchAlerts` (`group1CommunityService.ts`), agrega barrido de refuerzo `17:30` Bogotá (`cronService.ts`) y rescate único `45s` post-arranque.
