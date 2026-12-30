@@ -15,6 +15,8 @@ import ShareModal from '@/components/ShareModal';
 import PropertyShareSheetModal from '@/components/PropertyShareSheetModal';
 import { extractTenantSlugFromHost } from '../../../shared/whitelabel';
 import { buildCardSummaryMetrics, normalizeTemplateStyle, safeEncodeURIComponent } from '../../../shared/propertyFichaTemplates';
+import { filterPublicSafePropertyImages } from '../../../shared/antiBypassSanitizer';
+import { PropertyTypeIcon } from '@/components/PropertyTypeIcon';
 import { computeContrastRatio, pickReadableTextColor } from '../../../shared/brandContrast';
 import { toast } from 'sonner';
 
@@ -37,6 +39,7 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
   const [shareOpen, setShareOpen] = useState(false);
   const [shareConfig, setShareConfig] = useState({ url: '', text: '', title: '' });
   const [shareProperty, setShareProperty] = useState<any>(null);
+  const [failedImageIds, setFailedImageIds] = useState<Record<number, boolean>>({});
   const [leadName, setLeadName] = useState('');
   const [leadEmail, setLeadEmail] = useState('');
   const [leadPhone, setLeadPhone] = useState('');
@@ -100,7 +103,7 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
     return d.length === 10 && d.startsWith('3') ? `57${d}` : d;
   })();
   const whatsappFloatHref = normalizedWhatsappDigits
-    ? `https://wa.me/${normalizedWhatsappDigits}?text=${encodeURIComponent(`Hola ${agencyName}, vi tu portafolio inmobiliario en VECY y quiero más información.`)}`
+    ? `https://wa.me/${normalizedWhatsappDigits}?text=${encodeURIComponent(`Hola ${agencyName}, vi tu portafolio inmobiliario y quiero más información.`)}`
     : '';
   const resolvedMicrositeLogo = agent?.customLogoUrl || (isAdminUser(agent as any) ? '/logo-vecy.png' : '');
 
@@ -152,9 +155,12 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
     );
   }
 
-  const canonicalSiteUrl = agent.subdomain
-    ? `https://${agent.subdomain}.vecygroup.com/`
-    : (typeof window !== 'undefined' ? window.location.href : 'https://vecygroup.com/');
+  const customDomain = (data as any)?.agency?.customDomain;
+  const canonicalSiteUrl = customDomain
+    ? `https://${customDomain}/`
+    : agent.subdomain
+      ? `https://vecygroup.com/@${agent.subdomain}`
+      : (typeof window !== 'undefined' ? window.location.href : 'https://vecygroup.com/');
 
   return (
     <div
@@ -223,9 +229,9 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
               <span>Agenda Pro</span>
             </a>
 
-            {contactPhone && (
+            {normalizedWhatsappDigits && (
               <a
-                href={`https://wa.me/${contactPhone.replace(/\D/g, '')}`}
+                href={`https://wa.me/${normalizedWhatsappDigits}`}
                 target="_blank"
                 rel="noreferrer"
                 className="px-2.5 sm:px-4 py-2 sm:py-2.5 rounded-xl font-bold text-[11px] sm:text-xs uppercase tracking-wider bg-emerald-600 hover:bg-emerald-500 text-white flex items-center gap-1.5"
@@ -282,19 +288,19 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
           {/* Buscador y Filtros */}
           <div className="max-w-3xl mx-auto pt-4 flex flex-col sm:flex-row gap-3">
             <div className="flex-1 relative">
-              <Search className="w-4 h-4 text-zinc-400 absolute left-4 top-1/2 -translate-y-1/2" />
+              <Search className={`w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 ${isMinimalLight ? 'text-zinc-500' : 'text-zinc-400'}`} />
               <input
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Buscar por barrio, zona o tipo de inmueble..."
-                className="w-full pl-11 pr-4 py-3.5 rounded-2xl bg-black/70 border border-white/15 text-sm text-white outline-none focus:border-white/40"
+                className={`w-full pl-11 pr-4 py-3.5 rounded-2xl border text-sm outline-none ${isMinimalLight ? 'bg-white border-zinc-300 text-zinc-900 placeholder-zinc-500 focus:border-zinc-500 shadow-sm' : 'bg-black/70 border-white/15 text-white focus:border-white/40'}`}
               />
             </div>
             <select
               value={txFilter}
               onChange={(e) => setTxFilter(e.target.value)}
-              className="px-4 py-3.5 rounded-2xl bg-black/70 border border-white/15 text-sm text-white font-semibold outline-none"
+              className={`px-4 py-3.5 rounded-2xl border text-sm font-semibold outline-none ${isMinimalLight ? 'bg-white border-zinc-300 text-zinc-900 focus:border-zinc-500 shadow-sm' : 'bg-black/70 border-white/15 text-white'}`}
             >
               <option value="all">Todos los Negocios</option>
               <option value="venta">En Venta</option>
@@ -365,9 +371,30 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
         ) : (
           <div className={`grid gap-7 ${isEditorial ? 'grid-cols-1 lg:grid-cols-2' : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'}`}>
             {filteredProperties.map((prop: any) => {
-              const imgs = Array.isArray(prop.images) && prop.images.length > 0
-                ? prop.images
-                : ['https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=800&q=80'];
+              const safeImages = filterPublicSafePropertyImages(
+                Array.isArray(prop.images) ? prop.images : [],
+              ).filter(
+                (u) =>
+                  Boolean(u) &&
+                  !u.includes('photo-1486406146926-c627a92ad1ab') &&
+                  !u.includes('photo-1600596542815-ffad4c1539a9'),
+              );
+              const hasRealPhoto = safeImages.length > 0 && !failedImageIds[prop.id];
+              const txLow = String(prop.transactionType || 'venta').toLowerCase();
+              const salePriceNum = Number(prop.price || 0);
+              const rentPriceNum = Number(prop.rentPrice || 0);
+              const isRentOnly = txLow.includes('arriendo') && !txLow.includes('venta');
+              const displayPriceLabel = isRentOnly
+                ? rentPriceNum > 0
+                  ? `$${rentPriceNum.toLocaleString('es-CO')} / mes`
+                  : salePriceNum > 0
+                    ? `$${salePriceNum.toLocaleString('es-CO')} / mes`
+                    : 'Consultar canon'
+                : salePriceNum > 0
+                  ? `$${salePriceNum.toLocaleString('es-CO')} COP`
+                  : rentPriceNum > 0
+                    ? `$${rentPriceNum.toLocaleString('es-CO')} / mes`
+                    : 'Consultar precio';
               const brandedFichaUrl = `/ficha/${prop.id}?mode=branded&agentId=${agent.id}`;
               const neutralFichaUrl = `/ficha/${prop.id}?mode=neutral`;
               const detailUrl = `/ficha/${prop.id}?mode=branded&agentId=${agent.id}`;
@@ -388,11 +415,36 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
                 >
                   <div>
                     <div className={`relative overflow-hidden ${isEditorial ? 'h-72' : 'h-56'}`}>
-                      <img
-                        src={imgs[0]}
-                        alt={prop.name}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                      />
+                      {hasRealPhoto ? (
+                        <img
+                          src={safeImages[0]}
+                          alt={prop.name}
+                          loading="lazy"
+                          onError={() => setFailedImageIds((prev) => ({ ...prev, [prop.id]: true }))}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        />
+                      ) : (
+                        <div
+                          className={`w-full h-full flex flex-col items-center justify-center text-center gap-2.5 px-6 border-b ${
+                            isMinimalLight
+                              ? 'bg-zinc-100 border-zinc-200 text-zinc-700'
+                              : 'bg-[#0a0a0e]/85 border-white/10 text-zinc-300'
+                          }`}
+                        >
+                          <div
+                            className={`w-16 h-16 rounded-2xl flex items-center justify-center border ${
+                              isMinimalLight
+                                ? 'bg-white border-zinc-300 text-zinc-800 shadow-sm'
+                                : 'bg-white/[0.04] border-[#d4af37]/40 text-[#f5d77f]'
+                            }`}
+                          >
+                            <PropertyTypeIcon propertyType={prop.propertyType} title={prop.name} className="w-8 h-8" />
+                          </div>
+                          <span className={`text-xs font-black uppercase tracking-[0.16em] ${isMinimalLight ? 'text-zinc-800' : 'text-white'}`}>
+                            Fotos pendientes
+                          </span>
+                        </div>
+                      )}
                       <div
                         className="absolute top-3 left-3 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider shadow-lg"
                         style={{ backgroundColor: primaryColor, color: textOnPrimary }}
@@ -403,13 +455,13 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
                         {prop.isOwnProperty ? 'Propio' : 'Red Aliada'}
                       </div>
                       <div className="absolute bottom-3 right-3 px-3 py-1.5 rounded-xl bg-black/85 backdrop-blur-md text-white font-black text-sm sm:text-base max-w-[calc(100%-1.5rem)] truncate border border-white/15">
-                        ${Number(prop.price || 0).toLocaleString('es-CO')} COP
+                        {displayPriceLabel}
                       </div>
                     </div>
 
                     <div className="p-4 sm:p-5 space-y-3">
-                      <div className="flex items-center gap-1.5 text-xs text-zinc-400 font-semibold min-w-0">
-                        <MapPin className="w-3.5 h-3.5 shrink-0" style={{ color: primaryColor }} />
+                      <div className={`flex items-center gap-1.5 text-xs font-semibold min-w-0 ${isMinimalLight ? 'text-zinc-600' : 'text-zinc-400'}`}>
+                        <MapPin className="w-3.5 h-3.5 shrink-0" style={{ color: heroAccentColor }} />
                         <span className="truncate">{prop.addressNeighborhood || prop.zone}, {prop.city || 'Bogotá'}</span>
                       </div>
 
@@ -420,7 +472,7 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
                       <div className={`grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t text-center text-xs ${isMinimalLight ? 'border-zinc-200' : 'border-white/10'}`}>
                         {kpiMetrics.map((metric, idx) => (
                           <div key={idx} className="min-w-0">
-                            <span className="text-[10px] text-zinc-500 block truncate">{metric.label}</span>
+                            <span className={`text-[10px] block truncate ${isMinimalLight ? 'text-zinc-500' : 'text-zinc-400'}`}>{metric.label}</span>
                             <strong className={`block truncate ${isMinimalLight ? 'text-zinc-900' : 'text-white'}`}>{metric.value}</strong>
                           </div>
                         ))}
@@ -447,7 +499,7 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
                         href={neutralFichaUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="py-2 px-2 sm:px-3 text-center rounded-xl text-[10px] font-black uppercase tracking-wider bg-zinc-800 hover:bg-zinc-700 text-zinc-200 flex items-center justify-center gap-1.5 border border-white/10"
+                        className={`py-2 px-2 sm:px-3 text-center rounded-xl text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 border ${isMinimalLight ? 'bg-zinc-100 hover:bg-zinc-200 text-zinc-900 border-zinc-300' : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border-white/10'}`}
                         title="Abrir Ficha 100% Neutra Sin Contactos ni Colores para Terceros"
                       >
                         <EyeOff className="w-3.5 h-3.5 shrink-0" />
@@ -460,7 +512,7 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
                         href={detailUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="py-2 px-1.5 sm:px-2 rounded-xl text-[10px] font-bold uppercase tracking-wider bg-white/5 hover:bg-white/10 text-white flex items-center justify-center gap-1 border border-white/10"
+                        className={`py-2 px-1.5 sm:px-2 rounded-xl text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1 border ${isMinimalLight ? 'bg-zinc-100 hover:bg-zinc-200 text-zinc-900 border-zinc-300' : 'bg-white/5 hover:bg-white/10 text-white border-white/10'}`}
                       >
                         <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                         <span>Detalles</span>
@@ -469,7 +521,7 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
                       <button
                         type="button"
                         onClick={() => setShareProperty(prop)}
-                        className="py-2 px-1.5 sm:px-2 rounded-xl text-[10px] font-bold uppercase tracking-wider bg-white/5 hover:bg-white/10 text-amber-300 flex items-center justify-center gap-1 border border-white/10 cursor-pointer"
+                        className={`py-2 px-1.5 sm:px-2 rounded-xl text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1 border cursor-pointer ${isMinimalLight ? 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300' : 'bg-white/5 hover:bg-white/10 text-amber-300 border-white/10'}`}
                       >
                         <Share2 className="w-3.5 h-3.5 shrink-0" />
                         <span>Compartir</span>
@@ -477,7 +529,7 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
 
                       <a
                         href={agendaUrl}
-                        className="py-2 px-1.5 sm:px-2 rounded-xl text-[10px] font-black uppercase tracking-wider bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 flex items-center justify-center gap-1"
+                        className={`py-2 px-1.5 sm:px-2 rounded-xl text-[10px] font-black uppercase tracking-wider border flex items-center justify-center gap-1 ${isMinimalLight ? 'bg-amber-100 hover:bg-amber-200 text-amber-950 border-amber-400/70' : 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border-amber-500/30'}`}
                       >
                         <CalendarCheck className="w-3.5 h-3.5 shrink-0" />
                         <span>Agendar</span>
@@ -492,7 +544,8 @@ export default function AgentMicrosite({ hostSlug }: AgentMicrositeProps = {}) {
 
         {/* Formulario directo de captura al CRM del Agente */}
         <section
-          className={`rounded-3xl border p-6 sm:p-8 shadow-xl ${isMinimalLight
+          id="contacto-agencia"
+          className={`scroll-mt-24 rounded-3xl border p-6 sm:p-8 shadow-xl ${isMinimalLight
             ? 'bg-white border-zinc-200 text-zinc-900'
             : 'bg-zinc-900/85 border-white/15 text-white'
             }`}

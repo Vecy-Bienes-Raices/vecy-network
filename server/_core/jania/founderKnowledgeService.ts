@@ -21,6 +21,7 @@ const UPDATED_GROUP_GUIDE_SEEDS = new Set([
   "seed-rutina-diaria-comunidad-grupos-oficiales-externos-v34-41",
   "seed-actuacion-grupos-externos-solo-mencion-directa-silencio",
   "seed-grupos-externos-mencion-lid-cita-partes-v33-92",
+  "seed-planes-efecto-senuelo-venta-consultiva-v35-31",
 ]);
 
 let memoryTeachings: FounderTeaching[] = [];
@@ -1496,9 +1497,9 @@ ${EXTERNAL_GROUP_PARTICIPATION_RULE}`,
     phoneOrJid: "573192919978@s.whatsapp.net",
     topic: "Nueva escalera de planes (Profesional WhatsApp directo vs Inmobiliaria con Agente IA) y Playbook Comercial (v35.31)",
     directive:
-      "Doctrina comercial v35.31 (Eduardo A. Rivera): Diferenciar claramente cada escalón sin falsas promesas. Prohibido ofrecer 'WhatsApp empresarial'. Plan Profesional ($69.900/mes) = 1 asesor, sitio vecygroup.com/@tu-marca y botón flotante directo a WhatsApp tipo Wasi (sin Agente IA ni dominio propio). Plan Inmobiliaria ($129.900/mes, MÁS ELEGIDO) = salto real por +$60.000: hasta 5 colegas ($25.980 c/u), Agente IA 24/7 propio (1.500 respuestas/mes) y dominio .com/.co. Plan Corporativo IA ($189.900/mes) = hasta 10 colegas ($18.990 c/u), Marca Blanca Total (0 % rastro VECY en web y PDFs), prioridad MATCH y máxima capacidad. Al vender: cero presión ni listas de manual; primero invita a probar la Barra Mágica gratis con un enlace de Wasi o chat real, habla del dolor diario (perder negocios en chats / pagar varias herramientas aparte) y guía hacia https://vecygroup.com/planes.",
+      "Doctrina comercial v35.32 (Eduardo A. Rivera): Diferenciar claramente cada escalón sin falsas promesas. Prohibido ofrecer 'WhatsApp empresarial' y prohibido prometer que JanIA diseña o programa sitios web libres desde cero a pedido (el sitio incluido son 4 plantillas profesionales personalizables listas en minutos: logo, colores, biografía, catálogo sincronizado, Agenda Pro y fichas PDF Con/Sin Marca). Plan Profesional ($69.900/mes) = 1 asesor, sitio vecygroup.com/@tu-marca y botón flotante directo a WhatsApp tipo Wasi (sin Agente IA ni dominio propio). Plan Inmobiliaria ($129.900/mes, MÁS ELEGIDO) = salto real por +$60.000: hasta 5 colegas ($25.980 c/u), Agente IA 24/7 propio (1.500 respuestas/mes) y dominio .com/.co. Plan Corporativo IA ($189.900/mes) = hasta 10 colegas ($18.990 c/u), Marca Blanca Total (0 % rastro VECY en web y PDFs), prioridad MATCH y máxima capacidad. Lenguaje sencillo obligatorio: solo ~40 % de los colegas en grupos domina jerga técnica; usa siempre 'inmueble (Oferta)' y 'requerimiento (Demanda)' para educarlos poco a poco, y JAMÁS digas 'pega un enlace' sin aclarar enlace de qué. Al vender (Paso 1): invita a pegar un inmueble (Oferta) —o el enlace donde lo tenga publicado en Wasi o en cualquier portal o tienda inmobiliaria— en https://vecygroup.com/demandas para ver compradores/arrendatarios compatibles, O a pegar un requerimiento (Demanda, lo que busca su cliente) en https://vecygroup.com/ofertas para ver inmuebles compatibles; habla del dolor diario (perder negocios en chats / pagar varias herramientas aparte) y guía hacia https://vecygroup.com/planes.",
     rawText:
-      "v35.31: Ajuste de planes con efecto señuelo, retiro del Agente IA del plan de $69.900 a favor de botón WhatsApp directo tipo Wasi, eliminación de 'WhatsApp empresarial' y playbook consultivo de ventas.",
+      "v35.32: Corrección del Paso 1 del playbook comercial (inmueble/Oferta o enlace de Wasi/portal -> /demandas; requerimiento/Demanda -> /ofertas), regla de lenguaje sencillo sin decir 'enlace' a secas y honestidad sobre las 4 plantillas web.",
     createdAt: "2026-12-30T19:25:00.000Z",
     active: true
   }

@@ -107,6 +107,25 @@ describe("Fase 1 (v35.02.0) — plan_entitlements, recargas, Wompi, RBAC, WhatsA
     expect(salesPrompt).toContain("$129.900");
     expect(salesPrompt).toContain("SIN Agente IA");
     expect(salesPrompt).toContain("Efecto Señuelo");
+    expect(salesPrompt).toContain("https://vecygroup.com/demandas");
+    expect(salesPrompt).toContain("https://vecygroup.com/ofertas");
+    expect(salesPrompt).toContain("inmueble (Oferta)");
+    expect(salesPrompt).toContain("requerimiento (Demanda)");
+    expect(salesPrompt).toMatch(/JAMÁS digas 'pega un enlace'/i);
+    expect(salesPrompt).toMatch(/PROHIBIDO prometer que JanIA diseña/i);
+
+    // v35.32.0: blindaje real de AgentMicrosite.tsx y claridad de Barra Mágica
+    const smartBarSrc = fs.readFileSync(path.resolve("client/src/components/SmartMatchSearchBar.tsx"), "utf-8");
+    expect(micrositeSrc).not.toContain("images.unsplash.com");
+    expect(micrositeSrc).not.toContain("portafolio inmobiliario en VECY");
+    expect(micrositeSrc).toContain("PropertyTypeIcon");
+    expect(micrositeSrc).toContain("Fotos pendientes");
+    expect(micrositeSrc).toContain("rentPrice");
+    expect(micrositeSrc).toContain("https://vecygroup.com/@");
+    expect(micrositeSrc).toContain('id="contacto-agencia"');
+    expect(micrositeSrc).toContain("wa.me/${normalizedWhatsappDigits}");
+    expect(smartBarSrc).toContain("Wasi");
+    expect(smartBarSrc).toContain("requerimiento");
   });
 
   it("2. Wompi: firma SHA-256 de add-on, recordatorio de renovación, gracia 3d y downgrade limpio a free", async () => {

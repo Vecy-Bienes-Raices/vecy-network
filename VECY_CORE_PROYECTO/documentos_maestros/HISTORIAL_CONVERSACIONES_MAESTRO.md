@@ -7,6 +7,12 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 30 de diciembre de 2026 — Corrección del Playbook Comercial de JanIA, lenguaje sencillo en Barra Mágica y blindaje real de `AgentMicrosite.tsx` (`v35.32.0`)
+
+- **Solicitud de Eduardo:** corrigió el Paso 1 del Playbook de JanIA (diferenciar *inmueble (Oferta)* o enlace de Wasi/portal en `/demandas` vs. *requerimiento (Demanda)* en `/ofertas`, sin asumir que todo el gremio entiende qué significa *"pega un enlace"*), preguntó con franqueza si los sitios web de agentes realmente cumplen o son mediocres, y pidió mirar referentes del mercado e IAs / Google AI Studio.
+- **Diagnóstico honesto:** los sitios son **4 plantillas profesionales personalizables** (no diseño web libre por IA), y la auditoría en `AgentMicrosite.tsx` detectó 5 fallos concretos antes de promocionarlos fuerte (precio `$0 COP` en arriendos, foto repetida de Unsplash, enlace compartido en subdominio wildcard, falta de prefijo `57` en `WhatsApp Directo` + `"en VECY"` en Marca Blanca, ancla `#contacto-agencia` faltante y bajo contraste en `VECY Minimal`).
+- **Cambios ejecutados:** `server/_core/jania/promptRagService.ts`, `server/_core/jania/founderKnowledgeService.ts`, `client/src/components/SmartMatchSearchBar.tsx`, `client/src/pages/AgentMicrosite.tsx`, `server/__tests__/phase1EntitlementsBillingWhatsappAlertsV35_02.test.ts`, `package.json` (`35.32.0`), `shared/const.ts` (`v35.32`) y las 4 bitácoras.
+
 ### 30 de diciembre de 2026 — Escalera de planes diferenciada (Efecto Señuelo), WhatsApp directo tipo Wasi y Playbook Comercial de JanIA (`v35.31.0`)
 
 - **Solicitud de Eduardo:** diferenciar de verdad el plan de `$69.900` vs `$129.900` (quitando Agente IA del individual y poniéndole botón flotante de WhatsApp tipo Wasi), eliminar la promesa confusa de *«WhatsApp empresarial»* en el de `$189.900`, y aplicar marketing real (Efecto Señuelo + dolores reales + cero fatiga publicitaria) también en las respuestas de venta de JanIA.

@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 30 de diciembre de 2026 — Playbook Comercial claro (`inmueble (Oferta)` / `requerimiento (Demanda)`) y blindaje de `AgentMicrosite.tsx` (`v35.32.0`)
+
+- `promptRagService.ts`, `founderKnowledgeService.ts`, `SmartMatchSearchBar.tsx`, `AgentMicrosite.tsx`, `phase1EntitlementsBillingWhatsappAlertsV35_02.test.ts`: Paso 1 exacto con lenguaje no técnico, regla anti-sobrepromesa sobre diseño web libre por IA, `UPDATED_GROUP_GUIDE_SEEDS` refrescando la semilla comercial, soporte real de `rentPrice` en tarjetas del micrositio, fallback `PropertyTypeIcon` + `"Fotos pendientes"` (sin Unsplash genérico), `canonicalSiteUrl` en `https://vecygroup.com/@${agent.subdomain}`, `wa.me/${normalizedWhatsappDigits}` en cabecera, mensaje WhatsApp flotante sin `"en VECY"`, ancla `#contacto-agencia` y contraste en `VECY Minimal`.
+
 ### 30 de diciembre de 2026 — Escalera de planes Efecto Señuelo, WhatsApp flotante y Playbook Comercial (`v35.31.0`)
 
 - `planEntitlements.ts`, `AgentMicrosite.tsx`, `AgentDashboard.tsx`, `Planes.tsx`, `promptRagService.ts`, `founderKnowledgeService.ts`, `phase1EntitlementsBillingWhatsappAlertsV35_02.test.ts`: `agente_pro` (`$69.900`) sin Agente IA ni dominio propio con botón flotante `microsite-whatsapp-float` tipo Wasi; `inmobiliaria_growth` (`$129.900`) como plan central con Agente IA 24/7 + dominio `.com/.co` + 5 colegas; `elite_ia` sin mención comercial a *«WhatsApp empresarial»*; `autoRepublishStore: fallback.autoRepublishStore` y módulo `planes_ventas_consultivas`.

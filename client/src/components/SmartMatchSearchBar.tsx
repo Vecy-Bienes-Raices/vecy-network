@@ -94,8 +94,8 @@ export function SmartMatchSearchBar({
 
   const placeholder =
     mode === "offers"
-      ? "Cuéntanos con todos los detalles qué inmueble buscas, o pega esa misma publicación de tus grupos de WhatsApp..."
-      : "Describe tu inmueble con confianza para encontrar comprador o arrendatario, o pega tu publicación de grupos, enlace o PDF...";
+      ? "Cuéntanos qué inmueble buscas (requerimiento / Demanda), o pega esa misma publicación de tus grupos de WhatsApp..."
+      : "Describe tu inmueble (Oferta) para encontrar comprador o arrendatario, o pega tu publicación de grupos, el enlace de tu inmueble en Wasi u otro portal, o un PDF...";
 
   const primaryBtnLabel =
     mode === "offers" ? "Buscar MATCH" : "Encontrar Compradores";
@@ -209,7 +209,7 @@ export function SmartMatchSearchBar({
           {isUrlDetected && !isAnalyzing && (
             <div className="mt-2 mx-2 mb-1 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[11px] font-bold">
               <Link2 className="w-3.5 h-3.5" />
-              <span>Enlace detectado · JanIA extraerá la ficha para buscar compradores</span>
+              <span>Enlace de inmueble detectado · JanIA leerá la ficha para buscar compradores</span>
             </div>
           )}
         </div>
@@ -219,8 +219,8 @@ export function SmartMatchSearchBar({
           <div className="space-y-1.5">
             <p className="text-[11px] text-zinc-400 leading-snug px-1">
               {mode === "offers"
-                ? "¿Buscas inmueble? Escribe todos los detalles · ¿Colega? Pega tu publicación de grupos de WhatsApp o sube una captura."
-                : "¿Propietario vendiendo, arrendando o permutando? Describe tu inmueble · ¿Colega? Pega tu publicación de grupos, enlace o PDF/flyer."}
+                ? "¿Buscas inmueble? Describe tu requerimiento (Demanda) con todos los detalles · ¿Colega? Pega ese requerimiento de tus grupos de WhatsApp o sube una captura."
+                : "¿Propietario vendiendo, arrendando o permutando? Describe tu inmueble (Oferta) · ¿Colega? Pega tu publicación de grupos, el enlace de tu inmueble en Wasi o cualquier portal inmobiliario, o sube un PDF/flyer."}
             </p>
             {!value && (
               <div className="flex flex-wrap items-center gap-2 text-[11px]">
