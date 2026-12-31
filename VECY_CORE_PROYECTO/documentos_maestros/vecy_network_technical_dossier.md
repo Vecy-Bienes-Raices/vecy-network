@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 31 de diciembre de 2026 — Extracción geográfica/negocio (`#8720`, `#8725`) y moderación estricta en Grupos 1, 2 y 3 (`v35.39.0`)
+
+- `colombia-geography.ts`, `geography.ts`, `parsers.ts`, `propertiesHandler.ts`, `heuristics.ts`, `groupModerationService.ts`, `whatsapp-match.ts`, `parserGeoAndStrictGroupModerationV35_39.test.ts`: limpia nombres de avenidas bogotanas antes de `MAPA_COLOMBIA`/`DIVIPOLA`, agrega Barrios Unidos (`Modelo Norte`, etc.) y corredores viales en `extractIntersectionFromText` (bloqueando falsos positivos como `pisos 1 y 2` → `La Catedral`), añade `stripEmptyRentLabelLines`, corrige `detData.zone` en Fast-Path, incorpora `detectAbusiveOrMaliciousContent` (groserías, ataques malintencionados, contenido inapropiado), borra y redirige ofertas/demandas en texto y videos ajenos en Grupos 2 y 3, y elimina imágenes/memes OCR sin vocabulario inmobiliario en Grupo 1 respetando fotos limpias.
+
 ### 31 de diciembre de 2026 — Moderación festiva/religiosa `20\d{2}` y cola retroactiva idempotente (`v35.38.0`)
 
 - `groupModerationService.ts`, `whatsapp-match.ts`, `cronService.ts`, `bolsaPilot.ts`, `groupModerationVideoAndMentionsV34_56.test.ts`: amplía `detectFestiveGreetingOrChainCard` para cubrir `¡Feliz Año 2027!`, `felices fiestas`, `próspero 2027` y bendiciones religiosas sin inmueble (`Sagrada Familia`, `habite en sus hogares`), exporta `buildDeletedOffTopicWarning` con títulos oficiales exactos, añade `processPendingRetroactiveGroupModerations` (`group_retroactive_moderation_queue_v1`), `runPendingRetroactiveGroupModerations` y `adminModerateGroupMessage`.

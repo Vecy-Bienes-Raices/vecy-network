@@ -521,9 +521,18 @@ export function checkStrictOffTopic(text: string): { isOffTopic: boolean; reason
   const hasRealEstateAnchor = /\b(?:apartamento|apto|casa|finca|lote|bodega|local|oficina|consultorio|edificio|hotel|caba[ñn]a|loft|apartaestudio|penthouse|inmueble|propiedad|predio|terreno|arriendo|venta|permuta|canon|m2|metro|inmobiliari[ao]?|vecy|jania|predial|chip|idu|aval[uú]o|acm|pot|sinupot|ley\s*820|ley\s*675|propiedad\s+horizontal|tradici[oó]n\s+y\s+libertad|ctl|promesa\s+de\s+compraventa|escritura|corretaje|hipotec|leasing\s+habitacional)\b/i.test(clean);
   if (
     !hasRealEstateAnchor &&
-    /\b(?:vendo\s+(?:ropa|zapatos|tenis|perfumes|celulares|iphone|samsung|moto|carro|camioneta|empanadas|tamales)|catalogo\s+de\s+ropa|recargas\s+de\s+diamantes)\b/i.test(clean)
+    /\b(?:vendo\s+(?:ropa|zapatos|tenis|perfumes|celulares|iphone|samsung|moto|carro|camioneta|empanadas|tamales|nevera|lavadora|sof[aá]|muebles?|comedor|cama|colch[oó]n|televisor|tv|computador|port[aá]til|bicicleta|perro|gato|cachorros?|boletas?)|catalogo\s+de\s+ropa|recargas\s+de\s+diamantes|adopci[oó]n\s+de\s+(?:perros?|gatos?|mascotas?)|rifa\s+de|vaki\.co|ay[uú]danos\s+con\s+una\s+donaci[oó]n|se\s+necesita\s+(?:conductor|domiciliario|mesero|cocinero|cajero|vigilante|empleada\s+dom[eé]stica))\b/i.test(clean)
   ) {
-    return { isOffTopic: true, reason: 'comercio ajeno al sector inmobiliario' };
+    return { isOffTopic: true, reason: 'comercio, donaciones o anuncios ajenos al sector inmobiliario' };
+  }
+
+  if (
+    !hasRealEstateAnchor &&
+    !hasStrongRealEstateListingSignals(clean) &&
+    clean.length >= 25 &&
+    /\b(?:hor[oó]scopo\s+(?:de\s+hoy|diario|semanal)|polla\s+deportiva|quiniela\s+deportiva|pron[oó]stico(?:s)?\s+(?:de\s+f[uú]tbol|deportivos?)|chiste\s+(?:del\s+d[ií]a|buen[ií]simo)|condolencias\s+a\s+la\s+familia|en\s+paz\s+descanse|descansa\s+en\s+paz|misa\s+de\s+exequias|velaci[oó]n\s+en\s+la\s+funeraria)\b/i.test(clean)
+  ) {
+    return { isOffTopic: true, reason: 'cadenas de entretenimiento, notas personales o mensajes ajenos al sector inmobiliario' };
   }
 
   // 4.2 Autopromoción explícita de servicios externos / marketing digital cuando no describe un inmueble en oferta o demanda

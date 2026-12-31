@@ -19,6 +19,12 @@
 
 ---
 
+### 31 de diciembre de 2026 — Fix extracción `#8720`/`#8725` y blindaje total de moderación en Grupos 1, 2 y 3 (`v35.39.0`)
+
+- Corrige `#8720` (`"avenida Boyaca con 167"` → `Bogotá, D.C.` / `Suba` / `Cantalejo`, nunca `Boyacá` ni `La Catedral`) en `colombia-geography.ts`, `geography.ts` (`extractIntersectionFromText` + corredores viales + guardia anti-`pisos 1 y 2`) y `parsers.ts`.
+- Corrige `#8725` (`"Valor arriendo:"` vacío + `Modelo Norte`) con `stripEmptyRentLabelLines` en `parsers.ts`, `propertiesHandler.ts` (Fast-Path corrigiendo `detData.zone` y preservando `venta_o_arriendo`) y `whatsapp-match.ts`.
+- Blinda la moderación en los 3 grupos oficiales (`heuristics.ts`, `groupModerationService.ts`, `whatsapp-match.ts`): `detectAbusiveOrMaliciousContent` (groserías, ataques/difamación, contenido inapropiado, protegiendo consultas sobre estafas/falsa tradición y energía prepago), borrado y redirección de ofertas/demandas en texto y videos ajenos en Grupos 2 y 3, borrado de memes/imágenes OCR off-topic en Grupo 1 (protegiendo fotos limpias), y suite `parserGeoAndStrictGroupModerationV35_39.test.ts`.
+
 ### 31 de diciembre de 2026 — Fix moderación visual de tarjetas de Año Nuevo / religiosas (`¡Feliz Año 2027!` / `Sagrada Familia`) y cola retroactiva idempotente (`v35.38.0`)
 
 - **Causa raíz confirmada en Contabo (`17:47`):** JanIA NO estaba bloqueada ni caída (la noche anterior borró la fila `13543 → 13544`). Descargó la imagen de *De La Pava Group Inmobiliario* (`4AAD5C0E300CAAC0C0C8`, `219.9 KB`) y extrajo los **201 caracteres** de OCR con `gemini-3.5-flash-lite`, pero `detectFestiveGreetingOrChainCard` solo cubría `feliz año nuevo` y no `¡Feliz Año 2027!` ni mensajes religiosos (`Sagrada Familia`, `habite en sus hogares`).

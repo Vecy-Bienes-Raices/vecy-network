@@ -13,6 +13,7 @@ import { findVeredaInText } from "../veredas-lookup";
 import { detectParkingListingType, getPropertyCategoryGroup } from "../../../shared/colombiaCatalog";
 import { parseStreetCarreraBoundaries } from "../matching";
 import { lookupBarriosByPerimeter } from "../geo-lookup";
+import { resolveIntersectionToBarrio } from "../geography";
 import {
   brokerDirectoryCache,
   isGenericName,
@@ -853,6 +854,22 @@ export const KNOWN_BARRIOS_SORTED_ITEMS: CanonicalBarrioItem[] = [
   { canonical: "Batán", city: "Bogotá, D.C." },
   { canonical: "Pasadena", city: "Bogotá, D.C." },
   { canonical: "Ciudad Salitre", city: "Bogotá, D.C." },
+  { canonical: "Modelo Norte", city: "Bogotá, D.C." },
+  { canonical: "Popular Modelo", city: "Bogotá, D.C." },
+  { canonical: "Metrópolis", city: "Bogotá, D.C." },
+  { canonical: "Entrerríos", city: "Bogotá, D.C." },
+  { canonical: "José Joaquín Vargas", city: "Bogotá, D.C." },
+  { canonical: "J. J. Vargas", city: "Bogotá, D.C." },
+  { canonical: "Andes Norte", city: "Bogotá, D.C." },
+  { canonical: "Muequetá", city: "Bogotá, D.C." },
+  { canonical: "Santa Sofía", city: "Bogotá, D.C." },
+  { canonical: "San Miguel", city: "Bogotá, D.C." },
+  { canonical: "Gilmar", city: "Bogotá, D.C." },
+  { canonical: "Gratamira", city: "Bogotá, D.C." },
+  { canonical: "La Patria", city: "Bogotá, D.C." },
+  { canonical: "Doce de Octubre", city: "Bogotá, D.C." },
+  { canonical: "Los Andes", city: "Bogotá, D.C." },
+  { canonical: "Siete de Agosto", city: "Bogotá, D.C." },
   { canonical: "Modelia", city: "Bogotá, D.C." },
   { canonical: "Hayuelos", city: "Bogotá, D.C." },
   { canonical: "Fontibón", city: "Bogotá, D.C." },
@@ -1036,6 +1053,19 @@ export const KNOWN_BARRIOS_SORTED_ITEMS: CanonicalBarrioItem[] = [
   city: item.city
 })).sort((a, b) => b.lower.length - a.lower.length);
 
+/**
+ * Elimina líneas de formulario vacías o marcadas como N/A/0 para arriendo/canon
+ * (ej. "Valor arriendo:" sin cifra seguida de "Admon: $400.000") antes de detectar el tipo de negocio,
+ * evitando clasificar una venta pura como "venta_o_arriendo".
+ */
+export function stripEmptyRentLabelLines(text: string): string {
+  if (!text || typeof text !== "string") return "";
+  return text.replace(
+    /(?:^|[\r\n]+)[ \t*•\-]*(?:valor\s*(?:de\s*)?arriendo|precio\s*(?:de\s*)?arriendo|canon(?:\s+de\s+arriendo)?|arriendo|alquiler|renta)\s*[:=\-][ \t*]*(?:n\/a|na|no|no\s+aplica|ninguno|ninguna|[-–—]+|0|\$\s*0(?:\.0+)?|cop\s*0)?[ \t*]*(?=\r?\n|$)/gi,
+    "\n"
+  );
+}
+
 export function extractFallbackDataFromText(text: string): any {
   if (!text || typeof text !== "string") return {};
   const cacheKey = text.trim();
@@ -1052,26 +1082,28 @@ export function extractFallbackDataFromText(text: string): any {
     .replace(/\bnavar{3,}a\b/g, "navarra")
     .replace(/[\t ]+/g, " ");
 
+  const cleanForTx = stripEmptyRentLabelLines(clean);
+
   let transactionType = "venta";
-  const isInvestorPurchase = /\b(?:inversionista|inversionistas|para inversi[oó]n|para inversion|rentando|est[eé] rentando|est[eé]n rentando|ojal[aá] rentando|ya rentando|generando renta|produciendo renta|con renta activa|para compra|compro|compra ya|busco para compra)\b/i.test(clean);
-  const hasPermutaSignals = !excludesPropertyExchange(clean) && /\b(?:permuto|permuta|permutas|permutamos|se permuta|recibo menor valor|recibo inmueble|recibo vehículo|recibo vehiculo|pelo a pelo|encime|parte de pago)\b/i.test(clean);
+  const isInvestorPurchase = /\b(?:inversionista|inversionistas|para inversi[oó]n|para inversion|rentando|est[eé] rentando|est[eé]n rentando|ojal[aá] rentando|ya rentando|generando renta|produciendo renta|con renta activa|para compra|compro|compra ya|busco para compra)\b/i.test(cleanForTx);
+  const hasPermutaSignals = !excludesPropertyExchange(cleanForTx) && /\b(?:permuto|permuta|permutas|permutamos|se permuta|recibo menor valor|recibo inmueble|recibo vehículo|recibo vehiculo|pelo a pelo|encime|parte de pago)\b/i.test(cleanForTx);
   const hasRentSignals = !isInvestorPurchase && (
-    /\b(?:arriendo|arriendos|arrendar|arrendamos|se arrienda|arriendan|alquilo|alquilar|alquilamos|se alquila|alquiler|alquileres|rento|rentar|se renta|en renta|para renta|busca para renta|canon|canones|cánones|amoblado|amoblada|sin amoblar|arrendatario|arrendador|inquilino)\b/i.test(clean)
-    || /\b(?:para tomar ya|tomar ya|toma ya|para tomar de inmediato|toma inmediata|toma de inmediato|para tomar|para alquilar|para arrendar|en arriendo)\b/i.test(clean)
-    || /\b(?:incluida|incluido|inc)\b/i.test(clean)
-    || /(?:incluida|con|\+|más|mas)\s*(?:administraci[oó]n|admon)/i.test(clean)
-    || /(?:administraci[oó]n|admon)\s*(?:incluida|adicional)/i.test(clean)
-    || /valor arriendo/i.test(clean)
+    /\b(?:arriendo|arriendos|arrendar|arrendamos|se arrienda|arriendan|alquilo|alquilar|alquilamos|se alquila|alquiler|alquileres|rento|rentar|se renta|en renta|para renta|busca para renta|canon|canones|cánones|amoblado|amoblada|sin amoblar|arrendatario|arrendador|inquilino)\b/i.test(cleanForTx)
+    || /\b(?:para tomar ya|tomar ya|toma ya|para tomar de inmediato|toma inmediata|toma de inmediato|para tomar|para alquilar|para arrendar|en arriendo)\b/i.test(cleanForTx)
+    || /\b(?:incluida|incluido|inc)\b/i.test(cleanForTx)
+    || /(?:incluida|con|\+|más|mas)\s*(?:administraci[oó]n|admon)/i.test(cleanForTx)
+    || /(?:administraci[oó]n|admon)\s*(?:incluida|adicional)/i.test(cleanForTx)
+    || /valor arriendo/i.test(cleanForTx)
     // Cifra típica de canon mensual colombiano ($300k a $25M) sin palabras de compra o venta
-    || (/\$\s*([1-9]\d{0,1}(?:[.\s']\d{3}){1,2})\b/.test(clean) && !/\b(?:compra|compro|comprador|compran|venta|vendo|vende|millones|millon|mm|mll)\b/i.test(clean))
+    || (/\$\s*([1-9]\d{0,1}(?:[.\s']\d{3}){1,2})\b/.test(cleanForTx) && !/\b(?:compra|compro|comprador|compran|venta|vendo|vende|millones|millon|mm|mll)\b/i.test(cleanForTx))
   );
 
-  const hasVentaSignals = /\b(?:venta|vendo|vende|vendemos|se\s+vende|en\s+venta|venpermuto)\b/i.test(clean);
+  const hasVentaSignals = /\b(?:venta|vendo|vende|vendemos|se\s+vende|en\s+venta|venpermuto)\b/i.test(cleanForTx);
   if (hasPermutaSignals) {
     transactionType = hasVentaSignals || isInvestorPurchase ? "venta_permuta" : "permuta";
-  } else if (hasRentSignals && (clean.includes("venta") || clean.includes("valor venta") || clean.includes("precio de venta")) && (clean.includes("arriendo") || clean.includes("valor arriendo") || clean.includes("canon"))) {
+  } else if (hasRentSignals && (cleanForTx.includes("venta") || cleanForTx.includes("valor venta") || cleanForTx.includes("precio de venta")) && (cleanForTx.includes("arriendo") || cleanForTx.includes("valor arriendo") || cleanForTx.includes("canon"))) {
     transactionType = "venta_o_arriendo";
-  } else if (hasRentSignals && !clean.includes("compro") && !clean.includes("para compra") && !clean.includes("en compra") && !clean.includes("en venta") && !clean.includes("venta") && !isInvestorPurchase) {
+  } else if (hasRentSignals && !cleanForTx.includes("compro") && !cleanForTx.includes("para compra") && !cleanForTx.includes("en compra") && !cleanForTx.includes("en venta") && !cleanForTx.includes("venta") && !isInvestorPurchase) {
     transactionType = "arriendo";
   } else {
     transactionType = "venta";
@@ -1589,7 +1621,8 @@ export function extractFallbackDataFromText(text: string): any {
   const hasHeating = clean.includes("calentador de paso") || clean.includes("calentador a gas") || clean.includes("caldera");
 
   let city = "";
-  const isBogotaContext = clean.includes("bogota") || clean.includes("bogotá") || clean.includes("cedritos") || clean.includes("chico") || clean.includes("chicó") || clean.includes("rosales") || clean.includes("usaquen") || clean.includes("usaquén") || clean.includes("santa barbara") || clean.includes("santa bárbara") || clean.includes("chapinero") || clean.includes("suba") || clean.includes("engativa") || clean.includes("engativá") || clean.includes("tabora") || clean.includes("floresta") || clean.includes("santa maria del lago") || clean.includes("santa maría del lago") || clean.includes("fontibon") || clean.includes("fontibón") || clean.includes("kennedy") || clean.includes("teusaquillo") || clean.includes("salitre") || clean.includes("barrios unidos");
+  const hasBogotaCorridor = /\b(?:av(?:enida|\.)?\s*(?:boyac[aá]|suba|las\s+villas|c[oó]rdoba|el\s+dorado|pepe\s+sierra|sirena|san\s+jos[eé]|chile|caracas|68)|autopista\s+norte|autonorte)\b/i.test(clean);
+  const isBogotaContext = hasBogotaCorridor || clean.includes("bogota") || clean.includes("bogotá") || clean.includes("cedritos") || clean.includes("chico") || clean.includes("chicó") || clean.includes("rosales") || clean.includes("usaquen") || clean.includes("usaquén") || clean.includes("santa barbara") || clean.includes("santa bárbara") || clean.includes("chapinero") || clean.includes("suba") || clean.includes("engativa") || clean.includes("engativá") || clean.includes("tabora") || clean.includes("floresta") || clean.includes("santa maria del lago") || clean.includes("santa maría del lago") || clean.includes("fontibon") || clean.includes("fontibón") || clean.includes("kennedy") || clean.includes("teusaquillo") || clean.includes("salitre") || clean.includes("barrios unidos") || clean.includes("modelo norte") || clean.includes("metropolis") || clean.includes("metrópolis") || clean.includes("entrerrios") || clean.includes("entrerríos") || clean.includes("popular modelo") || clean.includes("jose joaquin vargas") || clean.includes("josé joaquín vargas");
 
   if (isBogotaContext) {
     city = "Bogotá, D.C.";
@@ -1768,6 +1801,18 @@ export function extractFallbackDataFromText(text: string): any {
   else if (clean.includes("chapinero central")) zone = "Chapinero Central";
   else if (clean.includes("chapinero")) zone = "Chapinero";
   else if (clean.includes("usaquen") || clean.includes("usaquén")) zone = "Usaquén";
+
+  if (!zone) {
+    try {
+      const geoIntersection = resolveIntersectionToBarrio(text);
+      if (geoIntersection && geoIntersection.barrio) {
+        zone = geoIntersection.barrio;
+        if (!city) city = geoIntersection.ciudad;
+      }
+    } catch (e) {
+      // Ignorar error si no se puede resolver intersección
+    }
+  }
 
   if (!zone) {
     try {

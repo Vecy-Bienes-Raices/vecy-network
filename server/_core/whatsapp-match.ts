@@ -38,7 +38,7 @@ import { transcribeAudioBuffer } from './voiceTranscription';
 import { getCapturedListingReaction, isListingCaptureEmoji } from './jania/listingReactions';
 import { isNonRealEstateText } from './matching';
 import { VECY_OFFICIAL_GROUPS, VECY_BRAND, resolveOfficialVecyGroupKey } from '../../shared/const';
-import { sanitizeResponseMarkdown } from './jania/parsers';
+import { sanitizeResponseMarkdown, stripEmptyRentLabelLines } from './jania/parsers';
 import { describePublicationCapture, type JanIAResult, type PublicationCaptureObserver } from './jania/types';
 import { getGroupConsultationRedirect, hasPrivateConsultationIdentifier, JANIA_PRIVATE_CONSULTATION_REPLY } from './jania/consultationHandoff';
 import type { PublicationProcessing, recordWhatsAppPublicationProgress } from './whatsappInboxService';
@@ -54,6 +54,7 @@ import {
   buildGroupAllMentions,
   buildGroupDeleteKey,
   buildNormalizedChatStateNode,
+  classifyGroup1NonListingMessage,
   detectGroupAddressingMode,
   detectWhatsAppAutoReplyMessage,
   evaluateGroupMediaModerationDecision,
@@ -3311,14 +3312,14 @@ export class JaniaMatchBot {
                 continue;
               }
 
-              if (modDecision.action === 'DELETE_AND_WARN' && modDecision.warningMessage) {
+              if (modDecision.shouldDelete && modDecision.warningMessage) {
                 await this.safeReact(chatId, msg.key, '🚫', 'WARNING-REACT');
                 await this.queuedSend(chatId, modDecision.warningMessage, {
                   mentions: [participantJidForMention],
                   quoted: msg,
                   allowGroupMessage: true,
                 });
-                await this.logToDb(chatId, 'janIA', `[GROUP-MODERATION-DELETE] ${modDecision.warningMessage}`);
+                await this.logToDb(chatId, 'janIA', `[GROUP-MODERATION-${modDecision.action}] ${modDecision.warningMessage}`);
                 this.deleteGroupMessageAsAdmin(chatId, msg.key, participantJidForMention, 1200).catch(() => {});
                 continue;
               }
@@ -4652,12 +4653,20 @@ export class JaniaMatchBot {
         }
         if (isListingWorkflowQuestion(bodyText)) return;
         if (!isFounderSender) {
-          const redirectMsg = buildGroup1QueryRedirectMessage(participantJidForMention, realName || msg.pushName || undefined);
+          const g1Category = classifyGroup1NonListingMessage(bodyText);
+          const redirectMsg = g1Category === 'OFF_TOPIC_COMMENT'
+            ? buildDeletedOffTopicWarning({
+                groupKey: 'grupo1',
+                participantJid: participantJidForMention,
+                reason: 'comentarios o conversaciones ajenas a Ofertas y Demandas inmobiliarias',
+                fallbackName: realName || msg.pushName || undefined,
+              })
+            : buildGroup1QueryRedirectMessage(participantJidForMention, realName || msg.pushName || undefined);
 
           await this.safeReact(chatId, msg.key, '🚫', 'WARNING-REACT');
           await this.queuedSend(chatId, redirectMsg, { mentions: [participantJidForMention], quoted: msg, allowGroupMessage: true });
           await this.sock.sendPresenceUpdate('paused', chatId);
-          await this.logToDb(chatId, 'janIA', `[GRUPO1-MODERATION] ${redirectMsg}`);
+          await this.logToDb(chatId, 'janIA', `[GRUPO1-MODERATION:${g1Category}] ${redirectMsg}`);
           await this.deleteGroupMessageAsAdmin(chatId, msg.key, participantJidForMention, 1200);
           return;
         }
@@ -4679,7 +4688,7 @@ export class JaniaMatchBot {
         const isStandaloneOffTopicVideo =
           !!rawUnwrappedForMod?.videoMessage &&
           (!bodyText.trim() || !/\b(?:inmueble|arriendo|venta|consulta|ley|predial|ctl|escritura|vecy|jania)\b/i.test(bodyText));
-        if (modDecision.action === 'DELETE_AND_WARN' || isStandaloneOffTopicVideo) {
+        if (modDecision.shouldDelete || isStandaloneOffTopicVideo) {
           const { mentionText } = buildBlueMentionTag(participantJidForMention, realName || msg.pushName || undefined);
           const fallbackWarning =
             `🚫 *MENSAJE ELIMINADO — MODERACIÓN VECY BIENES RAÍCES* 🚫\n\n` +
@@ -5215,14 +5224,15 @@ export class JaniaMatchBot {
       const isGroupOfferContext = isVipGroup || /ofert|venta|lotes?|casas?|fincas?|bodegas?|locales?|apto|apartamento|inversion/i.test(groupSubject);
       const isGroupDemandContext = isVipGroup || /requerimiento|busqueda|búsqueda|pedidos/i.test(groupSubject);
 
-      const hasPermuta = /\b(?:permuto|permuta|permutas|permutamos|se permuta|recibo menor valor|recibo inmueble|recibo vehículo|recibo vehiculo|pelo a pelo|encime|parte de pago)\b/i.test(cleanLower);
-      const isExplicitVenta = /\b(?:venta|vendo|vendemos|se vende|en venta|venta directa|compro|compran|compramos|para compra|en compra|comprador|compradores)\b/i.test(cleanLower);
-      const hasRentExplicit = /\b(?:arriendo|arriendos|arrendar|arrendamos|se arrienda|arriendan|alquilo|alquilar|alquilamos|se alquila|alquiler|alquileres|rento|rentar|se renta|renta|rentas|canon|canones|cánones|arrendatario|arrendador|inquilino)\b/i.test(cleanLower)
+      const cleanLowerForTx = stripEmptyRentLabelLines(cleanLower);
+      const hasPermuta = /\b(?:permuto|permuta|permutas|permutamos|se permuta|recibo menor valor|recibo inmueble|recibo vehículo|recibo vehiculo|pelo a pelo|encime|parte de pago)\b/i.test(cleanLowerForTx);
+      const isExplicitVenta = /\b(?:venta|vendo|vendemos|se vende|en venta|venta directa|compro|compran|compramos|para compra|en compra|comprador|compradores)\b/i.test(cleanLowerForTx);
+      const hasRentExplicit = /\b(?:arriendo|arriendos|arrendar|arrendamos|se arrienda|arriendan|alquilo|alquilar|alquilamos|se alquila|alquiler|alquileres|rento|rentar|se renta|renta|rentas|canon|canones|cánones|arrendatario|arrendador|inquilino)\b/i.test(cleanLowerForTx)
         || (!isExplicitVenta && (
-             /(?:incluida|con|\+|más|mas)\s*(?:administraci[oó]n|admon)/i.test(cleanLower)
-             || /(?:administraci[oó]n|admon)\s*(?:incluida|adicional)/i.test(cleanLower)
-             || /valor arriendo/i.test(cleanLower)
-             || (/\bamoblado\b|\bamoblada\b|\bsin amoblar\b/i.test(cleanLower) && !isExplicitVenta)
+             /(?:incluida|con|\+|más|mas)\s*(?:administraci[oó]n|admon)/i.test(cleanLowerForTx)
+             || /(?:administraci[oó]n|admon)\s*(?:incluida|adicional)/i.test(cleanLowerForTx)
+             || /valor arriendo/i.test(cleanLowerForTx)
+             || (/\bamoblado\b|\bamoblada\b|\bsin amoblar\b/i.test(cleanLowerForTx) && !isExplicitVenta)
            ));
 
       // Si el grupo es explícitamente de arriendos o el texto tiene señales de arriendo (administración incluida, canon, etc.)

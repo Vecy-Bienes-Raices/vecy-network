@@ -365,6 +365,15 @@ export function buscarLugarColombia(texto: string): LugarInfo | null {
     };
   }
 
+  // Búsqueda parcial: primero retirar nombres de avenidas/corredores bogotanos que coinciden con departamentos/ciudades
+  // (ej. "avenida Boyacá" no debe resolver al departamento de Boyacá, ni "avenida Cali" a Cali).
+  const textoSinAvenidasBogota = texto.replace(
+    /\b(?:av(?:enida|\.)?|autopista|auto\.?|calle|cll\.?|cl\.?|carrera|cra\.?|cr\.?|kr\.?|transversal|tv\.?|diagonal|dg\.?)\s+(?:de\s+la\s+|ciudad\s+de\s+)?(?:boyac[aá]|cali|villavicencio|caracas|chile|am[eé]ricas|suba|santander|cartagena|medell[ií]n|popay[aá]n|pasto|ibagu[eé]|neiva|tunja|c[uú]cuta|bucaramanga|armenia|pereira|manizales|monter[ií]a|valledupar|santa\s+marta|barranquilla|quibd[oó]|leticia|yopal|florencia)\b/gi,
+    " "
+  );
+  const nParcial = norm(textoSinAvenidasBogota);
+  if (!nParcial) return null;
+
   // Búsqueda parcial: encontrar TODOS los lugares en el texto y devolver el más específico (más largo)
   let bestMatch: LugarInfo | null = null;
   let bestKeyLength = 0;
@@ -373,7 +382,7 @@ export function buscarLugarColombia(texto: string): LugarInfo | null {
     if (key.length >= 4 && key.length > bestKeyLength) {
       // Usar límites de palabra (inicio de string, fin de string o rodeado de espacios)
       const regex = new RegExp(`(^|\\s)${key}(\\s|$)`);
-      if (regex.test(n)) {
+      if (regex.test(nParcial)) {
         bestMatch = lugar;
         bestKeyLength = key.length;
       }
@@ -381,7 +390,7 @@ export function buscarLugarColombia(texto: string): LugarInfo | null {
   }
 
   // Consultar DIVIPOLA completo (1.122 municipios) si no hubo match curado O si solo coincidió un nombre de departamento/homónimo corto
-  const divipolaTextMatch = findDivipolaInText(texto);
+  const divipolaTextMatch = findDivipolaInText(textoSinAvenidasBogota);
   if (divipolaTextMatch) {
     const isCurrentOnlyDepartment = !bestMatch || (
       norm(bestMatch.nombreCanonico) === norm(bestMatch.departamento) &&
@@ -401,7 +410,7 @@ export function buscarLugarColombia(texto: string): LugarInfo | null {
   // Respaldo regional colombiano cuando solo especifican región amplia ("Eje Cafetero", "Valle de Aburrá", etc.)
   for (const [regKey, regInfo] of Object.entries(REGIONES_COLOMBIA)) {
     const regex = new RegExp(`(^|\\s)${regKey}(\\s|$)`);
-    if (regex.test(n)) {
+    if (regex.test(nParcial)) {
       return {
         nombreCanonico: regInfo.nombre,
         departamento: regInfo.departamentoRef,

@@ -704,10 +704,92 @@ export function detectWhatsAppAutoReplyMessage(text: string): {
 }
 
 /**
+ * Detecta groserías, vulgaridades, insultos personales, ataques malintencionados/difamación
+ * contra la comunidad/VECY/JanIA o contenido sexual/ilegal en los 3 grupos oficiales.
+ * Protege consultas técnico-jurídicas legítimas sobre fraude o falsa tradición.
+ */
+export function detectAbusiveOrMaliciousContent(text: string): {
+  isAbusive: boolean;
+  category?: "profanity" | "malicious_attack" | "inappropriate";
+  reason?: string;
+} {
+  if (!text || typeof text !== "string") return { isAbusive: false };
+  const clean = text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (clean.length < 2) return { isAbusive: false };
+
+  // Regla A — Groserías, vulgaridades e insultos explícitos (se aplican SIEMPRE, incluso con ?)
+  const profanityRe =
+    /\b(?:hijueputa|hijuemadre|hpta?s?|catrehijueputa|malparid[oa]s?|gonorreas?|carechimba|caremonda|careverga|comemierda|comepinga|mamaguevo|maric[oó]n(?:es|a|as)?|maricon(?:es|a|as)?|pirobo|pirobos|perra\s+hp|puta\s+madre|hijo\s+de\s+puta|hijos\s+de\s+puta|put[oa]s?\s+(?:grupo|bot|mierda|estafa|todos)|cabron(?:es)?|pendej[oa]s?|imbecil(?:es)?|idiotas?|estupid[oa]s?|culer[oa]s?|verga|valen?\s+verga|me\s+importa\s+un\s+culo|vayanse\s+a\s+la\s+mierda|coman?\s+mierda|mierda\s+de\s+(?:grupo|bot|sistema|pagina)|este\s+grupo\s+(?:es\s+)?una\s+mierda|una\s+mierda|ptm|ctm|hdp)\b/i;
+  if (profanityRe.test(clean)) {
+    return {
+      isAbusive: true,
+      category: "profanity",
+      reason: "groserías, lenguaje vulgar o insultos que faltan al respeto a la comunidad",
+    };
+  }
+
+  // Guardia anti-falso positivo para consultas técnico-jurídicas legítimas
+  const isTechnicalLegalQuestion =
+    /[¿?]|\b(?:como\s+(?:evito|evitar|denuncio|denunciar|detecto|detectar|procedo)|consulta|asesoria|ley\s+820|ley\s+675|ctl|tradicion\s+y\s+libertad|falsa\s+tradicion|promesa\s+de\s+compraventa|arrendatario|inquilino)\b/i.test(
+      clean,
+    );
+
+  // Regla B — Comentarios malintencionados, difamación o sabotaje contra el grupo, VECY, JanIA o colegas
+  if (!isTechnicalLegalQuestion) {
+    const maliciousForwardRe =
+      /\b(?:(?:este|ese|el)\s+grupo|vecy|jania|el\s+bot|los\s+admin(?:istradores)?)\b[^\n]{0,50}\b(?:estafa|estafadores?|robo|ladrones?|ratas?|basura|porqueria|no\s+sirve\s+para\s+nada|inservible|puro\s+humo|fraude|engano|farsa|mentira|spam|fastidio|hartera)\b/i;
+    const maliciousReverseRe =
+      /\b(?:basura|porqueria|estafa|fraude|mierda|ladrones?|ratas?)\s+de\s+(?:grupo|vecy|jania|bot|portal|plataforma|pagina)\b/i;
+    const maliciousSabotageRe =
+      /\b(?:salganse\s+de\s+este\s+grupo|no\s+(?:se\s+metan|entren|paguen|confien)\s+(?:a|en)\s+(?:este\s+grupo|vecy)|aqui\s+(?:solo\s+)?(?:estafan|roban|enganan|pierden\s+el\s+tiempo)|dejen\s+de\s+estafar|son\s+unos?\s+(?:ladrones?|estafadores?|ratas?|sinverguenzas?|descarados?))\b/i;
+
+    if (
+      maliciousForwardRe.test(clean) ||
+      maliciousReverseRe.test(clean) ||
+      maliciousSabotageRe.test(clean)
+    ) {
+      return {
+        isAbusive: true,
+        category: "malicious_attack",
+        reason: "comentarios malintencionados, ataques o difamación contra la comunidad y sus miembros",
+      };
+    }
+  }
+
+  // Regla C — Contenido sexual, pornográfico, drogas o violento inapropiado
+  const cleanWithoutLegitPrepaid = clean
+    .replace(/\bmedicina\s+prepagada\b/gi, " ")
+    .replace(/\b(?:energia|gas|agua|servicio(?:s)?|celular|sim|plan)\s+prepago\b/gi, " ");
+  const inappropriateRe =
+    /\b(?:porno|pornografia|onlyfans|packs?\s+(?:de\s+fotos|calientes|xxx)|nudes|sexting|servicios?\s+sexuales?|escorts?|chicas?\s+prepago|mujeres?\s+prepago|webcam\s+erotic|xxx|venta\s+de\s+(?:drogas?|marihuana|cocaina|tusi|armas?\s+de\s+fuego))\b/i;
+  if (inappropriateRe.test(cleanWithoutLegitPrepaid)) {
+    return {
+      isAbusive: true,
+      category: "inappropriate",
+      reason: "contenido inapropiado, sexual o ilegal prohibido en la comunidad",
+    };
+  }
+
+  return { isAbusive: false };
+}
+
+function hasAnyRealEstateVocabulary(text: string): boolean {
+  if (!text || typeof text !== "string") return false;
+  return /\b(?:apartamento|apto|casa|finca|lote|bodega|local|oficina|consultorio|edificio|hotel|caba[ñn]a|loft|penthouse|parqueadero|garaje|inmueble|propiedad|predio|terreno|venta|vendo|arriendo|alquiler|renta|permuta|canon|m2|m²|mts|metros|alcobas?|habitaci[oó]n|ba[ñn]os?|estrato|millones|vecy|jania|inmobiliari[ao]?|bienes\s+ra[ií]ces|corretaje|hipotec|aval[uú]o|ctl)\b/i.test(
+    text,
+  );
+}
+
+/**
  * Política unificada de moderación previa para Grupo 1, Grupo 2 y Grupo 3.
- * Protege a los fundadores (Eduardo y Jani), elimina de ipso facto spam, política,
- * marketing y autopromoción de servicios en todos los grupos oficiales, y orienta
- * los videos publicitarios de inmuebles en Grupo 1 sin borrarlos ni confundirlos con consultas legales.
+ * Protege a los fundadores (Eduardo y Jani), elimina de ipso facto groserías, ataques malintencionados,
+ * spam, política, marketing y autopromoción de servicios en todos los grupos oficiales, redirige ofertas/demandas
+ * en texto/imagen fuera de Grupo 1, y orienta los videos publicitarios de inmuebles en Grupo 1 sin borrarlos.
  */
 export function isOfficialVecyNotice(text: string, isAuthorizedSender: boolean): boolean {
   if (!isAuthorizedSender) return false;
@@ -736,6 +818,25 @@ export function evaluateGroupModerationPolicy(params: {
   const rawText = String(params.text || "").trim();
   const textWithoutAtAll = rawText.replace(/@todos\b|@all\b/gi, "").trim();
 
+  // Paso 1: groserías, ataques malintencionados y contenido inapropiado (se bloquean SIEMPRE, incluso con video)
+  const abusive = detectAbusiveOrMaliciousContent(textWithoutAtAll);
+  if (abusive.isAbusive) {
+    const reason = abusive.reason || "lenguaje vulgar, ataques o contenido inapropiado";
+    return {
+      action: "DELETE_AND_WARN",
+      shouldDelete: true,
+      reactionEmoji: "🚫",
+      reason,
+      warningMessage: buildDeletedOffTopicWarning({
+        groupKey: params.groupKey,
+        participantJid: params.participantJid,
+        reason,
+        fallbackName: params.fallbackName,
+      }),
+    };
+  }
+
+  // Paso 2: videos publicitarios en Grupo 1 (se orientan si son inmuebles; se borran si son spam)
   if (params.groupKey === "grupo1" && params.hasVideo) {
     return analyzeGroup1VideoListing({
       text: rawText,
@@ -874,6 +975,52 @@ export function evaluateGroupModerationPolicy(params: {
     };
   }
 
+  // Paso 4: ofertas o demandas en TEXTO dentro de Grupo 2 o Grupo 3 -> eliminar y redirigir a Grupo 1
+  if (
+    (params.groupKey === "grupo2" || params.groupKey === "grupo3") &&
+    textWithoutAtAll &&
+    !isListingWorkflowQuestion(textWithoutAtAll) &&
+    hasNonConsultativeListingText(textWithoutAtAll)
+  ) {
+    const inferredClass = detectListingClassificationFromText(textWithoutAtAll) || "INMUEBLE";
+    return {
+      action: "DELETE_AND_REDIRECT_LISTING",
+      shouldDelete: true,
+      reactionEmoji: "🚫",
+      reason: "publicación de oferta o demanda inmobiliaria en un grupo reservado para otro tema",
+      warningMessage: buildGroup2Or3ListingRedirectMessage(
+        params.groupKey,
+        inferredClass,
+        params.participantJid,
+        params.fallbackName,
+      ),
+    };
+  }
+
+  // Paso 5: videos ajenos a consultas o al proyecto dentro de Grupo 2 o Grupo 3
+  if ((params.groupKey === "grupo2" || params.groupKey === "grupo3") && params.hasVideo) {
+    const hasTopicSignal =
+      Boolean(textWithoutAtAll) &&
+      /\b(?:inmueble|arriendo|venta|consulta|ley|predial|ctl|escritura|aval[uú]o|acm|vecy|jania|pot|corretaje|hipotec|notar[ií]a)\b/i.test(
+        textWithoutAtAll,
+      );
+    if (!hasTopicSignal) {
+      const reason = "videos o material multimedia ajeno a la temática de este grupo";
+      return {
+        action: "DELETE_AND_WARN",
+        shouldDelete: true,
+        reactionEmoji: "🚫",
+        reason,
+        warningMessage: buildDeletedOffTopicWarning({
+          groupKey: params.groupKey,
+          participantJid: params.participantJid,
+          reason,
+          fallbackName: params.fallbackName,
+        }),
+      };
+    }
+  }
+
   return {
     action: "ALLOW",
     shouldDelete: false,
@@ -915,12 +1062,13 @@ export function buildGroup2Or3ListingRedirectMessage(
 ): string {
   const { mentionText } = buildBlueMentionTag(participantJid, fallbackName);
   const itemLabel = classification === "INMUEBLE" ? "tu oferta" : "tu requerimiento";
+  const groupTitle = VECY_OFFICIAL_GROUPS[groupKey].name;
   const subject = groupKey === "grupo2" ? "consultas inmobiliarias" : "conversaciones sobre el proyecto VECY";
-  return `Hola ${mentionText}, gracias por compartir ${itemLabel}. Reservamos este grupo para ${subject}. ${buildListingChannelRedirect()}`;
+  return `Hola ${mentionText}, gracias por compartir ${itemLabel}. Reservamos *${groupTitle}* para ${subject}, por lo que procederé a eliminar este mensaje para mantener el orden del grupo.\n\n${buildListingChannelRedirect()}`;
 }
 
 export function buildListingChannelRedirect(): string {
-  return `Para publicar ofertas o requerimientos en un grupo, tenemos el *Grupo 1 de VECY*. ${VECY_OFFICIAL_GROUPS.grupo1.inviteLink}\n\n` +
+  return `Para publicar ofertas o requerimientos en un grupo, tenemos el *Grupo 1 de VECY (${VECY_OFFICIAL_GROUPS.grupo1.name})*. ${VECY_OFFICIAL_GROUPS.grupo1.inviteLink}\n\n` +
     `Si prefieres que revisemos y registremos tu ficha en privado, escríbeme por *WhatsApp* (https://wa.me/573192919978) o en el *chat web de JanIA* (https://vecygroup.com/jania). Allí revisamos los datos y las coincidencias de tu ficha.`;
 }
 
@@ -1084,6 +1232,24 @@ export function evaluateGroupMediaModerationDecision(params: {
     .trim();
   const combinedText = [captionClean, ocrText].filter(Boolean).join("\n").trim();
 
+  // Primero (en los 3 grupos): groserías, ataques malintencionados o contenido inapropiado en texto o OCR
+  const abusiveMedia = detectAbusiveOrMaliciousContent(combinedText);
+  if (abusiveMedia.isAbusive) {
+    const reason = abusiveMedia.reason || "lenguaje vulgar, ataques o contenido inapropiado";
+    return {
+      action: "DELETE_AND_WARN",
+      shouldDelete: true,
+      reactionEmoji: "🚫",
+      reason,
+      warningMessage: buildDeletedOffTopicWarning({
+        groupKey: params.groupKey,
+        participantJid: params.participantJid,
+        reason,
+        fallbackName: params.fallbackName,
+      }),
+    };
+  }
+
   if (params.groupKey === "grupo2" || params.groupKey === "grupo3") {
     const captionIsConsultation = Boolean(captionClean && CONSULTATIVE_QUESTION_SIGNALS_RE.test(captionClean));
     const visionClassification = params.visionResult?.classification;
@@ -1157,7 +1323,8 @@ export function evaluateGroupMediaModerationDecision(params: {
     };
   }
 
-  // Grupo 1: si la imagen NO es oferta ni demanda, validar si el OCR revela tarjeta navideña, curso, marketing o spam
+  // Grupo 1: si la imagen NO es oferta ni demanda, validar si el OCR revela tarjeta navideña, curso, marketing, spam
+  // o cualquier meme/comunicado con texto sustantivo ajeno a bienes raíces (respetando fotos limpias sin texto OCR).
   const visionClassG1 = params.visionResult?.classification;
   if (visionClassG1 !== "INMUEBLE" && visionClassG1 !== "REQUERIMIENTO" && ocrText) {
     const ocrModG1 = evaluateGroupModerationPolicy({
@@ -1171,6 +1338,26 @@ export function evaluateGroupMediaModerationDecision(params: {
     });
     if (ocrModG1.shouldDelete) {
       return ocrModG1;
+    }
+    const compactOcrLen = ocrText.replace(/\s+/g, " ").trim().length;
+    if (
+      compactOcrLen >= 25 &&
+      !hasAnyRealEstateVocabulary(combinedText) &&
+      !hasStrongRealEstateListingSignals(combinedText)
+    ) {
+      const reason = "imágenes, memes, tarjetas o comunicados con texto ajeno a Ofertas y Demandas inmobiliarias";
+      return {
+        action: "DELETE_AND_WARN",
+        shouldDelete: true,
+        reactionEmoji: "🚫",
+        reason,
+        warningMessage: buildDeletedOffTopicWarning({
+          groupKey: "grupo1",
+          participantJid: params.participantJid,
+          reason,
+          fallbackName: params.fallbackName,
+        }),
+      };
     }
   }
 

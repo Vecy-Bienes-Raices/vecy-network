@@ -103,7 +103,9 @@ export const DICCIONARIO_BOGOTA: Record<string, { localidad: string, barrios: st
     localidad: "Barrios Unidos",
     barrios: [
       "La Castellana", "Castellana", "Polo Club", "Polo", "San Felipe", "Doce de Octubre", "Los Andes", "Jorge Eliécer Gaitán",
-      "La Patria", "Alcázares", "Siete de Agosto", "Lourdes"
+      "La Patria", "Alcázares", "Siete de Agosto", "Lourdes",
+      "Modelo Norte", "Popular Modelo", "Metrópolis", "Entrerríos", "San Miguel", "José Joaquín Vargas", "J. J. Vargas",
+      "Andes Norte", "Muequetá", "Santa Sofía", "Simón Bolívar Bogotá", "Rionegro Bogotá"
     ]
   },
   "teusaquillo": {
@@ -2266,8 +2268,64 @@ export function extractIntersectionFromText(text: string | null | undefined): { 
   if (!text) return null;
   const clean = text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, " ");
 
+  // 0. Corredores/avenidas con nombre propio de Bogotá (ej. "avenida Boyacá con 167", "Av. Cali con 80")
+  const namedCarreraCorridors: Array<{ re: string; carrera: number }> = [
+    { re: "av(?:enida|\\.)?\\s*boyaca", carrera: 72 },
+    { re: "av(?:enida|\\.)?\\s*(?:ciudad\\s+de\\s+)?cali", carrera: 86 },
+    { re: "av(?:enida|\\.)?\\s*(?:congreso\\s+eucaristico|68)", carrera: 68 },
+    { re: "(?:autopista\\s+norte|autonorte)", carrera: 45 },
+    { re: "av(?:enida|\\.)?\\s*(?:las\\s+)?villas", carrera: 58 },
+    { re: "av(?:enida|\\.)?\\s*cordoba", carrera: 55 },
+    { re: "av(?:enida|\\.)?\\s*suba", carrera: 72 },
+    { re: "av(?:enida|\\.)?\\s*(?:19|diecinueve)", carrera: 19 },
+    { re: "av(?:enida|\\.)?\\s*(?:15|quince)", carrera: 15 },
+    { re: "av(?:enida|\\.)?\\s*(?:9|novena)", carrera: 9 },
+    { re: "av(?:enida|\\.)?\\s*(?:7|septima)", carrera: 7 },
+    { re: "av(?:enida|\\.)?\\s*caracas", carrera: 14 },
+  ];
+  for (const corridor of namedCarreraCorridors) {
+    const forward = clean.match(new RegExp(`\\b${corridor.re}\\s+(?:con|y|#|x)\\s+(?:la\\s+)?(?:calle|cll\\.?|cl\\.?)?\\s*(\\d{1,3})(?![a-z0-9]|\\s*(?:alcobas?|hab|banos?|garajes?|parqueaderos?|m2|mts|metros|pisos?|anos?|millones))`, "i"));
+    if (forward) {
+      const calle = parseInt(forward[1], 10);
+      if (calle >= 1 && calle <= 240) {
+        return { calle, carrera: corridor.carrera };
+      }
+    }
+    const reverse = clean.match(new RegExp(`(?:calle|cll\\.?|cl\\.?)\\s*(\\d{1,3})\\s+(?:con|y|#|x)\\s+(?:la\\s+)?${corridor.re}\\b`, "i"));
+    if (reverse) {
+      const calle = parseInt(reverse[1], 10);
+      if (calle >= 1 && calle <= 240) {
+        return { calle, carrera: corridor.carrera };
+      }
+    }
+  }
+
+  const namedCalleCorridors: Array<{ re: string; calle: number }> = [
+    { re: "av(?:enida|\\.)?\\s*(?:el\\s+)?dorado", calle: 26 },
+    { re: "av(?:enida|\\.)?\\s*chile", calle: 72 },
+    { re: "av(?:enida|\\.)?\\s*pepe\\s*sierra", calle: 116 },
+    { re: "av(?:enida|\\.)?\\s*(?:la\\s+)?sirena", calle: 153 },
+    { re: "av(?:enida|\\.)?\\s*san\\s+jose", calle: 170 },
+  ];
+  for (const corridor of namedCalleCorridors) {
+    const forward = clean.match(new RegExp(`\\b${corridor.re}\\s+(?:con|y|#|x)\\s+(?:la\\s+)?(?:carrera|cra\\.?|cr\\.?|kr\\.?)\\s*(\\d{1,3})(?![a-z0-9]|\\s*(?:alcobas?|hab|banos?|garajes?|parqueaderos?|m2|mts|metros|pisos?|anos?|millones))`, "i"));
+    if (forward) {
+      const carrera = parseInt(forward[1], 10);
+      if (carrera >= 1 && carrera <= 150) {
+        return { calle: corridor.calle, carrera };
+      }
+    }
+    const reverse = clean.match(new RegExp(`(?:carrera|cra\\.?|cr\\.?|kr\\.?)\\s*(\\d{1,3})\\s+(?:con|y|#|x)\\s+(?:la\\s+)?${corridor.re}\\b`, "i"));
+    if (reverse) {
+      const carrera = parseInt(reverse[1], 10);
+      if (carrera >= 1 && carrera <= 150) {
+        return { calle: corridor.calle, carrera };
+      }
+    }
+  }
+
   // 1. "cra 15 con 93", "carrera 7 con 83", "septima con 116", "7ma con 127", "kr 11 con 85"
-  const pCra = clean.match(/(?:carrera|cra|cr|k|kr|septima|7ma)\s*(\d{1,3})?\s*(?:con|y|#|no\.?|x)\s*(?:calle|cll|c\b)?\s*(\d{1,3})(?:a|b|c|ta|da|ra|ma)?\b/i);
+  const pCra = clean.match(/(?:carrera|cra|cr|k|kr|septima|7ma)\s*(\d{1,3})?\s*(?:con|y|#|no\.?|x)\s*(?:calle|cll|c\b)?\s*(\d{1,3})(?:a|b|c|ta|da|ra|ma)?(?!\s*(?:alcobas?|hab|banos?|garajes?|parqueaderos?|m2|mts|metros|pisos?|anos?|millones))\b/i);
   if (pCra) {
     let cra = pCra[1] ? parseInt(pCra[1], 10) : (clean.includes("septima") || clean.includes("7ma") ? 7 : 0);
     const calle = parseInt(pCra[2], 10);
@@ -2276,12 +2334,23 @@ export function extractIntersectionFromText(text: string | null | undefined): { 
     }
   }
 
-  // 2. "calle 83 con 5", "cll 83 con cra 5", "en la 83 con 5", "83 con 5ta", "calle 83 # 5-20"
-  const pCll = clean.match(/(?:en\s+la|calle|cll|c\s*\.?\s*)?\s*(\d{1,3})(?:a|b|c)?\s*(?:con|#|no\.?|y|x)\s*(?:carrera|cra|cr|k|kr|septima|7ma)?\s*(\d{1,3})?(?:a|b|c|ta|da|ra|ma)?\b/i);
-  if (pCll) {
-    const num1 = parseInt(pCll[1], 10);
-    let num2 = pCll[2] ? parseInt(pCll[2], 10) : (pCll[0].includes("septima") || pCll[0].includes("7ma") ? 7 : 0);
+  // 2. "calle 83 con 5", "cll 83 con cra 5", "83 con 5ta", "calle 83 # 5-20"
+  // Bloquea falsos positivos tipo "pisos 1 y 2" o "2 alcobas con 3 baños" que antes caían en Calle 1 x Cra 2 (La Catedral).
+  const specGuard = "(?!\\s*(?:alcobas?|hab(?:itaciones)?|banos?|garajes?|parqueaderos?|m2|mts|metros|pisos?|anos?|millones|depositos?|salas?|cocinas?|terrazas?|balcones?|cupos?))";
+  const pExplicitCalle = clean.match(new RegExp(`(?:calle|cll\\.?|cl\\.?)\\s*(\\d{1,3})(?:a|b|c)?${specGuard}\\s*(?:con|#|no\\.?|y|x)\\s*(?:carrera|cra\\.?|cr\\.?|kr\\.?|septima|7ma)?\\s*(\\d{1,3})?(?:a|b|c|ta|da|ra|ma)?${specGuard}\\b`, "i"));
+  if (pExplicitCalle) {
+    const num1 = parseInt(pExplicitCalle[1], 10);
+    const num2 = pExplicitCalle[2] ? parseInt(pExplicitCalle[2], 10) : (pExplicitCalle[0].includes("septima") || pExplicitCalle[0].includes("7ma") ? 7 : 0);
     if (num1 >= 1 && num1 <= 240 && num2 >= 1 && num2 <= 150) {
+      return { calle: num1, carrera: num2 };
+    }
+  }
+
+  const pImplicitCalle = clean.match(new RegExp(`(?:^|[\\s,;.(])(\\d{2,3})(?:a|b|c)?${specGuard}\\s*(?:con|#|no\\.?)\\s*(?:carrera|cra\\.?|cr\\.?|kr\\.?|septima|7ma)?\\s*(\\d{1,3})?(?:a|b|c|ta|da|ra|ma)?${specGuard}\\b`, "i"));
+  if (pImplicitCalle) {
+    const num1 = parseInt(pImplicitCalle[1], 10);
+    const num2 = pImplicitCalle[2] ? parseInt(pImplicitCalle[2], 10) : (pImplicitCalle[0].includes("septima") || pImplicitCalle[0].includes("7ma") ? 7 : 0);
+    if (num1 >= 10 && num1 <= 240 && num2 >= 1 && num2 <= 150) {
       return { calle: num1, carrera: num2 };
     }
   }
@@ -2301,6 +2370,51 @@ export function resolveIntersectionToBarrio(text: string | null | undefined): {
 } | null {
   const coords = extractIntersectionFromText(text);
   if (!coords) return null;
+
+  // Tabla de respaldo comercial directo para corredores e intersecciones bogotanas frecuentes
+  const keyIntersections: Array<{
+    minCalle: number;
+    maxCalle: number;
+    minCra: number;
+    maxCra: number;
+    barrio: string;
+    barriosAlternos: string[];
+    localidad: string;
+  }> = [
+    {
+      minCalle: 162,
+      maxCalle: 172,
+      minCra: 68,
+      maxCra: 76,
+      barrio: "Cantalejo",
+      barriosAlternos: ["Cantalejo", "Colina Campestre", "San José de Bavaria"],
+      localidad: "Suba",
+    },
+    {
+      minCalle: 130,
+      maxCalle: 155,
+      minCra: 54,
+      maxCra: 74,
+      barrio: "Colina Campestre",
+      barriosAlternos: ["Colina Campestre", "Mazurén", "Victoria Norte"],
+      localidad: "Suba",
+    },
+  ];
+  for (const hit of keyIntersections) {
+    if (
+      coords.calle >= hit.minCalle &&
+      coords.calle <= hit.maxCalle &&
+      coords.carrera >= hit.minCra &&
+      coords.carrera <= hit.maxCra
+    ) {
+      return {
+        barrio: hit.barrio,
+        barriosAlternos: hit.barriosAlternos,
+        localidad: hit.localidad,
+        ciudad: "Bogotá, D.C.",
+      };
+    }
+  }
 
   const perimeter = {
     calleNorte: Math.min(240, coords.calle + 1),

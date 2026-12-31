@@ -1,3 +1,8 @@
+### 31 de diciembre de 2026 — Fix extracción `#8720`/`#8725` y blindaje total de moderación Grupos 1, 2 y 3 (`v35.39.0`)
+
+- **Extracción (`colombia-geography.ts`, `geography.ts`, `parsers.ts`, `propertiesHandler.ts`, `whatsapp-match.ts`):** evita confundir avenidas bogotanas (`Av. Boyacá`) con departamentos/ciudades, agrega `Modelo Norte` y barrios de Barrios Unidos, añade corredores viales + guardia anti-`La Catedral` en `extractIntersectionFromText`, exporta `stripEmptyRentLabelLines` para ignorar `"Valor arriendo:"` vacío y corrige `detData.zone` en Fast-Path.
+- **Moderación estricta (`heuristics.ts`, `groupModerationService.ts`, `whatsapp-match.ts`):** incorpora `detectAbusiveOrMaliciousContent` (groserías, ataques/difamación y contenido inapropiado), borrado/redirección de ofertas/demandas en texto y videos ajenos en Grupos 2 y 3, eliminación de memes/imágenes OCR off-topic en Grupo 1 (protegiendo fotos limpias) y pruebas en `parserGeoAndStrictGroupModerationV35_39.test.ts`.
+
 ### 31 de diciembre de 2026 — Fix moderación visual `¡Feliz Año 2027!` / `Sagrada Familia` y cola retroactiva idempotente (`v35.38.0`)
 
 - **Causa raíz (`4AAD5C0E300CAAC0C0C8`, `17:47`):** JanIA sí descargó la imagen (`219.9 KB`) y extrajo `201` chars de OCR, pero `detectFestiveGreetingOrChainCard` solo detectaba `feliz año nuevo` y omitía `¡Feliz Año 2027!` / `Sagrada Familia`.

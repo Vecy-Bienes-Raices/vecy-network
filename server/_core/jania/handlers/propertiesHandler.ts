@@ -87,6 +87,7 @@ import {
   extractFirstName,
   parseColombianPriceOrBudget,
   extractFallbackDataFromText,
+  stripEmptyRentLabelLines,
   KNOWN_BARRIOS_SORTED_ITEMS,
   enrichLexiconFromText,
   resolveContactPhone,
@@ -957,7 +958,7 @@ async function saveProperty(
 
   // ── AUTO-DETECCIÓN Y BIFURCACIÓN DE PRECIO PARA FICHAS DUALES (venta_o_arriendo) v22.4 ────────
   // price = precio de VENTA · rentPrice = canon NETO de arriendo (sin administración)
-  const rawLowerTx = (data.rawText || "").toLowerCase();
+  const rawLowerTx = stripEmptyRentLabelLines(data.rawText || "").toLowerCase();
   let txTypeForSplit = (data.transactionType || "").toLowerCase();
 
   const hasExplicitRent = rawLowerTx.includes("arriendo") || rawLowerTx.includes("canon") || rawLowerTx.includes("renta");
@@ -2767,11 +2768,13 @@ Por lo tanto, DEBES hacer lo siguiente:
       })()
     ) {
       const cleanLower = messageToProcess.toLowerCase();
+      const cleanLowerForTx = stripEmptyRentLabelLines(cleanLower);
       const detData = extractFallbackDataFromText(messageToProcess);
       const isDetDemand = /\b(?:busco|buscamos|se busca|se requiere|requiero|requerimiento|necesito|necesitamos|solicito|solicitamos|solicitud(?:\s+de)?\s+(?:casa|apto|apartamento|bodega|oficina|lote|finca|local|edificio|consultorio|inmueble)|negocio\s*:?\s*compra|compro|comprador|comprar|para cliente|cliente busca|en búsqueda|en busqueda)\b/i.test(cleanLower);
-      const isExplicitVentaClean = /\b(?:venta|vendo|vendemos|se vende|en venta|venta directa|valor venta|precio venta|para venta)\b/i.test(cleanLower);
-      const isRent = detData.transactionType === "arriendo" || (!isExplicitVentaClean && (cleanLower.includes("arriendo") || cleanLower.includes("canon") || cleanLower.includes("renta") || cleanLower.includes("alquiler")));
+      const isExplicitVentaClean = /\b(?:venta|vendo|vendemos|se vende|en venta|venta directa|valor venta|precio venta|para venta)\b/i.test(cleanLowerForTx);
+      const isRent = detData.transactionType === "arriendo" || (!isExplicitVentaClean && (cleanLowerForTx.includes("arriendo") || cleanLowerForTx.includes("canon") || cleanLowerForTx.includes("renta") || cleanLowerForTx.includes("alquiler")));
       const isPermuta = detData.transactionType.includes("permuta");
+      const resolvedTx = detData.transactionType === "venta_o_arriendo" ? "venta_o_arriendo" : (isRent ? "arriendo" : (isPermuta ? "permuta" : "venta"));
       const classification = isDetDemand ? "REQUERIMIENTO" : "INMUEBLE";
       const emoji = classification === "INMUEBLE"
         ? (isPermuta ? "🔀" : (isRent ? "👌" : "👍"))
@@ -2784,9 +2787,9 @@ Por lo tanto, DEBES hacer lo siguiente:
         response: "",
         reactionEmoji: emoji,
         extractedData: {
-          title: detData.name || (classification === "INMUEBLE" ? `Inmueble en ${detData.city || 'Bogotá'}` : `Requerimiento en ${detData.city || 'Bogotá'}`),
+          title: detData.name || (classification === "INMUEBLE" ? `Inmueble en ${detData.zone || detData.city || 'Bogotá'}` : `Requerimiento en ${detData.zone || detData.city || 'Bogotá'}`),
           propertyType: detData.propertyType || "apartment",
-          transactionType: isRent ? "arriendo" : (isPermuta ? "permuta" : "venta"),
+          transactionType: resolvedTx,
           price: detData.price,
           rentPrice: detData.rentPrice,
           adminFee: detData.adminFee,
@@ -2801,7 +2804,7 @@ Por lo tanto, DEBES hacer lo siguiente:
           garages: detData.garages,
           stratum: detData.stratum,
           city: detData.city || "Bogotá, D.C.",
-          zone: detData.neighborhood || "Bogotá",
+          zone: detData.zone || detData.zonaDeseada || "Bogotá",
           contactPhone: rawPhone,
           rawText: messageToProcess
         },
@@ -3354,16 +3357,17 @@ Por lo tanto, DEBES hacer lo siguiente:
         if (floor != null) extracted.floorDetail = `Piso ${floor}`;
       }
       const cleanCheckText = (rawUserText || text || messageToProcess || '').toLowerCase();
+      const cleanCheckTextForTx = stripEmptyRentLabelLines(cleanCheckText);
       const groupForTx = (groupName || '').toLowerCase();
       const isGroupRent = groupForTx.includes('arriend') || groupForTx.includes('alquil') || groupForTx.includes('renta');
 
-      const hasPermutaSignals = !excludesPropertyExchange(cleanCheckText) && /\b(?:permuto|permuta|permutas|permutamos|se permuta|recibo menor valor|recibo inmueble|recibo vehículo|recibo vehiculo|pelo a pelo|encime|parte de pago)\b/i.test(cleanCheckText);
-      const isExplicitVentaSignals = /\b(?:venta|vendo|vendemos|se\s+vende|en\s+venta|venta\s+directa|valor\s+venta|precio\s+venta|para\s+venta|oferto|en\s+oferta|ofrezco|liquidaci[oó]n|remate|oportunidad\s+de\s+compra|traspaso|cesi[oó]n)\b/i.test(cleanCheckText);
-      const hasRentSignals = /\b(?:arriendo|arriendos|arrendar|arrendamos|se\s+arrienda|arriendan|alquilo|alquilar|alquilamos|se\s+alquila|alquiler|alquileres|rento|rentamos|rentan|rentar|en\s+renta|para\s+renta|se\s+renta|renta\s+mensual|canon|canones|c[aá]nones|arrendatario|arrendador|inquilino)\b/i.test(cleanCheckText)
-        || (!isExplicitVentaSignals && /(?:amoblado|amoblada|sin amoblar)/i.test(cleanCheckText))
-        || (!isExplicitVentaSignals && /(?:incluida|con|\+|más|mas)\s*(?:administraci[oó]n|admon)/i.test(cleanCheckText))
-        || (!isExplicitVentaSignals && /(?:administraci[oó]n|admon)\s*(?:incluida|adicional)/i.test(cleanCheckText))
-        || /valor arriendo/i.test(cleanCheckText);
+      const hasPermutaSignals = !excludesPropertyExchange(cleanCheckTextForTx) && /\b(?:permuto|permuta|permutas|permutamos|se permuta|recibo menor valor|recibo inmueble|recibo vehículo|recibo vehiculo|pelo a pelo|encime|parte de pago)\b/i.test(cleanCheckTextForTx);
+      const isExplicitVentaSignals = /\b(?:venta|vendo|vendemos|se\s+vende|en\s+venta|venta\s+directa|valor\s+venta|precio\s+venta|para\s+venta|oferto|en\s+oferta|ofrezco|liquidaci[oó]n|remate|oportunidad\s+de\s+compra|traspaso|cesi[oó]n)\b/i.test(cleanCheckTextForTx);
+      const hasRentSignals = /\b(?:arriendo|arriendos|arrendar|arrendamos|se\s+arrienda|arriendan|alquilo|alquilar|alquilamos|se\s+alquila|alquiler|alquileres|rento|rentamos|rentan|rentar|en\s+renta|para\s+renta|se\s+renta|renta\s+mensual|canon|canones|c[aá]nones|arrendatario|arrendador|inquilino)\b/i.test(cleanCheckTextForTx)
+        || (!isExplicitVentaSignals && /(?:amoblado|amoblada|sin amoblar)/i.test(cleanCheckTextForTx))
+        || (!isExplicitVentaSignals && /(?:incluida|con|\+|más|mas)\s*(?:administraci[oó]n|admon)/i.test(cleanCheckTextForTx))
+        || (!isExplicitVentaSignals && /(?:administraci[oó]n|admon)\s*(?:incluida|adicional)/i.test(cleanCheckTextForTx))
+        || /valor arriendo/i.test(cleanCheckTextForTx);
       const hasVentaSignals = isExplicitVentaSignals;
 
       if (hasPermutaSignals) {
@@ -3482,18 +3486,19 @@ Por lo tanto, DEBES hacer lo siguiente:
       }
     } else if (isRequirement) {
       const cleanCheckReqText = (rawUserText || text || messageToProcess || '').toLowerCase();
+      const cleanCheckReqTextForTx = stripEmptyRentLabelLines(cleanCheckReqText);
       const groupForReqTx = (groupName || '').toLowerCase();
       const isGroupReqRent = groupForReqTx.includes('arriend') || groupForReqTx.includes('alquil') || groupForReqTx.includes('renta');
 
-      const isInvestorPurchaseReq = /\b(?:inversionista|inversionistas|para inversi[oó]n|para inversion|rentando|est[eé] rentando|est[eé]n rentando|ojal[aá] rentando|ya rentando|generando renta|produciendo renta|con renta activa|con contrato de arrendamiento|para compra|compro|compra ya|busco para compra)\b/i.test(cleanCheckReqText);
-      const hasPermutaReqSignals = /\b(?:permuto|permuta|permutas|permutamos|se permuta|recibo menor valor|recibo inmueble|recibo vehículo|recibo vehiculo|pelo a pelo|encime|parte de pago)\b/i.test(cleanCheckReqText);
-      const isExplicitVentaReqSignals = isInvestorPurchaseReq || /\b(?:compro|compramos|comprar|en\s+compra|para\s+compra|para\s+adquisici[oó]n|adquirir|para\s+comprar|busco\s+para\s+compra|quiero\s+comprar)\b/i.test(cleanCheckReqText);
+      const isInvestorPurchaseReq = /\b(?:inversionista|inversionistas|para inversi[oó]n|para inversion|rentando|est[eé] rentando|est[eé]n rentando|ojal[aá] rentando|ya rentando|generando renta|produciendo renta|con renta activa|con contrato de arrendamiento|para compra|compro|compra ya|busco para compra)\b/i.test(cleanCheckReqTextForTx);
+      const hasPermutaReqSignals = /\b(?:permuto|permuta|permutas|permutamos|se permuta|recibo menor valor|recibo inmueble|recibo vehículo|recibo vehiculo|pelo a pelo|encime|parte de pago)\b/i.test(cleanCheckReqTextForTx);
+      const isExplicitVentaReqSignals = isInvestorPurchaseReq || /\b(?:compro|compramos|comprar|en\s+compra|para\s+compra|para\s+adquisici[oó]n|adquirir|para\s+comprar|busco\s+para\s+compra|quiero\s+comprar)\b/i.test(cleanCheckReqTextForTx);
       const hasRentReqSignals = !isInvestorPurchaseReq && (
-        /\b(?:arriendo|arriendos|arrendar|arrendamos|se\s+arrienda|arriendan|alquilo|alquilar|alquilamos|se\s+alquila|alquiler|alquileres|rento|rentamos|rentan|rentar|en\s+renta|para\s+renta|se\s+renta|canon|canones|c[aá]nones|arrendatario|arrendador|inquilino)\b/i.test(cleanCheckReqText)
-        || (!isExplicitVentaReqSignals && /(?:amoblado|amoblada|sin amoblar)/i.test(cleanCheckReqText))
-        || (!isExplicitVentaReqSignals && /(?:incluida|con|\+|más|mas)\s*(?:administraci[oó]n|admon)/i.test(cleanCheckReqText))
-        || (!isExplicitVentaReqSignals && /(?:administraci[oó]n|admon)\s*(?:incluida|adicional)/i.test(cleanCheckReqText))
-        || /valor arriendo/i.test(cleanCheckReqText)
+        /\b(?:arriendo|arriendos|arrendar|arrendamos|se\s+arrienda|arriendan|alquilo|alquilar|alquilamos|se\s+alquila|alquiler|alquileres|rento|rentamos|rentan|rentar|en\s+renta|para\s+renta|se\s+renta|canon|canones|c[aá]nones|arrendatario|arrendador|inquilino)\b/i.test(cleanCheckReqTextForTx)
+        || (!isExplicitVentaReqSignals && /(?:amoblado|amoblada|sin amoblar)/i.test(cleanCheckReqTextForTx))
+        || (!isExplicitVentaReqSignals && /(?:incluida|con|\+|más|mas)\s*(?:administraci[oó]n|admon)/i.test(cleanCheckReqTextForTx))
+        || (!isExplicitVentaReqSignals && /(?:administraci[oó]n|admon)\s*(?:incluida|adicional)/i.test(cleanCheckReqTextForTx))
+        || /valor arriendo/i.test(cleanCheckReqTextForTx)
       );
       const hasVentaReqSignals = isExplicitVentaReqSignals;
 
