@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 31 de diciembre de 2026 — Moderación festiva/religiosa `20\d{2}` y cola retroactiva idempotente (`v35.38.0`)
+
+- `groupModerationService.ts`, `whatsapp-match.ts`, `cronService.ts`, `bolsaPilot.ts`, `groupModerationVideoAndMentionsV34_56.test.ts`: amplía `detectFestiveGreetingOrChainCard` para cubrir `¡Feliz Año 2027!`, `felices fiestas`, `próspero 2027` y bendiciones religiosas sin inmueble (`Sagrada Familia`, `habite en sus hogares`), exporta `buildDeletedOffTopicWarning` con títulos oficiales exactos, añade `processPendingRetroactiveGroupModerations` (`group_retroactive_moderation_queue_v1`), `runPendingRetroactiveGroupModerations` y `adminModerateGroupMessage`.
+
 ### 31 de diciembre de 2026 — Títulos oficiales exactos de grupos/canal y gancho Súper Portal + CRM + MATCH efectivo (`v35.37.0`)
 
 - `metaAiDailyDigestService.ts`, `cronService.ts`, `editorialContentEngine.ts`, `group1CommunityService.ts`, `metaAiDigestPlansAndMarketingV35_36.test.ts`: sustituye `Grupo 1/2/3` en mensajes públicos por `VECY_OFFICIAL_GROUPS.grupo{1,2,3}.name` y `Canal Oficial de VECY BIENES RAÍCES`, refuerza CTA de registro gratuito en Súper Portal con CRM integrado y Cruces Inteligentes con MATCH efectivo (`https://vecygroup.com`) y destaca el rastreo activo de grupos externos.

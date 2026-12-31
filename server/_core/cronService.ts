@@ -2679,6 +2679,11 @@ export function initCronScheduler() {
       if (day === 5 && hour === 18 && min >= 31 && min <= 45) {
         await publishEveningServicesNow(false);
       }
+
+      // Cola idempotente de moderación retroactiva autorizada por admin (< 60 s sin reiniciar PM2)
+      if (process.env.NODE_ENV !== 'test') {
+        await whatsappBot.runPendingRetroactiveGroupModerations().catch(() => {});
+      }
     } catch (err: any) {
       console.error('[CRON-FAILSAFE] Error en chequeo de seguridad minutero:', err?.message || err);
     } finally {

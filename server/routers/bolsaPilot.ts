@@ -614,6 +614,58 @@ export const bolsaPilotRouter = router({
       });
     }),
 
+  adminModerateGroupMessage: adminProcedure
+    .input(
+      z.object({
+        groupKey: z.enum(["grupo1", "grupo2", "grupo3"]),
+        messageId: z.string().min(4).max(160),
+        participantJid: z.string().min(5).max(160),
+        reason: z.string().min(4).max(400),
+        fallbackName: z.string().max(120).optional(),
+        sendWarning: z.boolean().optional(),
+      }),
+    )
+    .mutation(async ({ input }) => {
+      const { VECY_OFFICIAL_GROUPS } = await import("../../shared/const");
+      const { buildBlueMentionTag, buildDeletedOffTopicWarning } = await import(
+        "../_core/jania/groupModerationService"
+      );
+      const { janiaMatchBot } = await import("../_core/whatsapp-match");
+
+      const chatId = VECY_OFFICIAL_GROUPS[input.groupKey].id;
+      const deleted = await janiaMatchBot.deleteGroupMessageAsAdmin(
+        chatId,
+        {
+          remoteJid: chatId,
+          fromMe: false,
+          id: input.messageId,
+          participant: input.participantJid,
+        },
+        input.participantJid,
+        0,
+      );
+
+      let warned = false;
+      if (input.sendWarning !== false) {
+        const warningMessage = buildDeletedOffTopicWarning({
+          groupKey: input.groupKey,
+          participantJid: input.participantJid,
+          reason: input.reason,
+          fallbackName: input.fallbackName,
+        });
+        const mentionJid =
+          buildBlueMentionTag(input.participantJid, input.fallbackName).mentionJid ||
+          input.participantJid;
+        const sent = await janiaMatchBot.queuedSend(chatId, warningMessage, {
+          mentions: [mentionJid],
+          allowGroupMessage: true,
+        });
+        warned = Boolean(sent?.key?.id);
+      }
+
+      return { ok: deleted || warned, deleted, warned, chatId, messageId: input.messageId };
+    }),
+
   adminConfirmVisit: adminProcedure
     .input(
       z.object({

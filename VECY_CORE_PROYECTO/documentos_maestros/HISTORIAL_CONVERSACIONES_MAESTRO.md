@@ -7,6 +7,12 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 31 de diciembre de 2026 — Fix moderación visual `¡Feliz Año 2027!` / `Sagrada Familia` y eliminación retroactiva de *De La Pava Group Inmobiliario* (`v35.38.0`)
+
+- **Reporte de Eduardo:** compartió captura del grupo oficial con la tarjeta navideña/Año Nuevo 2027 de *De La Pava Group Inmobiliario* (`17:47`) preguntando por qué JanIA no la eliminó y pidiendo borrarla con aviso explicativo.
+- **Diagnóstico real en Contabo:** JanIA estaba activa y sana (a las `01:03` borró otra imagen infractora `13543 → 13544`). Descargó `4AAD5C0E300CAAC0C0C8` (`219.9 KB`, `105188731928753@lid`) y leyó los **201 caracteres** con `gemini-3.5-flash-lite` (Key Gratis #4), pero `detectFestiveGreetingOrChainCard` solo buscaba `feliz año nuevo` y dejó pasar `¡Feliz Año 2027!` y `Sagrada Familia`.
+- **Cambios ejecutados:** `groupModerationService.ts`, `whatsapp-match.ts`, `cronService.ts`, `bolsaPilot.ts`, `groupModerationVideoAndMentionsV34_56.test.ts` (prueba #13), `package.json` (`35.38.0`), `shared/const.ts` (`v35.38`) y las 4 bitácoras. Ejecución retroactiva encolada en `group_retroactive_moderation_queue_v1` para `4AAD5C0E300CAAC0C0C8`.
+
 ### 31 de diciembre de 2026 — Marketing de alto gancho (Súper Portal + CRM + MATCH efectivo) y nombres oficiales exactos de grupos y canal (`v35.37.0`)
 
 - **Solicitud de Eduardo:** reforzar todos los mensajes de grupos y canal invitando a registrarse gratis en el Súper Portal con CRM integrado y Búsquedas y Cruces Inteligentes con MATCH efectivo, resaltar que JanIA busca inmuebles y requerimientos en grupos externos para los miembros de la comunidad de Ofertas y Demandas, y nombrar SIEMPRE cada grupo por su título oficial exacto (nunca `Grupo 1`, `Grupo 2` ni `Grupo 3`) y el canal como **`Canal Oficial de VECY BIENES RAÍCES`**.

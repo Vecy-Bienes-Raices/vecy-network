@@ -7,6 +7,9 @@
  *   orientar si faltan título, características, descripción, contacto o condiciones 50/50 / tercerías).
  * - Eliminación de ipso facto para autopromoción de servicios, marketing, política, ventas ajenas y spam.
  */
+import { eq } from "drizzle-orm";
+import { pendingSessions } from "../../../drizzle/schema";
+import { getDb } from "../../db";
 import { VECY_OFFICIAL_GROUPS } from "../../../shared/const";
 import { checkStrictOffTopic, esMensajeSpamOBasura, hasStrongRealEstateListingSignals } from "./heuristics";
 
@@ -458,14 +461,14 @@ export function detectFestiveGreetingOrChainCard(text: string): { isFestive: boo
   if (hasStrongRealEstateListingSignals(clean)) return { isFestive: false };
 
   const hasFestiveGreeting =
-    /\b(?:feliz\s+(?:navidad|nochebuena|a[ñn]o\s+nuevo|pr[oó]spero\s+a[ñn]o|d[ií]a\s+(?:de\s+(?:la\s+madre|las\s+madres|la\s+mujer|el\s+hombre|padre|amor\s+y\s+amistad|velitas|reyes|brujas)|festivo)|cumplea[ñn]os|semana\s+santa|pascua)|pr[oó]spero\s+a[ñn]o\s+nuevo|novena\s+de\s+aguinaldos|tarjetas?\s+(?:navide[ñn]as?|de\s+festejo|de\s+navidad)|mensaje\s+navide[ñn]o|cadena\s+de\s+oraci[oó]n|reenv[ií]a\s+esta\s+(?:oraci[oó]n|cadena|bendici[oó]n)\s+a\s+\d+)\b/i.test(
+    /\b(?:feliz\s+(?:navidad|nochebuena|a[ñn]o(?:\s+(?:nuevo|20\d{2}))?|fin\s+de\s+a[ñn]o|pr[oó]spero\s+a[ñn]o|inicio\s+de\s+a[ñn]o|d[ií]a\s+(?:de\s+(?:la\s+madre|las\s+madres|la\s+mujer|el\s+hombre|padre|amor\s+y\s+amistad|velitas|reyes|brujas)|festivo)|cumplea[ñn]os|semana\s+santa|pascua)|felices\s+fiestas|pr[oó]spero\s+(?:a[ñn]o(?:\s+(?:nuevo|20\d{2}))?|20\d{2})|(?:bendecido|maravilloso|venturoso|exitoso|excelente)\s+(?:a[ñn]o(?:\s+(?:nuevo|20\d{2}))?|fin\s+de\s+a[ñn]o|20\d{2})|que\s+en\s+este\s+(?:nuevo\s+)?a[ñn]o\s+20\d{2}|bienvenido\s+(?:el\s+)?(?:a[ñn]o\s+)?20\d{2}|(?:la\s+)?sagrada\s+familia|ni[ñn]o\s+dios|virgen\s+mar[ií]a|dios\s+(?:te|les|nos)\s+bendiga|habite\s+en\s+(?:tu|su|sus|nuestros?)\s+hogar(?:es)?|bendiciones\s+para\s+(?:tu|su|sus|todos\s+sus)\s+(?:hogar|hogares|familias?)|salud,\s+paz(?:\s+y|,)\s+prosperidad|novena\s+de\s+aguinaldos|tarjetas?\s+(?:navide[ñn]as?|de\s+festejo|de\s+navidad|de\s+a[ñn]o\s+nuevo)|mensaje\s+navide[ñn]o|cadena\s+de\s+oraci[oó]n|reenv[ií]a\s+esta\s+(?:oraci[oó]n|cadena|bendici[oó]n)\s+a\s+\d+)\b/i.test(
       clean,
     );
 
   if (hasFestiveGreeting) {
     return {
       isFestive: true,
-      reason: "saludos festivos, tarjetas navideñas, de fin de año o cadenas ajenas al grupo",
+      reason: "saludos festivos, tarjetas de Navidad/Año Nuevo, mensajes religiosos o cadenas ajenas al grupo",
     };
   }
 
@@ -504,7 +507,7 @@ function getGroupIdentityExplanation(groupKey: OfficialGroupKey): {
   };
 }
 
-function buildDeletedOffTopicWarning(params: {
+export function buildDeletedOffTopicWarning(params: {
   groupKey: OfficialGroupKey;
   participantJid: string;
   reason: string;
@@ -521,7 +524,7 @@ function buildDeletedOffTopicWarning(params: {
     `Es un espacio ${info.purpose}\n\n` +
     `🤖 *¿Cómo funciona JanIA aquí?*\n` +
     `${info.howJaniaWorks}\n\n` +
-    `🙏 Gracias por respetar las normas de nuestra comunidad inmobiliaria. Si necesitas publicar inmuebles hazlo en *Grupo 1* (${VECY_OFFICIAL_GROUPS.grupo1.inviteLink}) o si tienes dudas sobre el sector pregúntame en *Grupo 2* (${VECY_OFFICIAL_GROUPS.grupo2.inviteLink}).`
+    `🙏 Gracias por respetar las normas de nuestra comunidad inmobiliaria. Si necesitas publicar inmuebles hazlo en *${VECY_OFFICIAL_GROUPS.grupo1.name}* (${VECY_OFFICIAL_GROUPS.grupo1.inviteLink}) o si tienes dudas sobre el sector pregúntame en *${VECY_OFFICIAL_GROUPS.grupo2.name}* (${VECY_OFFICIAL_GROUPS.grupo2.inviteLink}).`
   );
 }
 
@@ -893,10 +896,10 @@ export function buildGroup1QueryRedirectMessage(
     `Hola ${mentionText} 👋🏻, este canal (*${info.groupTitle}*) es ${info.purpose}\n\n` +
     `🤖 ${info.howJaniaWorks}\n\n` +
     `Para consultas jurídicas, avalúos, trámites o preguntas sobre el proyecto sin saturar el canal de negocios, traslada tu mensaje a:\n` +
-    `💡 *Grupo 2 (Tips, Noticias y Consultas Inmobiliarias):* ${VECY_OFFICIAL_GROUPS.grupo2.inviteLink}\n` +
-    `🚀 *Grupo 3 (Proyecto VECY BIENES RAÍCES):* ${VECY_OFFICIAL_GROUPS.grupo3.inviteLink}\n` +
+    `💡 *${VECY_OFFICIAL_GROUPS.grupo2.name}:* ${VECY_OFFICIAL_GROUPS.grupo2.inviteLink}\n` +
+    `🚀 *${VECY_OFFICIAL_GROUPS.grupo3.name}:* ${VECY_OFFICIAL_GROUPS.grupo3.inviteLink}\n` +
     `📲 *Chat privado JanIA:* https://wa.me/573192919978\n\n` +
-    `_Procederé a eliminar este mensaje del Grupo 1 para conservar el canal limpio. ¡Gracias por apoyarnos!_ 🤝✨`
+    `_Procederé a eliminar este mensaje de ${info.groupTitle} para conservar el canal limpio. ¡Gracias por apoyarnos!_ 🤝✨`
   );
 }
 
@@ -1266,4 +1269,112 @@ export function shouldRespondToGroupAdminMessage(params: {
   }
 
   return hasExplicitAdminInvocationForJanIA(params);
+}
+
+export const RETROACTIVE_GROUP_MODERATION_SESSION_KEY = "group_retroactive_moderation_queue_v1";
+
+export interface RetroactiveGroupModerationTask {
+  id: string;
+  groupKey: OfficialGroupKey;
+  chatId: string;
+  messageId: string;
+  participantJid: string;
+  fallbackName?: string;
+  reason: string;
+  sendWarning?: boolean;
+  processedAt?: string;
+  result?: { deleted: boolean; warned: boolean; error?: string };
+}
+
+let retroactiveModerationInFlight = false;
+
+/**
+ * Cola idempotente persistida en PostgreSQL (`pendingSessions`) para ejecutar eliminaciones
+ * retroactivas autorizadas por el administrador con aviso explicativo y mención azul.
+ */
+export async function processPendingRetroactiveGroupModerations(
+  executor: (
+    task: RetroactiveGroupModerationTask,
+    warningMessage: string,
+    mentionJid: string,
+  ) => Promise<{ deleted: boolean; warned: boolean; error?: string }>,
+): Promise<{ checked: number; processed: number; deleted: number; warned: number }> {
+  if (process.env.NODE_ENV === "test") {
+    return { checked: 0, processed: 0, deleted: 0, warned: 0 };
+  }
+  if (retroactiveModerationInFlight) {
+    return { checked: 0, processed: 0, deleted: 0, warned: 0 };
+  }
+  retroactiveModerationInFlight = true;
+
+  let checked = 0;
+  let processed = 0;
+  let deleted = 0;
+  let warned = 0;
+
+  try {
+    const db = await getDb();
+    if (!db) return { checked: 0, processed: 0, deleted: 0, warned: 0 };
+
+    const rows = await db
+      .select()
+      .from(pendingSessions)
+      .where(eq(pendingSessions.jid, RETROACTIVE_GROUP_MODERATION_SESSION_KEY))
+      .limit(1);
+
+    const data = rows[0]?.sessionData as { tasks?: RetroactiveGroupModerationTask[] } | undefined;
+    const tasks = Array.isArray(data?.tasks) ? data.tasks : [];
+    checked = tasks.length;
+    if (checked === 0) return { checked: 0, processed: 0, deleted: 0, warned: 0 };
+
+    let mutated = false;
+    for (const task of tasks) {
+      if (!task || task.processedAt || !task.chatId || !task.messageId || !task.participantJid) {
+        continue;
+      }
+      const warningMessage = buildDeletedOffTopicWarning({
+        groupKey: task.groupKey,
+        participantJid: task.participantJid,
+        reason: task.reason,
+        fallbackName: task.fallbackName,
+      });
+      const mentionJid =
+        buildBlueMentionTag(task.participantJid, task.fallbackName).mentionJid || task.participantJid;
+
+      try {
+        const res = await executor(task, warningMessage, mentionJid);
+        task.processedAt = new Date().toISOString();
+        task.result = res;
+        processed++;
+        if (res.deleted) deleted++;
+        if (res.warned) warned++;
+      } catch (execErr: any) {
+        task.processedAt = new Date().toISOString();
+        task.result = {
+          deleted: false,
+          warned: false,
+          error: String(execErr?.message || execErr),
+        };
+        processed++;
+      }
+
+      mutated = true;
+      await db
+        .update(pendingSessions)
+        .set({ sessionData: { tasks }, updatedAt: new Date() })
+        .where(eq(pendingSessions.jid, RETROACTIVE_GROUP_MODERATION_SESSION_KEY));
+    }
+
+    if (mutated) {
+      console.log(
+        `[RETROACTIVE-MODERATION] ✅ Cola procesada: checked=${checked}, processed=${processed}, deleted=${deleted}, warned=${warned}`,
+      );
+    }
+  } catch (err: any) {
+    console.warn("[RETROACTIVE-MODERATION] ⚠️ Error procesando cola:", err?.message || err);
+  } finally {
+    retroactiveModerationInFlight = false;
+  }
+
+  return { checked, processed, deleted, warned };
 }

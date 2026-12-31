@@ -1,3 +1,8 @@
+### 31 de diciembre de 2026 — Fix moderación visual `¡Feliz Año 2027!` / `Sagrada Familia` y cola retroactiva idempotente (`v35.38.0`)
+
+- **Causa raíz (`4AAD5C0E300CAAC0C0C8`, `17:47`):** JanIA sí descargó la imagen (`219.9 KB`) y extrajo `201` chars de OCR, pero `detectFestiveGreetingOrChainCard` solo detectaba `feliz año nuevo` y omitía `¡Feliz Año 2027!` / `Sagrada Familia`.
+- **Solución (`groupModerationService.ts`, `whatsapp-match.ts`, `cronService.ts`, `bolsaPilot.ts`):** amplía el regex festivo/religioso (protegiendo inmuebles reales con `hasStrongRealEstateListingSignals`), usa títulos oficiales exactos en `buildDeletedOffTopicWarning` / `buildGroup1QueryRedirectMessage`, agrega cola idempotente `group_retroactive_moderation_queue_v1` + `adminModerateGroupMessage` y prueba #13 en `groupModerationVideoAndMentionsV34_56.test.ts`.
+
 ### 31 de diciembre de 2026 — Marketing Súper Portal + CRM + MATCH efectivo y nombres oficiales exactos (`v35.37.0`)
 
 - **Títulos oficiales exactos (`metaAiDailyDigestService.ts`, `cronService.ts`, `editorialContentEngine.ts`, `group1CommunityService.ts`):** elimina `"Grupo 1/2/3"` de todos los mensajes de difusión/invitación/recordatorio/teaser al público y usa `VECY_OFFICIAL_GROUPS.grupo{1,2,3}.name` + **`Canal Oficial de VECY BIENES RAÍCES`**.

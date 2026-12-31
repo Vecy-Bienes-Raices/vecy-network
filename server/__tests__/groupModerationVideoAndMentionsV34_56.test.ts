@@ -12,10 +12,12 @@ import {
   detectExternalInvitationOrSocialPromo,
   detectGroupAddressingMode,
   detectServiceSelfPromotion,
+  evaluateGroupMediaModerationDecision,
   evaluateGroupModerationPolicy,
   isBotGroupAdmin,
   isSenderGroupAdmin,
 } from "../_core/jania/groupModerationService";
+import { VECY_OFFICIAL_GROUPS } from "../../shared/const";
 
 describe("Moderación Real de Grupos, Videos Publicitarios y Menciones @ Azul/@todos (v34.56)", () => {
   it("1. Caso real Finca en Subachoque (video IA en Grupo 1 con '@todos'): NO lo borra, NO dice consulta jurídica, cita con @ azul y pide los 5 requisitos", () => {
@@ -288,5 +290,65 @@ describe("Moderación Real de Grupos, Videos Publicitarios y Menciones @ Azul/@t
 
     const grpPnComposing = buildNormalizedChatStateNode("composing", "120363260108880069@g.us", botUser, "pn");
     expect(grpPnComposing.attrs.from).toBe("573192919978@s.whatsapp.net");
+  });
+
+  it("13. Caso real De La Pava Group Inmobiliario: elimina tarjetas '¡Feliz Año 2027!' / 'Sagrada Familia' y protege inmuebles con 'entrega 2027'", () => {
+    const ocrExact =
+      "Que en este Año 2027 la Sagrada Familia habite en sus hogares, les conceda salud, paz, prosperidad y la sabiduría para construir nuevos sueños en familia. ¡Feliz Año 2027!";
+
+    const textDecision = evaluateGroupModerationPolicy({
+      groupKey: "grupo1",
+      text: ocrExact,
+      hasVideo: false,
+      hasImageOrDoc: true,
+      participantJid: "105188731928753@lid",
+      fallbackName: "De La Pava Group Inmobiliario",
+    });
+    expect(textDecision.action).toBe("DELETE_AND_WARN");
+    expect(textDecision.shouldDelete).toBe(true);
+    expect(textDecision.warningMessage).toContain("@105188731928753");
+    expect(textDecision.warningMessage).toContain(VECY_OFFICIAL_GROUPS.grupo1.name);
+    expect(textDecision.warningMessage).toContain(VECY_OFFICIAL_GROUPS.grupo2.name);
+    expect(textDecision.warningMessage).not.toMatch(/\bGrupo\s*[12]\b/i);
+
+    const mediaDecision = evaluateGroupMediaModerationDecision({
+      groupKey: "grupo1",
+      captionText: "",
+      visionResult: {
+        isFlyerOrBanner: false,
+        classification: "CONSULTA_GENERAL",
+        flyerVerbatimText: ocrExact,
+      },
+      participantJid: "105188731928753@lid",
+      fallbackName: "De La Pava Group Inmobiliario",
+    });
+    expect(mediaDecision.action).toBe("DELETE_AND_WARN");
+    expect(mediaDecision.shouldDelete).toBe(true);
+
+    for (const sample of [
+      "¡Feliz Año 2027!",
+      "Felices fiestas y próspero 2027 para todos",
+      "Dios les bendiga su hogar siempre",
+    ]) {
+      const res = evaluateGroupModerationPolicy({
+        groupKey: "grupo1",
+        text: sample,
+        hasVideo: false,
+        hasImageOrDoc: true,
+        participantJid: "105188731928753@lid",
+      });
+      expect(res.action, sample).toBe("DELETE_AND_WARN");
+      expect(res.shouldDelete, sample).toBe(true);
+    }
+
+    const legitimateOffer = evaluateGroupModerationPolicy({
+      groupKey: "grupo1",
+      text: "Vendo apartamento 3 alcobas en Cedritos 95 m2 $520 millones, entrega en 2027, ideal para familia",
+      hasVideo: false,
+      hasImageOrDoc: true,
+      participantJid: "573001112233@s.whatsapp.net",
+    });
+    expect(legitimateOffer.action).toBe("ALLOW");
+    expect(legitimateOffer.shouldDelete).toBe(false);
   });
 });

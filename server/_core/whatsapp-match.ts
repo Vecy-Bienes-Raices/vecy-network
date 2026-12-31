@@ -47,6 +47,7 @@ import { getDmHistory, isEduardoOrJani } from './jania/sessionManager';
 import { isLidIdentifier, lookupAdvisorSync } from './advisors';
 import {
   buildBlueMentionTag,
+  buildDeletedOffTopicWarning,
   buildGroup1QueryRedirectMessage,
   buildGroup2Or3ListingRedirectMessage,
   buildListingChannelRedirect,
@@ -62,6 +63,7 @@ import {
   isListingWorkflowQuestion,
   isBotGroupAdmin,
   isSenderGroupAdmin,
+  processPendingRetroactiveGroupModerations,
   shouldRespondToGroupAdminMessage,
 } from './jania/groupModerationService';
 import { hasStrongRealEstateListingSignals } from './jania/heuristics';
@@ -2564,6 +2566,9 @@ export class JaniaMatchBot {
         });
         if (process.env.NODE_ENV !== 'test' && !(globalThis as any).__vecyGroup1StartupSweepScheduled) {
           (globalThis as any).__vecyGroup1StartupSweepScheduled = true;
+          setTimeout(() => {
+            this.runPendingRetroactiveGroupModerations().catch(() => {});
+          }, 15_000);
           setTimeout(() => {
             dispatchPendingGroup1MatchAlerts()
               .then((res) => console.log('[GROUP1-STARTUP-SWEEP] Rescate post-arranque:', res))
@@ -6968,6 +6973,43 @@ export class JaniaMatchBot {
       console.error(`[JANIA-MATCH] Error enviando evento a ${targetJid}:`, err?.message || err);
       return false;
     }
+  }
+
+  /**
+   * 🗑️ Procesa la cola idempotente de moderación retroactiva autorizada por admin.
+   */
+  public async runPendingRetroactiveGroupModerations(): Promise<{
+    checked: number;
+    processed: number;
+    deleted: number;
+    warned: number;
+  }> {
+    if (!this.isReady || !this.sock) {
+      return { checked: 0, processed: 0, deleted: 0, warned: 0 };
+    }
+    return processPendingRetroactiveGroupModerations(async (task, warningMessage, mentionJid) => {
+      const deleted = await this.deleteGroupMessageAsAdmin(
+        task.chatId,
+        {
+          remoteJid: task.chatId,
+          fromMe: false,
+          id: task.messageId,
+          participant: task.participantJid,
+        },
+        task.participantJid,
+        0,
+      );
+      let warned = false;
+      if (task.sendWarning !== false) {
+        const sent = await this.queuedSend(task.chatId, warningMessage, {
+          mentions: [mentionJid],
+          allowGroupMessage: true,
+        });
+        warned = Boolean(sent?.key?.id);
+        await this.logToDb(task.chatId, 'janIA', `[RETROACTIVE-MODERATION] ${warningMessage}`).catch(() => {});
+      }
+      return { deleted, warned };
+    });
   }
 
   /**

@@ -19,6 +19,11 @@
 
 ---
 
+### 31 de diciembre de 2026 — Fix moderación visual de tarjetas de Año Nuevo / religiosas (`¡Feliz Año 2027!` / `Sagrada Familia`) y cola retroactiva idempotente (`v35.38.0`)
+
+- **Causa raíz confirmada en Contabo (`17:47`):** JanIA NO estaba bloqueada ni caída (la noche anterior borró la fila `13543 → 13544`). Descargó la imagen de *De La Pava Group Inmobiliario* (`4AAD5C0E300CAAC0C0C8`, `219.9 KB`) y extrajo los **201 caracteres** de OCR con `gemini-3.5-flash-lite`, pero `detectFestiveGreetingOrChainCard` solo cubría `feliz año nuevo` y no `¡Feliz Año 2027!` ni mensajes religiosos (`Sagrada Familia`, `habite en sus hogares`).
+- **Solución (`groupModerationService.ts`, `whatsapp-match.ts`, `cronService.ts`, `bolsaPilot.ts`, `groupModerationVideoAndMentionsV34_56.test.ts`):** amplía `detectFestiveGreetingOrChainCard` (respetando `hasStrongRealEstateListingSignals`), exporta `buildDeletedOffTopicWarning` con los títulos oficiales exactos (`0` `Grupo 1/2`), agrega cola idempotente `group_retroactive_moderation_queue_v1` en `pendingSessions` (ejecutada `15 s` post-arranque y en el intervalo de `60 s` de `cronService.ts`) más mutación `bolsaPilot.adminModerateGroupMessage`, y prueba #13.
+
 ### 31 de diciembre de 2026 — Marketing de alto gancho (Súper Portal + CRM + MATCH efectivo) y títulos oficiales exactos de grupos y canal (`v35.37.0`)
 
 - Elimina todo texto genérico `"Grupo 1"` / `"Grupo 2"` / `"Grupo 3"` de los mensajes al público en `metaAiDailyDigestService.ts`, `cronService.ts`, `editorialContentEngine.ts` y cierres de `group1CommunityService.ts`, reemplazándolos por los **títulos oficiales exactos** (`VECY_OFFICIAL_GROUPS.grupo{1,2,3}.name`) y **`Canal Oficial de VECY BIENES RAÍCES`**.
