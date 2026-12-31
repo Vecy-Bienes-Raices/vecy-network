@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 31 de diciembre de 2026 — Cupos `3 / 20 / 60 / 150`, Meta AI Daily Digest pasivo, invitaciones semanales y Grupo 1 (`v35.36.0`)
+
+- `.markdownlint.json`, `planEntitlements.ts`, `Planes.tsx`, `promptRagService.ts`, `founderKnowledgeService.ts`, `launch2027CampaignService.ts`, `metaAiDailyDigestService.ts`, `whatsapp-match.ts` (`botInvokeMessage`, captura silenciosa antes del `return` anti-loop, `sendImageToGroups`), `cronService.ts` (`publishTodayTipNow`, `publishChannelGroupInvitation` lun/mié/sáb, `publishGroup1EngagementReminderNow` lun/jue sin `@todos`), `editorialContentEngine.ts`, `metaAiDigestPlansAndMarketingV35_36.test.ts`: reactiva difusión rutinaria pausando `vecy_launch_2027_campaign_v1`, aplica cupos `3 / 20 / 60 / 150`, captura y reempaqueta reportes diarios + imagen de Meta AI (`$0 COP`).
+
 ### 31 de diciembre de 2026 — Limpieza total de «Wasi», `smartMatchNetwork` (`≤ 15 días`) y `getRecentGroup1PublicationMeta` (`v35.35.0`)
 
 - `Planes.tsx`, `AgentDashboard.tsx`, `SmartMatchSearchBar.tsx`, `planEntitlements.ts`, `promptRagService.ts`, `founderKnowledgeService.ts`, `smartMatchNetworkService.ts`, `properties.ts`, `janIA.ts`, `Properties.tsx`, `RequirementsMarketplace.tsx`, `group1MatchAuditService.ts`, `group1CommunityService.ts`, `cronService.ts`, `smartMatchNetworkAndCleanBrandV35_35.test.ts`: elimina menciones visibles a *Wasi*, expone búsqueda MATCH blindada sobre toda la red vigente (`#O...`/`#D...`, cero PII), resuelve autor real del Grupo 1 en alertas bidireccionales tiempo real y refuerza barridos `14:30` / `19:30` Bogotá.

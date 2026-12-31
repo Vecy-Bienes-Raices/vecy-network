@@ -227,10 +227,54 @@ export const EDITORIAL_TOPICS_LIBRARY: EditorialTopicItem[] = [
     topicTitle: "Todo lo que Puedes Hacer Hoy en vecygroup.com y con JanIA",
     themeKey: "vision_vecy",
     angle:
-      "Recorrido completo: Ofertas y Demandas vigentes (<=15 días), Match automático 85%–100%, modelo 40/20/40 y 80/20, Vecy Agenda Pro, Fichas Marca Blanca, CRM y Chat Web/WhatsApp 24/7.",
+      "Recorrido completo con alto enfoque comercial: Ofertas y Demandas vigentes (<=15 días), Barra Mágica sobre la red viva, Match automático 85%–100%, modelo 40/20/40 y Bolsa 40/10/10/40, Vecy Agenda Pro, Fichas Marca Blanca, CRM, 4 plantillas web y planes claros (Gratis $0 / 3 fichas, Profesional $69.900 / 20 fichas, Inmobiliaria $129.900 / 60 fichas + Agente IA 24/7, Corporativo IA $189.900 / 150 fichas + Marca Blanca Total).",
     searchQuery: "proptech inteligencia artificial bienes raíces Colombia",
     teaserQuestion:
       "De todas las herramientas de vecygroup.com y JanIA, ¿cuál te ha ahorrado más tiempo esta semana?",
+  },
+  {
+    key: "marketing_que_es_el_match_y_grupo1",
+    pillar: "matching_publicacion",
+    topicTitle: "Qué Es el MATCH de VECY y Cómo Recibir Alertas en Grupo 1",
+    themeKey: "matches",
+    angle:
+      "Explica paso a paso con ejemplos reales qué es el MATCH (cruzar inmuebles/Ofertas con requerimientos/Demandas de todo tipo y de todo el país en segundos, 85%–100%), cómo probar la Barra Mágica en vecygroup.com/ofertas y /demandas y cómo recibir alertas personalizadas #M... etiquetándote en el Grupo 1 oficial.",
+    searchQuery: "coincidencias automáticas inmobiliarias compradores vendedores Colombia",
+    teaserQuestion:
+      "¿Tienes hoy un inmueble sin comprador o un cliente buscando urgente para probar el MATCH?",
+  },
+  {
+    key: "marketing_planes_vecy_claros_2027",
+    pillar: "ecosistema_vecy",
+    topicTitle: "Planes VECY en Español: Desde Gratis ($0) Hasta Marca Blanca",
+    themeKey: "portal_vecy",
+    angle:
+      "Comparación transparente de los 4 planes en https://vecygroup.com/planes sin mencionar competidores: Gratis ($0 · 3 fichas privadas), Profesional ($69.900 · 20 fichas públicas + web vecygroup.com/@tu-marca + botón WhatsApp), Inmobiliaria ($129.900 · Más elegido · 60 fichas + 5 colegas + Agente IA 24/7 + dominio .com/.co) y Corporativo IA ($189.900 · 150 fichas + 10 colegas + Marca Blanca Total 0 % VECY).",
+    searchQuery: "herramientas digitales agentes inmobiliarios planes Colombia",
+    teaserQuestion:
+      "¿Qué te pesa más al elegir plataforma: sitio web propio, Agente IA 24/7 o red de MATCH?",
+  },
+  {
+    key: "marketing_red_abierta_40_10_10_40",
+    pillar: "casos_gestion",
+    topicTitle: "Red Abierta 40/20/40 y Bolsa 40/10/10/40: Cero Monopolios",
+    themeKey: "modelo_colaborativo",
+    angle:
+      "Resalta la ventaja real de VECY: red 100 % abierta (no prohíbe alianzas externas), cruce directo 40/20/40 y Bolsa Colaborativa 40/10/10/40 donde VECY solo retiene el 10 % y entrega el otro 10 % a los colegas difusores que mueven tu inmueble con fichas limpias.",
+    searchQuery: "red colaborativa inmobiliaria comisiones compartidas Colombia",
+    teaserQuestion:
+      "¿Prefieres trabajar solo o multiplicar cierres en red abierta con colegas verificados?",
+  },
+  {
+    key: "tutorial_superpoderes_jania_reales",
+    pillar: "tutorial_tramites",
+    topicTitle: "Guía Práctica: Todo lo que JanIA Sí Hace Hoy por WhatsApp",
+    themeKey: "seguridad_identidad",
+    angle:
+      "Presenta únicamente capacidades reales y verificadas 24/7 en +57 319 291 9978: Factura Predial Bogotá (CHIP + cédula/NIT), Ficha Catastral IDECA + Estrato + Metro L1, Paz y Salvo IDU, verificación ADRES/Procuraduría/Contraloría/Policía, RUES + Supersociedades, Estudio de Títulos CTL, ACM con comparables reales + UPRA/IGAC, POT Bogotá, Minutas PDF y Fichas Marca Blanca.",
+    searchQuery: "inteligencia artificial trámites inmobiliarios verificación Colombia",
+    teaserQuestion:
+      "¿Ya probaste pedirle a JanIA un Predial, un RUES, un CTL o un ACM por WhatsApp?",
   },
   {
     key: "casos_anti_bypass_proteccion",
@@ -548,13 +592,13 @@ const WEEKLY_SPOTLIGHTS: WeeklySpotlightEdition[] = [
     topicTitle: "Guía Completa: Qué Es vecygroup.com y Cómo Multiplica Tus Cierres",
     headline: "🌐 *CÓMO FUNCIONA VECY BIENES RAÍCES EN vecygroup.com*",
     channelBody:
-      `¿Quieres saber cómo aprovechar al 100% nuestro ecosistema sin pagar mensualidades obligatorias?\n\n` +
-      `✅ *Vitrina de Ofertas (/ofertas) y Demandas (/demandas):* Inventario vigente (<= 15 días con actualizaciones) y blindaje anti-bypass.\n` +
-      `✅ *Motor de Match 85%–100%:* Cruza al instante tus ofertas y búsquedas (1=1 exacto en alcobas, área >= mínima).\n` +
-      `✅ *Modelo 40/20/40 y 80/20:* Gana 40% captador, 40% colocador o participa en el 10% de Bolsa Colaborativa difundiendo con Marca Blanca.\n` +
-      `✅ *Vecy Agenda Pro (/agenda):* Agendamiento con verificación antifraude.`,
+      `¿Quieres saber cómo aprovechar al 100% nuestro ecosistema y escalar tus cierres?\n\n` +
+      `✅ *Tiendas Vivas (Ofertas /ofertas y Demandas /demandas):* Inventario fresco (≤ 15 días), Barra Mágica sobre la red viva y blindaje anti-bypass.\n` +
+      `✅ *Motor de MATCH 85 %–100 %:* Cruza inmuebles y búsquedas de todo tipo y de todo Colombia; en el Grupo 1 te etiquetamos con código *#M...*.\n` +
+      `✅ *Red Abierta 40/20/40 y Bolsa 40/10/10/40:* VECY solo retiene el 10 % en Bolsa (el otro 10 % es para colegas difusores).\n` +
+      `✅ *Planes en español:* Gratis ($0 · 3 fichas), Profesional ($69.900 · 20 fichas + web propia), Inmobiliaria ($129.900 · 60 fichas + 5 colegas + Agente IA 24/7 + dominio .com/.co) y Corporativo IA ($189.900 · 150 fichas + 10 colegas + Marca Blanca Total) en https://vecygroup.com/planes.`,
     groupTeaser:
-      `🌐 *¿CONOCES TODO LO QUE HACE vecygroup.com POR TU NEGOCIO?*\nHoy publicamos en el Canal la guía paso a paso de Ofertas, Demandas, Match 85%–100% y Bolsa 40/20/40 👉`,
+      `🌐 *¿CONOCES TODO LO QUE HACE vecygroup.com POR TU NEGOCIO?*\nHoy publicamos en el Canal la guía paso a paso de Ofertas, Demandas, MATCH 85 %–100 %, Bolsa 40/10/10/40 y planes 👉`,
   },
   {
     key: "tutorial_tramites_gratis_jania",
@@ -562,9 +606,9 @@ const WEEKLY_SPOTLIGHTS: WeeklySpotlightEdition[] = [
     headline: "🛡️ *TRÁMITES Y CONSULTAS OFICIALES GRATIS 24/7 CON JANIA*",
     channelBody:
       `Cierra negocios seguros este fin de semana pidiendo por WhatsApp (+57 319 291 9978) o Chat Web en https://vecygroup.com/jania:\n\n` +
-      `• *Predial Bogotá e IDU:* Envía el CHIP AAA... y cédula/NIT del titular.\n` +
-      `• *Validación de Identidad y ADRES / Antecedentes:* Envía el número de cédula antes de mostrar un inmueble.\n` +
-      `• *Empresas RUES / NIT, Estudio de Títulos CTL, POT Bogotá y Gastos Notariales:* Reporte inmediato con descarga en PDF.`,
+      `• *Factura Predial Bogotá e IDU:* Envía el CHIP AAA... y cédula/NIT del titular (o solo CHIP para Ficha Catastral IDECA + Estrato + Metro L1).\n` +
+      `• *Validación de Identidad y ADRES / Antecedentes:* Envía el número de cédula antes de mostrar un inmueble (ADRES, Procuraduría, Contraloría y Policía).\n` +
+      `• *Empresas RUES / NIT + Supersociedades, Estudio de Títulos CTL, POT Bogotá, ACM real y Gastos Notariales:* Respuesta directa y descarga en PDF.`,
     groupTeaser:
       `🛡️ *¿VAS A MOSTRAR O PROMESAR ESTE FIN DE SEMANA?*\nMira en el Canal cómo pedir gratis Predial, IDU, RUES, CTL y antecedentes a JanIA 👉`,
   },

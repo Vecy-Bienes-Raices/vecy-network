@@ -471,6 +471,7 @@ export function unwrapMessage(msgObj: any): any {
     unwrapped.documentWithCaptionMessage?.message ||
     unwrapped.associatedChildMessage?.message ||
     unwrapped.editedMessage?.message ||
+    unwrapped.botInvokeMessage?.message ||
     unwrapped.protocolMessage?.editedMessage
   ) {
     unwrapped =
@@ -481,6 +482,7 @@ export function unwrapMessage(msgObj: any): any {
       unwrapped.documentWithCaptionMessage?.message ||
       unwrapped.associatedChildMessage?.message ||
       unwrapped.editedMessage?.message ||
+      unwrapped.botInvokeMessage?.message ||
       unwrapped.protocolMessage?.editedMessage;
   }
   return unwrapped;
@@ -3486,9 +3488,39 @@ export class JaniaMatchBot {
             const isAdmin = isSelfChat || ADMIN_IDENTIFIERS.some(id => rawPhone.includes(id) || rawPhone === id || senderId.includes(id));
             const userName = msg.pushName || (rawPhone === "182781141344345" || rawPhone === "573188096811" || rawPhone === "218820279050385" ? "Jani Alves" : (rawPhone === "573166569719" ? "VECY BIENES RAÍCES" : (rawPhone === "225954035179724" || rawPhone === "573192919978" || rawPhone === "167108705018103" ? "Eduardo Rivera" : `Asesor +${rawPhone}`)));
 
-            // 🛡️ ESCUDO ANTI-BOTS / META AI / OPERADORES (Virgin Mobile): Jamás procesar mensajes de bots, Meta AI ni operadores móviles
+            // 🛡️ ESCUDO ANTI-BOTS / META AI / OPERADORES (Virgin Mobile): Jamás procesar ni responder a bots, Meta AI ni operadores móviles
             const isBotOrMetaAi = senderId.includes('@bot') || senderId.includes('13135550002') || senderId.startsWith('0@') || rawPhone === '13135550002' || /meta[\s_-]?ai/i.test(userName || '') || senderId.includes('3192510001') || rawPhone === '573192510001' || rawPhone === '3192510001' || senderId.includes('148150702633067') || rawPhone === '148150702633067' || /virgin[\s_-]?mobile/i.test(userName || '');
             if (isBotOrMetaAi) {
+              // 📰 Captura 100 % pasiva del boletín diario inmobiliario de Meta AI (cero respuesta, cero reacción, cero loop)
+              if (!msg.key.fromMe) {
+                try {
+                  const { isMetaAiSender, captureIncomingMetaAiDigest } = await import('./jania/metaAiDailyDigestService');
+                  if (isMetaAiSender({ senderId, rawPhone, pushName: userName })) {
+                    const metaRawMsg = unwrapMessage(msg.message);
+                    let metaText = '';
+                    if (metaRawMsg?.conversation) metaText = metaRawMsg.conversation;
+                    else if (metaRawMsg?.extendedTextMessage) metaText = metaRawMsg.extendedTextMessage.text || '';
+                    else if (metaRawMsg?.imageMessage) metaText = metaRawMsg.imageMessage.caption || '';
+                    else if (metaRawMsg?.documentMessage) metaText = metaRawMsg.documentMessage.caption || '';
+                    if (!metaText) {
+                      metaText = extractWhatsAppBusinessMessageText(metaRawMsg);
+                    }
+                    const metaImageBuffer = metaRawMsg?.imageMessage
+                      ? await downloadMediaSafely(msg, 'image')
+                      : null;
+                    const capRes = await captureIncomingMetaAiDigest({
+                      text: metaText,
+                      imageBuffer: metaImageBuffer,
+                      messageId: msg.key?.id || undefined,
+                    });
+                    if (capRes.captured) {
+                      console.log(`[JANIA-META-AI-DIGEST] 📰 Capturado reporte diario Meta AI (texto=${capRes.hasText}, imagen=${capRes.hasImage}${capRes.imagePath ? `, archivo=${capRes.imagePath}` : ''}).`);
+                    }
+                  }
+                } catch (metaErr: any) {
+                  console.warn('[JANIA-META-AI-DIGEST] ⚠️ Error en captura pasiva Meta AI:', metaErr?.message || metaErr);
+                }
+              }
               return;
             }
 
@@ -7190,7 +7222,12 @@ export class JaniaMatchBot {
    * - Canal Oficial (Newsletter): Píldora de alto valor completa con imagen HD garantizada.
    * - Grupos 2 y 3: Micro-gancho persuasivo (teaser) con CTA al canal y pregunta detonante de debate.
    */
-  public async sendMorningPillAndGroupTeasers(channelText: string, teaserText: string, imagePath?: string): Promise<{ success: boolean; channelMessageId?: string; reason?: string }> {
+  public async sendMorningPillAndGroupTeasers(
+    channelText: string,
+    teaserText: string,
+    imagePath?: string,
+    options?: { sendImageToGroups?: boolean },
+  ): Promise<{ success: boolean; channelMessageId?: string; reason?: string }> {
     if (!this.channelNewsletterId) {
       await this.discoverAndSyncNewsletters().catch(() => { });
     }
@@ -7228,24 +7265,39 @@ export class JaniaMatchBot {
 
     console.log(`[JANIA-ATOMIC] ✅ Publicación en Canal confirmada (ID: ${channelResult.messageId}). Procediendo con micro-ganchos trampolín a Grupos 2 y 3.`);
 
-    // 2. Grupo 2 (Tips & Consultas): Micro-gancho persuasivo (teaser)
+    // 2. Grupo 2 (Tips & Consultas): Micro-gancho persuasivo (teaser) con imagen opcional de Meta AI
+    const sendImgToGroups = Boolean(options?.sendImageToGroups && hasImage && imagePath);
     const targetGroup2 = this.buzonGroupId || VECY_OFFICIAL_GROUPS.grupo2.id;
     if (targetGroup2) {
       try {
-        console.log(`[JANIA-MATCH] 📤 Despachando micro-gancho trampolín a Grupo 2 (${targetGroup2})...`);
-        await this.queuedSend(targetGroup2, teaserText, { allowGroupMessage: true });
+        console.log(`[JANIA-MATCH] 📤 Despachando micro-gancho trampolín a Grupo 2 (${targetGroup2}, imagen=${sendImgToGroups})...`);
+        if (sendImgToGroups) {
+          const res2 = await this.sendToGroup(teaserText, imagePath, [], targetGroup2);
+          if (!res2?.success) {
+            await this.queuedSend(targetGroup2, teaserText, { allowGroupMessage: true });
+          }
+        } else {
+          await this.queuedSend(targetGroup2, teaserText, { allowGroupMessage: true });
+        }
         console.log(`[JANIA-MATCH] ✓ Teaser trampolín entregado a Grupo 2.`);
       } catch (grpErr: any) {
         console.error(`[JANIA-MATCH] Error despachando teaser a Grupo 2:`, grpErr?.message);
       }
     }
 
-    // 3. Grupo 3 (Proyecto VECY): Micro-gancho persuasivo (teaser)
+    // 3. Grupo 3 (Proyecto VECY): Micro-gancho persuasivo (teaser) con imagen opcional de Meta AI
     const targetGroup3 = this.circuloGroupId || VECY_OFFICIAL_GROUPS.grupo3.id;
     if (targetGroup3) {
       try {
-        console.log(`[JANIA-MATCH] 📤 Despachando micro-gancho trampolín a Grupo 3 (${targetGroup3})...`);
-        await this.queuedSend(targetGroup3, teaserText, { allowGroupMessage: true });
+        console.log(`[JANIA-MATCH] 📤 Despachando micro-gancho trampolín a Grupo 3 (${targetGroup3}, imagen=${sendImgToGroups})...`);
+        if (sendImgToGroups) {
+          const res3 = await this.sendToGroup(teaserText, imagePath, [], targetGroup3);
+          if (!res3?.success) {
+            await this.queuedSend(targetGroup3, teaserText, { allowGroupMessage: true });
+          }
+        } else {
+          await this.queuedSend(targetGroup3, teaserText, { allowGroupMessage: true });
+        }
         console.log(`[JANIA-MATCH] ✓ Teaser trampolín entregado a Grupo 3.`);
       } catch (grpErr: any) {
         console.error(`[JANIA-MATCH] Error despachando teaser a Grupo 3:`, grpErr?.message);

@@ -1,3 +1,9 @@
+### 31 de diciembre de 2026 — Cupos `3 / 20 / 60 / 150`, pausa Campaña 2027, captura pasiva Meta AI y difusión de alto marketing (`v35.36.0`)
+
+- **Limpieza IDE y cupos (`3 / 20 / 60 / 150`):** `.markdownlint.json` (`default: false`, `MD042: true`), `planEntitlements.ts`, `Planes.tsx`, `promptRagService.ts`, `founderKnowledgeService.ts`, `launch2027CampaignService.ts` y `phase1EntitlementsBillingWhatsappAlertsV35_02.test.ts` (más sincronización en `plan_entitlements` Contabo).
+- **Meta AI pasivo → difusión VECY (`metaAiDailyDigestService.ts`, `whatsapp-match.ts`, `cronService.ts`):** captura silenciosa de texto e imagen diaria de Meta AI (`13135550002` / `@bot`, sin responder ni reaccionar, fusionando texto+imagen separados), reempaquetado editorial a las `08:45 a. m.` con `$0 COP` (`allowPaidFailover: false`) y 4 cierres de marketing rotativos (MATCH Grupo 1, planes, poder real de JanIA, red abierta `40/10/10/40`), enviando imagen de Meta AI también a Grupos 2 y 3.
+- **Invitaciones y Grupo 1 (`cronService.ts`, `editorialContentEngine.ts`, `metaAiDigestPlansAndMarketingV35_36.test.ts`):** invitaciones semanales individuales (`grupo1` lun `13:00`, `grupo2` mié `13:00`, `grupo3` sáb `11:00`), recordatorio sobrio sin `@todos` en Grupo 1 (lun/jue `10:30`), pausa de `vecy_launch_2027_campaign_v1` en Contabo y 6 pruebas unitarias nuevas.
+
 ### 31 de diciembre de 2026 — Cero «Wasi» en UI/planes, Barra Mágica Red Viva (`≤ 15 días`) y Grupo 1 tiempo real (`v35.35.0`)
 
 - **Marca limpia (`Planes.tsx`, `AgentDashboard.tsx`, `SmartMatchSearchBar.tsx`, `planEntitlements.ts`, `promptRagService.ts`, `founderKnowledgeService.ts`):** elimina todas las referencias visibles a *Wasi* (reemplazadas por *"cualquier portal o CRM inmobiliario"* y soluciones propias de VECY) y sincroniza `plan_entitlements` en Contabo (`WASI_VISIBLE_REFS=0`).

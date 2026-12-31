@@ -37,7 +37,7 @@ const SPANISH_PLAN_COPY: Record<
     description: "Para empezar sin costo con tu cuenta personal, cruzar negocios en privado y probar VECY.",
     features: [
       "Para 1 persona (tu cuenta personal)",
-      "Hasta 5 inmuebles o búsquedas en el motor privado de MATCH (15 días)",
+      "Hasta 3 inmuebles o búsquedas en el motor privado de MATCH (15 días)",
       "8 cargas automáticas al mes con JanIA (texto, foto o enlace)",
       "Bolsa Colaborativa: difunde hasta 5 inmuebles y gana",
       "Avisos de coincidencias (MATCH) en el Grupo Oficial",
@@ -49,7 +49,7 @@ const SPANISH_PLAN_COPY: Record<
     description: "Para 1 asesor independiente con visibilidad en Tienda Pública, sitio web propio y botón directo a tu WhatsApp.",
     features: [
       "Para 1 asesor independiente",
-      "Hasta 40 inmuebles o búsquedas en Tienda pública web (15 días)",
+      "Hasta 20 inmuebles o búsquedas en Tienda pública web (15 días)",
       "50 cargas automáticas al mes con JanIA",
       "Tu sitio web en vecygroup.com/@tu-marca (4 plantillas, tu logo y colores)",
       "Botón flotante directo a tu WhatsApp (sin Agente IA)",
@@ -66,7 +66,7 @@ const SPANISH_PLAN_COPY: Record<
       "Hasta 5 colegas humanos ($25.980/mes por asesor)",
       "Tu propio Agente IA 24/7 con nombre y avatar libres (1.500 respuestas/mes + 5 avatares IA)",
       "Sitio web corporativo con tu propio dominio (.com / .co)",
-      "Hasta 150 inmuebles o búsquedas en Tienda pública web",
+      "Hasta 60 inmuebles o búsquedas en Tienda pública web",
       "150 cargas automáticas al mes con JanIA",
       "60 verificaciones de identidad en Agenda al mes",
       "25 estudios jurídicos de documentos al mes (Tradición y Libertad, escrituras, gravámenes)",
@@ -81,7 +81,7 @@ const SPANISH_PLAN_COPY: Record<
       "Marca blanca total (0 % rastro VECY en web y fichas PDF) + tu propio dominio (.com / .co)",
       "Hasta 10 colegas humanos ($18.990/mes por asesor)",
       "Agente IA de alta capacidad (2.500 respuestas/mes + 10 avatares IA)",
-      "Hasta 350 inmuebles o búsquedas en Tienda pública web",
+      "Hasta 150 inmuebles o búsquedas en Tienda pública web",
       "250 cargas automáticas al mes con JanIA",
       "100 verificaciones de identidad en Agenda al mes",
       "100 estudios jurídicos de documentos al mes (Tradición y Libertad, escrituras, gravámenes)",
@@ -530,7 +530,7 @@ export default function Planes() {
           <div className="mt-4 pt-4 border-t border-white/10 grid gap-3 sm:grid-cols-3 text-xs text-zinc-300">
             <div>
               <strong className="text-white block mb-0.5">1. Plan Gratis</strong>
-              Hasta 5 inmuebles o búsquedas en el motor privado de MATCH con JanIA, 8 cargas al mes y avisos en el Grupo Oficial.
+              Hasta 3 inmuebles o búsquedas en el motor privado de MATCH con JanIA, 8 cargas al mes y avisos en el Grupo Oficial.
             </div>
             <div>
               <strong className="text-white block mb-0.5">2. Vigencia de 15 días</strong>

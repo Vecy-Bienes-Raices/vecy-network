@@ -19,6 +19,13 @@
 
 ---
 
+### 31 de diciembre de 2026 — Cupos `3 / 20 / 60 / 150`, pausa Campaña 2027, captura pasiva Meta AI → difusión marketing VECY, invitaciones a grupos y `.markdownlint.json` (`v35.36.0`)
+
+- Crea `.markdownlint.json` (`default: false`, `MD042: true`) para limpiar los 396 avisos cosméticos de estilo en las bitácoras `.md`.
+- Aplica los nuevos cupos aprobados (`5→3`, `40→20`, `150→60`, `350→150`) en `planEntitlements.ts`, `Planes.tsx`, `promptRagService.ts`, `founderKnowledgeService.ts`, `launch2027CampaignService.ts` y `phase1EntitlementsBillingWhatsappAlertsV35_02.test.ts` (y sincroniza `plan_entitlements` en PostgreSQL Contabo).
+- Crea `server/_core/jania/metaAiDailyDigestService.ts` y lo conecta en modo **100 % pasivo** en `whatsapp-match.ts` (soporta `botInvokeMessage`, texto + imagen en mensajes separados en cualquier orden, sin responder ni reaccionar a Meta AI, excluyendo Virgin Mobile y `0@s.whatsapp.net`) + envío con imagen opcional a Grupos 2 y 3 en `sendMorningPillAndGroupTeasers`.
+- En `cronService.ts` y `editorialContentEngine.ts`: prioriza el boletín diario de Meta AI a las `08:45 a. m.` reempaquetado con marca VECY y 4 cierres de marketing rotativos, renueva `publishChannelGroupInvitation` (`grupo1` lun `13:00`, `grupo2` mié `13:00`, `grupo3` sáb `11:00`) y añade `publishGroup1EngagementReminderNow` (lun/jue `10:30`, sin `@todos`). Pausa `vecy_launch_2027_campaign_v1` en Contabo. Agrega `server/__tests__/metaAiDigestPlansAndMarketingV35_36.test.ts`.
+
 ### 31 de diciembre de 2026 — Cero menciones a «Wasi», Barra Mágica sobre Red Viva VECY (`≤ 15 días`) y alertas Grupo 1 en tiempo real (`v35.35.0`)
 
 - Elimina toda mención visible a *Wasi* en `Planes.tsx`, `AgentDashboard.tsx`, `SmartMatchSearchBar.tsx`, `planEntitlements.ts`, `promptRagService.ts` (`planes_ventas_consultivas` prohibiendo citar marcas competidoras), `founderKnowledgeService.ts` (`seed-planes-efecto-senuelo-venta-consultiva-v35-31`) y `plan_entitlements` en PostgreSQL Contabo (`WASI_VISIBLE_REFS=0`).

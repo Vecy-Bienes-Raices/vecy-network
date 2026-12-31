@@ -137,7 +137,7 @@ En las tiendas de *VECY* *solo se aceptan y permanecen visibles publicaciones co
 • Si el negocio sigue vigente, su autor la renueva en segundos y continúa visible. Así sabes que todo lo que ves está fresco y disponible hoy.
 
 🎁 *¿Cómo funciona tu cuenta?*
-• *Plan Gratis ($0 COP, sin tarjeta):* subes hasta 5 inmuebles o búsquedas al motor privado de *MATCH con JanIA* y recibes avisos de coincidencia en nuestro Grupo Oficial.
+• *Plan Gratis ($0 COP, sin tarjeta):* subes hasta 3 inmuebles o búsquedas al motor privado de *MATCH con JanIA* y recibes avisos de coincidencia en nuestro Grupo Oficial.
 • *Planes pagos (desde Plan Profesional):* tus inmuebles y búsquedas además se publican en las *Tiendas públicas web* para toda la red y clientes interesados.
 
 🔎 *Entra gratis ahora mismo (sin crear cuenta) y conoce las dos tiendas:*
@@ -504,10 +504,10 @@ Detrás de *VECY Bienes Raíces* estamos *Eduardo A. Rivera* y *Jani Alves*:
 • Tecnología propia + *Inteligencia Artificial JanIA 24/7* + respaldo jurídico.
 
 Elige cómo empezar hoy (sin contratos forzosos, cancelas cuando quieras):
-🟢 *Plan Gratis ($0):* motor privado de MATCH (5 fichas / 15 días) + 8 cargas IA + Grupo Oficial.
-🥇 *Plan Profesional ($69.900/mes):* 40 fichas en Tienda pública web + sitio propio + Agente IA + alertas privadas.
-🏢 *Plan Inmobiliaria ($129.900/mes):* hasta 5 colegas + 150 fichas web + dominio propio.
-👑 *Plan Corporativo IA ($189.900/mes):* hasta 10 colegas + 350 fichas web + marca blanca total.
+🟢 *Plan Gratis ($0):* motor privado de MATCH (3 fichas / 15 días) + 8 cargas IA + Grupo Oficial.
+🥇 *Plan Profesional ($69.900/mes):* 20 fichas en Tienda pública web + sitio propio + botón WhatsApp + alertas privadas.
+🏢 *Plan Inmobiliaria ($129.900/mes):* hasta 5 colegas + 60 fichas web + Agente IA 24/7 + dominio propio.
+👑 *Plan Corporativo IA ($189.900/mes):* hasta 10 colegas + 150 fichas web + marca blanca total.
 
 *(2 meses gratis en pago anual · Pago seguro con PSE, tarjetas y Nequi).*
 

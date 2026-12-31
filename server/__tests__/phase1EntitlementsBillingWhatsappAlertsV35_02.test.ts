@@ -43,14 +43,14 @@ describe("Fase 1 (v35.02.0) — plan_entitlements, recargas, Wompi, RBAC, WhatsA
       expect(p.maxAgendaVerificationsMonth).toBeGreaterThanOrEqual(0);
     }
 
-    expect(byCode.free.maxActiveProperties).toBe(5);
+    expect(byCode.free.maxActiveProperties).toBe(3);
     expect(byCode.free.maxJaniaIngestsMonth).toBe(8);
     expect(byCode.free.customWebsiteEnabled).toBe(false);
     expect(byCode.free.matchAlertChannels).toEqual(["group1"]);
 
     expect(byCode.agente_pro.monthlyPriceCop).toBe(69900);
     expect(byCode.agente_pro.annualPriceCop).toBe(699000);
-    expect(byCode.agente_pro.maxActiveProperties).toBe(40);
+    expect(byCode.agente_pro.maxActiveProperties).toBe(20);
     expect(byCode.agente_pro.maxJaniaIngestsMonth).toBe(50);
     expect(byCode.agente_pro.maxAiMessagesMonth).toBe(0);
     expect(byCode.agente_pro.maxAiAvatarsMonth).toBe(0);
@@ -62,14 +62,14 @@ describe("Fase 1 (v35.02.0) — plan_entitlements, recargas, Wompi, RBAC, WhatsA
 
     expect(byCode.inmobiliaria_growth.monthlyPriceCop).toBe(129900);
     expect(byCode.inmobiliaria_growth.maxTeamSeats).toBe(5);
-    expect(byCode.inmobiliaria_growth.maxActiveProperties).toBe(150);
+    expect(byCode.inmobiliaria_growth.maxActiveProperties).toBe(60);
     expect(byCode.inmobiliaria_growth.maxAiMessagesMonth).toBe(1500);
     expect(byCode.inmobiliaria_growth.maxAiAvatarsMonth).toBe(5);
     expect(byCode.inmobiliaria_growth.maxAgendaVerificationsMonth).toBe(60);
 
     expect(byCode.elite_ia.monthlyPriceCop).toBe(189900);
     expect(byCode.elite_ia.maxTeamSeats).toBe(10);
-    expect(byCode.elite_ia.maxActiveProperties).toBe(350);
+    expect(byCode.elite_ia.maxActiveProperties).toBe(150);
     expect(byCode.elite_ia.maxJaniaIngestsMonth).toBe(250);
     expect(byCode.elite_ia.maxAiMessagesMonth).toBe(2500);
     expect(byCode.elite_ia.maxAiAvatarsMonth).toBe(10);

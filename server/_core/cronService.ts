@@ -1834,6 +1834,12 @@ export async function publishDailyPollNow(force: boolean = false) {
  * - Mensajes y enlaces 100% SEPARADOS para no confundir a la audiencia.
  */
 export async function publishChannelGroupInvitation(targetGroupKey: 'grupo1' | 'grupo2' | 'grupo3', force: boolean = false) {
+  const pauseStatus = await getEvolutionRoutinePauseStatus(force);
+  if (pauseStatus.paused) {
+    console.log(`[CRON-CANAL-INVITACION] ⏸️ Invitación a ${targetGroupKey} pausada (${pauseStatus.reason}).`);
+    return { success: false, skipped: true, reason: pauseStatus.reason };
+  }
+
   const dateBogota = getBogotaDateString();
   const lock = await acquireBroadcastLock(`canal_invitacion_${targetGroupKey}`, `invitacion_${targetGroupKey}`, dateBogota, force);
   if (!lock.allowed) {
@@ -1842,60 +1848,176 @@ export async function publishChannelGroupInvitation(targetGroupKey: 'grupo1' | '
   }
 
   if (!whatsappBot.channelNewsletterId) {
+    await whatsappBot.discoverAndSyncNewsletters().catch(() => {});
+  }
+
+  if (!whatsappBot.channelNewsletterId) {
     console.warn('[CRON-CANAL-INVITACION] Canal Oficial no configurado.');
+    await failBroadcast(lock.broadcastId, 'Canal no configurado');
     return { success: false, reason: 'Canal no configurado' };
   }
 
   let text = "";
+  let groupShortInvite = "";
   let groupTitle = "";
+  let crossTargets: string[] = [];
+
+  const targetG2 = whatsappBot.buzonGroupId || VECY_OFFICIAL_GROUPS.grupo2.id;
+  const targetG3 = whatsappBot.circuloGroupId || VECY_OFFICIAL_GROUPS.grupo3.id;
 
   if (targetGroupKey === 'grupo1') {
     groupTitle = VECY_OFFICIAL_GROUPS.grupo1.name;
-    text = `📢 *COMUNIDAD VECY BIENES RAÍCES — OFERTAS Y DEMANDAS NACIONALES* 🇨🇴\n\n` +
-      `¿Tienes propiedades disponibles para venta o arriendo, o estás buscando un inmueble específico para un cliente calificado con presupuesto en mano?\n\n` +
-      `📌 *Grupo Oficial de Operaciones Comerciales:*\n` +
-      `*${VECY_OFFICIAL_GROUPS.grupo1.name}*\n\n` +
-      `• Publicación exclusiva de inmuebles (Ofertas🏷️) y requerimientos de clientes (Demandas📝).\n` +
-      `• JanIA monitorea 24/7 y cruza las dos puntas en tiempo récord.\n` +
-      `• Cero chats de relleno ni conversaciones informales: canal 100% transaccional.\n\n` +
-      `👉 *Únete al grupo de Ofertas y Demandas aquí:* ${VECY_OFFICIAL_GROUPS.grupo1.inviteLink}\n\n` +
+    text = `🎯 *PRUEBA LOS AVISOS DE MATCH EN TIEMPO REAL — GRUPO 1 OFICIAL* 🇨🇴\n\n` +
+      `*¿Qué es el MATCH de VECY y cómo funciona paso a paso?*\n` +
+      `1️⃣ Publicas tu *inmueble (Oferta)* o el *requerimiento (Demanda)* de tu cliente —de *cualquier tipo* (apartamento, casa, lote, finca, bodega, local, oficina, consultorio, parqueadero, edificio) y de *cualquier ciudad de Colombia*.\n` +
+      `2️⃣ *JanIA* lee tu aviso, lo clasifica con un emoji y lo cruza 24/7 contra nuestra red viva (publicaciones frescas ≤ 15 días).\n` +
+      `3️⃣ Si aparece una coincidencia real (*85 % a 100 %*), JanIA te *etiqueta personalmente en el Grupo 1* con un código *#M...* para confirmar disponibilidad y cerrar en *red abierta (40/20/40)*.\n\n` +
+      `• Canal 100 % comercial (cero spam ni cadenas).\n` +
+      `• También puedes probarlo ya con la *Barra Mágica* en https://vecygroup.com/ofertas y https://vecygroup.com/demandas.\n\n` +
+      `👉 *Únete al Grupo 1 (Ofertas, Demandas y alertas MATCH):* ${VECY_OFFICIAL_GROUPS.grupo1.inviteLink}\n\n` +
       `${VECY_MOTTO_FOOTER}`;
+    groupShortInvite =
+      `🎯 *¿QUIERES RECIBIR AVISOS PERSONALIZADOS DE MATCH (#M...)?*\n\n` +
+      `Únete al *Grupo 1 Oficial (Ofertas y Demandas)*: publicas tu *inmueble (Oferta)* o *requerimiento (Demanda)* de todo tipo y de todo Colombia, y *JanIA* te etiqueta cuando encuentre coincidencia real del *85 % al 100 %*.\n\n` +
+      `👉 *Entra al Grupo 1:* ${VECY_OFFICIAL_GROUPS.grupo1.inviteLink}\n` +
+      `🔎 *Barra Mágica:* https://vecygroup.com/ofertas | https://vecygroup.com/demandas`;
+    crossTargets = [targetG2, targetG3].filter(Boolean);
   } else if (targetGroupKey === 'grupo2') {
     groupTitle = VECY_OFFICIAL_GROUPS.grupo2.name;
-    text = `💡 *CONSULTORIO INMOBILIARIO & NOTICIAS — VECY BIENES RAÍCES* 📰\n\n` +
-      `¿Tienes dudas sobre promesas de compraventa, arras, retención en la fuente DIAN, contratos de arrendamiento o necesitas conocer el valor aproximado del metro cuadrado?\n\n` +
-      `📌 *Foro Abierto de Consultas y Tips Diarios:*\n` +
-      `*${VECY_OFFICIAL_GROUPS.grupo2.name}*\n\n` +
-      `• Espacio abierto para resolver consultas jurídicas y tributarias con JanIA.\n` +
-      `• Recibe tips diarios, noticias inmobiliarias de Colombia y debates de mercado.\n` +
-      `• Comparte tus inquietudes profesionales con colegas de todo el país.\n\n` +
-      `👉 *Únete al grupo de Tips y Consultas aquí:* ${VECY_OFFICIAL_GROUPS.grupo2.inviteLink}\n\n` +
+    text = `💡 *GRUPO 2 — CONSULTORIO INMOBILIARIO, NOTICIAS Y TIPS* 📰\n\n` +
+      `¿Quieres estar al día en leyes, tasas, arriendo Ley 820, promesas de compraventa, retención en la fuente, Predial, IDU o avalúos ACM con comparables reales?\n\n` +
+      `📌 *¿Para qué es este grupo?*\n` +
+      `• Hacer preguntas directas citando o arrobando a *@JanIA* sobre temas jurídicos, tributarios o comerciales.\n` +
+      `• Recibir noticias relevantes del sector inmobiliario en Colombia y consejos prácticos de cierre.\n` +
+      `• Resolver dudas con respaldo real de colegas y herramientas verificadas 24/7.\n\n` +
+      `👉 *Únete al Grupo 2 (Consultorio y Noticias):* ${VECY_OFFICIAL_GROUPS.grupo2.inviteLink}\n\n` +
       `${VECY_MOTTO_FOOTER}`;
+    groupShortInvite =
+      `💡 *¿Tienes dudas jurídicas, tributarias o de avalúos ACM?*\n\n` +
+      `En el *Grupo 2 (Consultorio y Noticias)* recibes análisis diarios del sector y puedes citar a *@JanIA* para resolver casos reales en Colombia.\n\n` +
+      `👉 *Entra al Grupo 2:* ${VECY_OFFICIAL_GROUPS.grupo2.inviteLink}`;
+    crossTargets = [targetG3].filter(Boolean);
   } else if (targetGroupKey === 'grupo3') {
     groupTitle = VECY_OFFICIAL_GROUPS.grupo3.name;
-    text = `🚀 *PROYECTO VECY BIENES RAÍCES — COMUNIDAD & MODELO COLABORATIVO* 🌐\n\n` +
-      `¿Quieres compartir tus experiencias del día a día en el corretaje, proponer nuevas herramientas para la plataforma o conocer cómo ganar el 40% recurrente cada 3-4 días bajo el modelo 40/20/40 en red?\n\n` +
-      `📌 *Foro de Comunidad y Proyecto:*\n` +
-      `*${VECY_OFFICIAL_GROUPS.grupo3.name}*\n\n` +
-      `• Charlas libres del sector inmobiliario, foros y experiencias reales.\n` +
-      `• Conoce a los fundadores y aliados de la primera bolsa inmobiliaria colaborativa de Colombia.\n` +
-      `• Cero canibalismo comercial: uniendo al gremio con tecnología de punta.\n\n` +
-      `👉 *Únete al grupo de Proyecto y Comunidad aquí:* ${VECY_OFFICIAL_GROUPS.grupo3.inviteLink}\n\n` +
+    text = `🚀 *GRUPO 3 — PROYECTO VECY, PLANES Y COMUNIDAD* 🌐\n\n` +
+      `¿Quieres conocer cómo funciona la *red abierta 40/20/40*, nuestra *Bolsa Colaborativa 40/10/10/40* (donde VECY solo retiene el 10 % y cede el otro 10 % a colegas difusores) o elegir el plan ideal para ti o tu inmobiliaria?\n\n` +
+      `📌 *¿Para qué es este grupo?*\n` +
+      `• Conversar sobre el proyecto, mejoras, alianzas y experiencias del gremio.\n` +
+      `• Conocer nuestros *4 planes claros en español* (Gratis $0 / 3 fichas, Profesional $69.900 / 20 fichas, Inmobiliaria $129.900 / 60 fichas + 5 colegas + Agente IA 24/7, Corporativo IA $189.900 / 150 fichas + 10 colegas + Marca Blanca Total).\n\n` +
+      `👉 *Únete al Grupo 3 (Proyecto VECY):* ${VECY_OFFICIAL_GROUPS.grupo3.inviteLink}\n` +
+      `💼 *Planes y detalle:* https://vecygroup.com/planes\n\n` +
       `${VECY_MOTTO_FOOTER}`;
+    groupShortInvite =
+      `🚀 *Conoce los planes y el modelo colaborativo de VECY BIENES RAÍCES*\n\n` +
+      `En el *Grupo 3 (Proyecto VECY)* compartimos mejoras, comunidad y cómo operar en red abierta *40/20/40* y Bolsa *40/10/10/40*.\n\n` +
+      `👉 *Entra al Grupo 3:* ${VECY_OFFICIAL_GROUPS.grupo3.inviteLink}\n` +
+      `💼 *Planes:* https://vecygroup.com/planes`;
+    crossTargets = [targetG2].filter(Boolean);
   }
 
   try {
     await whatsappBot.sendDirectMessage(whatsappBot.channelNewsletterId, text, { allowDirectMessage: true });
+    if (groupShortInvite && crossTargets.length > 0) {
+      for (const dest of crossTargets) {
+        await whatsappBot.queuedSend(dest, groupShortInvite, { allowGroupMessage: true }).catch(() => {});
+      }
+    }
     await completeBroadcast(lock.broadcastId, {
       topicTitle: `Invitación Canal a ${groupTitle}`,
       themeKey: `invitacion_${targetGroupKey}`,
       captionText: text,
     });
-    console.log(`[CRON-CANAL-INVITACION] ✅ Invitación a ${targetGroupKey} despachada al Canal Oficial.`);
+    console.log(`[CRON-CANAL-INVITACION] ✅ Invitación a ${targetGroupKey} despachada al Canal Oficial (${crossTargets.length} cruces).`);
     return { success: true, targetGroupKey };
   } catch (err: any) {
     await failBroadcast(lock.broadcastId, err?.message);
     console.error(`[CRON-CANAL-INVITACION] ❌ Error enviando invitación a ${targetGroupKey}:`, err?.message);
+    return { success: false, error: err?.message };
+  }
+}
+
+/**
+ * 📣 Recordatorio periódico sobrio (SIN @todos) dentro del Grupo 1 Oficial:
+ * Invita a publicar Inmuebles (Ofertas) y Requerimientos (Demandas) de todo tipo y de todo Colombia,
+ * explica el MATCH y recuerda únicamente capacidades reales verificadas de JanIA.
+ */
+export function buildGroup1EngagementReminderMessage(variantIndex: number = 0): string {
+  const idx = Math.abs(Math.floor(variantIndex)) % 4;
+  switch (idx) {
+    case 0:
+      return (
+        `🏠 *¿Tienes hoy un inmueble disponible o un cliente buscando?*\n\n` +
+        `Puedes publicar aquí tu *inmueble (Oferta)* o tu *requerimiento (Demanda)*: recibimos *todo tipo de inmuebles* (apartamentos, casas, lotes, fincas, bodegas, locales, oficinas, consultorios, parqueaderos y edificios) y de *cualquier ciudad de Colombia*.\n\n` +
+        `🎯 *Cómo activar tu alerta MATCH:* indica si ofreces o buscas, venta/arriendo/permuta, ciudad y barrio, área, alcobas o capacidad y precio o presupuesto. *JanIA* te responde con un emoji y te etiqueta con código *#M...* apenas encuentre una coincidencia real (*85 % a 100 %*).\n\n` +
+        `🔎 *Pruébalo ya:* https://vecygroup.com/ofertas | https://vecygroup.com/demandas\n` +
+        `🤖 *JanIA directo (Predial, IDECA, IDU, RUES, CTL, ACM, POT y minutas PDF):* ${VECY_DM_LINK}`
+      );
+    case 1:
+      return (
+        `🤖 *¿Sabías todo lo que JanIA ya resuelve hoy por ti (+57 319 291 9978)?*\n\n` +
+        `Mientras tú publicas aquí *inmuebles (Ofertas)* y *requerimientos (Demandas)* de todo el país para que nuestro motor de *MATCH* te etiquete con cruces reales (*#M...*), en el chat privado de JanIA puedes pedir:\n` +
+        `• *Factura Predial Bogotá* (con CHIP + cédula o NIT) y *Ficha Catastral IDECA + Estrato + Metro L1*\n` +
+        `• *Paz y Salvo IDU* y *verificación ADRES, Procuraduría, Contraloría y Policía*\n` +
+        `• *Empresas RUES / NIT + Supersociedades* y *Estudio de Títulos CTL en PDF*\n` +
+        `• *Avalúos ACM con datos reales + UPRA/IGAC*, *POT Bogotá*, *minutas PDF* y *Fichas Marca Blanca*\n\n` +
+        `📲 Escríbele a JanIA: ${VECY_DM_LINK} | 💼 *Planes claros:* https://vecygroup.com/planes`
+      );
+    case 2:
+      return (
+        `🇨🇴 *Recibimos inmuebles (Ofertas) y requerimientos (Demandas) de toda Colombia*\n\n` +
+        `No importa si mueves *apartamentos, casas, fincas, lotes, bodegas, locales, oficinas, consultorios, edificios o parqueaderos*: compártelo aquí en *Grupo 1* y *JanIA* lo cruza automáticamente con publicaciones frescas (*≤ 15 días*) de nuestra red.\n\n` +
+        `✅ *Tip para más MATCH:* escribe siempre el presupuesto real (en arriendo aclara si incluye administración), ciudad y barrios aceptados, área y alcobas exactas.\n` +
+        `✅ *Red abierta:* en *Bolsa Colaborativa (40/10/10/40)* VECY solo retiene el 10 % y cede el otro 10 % a colegas difusores.\n\n` +
+        `🔎 *Barra Mágica:* https://vecygroup.com/ofertas | https://vecygroup.com/demandas`
+      );
+    default:
+      return (
+        `💼 *Convierte este grupo en tu oficina inmobiliaria digital*\n\n` +
+        `Sigue publicando aquí tus *inmuebles (Ofertas)* y *requerimientos (Demandas)* de todo tipo y de cualquier ciudad del país para recibir avisos personalizados de *MATCH (#M...)*.\n\n` +
+        `Cuando quieras dar el siguiente paso en *https://vecygroup.com/planes*:\n` +
+        `• *Plan Gratis ($0):* 3 fichas en motor privado de MATCH.\n` +
+        `• *Plan Profesional ($69.900/mes):* 20 fichas en Tienda pública + sitio propio (4 plantillas) + botón WhatsApp.\n` +
+        `• *Plan Inmobiliaria ($129.900/mes):* 60 fichas + *5 colegas* + *Agente IA 24/7* + dominio *.com/.co*.\n` +
+        `• *Plan Corporativo IA ($189.900/mes):* 150 fichas + *10 colegas* + *Marca Blanca Total (0 % VECY)*.\n\n` +
+        `📲 Soporte y consultas con JanIA: ${VECY_DM_LINK}`
+      );
+  }
+}
+
+export async function publishGroup1EngagementReminderNow(force: boolean = false) {
+  const pauseStatus = await getEvolutionRoutinePauseStatus(force);
+  if (pauseStatus.paused) {
+    console.log(`[CRON-G1-ENGAGE] ⏸️ Recordatorio Grupo 1 pausado (${pauseStatus.reason}).`);
+    return { success: false, skipped: true, reason: pauseStatus.reason };
+  }
+
+  const dateBogota = getBogotaDateString();
+  const lock = await acquireBroadcastLock('grupo1_engagement', 'recordatorio_grupo1', dateBogota, force);
+  if (!lock.allowed) {
+    console.log(`[CRON-G1-ENGAGE] ⏭️ Omitiendo recordatorio Grupo 1: ${lock.reason}`);
+    return { success: false, reason: lock.reason };
+  }
+
+  const targetGroup1 = whatsappBot.targetGroupId || VECY_OFFICIAL_GROUPS.grupo1.id;
+  if (!targetGroup1) {
+    await failBroadcast(lock.broadcastId, 'Grupo 1 no configurado');
+    return { success: false, reason: 'Grupo 1 no configurado' };
+  }
+
+  const variantIndex = Math.floor(getBogotaDayOfYear() / 3) % 4;
+  const text = buildGroup1EngagementReminderMessage(variantIndex);
+
+  try {
+    await whatsappBot.queuedSend(targetGroup1, text, { allowGroupMessage: true });
+    await completeBroadcast(lock.broadcastId, {
+      topicTitle: `Recordatorio comercial Grupo 1 (variante ${variantIndex + 1})`,
+      themeKey: 'grupo1_engagement',
+      captionText: text,
+    });
+    console.log(`[CRON-G1-ENGAGE] ✅ Recordatorio sobrio enviado a Grupo 1 (variante ${variantIndex + 1}).`);
+    return { success: true, variantIndex };
+  } catch (err: any) {
+    await failBroadcast(lock.broadcastId, err?.message);
     return { success: false, error: err?.message };
   }
 }
@@ -1985,8 +2107,8 @@ export const DAILY_EDITORIAL_PILLARS_V34_41: DailyEditorialPillar[] = [
   },
   {
     key: "propuesta_vecy_planes",
-    label: "Propuesta Colaborativa VECY (40/20/40) y Planes Transparentes ($0 a < $200.000 COP/mes)",
-    angle: "Resalta que la red y Plan Semilla son $0 COP, los planes Pro/Growth/Élite IA valen entre $69.900 y $189.900 COP/mes y el portal marca blanca potencia la Bolsa Colaborativa.",
+    label: "Red Abierta VECY (40/20/40 y Bolsa 40/10/10/40) y Planes en Español ($0 a $189.900/mes)",
+    angle: "Resalta que VECY es una red abierta (no prohíbe alianzas externas), en Bolsa solo retiene el 10 %, y sus planes claros en https://vecygroup.com/planes son: Gratis ($0 · 3 fichas privadas), Profesional ($69.900 · 20 fichas + web propia + botón WhatsApp), Inmobiliaria ($129.900 · 60 fichas + 5 colegas + Agente IA 24/7 + dominio .com/.co) y Corporativo IA ($189.900 · 150 fichas + 10 colegas + Marca Blanca Total). Prohibido nombrar marcas competidoras.",
   },
   {
     key: "sinergia_grupos_comunidad",
@@ -2082,13 +2204,12 @@ MISIÓN EDUCATIVA Y DE ASESORÍA INMOBILIARIA INTEGRAL (DOCTRINA EDUARDO A. RIVE
     - 40% Para quien consigue al comprador/arrendatario final, lo presenta por "Vecy Agenda" y acompaña el cierre (Punta Colocadora).
     - Enseñar por qué el 40/20/40 supera al tradicional 50/50: En el 50/50 tradicional dos agentes hacen una alianza bilateral pero están solos frente al mercado: o gastan millones en pauta de Meta/Google o esperan 6 a 12 meses estancados a que por casualidad aparezca un comprador. En el 40/20/40 de VECY, ambas puntas ceden un 10% porque VECY está en la mitad y CEDE EL 10% A LA BOLSA COLABORATIVA. La Bolsa convierte a decenas de colegas en el motor de marketing orgánico que mueve el inmueble gratis por todo internet con Marca Blanca. Si no consigues el comprador, no perdiste tu tiempo: tus puntos te aseguran tu parte del 10% al cerrarse la venta (3% comisión) o arriendo (1er canon). ¡Y si tú consigues al cliente, ganas el 40% como Colocador MÁS tu dinero por puntos de la Bolsa! El resultado: negocios cerrados en semanas y ganancias continuas.
     - Educar y preparar a la comunidad de agentes de cara al lanzamiento de nuestro SÚPER PORTAL INMOBILIARIO VECY BIENES RAÍCES.
-  * Los 6 Grandes Beneficios Gratuitos para el Agente en VECY BIENES RAÍCES:
-    1. Ingreso 100% Gratuito: Cero mensualidades, trimestres, semestres ni anualidades obligatorias.
-    2. Publicación Ilimitada de Ofertas y Demandas: Con tienda de administración propia.
-    3. Motor de Inteligencia Artificial: Matches ultrarrápidos entre ofertas y demandas según el detalle publicado.
-    4. Acceso Pleno a "Vecy Agenda" con IA: Sistema inteligente que verifica en automático y al instante al visitante/comprador y contesta correos; el solicitante formal de la visita es el mismo agente colegiado que presenta a sus interesados.
-    5. Chat Web 24/7 con JanIA: Creación de documentos, correos, ofertas y promesas de compraventa blindadas en tiempo récord.
-    6. Estudio de Títulos y Trámites Gratuitos en Línea: Asesoría documental enviando archivos (Predial, Certificado de Tradición y Libertad, Escrituras, IDU) + JanIA ayuda a tramitar en línea y gratis el Predial, certificados de pago y Paz y Salvos de predial y del IDU.
+  * Planes claros en español de VECY BIENES RAÍCES (sin nombrar marcas competidoras ni prometer 'WhatsApp empresarial'):
+    1. Plan Gratis ($0/mes): 1 persona, hasta 3 inmuebles o búsquedas en motor privado de MATCH (15 días), 8 cargas/mes con JanIA y avisos en el Grupo Oficial.
+    2. Plan Profesional ($69.900/mes): 1 asesor, hasta 20 inmuebles o búsquedas en Tienda pública web, sitio web en vecygroup.com/@tu-marca (4 plantillas) + botón flotante directo a tu WhatsApp (sin Agente IA ni dominio propio).
+    3. Plan Inmobiliaria ($129.900/mes · Más elegido): hasta 5 colegas ($25.980/c.u.), hasta 60 inmuebles o búsquedas en Tienda pública web, Agente IA 24/7 propio (1.500 respuestas/mes) y dominio propio (.com/.co).
+    4. Plan Corporativo IA ($189.900/mes): hasta 10 colegas ($18.990/c.u.), hasta 150 inmuebles o búsquedas en Tienda pública web, Marca Blanca Total (0 % rastro VECY en web y PDFs) y prioridad en Mesa MATCH.
+    5. JanIA 24/7 verificada (+57 319 291 9978): Factura Predial Bogotá (CHIP + cédula/NIT), Ficha Catastral IDECA + Estrato + Metro L1, Paz y Salvo IDU, verificación ADRES/Procuraduría/Contraloría/Policía, RUES + Supersociedades, Estudio de Títulos CTL, ACM real + UPRA/IGAC, POT Bogotá, minutas PDF y Fichas Marca Blanca.
   * Soluciones de liquidez y financieras: Cómo ayudar a clientes que necesitan dinero pero tienen un inmueble hipotecable, mediante hipotecas con personas particulares de confianza, entidades financieras y nuestra alianza estratégica con el Banco Caja Social.
   * Servicios legales y notariales: Redacción de correos formales, promesas de compraventa blindadas, minutas, demandas y cobros prejurídicos de cartera.
   * Doctrina de Venta Directa con Infraestructura VECY (Esquema 80 / 20 y Gracia de 5 Días): Si el asesor vende su inmueble en los primeros 1 a 5 días calendario tras subirlo (período de gracia inicial), conserva el 100% ($0 COP VECY). A partir del día 6, si disfruta de las herramientas (tienda digital, atención de JanIA, fichas de marca blanca, difusión de los colegas de la bolsa) y el cliente llega por esa gestión, el asesor conserva un extraordinario 80% de la comisión y aporta un 20% (10% Bolsa Difusora + 10% VECY). Cada enlace cuenta con telemetría activa (tags y tracking de clics en WhatsApp) y cada registro cuenta con contrato digital, hash SHA-256 y Código QR bajo la Ley 527 de 1999. Si interviene un colocador por Vecy Agenda, opera el 40/20/40.
@@ -2406,6 +2527,40 @@ export function initCronScheduler() {
     }
   }, { timezone: 'America/Bogota' });
 
+  // 📣 INVITACIONES INDIVIDUALES A CADA GRUPO OFICIAL (Canal + cruce sin @todos)
+  cron.schedule('0 13 * * 1', async () => {
+    try {
+      await publishChannelGroupInvitation('grupo1', false);
+    } catch (err: any) {
+      console.warn('[CRON-CANAL-INVITACION] ⚠️ Error invitación grupo1:', err?.message || err);
+    }
+  }, { timezone: 'America/Bogota' });
+
+  cron.schedule('0 13 * * 3', async () => {
+    try {
+      await publishChannelGroupInvitation('grupo2', false);
+    } catch (err: any) {
+      console.warn('[CRON-CANAL-INVITACION] ⚠️ Error invitación grupo2:', err?.message || err);
+    }
+  }, { timezone: 'America/Bogota' });
+
+  cron.schedule('0 11 * * 6', async () => {
+    try {
+      await publishChannelGroupInvitation('grupo3', false);
+    } catch (err: any) {
+      console.warn('[CRON-CANAL-INVITACION] ⚠️ Error invitación grupo3:', err?.message || err);
+    }
+  }, { timezone: 'America/Bogota' });
+
+  // 🏠 LUNES Y JUEVES 10:30 AM — Recordatorio sobrio (sin @todos) en Grupo 1 sobre Ofertas/Demandas, MATCH y JanIA
+  cron.schedule('30 10 * * 1,4', async () => {
+    try {
+      await publishGroup1EngagementReminderNow(false);
+    } catch (err: any) {
+      console.warn('[CRON-G1-ENGAGE] ⚠️ Error recordatorio Grupo 1:', err?.message || err);
+    }
+  }, { timezone: 'America/Bogota' });
+
   // 🚀 TODOS LOS DÍAS 09:00 AM — Campaña Lanzamiento VECY 2027 (Episodios matutinos)
   cron.schedule('0 9 * * *', async () => {
     try {
@@ -2656,6 +2811,60 @@ export async function publishTodayTipNow(force: boolean = true) {
   if (!lock.allowed) {
     console.log(`[CRON-SERVICE] ⏭️ Omitiendo difusión diaria (${dynamicTopic.key}): ${lock.reason}`);
     return { skipped: true, reason: lock.reason };
+  }
+
+  // 1.5. Si hoy llegó el boletín diario inmobiliario de Meta AI (+57 319 291 9978), priorizarlo y reempaquetarlo con marca VECY
+  try {
+    const {
+      getCapturedMetaAiDigestForDate,
+      buildVecyMarketingPostFromMetaAiDigest,
+      markMetaAiDigestConsumed,
+    } = await import('./jania/metaAiDailyDigestService');
+    const metaDigest = await getCapturedMetaAiDigestForDate(dateKey);
+    if (metaDigest?.cleanedText && (!metaDigest.consumedAt || force)) {
+      console.log(`[CRON-SERVICE] 📰 Usando reporte diario de Meta AI del ${dateKey} para difusión editorial VECY (imagen=${Boolean(metaDigest.imagePath)})...`);
+      const built = await buildVecyMarketingPostFromMetaAiDigest({
+        digest: metaDigest,
+        dateBogota: dateKey,
+        dayOfYear: getBogotaDayOfYear(),
+      });
+      let effectiveImagePath = built.imagePath;
+      if (!effectiveImagePath) {
+        effectiveImagePath = await generateDailyChannelEditorialImage({
+          dayOfMonth: tip.dayOfMonth,
+          dateBogota: dateKey,
+          topicTitle: built.topicTitle,
+          themeKey: 'noticias',
+          captionText: built.channelCaption,
+        }).catch(() => getChannelSquareImage1x1('noticias', tip.dayOfMonth));
+      }
+      const sendRes = await whatsappBot.sendMorningPillAndGroupTeasers(
+        built.channelCaption,
+        built.groupBroadcastText,
+        effectiveImagePath,
+        { sendImageToGroups: built.usedMetaAiImage },
+      );
+      if (sendRes?.success) {
+        await markMetaAiDigestConsumed(dateKey);
+        await completeBroadcast(lock.broadcastId, {
+          topicTitle: built.topicTitle,
+          themeKey: 'meta_ai_daily_digest',
+          imageFileName: effectiveImagePath ? path.basename(effectiveImagePath) : undefined,
+          captionText: built.channelCaption,
+        });
+        console.log(`[CRON-SERVICE] ✅ Difusión matutina entregada desde reporte Meta AI (imagenMeta=${built.usedMetaAiImage}): "${built.topicTitle}".`);
+        return {
+          success: true,
+          source: 'meta_ai_digest',
+          usedMetaAiImage: built.usedMetaAiImage,
+          topicTitle: built.topicTitle,
+          imagePath: effectiveImagePath,
+        };
+      }
+      console.warn(`[CRON-SERVICE] ⚠️ Despacho Meta AI no confirmó éxito (${sendRes?.reason || 'sin detalle'}). Continuando con motor editorial propio.`);
+    }
+  } catch (metaDispatchErr: any) {
+    console.warn(`[CRON-SERVICE] ⚠️ Error procesando reporte Meta AI (${metaDispatchErr?.message || metaDispatchErr}). Continuando con motor editorial propio.`);
   }
 
   console.log(`[CRON-SERVICE] 🚀 Difusión matutina sin repeticiones — Tema "${tip.topicTitle}"`);
