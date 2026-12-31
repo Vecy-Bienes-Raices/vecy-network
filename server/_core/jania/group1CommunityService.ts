@@ -18,7 +18,7 @@ import { buildBlueMentionTag, GroupParticipantLike } from "./groupModerationServ
 import { sanitizeMatchPublicText } from "./dmListingAndMatchService";
 import { hasStrongRealEstateListingSignals } from "./heuristics";
 import { getGreetingByTime } from "../whatsapp-utils";
-import { hasRecentGroup1Publication, recordGroup1MatchAudit, type Group1MatchStatus } from "./group1MatchAuditService";
+import { getRecentGroup1PublicationMeta, hasRecentGroup1Publication, recordGroup1MatchAudit, type Group1MatchStatus } from "./group1MatchAuditService";
 import { GROUP1_REQUIREMENT_GUIDE } from "./group1PublishingGuide";
 
 export const GROUP1_WELCOME_BATCH_SIZE = 10;
@@ -1223,19 +1223,40 @@ async function dispatchExternalMatchBatches(
     });
     if (!counterpartInGroup1) continue;
 
-    const identityKey = getMemberIdentityKey(rawWa);
+    // Priorizar el autor real registrado en Grupo 1 (evita no_recipient cuando una ficha
+    // vino primero de un grupo externo y luego un miembro la republicó en el Grupo 1).
+    const pubMeta = await getRecentGroup1PublicationMeta(!isIncomingProperty, Number(m.id));
+    const effectiveWa =
+      pubMeta?.publisherJid && !isBotCoreJid(pubMeta.publisherJid)
+        ? pubMeta.publisherJid
+        : rawWa;
+    const effectiveName = pubMeta?.publisherName || m.nombreUsuarioWhatsapp || undefined;
+    if (sameMemberIdentity(effectiveWa, params.incomingRecord?.idUsuarioWhatsapp)) continue;
+
+    const enrichedMatch = pubMeta?.waMessageId
+      ? {
+          ...m,
+          memberQuotedMsgRef: {
+            waMessageId: pubMeta.waMessageId,
+            participantJid: effectiveWa,
+            snippet: pubMeta.messageSnippet,
+          },
+        }
+      : m;
+
+    const identityKey = getMemberIdentityKey(effectiveWa);
     if (!identityKey) continue;
 
     const existing = groupedByMember.get(identityKey);
     if (existing) {
-      existing.matches.push(m);
+      existing.matches.push(enrichedMatch);
       if (score > existing.maxScore) existing.maxScore = score;
     } else {
       groupedByMember.set(identityKey, {
-        memberWhatsappId: rawWa,
-        memberFallbackName: m.nombreUsuarioWhatsapp || undefined,
+        memberWhatsappId: effectiveWa,
+        memberFallbackName: effectiveName,
         maxScore: score,
-        matches: [m],
+        matches: [enrichedMatch],
       });
     }
   }

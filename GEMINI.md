@@ -1,3 +1,9 @@
+### 31 de diciembre de 2026 — Cero «Wasi» en UI/planes, Barra Mágica Red Viva (`≤ 15 días`) y Grupo 1 tiempo real (`v35.35.0`)
+
+- **Marca limpia (`Planes.tsx`, `AgentDashboard.tsx`, `SmartMatchSearchBar.tsx`, `planEntitlements.ts`, `promptRagService.ts`, `founderKnowledgeService.ts`):** elimina todas las referencias visibles a *Wasi* (reemplazadas por *"cualquier portal o CRM inmobiliario"* y soluciones propias de VECY) y sincroniza `plan_entitlements` en Contabo (`WASI_VISIBLE_REFS=0`).
+- **Barra Mágica Red Viva (`smartMatchNetworkService.ts`, `properties.ts`, `janIA.ts`, `Properties.tsx`, `RequirementsMarketplace.tsx`):** conecta el cruce instantáneo a las `~400` ofertas y `~159` demandas vigentes (`≤ 15 días`) en PostgreSQL devolviendo solo códigos `#O...`/`#D...`, atributos coincidentes, `% MATCH` y botón de mediación (`+57 316 656 9719`) sin romper Opción B ni filtrar PII.
+- **Grupo 1 tiempo real (`group1MatchAuditService.ts`, `group1CommunityService.ts`, `cronService.ts`, `smartMatchNetworkAndCleanBrandV35_35.test.ts`):** agrega `getRecentGroup1PublicationMeta()` para etiquetar y citar al autor real del Grupo 1 ante cruces entrantes desde grupos externos, más barridos de respaldo `14:30` y `19:30` Bogotá.
+
 ### 30 de diciembre de 2026 — Reporte RUES completo (`TRM-4TRRKG`), Croma Capa 0, sticker inteligente y salto rápido `503` (`v35.34.0`)
 
 - **Causa raíz real en Contabo:** las 24 herramientas de JanIA siguen activas y RUES SÍ obtuvo los **1.735 caracteres** completos de *INVERSIONES PRS S A S*, pero `dmHandler.ts` (L1395) los pisaba con una sola línea al pasar a segundo plano por esperar `5 s` al Elastic geobloqueado de Confecámaras.

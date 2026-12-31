@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 31 de diciembre de 2026 — Limpieza total de «Wasi», `smartMatchNetwork` (`≤ 15 días`) y `getRecentGroup1PublicationMeta` (`v35.35.0`)
+
+- `Planes.tsx`, `AgentDashboard.tsx`, `SmartMatchSearchBar.tsx`, `planEntitlements.ts`, `promptRagService.ts`, `founderKnowledgeService.ts`, `smartMatchNetworkService.ts`, `properties.ts`, `janIA.ts`, `Properties.tsx`, `RequirementsMarketplace.tsx`, `group1MatchAuditService.ts`, `group1CommunityService.ts`, `cronService.ts`, `smartMatchNetworkAndCleanBrandV35_35.test.ts`: elimina menciones visibles a *Wasi*, expone búsqueda MATCH blindada sobre toda la red vigente (`#O...`/`#D...`, cero PII), resuelve autor real del Grupo 1 en alertas bidireccionales tiempo real y refuerza barridos `14:30` / `19:30` Bogotá.
+
 ### 30 de diciembre de 2026 — Reporte RUES completo, Croma Capa 0, sticker inteligente y salto `503` (`v35.34.0`)
 
 - `dmHandler.ts`, `ruesService.ts`, `stickerService.ts`, `llm.ts`, `ruesFullReportAndStickerGuardV35_34.test.ts`: elimina el truncado de `rawEmp.reportText` en `runHeavyTaskWithFastRace`, remueve el tope `<= 40` chars de `shouldDirectBypassToolResponse` para empresa/cédula, añade MOTOR 0 Croma RUES (`cromaAlreadyTried`), suprime stickers `¡Gracias!` en acuses `TRM-...` y nuevas solicitudes técnicas, y añade `model503Count >= 2` en `invokeGemini`.

@@ -7,6 +7,12 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 31 de diciembre de 2026 — Limpieza total de «Wasi», Barra Mágica sobre Red Viva (`≤ 15 días`) y Grupo 1 tiempo real (`v35.35.0`)
+
+- **Solicitud de Eduardo:** eliminar toda mención a *Wasi* en la web y planes, comparar tarifas reales del mercado colombiano (Metrocuadrado, Fincaraíz, Ciencuadras, Mercado Libre, Wasi y Qrador), hacer que la Barra Mágica funcione de verdad y lograr que las alertas MATCH del Grupo 1 salgan solas sin forzarlas.
+- **Diagnóstico real en Contabo:** en `/demandas` la vitrina pública devolvía **`0` demandas** (Opción B) y `/ofertas` solo `42`, mientras PostgreSQL tiene **159 demandas y 400 ofertas vigentes `≤ 15 días`**; en Grupo 1 los 3 matches propios (`#M16519`, `#M16523`, `#M16524`) ya habían salido, pero en tiempo real `dispatchGroup1CounterpartMatchAlertsIfEligible` no consultaba `publisherJid` de `group1-publication:*` para fichas republicadas. Campaña `vecy_launch_2027_campaign_v1` sigue `enabled: true` (eps. `1, 2, 3` enviados; pendiente confirmación de Eduardo si desea pausarla).
+- **Cambios ejecutados:** `Planes.tsx`, `AgentDashboard.tsx`, `SmartMatchSearchBar.tsx`, `planEntitlements.ts`, `promptRagService.ts`, `founderKnowledgeService.ts`, `smartMatchNetworkService.ts`, `server/routers/properties.ts`, `server/routers/janIA.ts`, `Properties.tsx`, `RequirementsMarketplace.tsx`, `group1MatchAuditService.ts`, `group1CommunityService.ts`, `cronService.ts`, `phase1EntitlementsBillingWhatsappAlertsV35_02.test.ts`, `smartMatchNetworkAndCleanBrandV35_35.test.ts`, `package.json` (`35.35.0`), `shared/const.ts` (`v35.35`) y las 4 bitácoras.
+
 ### 30 de diciembre de 2026 — Fix reporte RUES completo (`TRM-4TRRKG`), Croma Capa 0, sticker inteligente y salto rápido `503` (`v35.34.0`)
 
 - **Reporte de Eduardo:** compartió captura de `NIT 900.455.950-1` (`TRM-4TRRKG`) donde JanIA devolvió solo 1 línea y un sticker `¡Gracias!`, preguntando si se habían perdido las skills.

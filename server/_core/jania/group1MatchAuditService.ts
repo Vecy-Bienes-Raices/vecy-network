@@ -87,6 +87,66 @@ export async function hasRecentGroup1Publication(isProperty: boolean, listing: L
   return Boolean(legacy);
 }
 
+export async function getRecentGroup1PublicationMeta(
+  isProperty: boolean,
+  listingId: number,
+): Promise<{
+  publisherJid?: string;
+  publisherName?: string;
+  waMessageId?: string;
+  messageSnippet?: string;
+} | null> {
+  if (process.env.NODE_ENV === "test") return null;
+  try {
+    const db = await getDb();
+    if (!db) return null;
+    const cutoff = new Date(Date.now() - 15 * dayMs);
+    const rows = await db
+      .select({ sessionData: pendingSessions.sessionData })
+      .from(pendingSessions)
+      .where(
+        and(
+          like(pendingSessions.jid, `${publicationKey(isProperty, listingId)}:%`),
+          gte(pendingSessions.updatedAt, cutoff),
+        ),
+      )
+      .orderBy(desc(pendingSessions.updatedAt))
+      .limit(5);
+    if (rows.length === 0) return null;
+
+    let publisherJid: string | undefined;
+    let publisherName: string | undefined;
+    let waMessageId: string | undefined;
+    let messageSnippet: string | undefined;
+
+    for (const row of rows) {
+      const sd =
+        row?.sessionData && typeof row.sessionData === "object"
+          ? (row.sessionData as Record<string, any>)
+          : null;
+      if (!sd) continue;
+      if (!publisherJid && typeof sd.publisherJid === "string" && sd.publisherJid.trim()) {
+        publisherJid = sd.publisherJid.trim();
+      }
+      if (!publisherName && typeof sd.publisherName === "string" && sd.publisherName.trim()) {
+        publisherName = sd.publisherName.trim();
+      }
+      if (!waMessageId && typeof sd.waMessageId === "string" && sd.waMessageId.trim()) {
+        waMessageId = sd.waMessageId.trim();
+      }
+      if (!messageSnippet && typeof sd.messageSnippet === "string" && sd.messageSnippet.trim()) {
+        messageSnippet = sd.messageSnippet.trim();
+      }
+      if (publisherJid && publisherName && waMessageId && messageSnippet) break;
+    }
+
+    if (!publisherJid && !publisherName && !waMessageId && !messageSnippet) return null;
+    return { publisherJid, publisherName, waMessageId, messageSnippet };
+  } catch {
+    return null;
+  }
+}
+
 export async function recordGroup1MatchAudit(report: Group1MatchAudit): Promise<void> {
   if (process.env.NODE_ENV === "test") return;
   try {

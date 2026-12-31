@@ -95,7 +95,7 @@ export function SmartMatchSearchBar({
   const placeholder =
     mode === "offers"
       ? "Cuéntanos qué inmueble buscas (requerimiento / Demanda), o pega esa misma publicación de tus grupos de WhatsApp..."
-      : "Describe tu inmueble (Oferta) para encontrar comprador o arrendatario, o pega tu publicación de grupos, el enlace de tu inmueble en Wasi u otro portal, o un PDF...";
+      : "Describe tu inmueble (Oferta) para encontrar comprador o arrendatario, o pega tu publicación de grupos, el enlace de tu inmueble en cualquier portal o CRM inmobiliario, o un PDF...";
 
   const primaryBtnLabel =
     mode === "offers" ? "Buscar MATCH" : "Encontrar Compradores";
@@ -220,7 +220,7 @@ export function SmartMatchSearchBar({
             <p className="text-[11px] text-zinc-400 leading-snug px-1">
               {mode === "offers"
                 ? "¿Buscas inmueble? Describe tu requerimiento (Demanda) con todos los detalles · ¿Colega? Pega ese requerimiento de tus grupos de WhatsApp o sube una captura."
-                : "¿Propietario vendiendo, arrendando o permutando? Describe tu inmueble (Oferta) · ¿Colega? Pega tu publicación de grupos, el enlace de tu inmueble en Wasi o cualquier portal inmobiliario, o sube un PDF/flyer."}
+                : "¿Propietario vendiendo, arrendando o permutando? Describe tu inmueble (Oferta) · ¿Colega? Pega tu publicación de grupos, el enlace de tu inmueble en cualquier portal o CRM inmobiliario, o sube un PDF/flyer."}
             </p>
             {!value && (
               <div className="flex flex-wrap items-center gap-2 text-[11px]">

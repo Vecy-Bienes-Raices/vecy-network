@@ -25,7 +25,10 @@ import {
   Building2, 
   Home, 
   RefreshCw,
-  Link2
+  Link2,
+  Lock,
+  MessageCircle,
+  ShieldCheck
 } from 'lucide-react';
 import { ScrollReveal } from '@/components/ScrollReveal';
 import { PageHeroHeader } from '@/components/PageHeroHeader';
@@ -250,6 +253,20 @@ export default function Properties() {
     { enabled: Boolean(smartCriteria || isSmartAnalyzing) },
   );
 
+  // Red Privada VECY (≤ 15 días): devuelve tarjetas 100 % blindadas (sin contactos ni origen externo)
+  const excludeOfferIds = useMemo(
+    () => (allOffersForMatch as any[]).map((p) => Number(p.id)).filter(Boolean),
+    [allOffersForMatch],
+  );
+  const { data: privateNetworkMatches, isFetching: isLoadingPrivateMatches } = trpc.properties.smartMatchNetwork.useQuery(
+    {
+      criteria: smartCriteria,
+      excludeIds: excludeOfferIds,
+      limit: 18,
+    },
+    { enabled: Boolean(smartCriteria) },
+  );
+
   const smartMatchRanked = useMemo(() => {
     if (!smartCriteria) return null;
     const scored: Array<{ prop: any; match: SmartMatchResult }> = [];
@@ -269,6 +286,15 @@ export default function Properties() {
       totalEvaluated: allOffersForMatch.length,
     };
   }, [smartCriteria, allOffersForMatch]);
+
+  const combinedMatchStats = useMemo(() => {
+    if (!smartMatchRanked) return null;
+    return {
+      exactCount: smartMatchRanked.exactCount + (privateNetworkMatches?.exactCount ?? 0),
+      closeCount: smartMatchRanked.closeCount + (privateNetworkMatches?.closeCount ?? 0),
+      totalEvaluated: smartMatchRanked.totalEvaluated + (privateNetworkMatches?.totalEvaluated ?? 0),
+    };
+  }, [smartMatchRanked, privateNetworkMatches]);
 
   const paginatedProperties = useMemo(
     () => (smartMatchRanked ? smartMatchRanked.items.map((x) => x.prop) : catalogData?.items || []),
@@ -343,7 +369,7 @@ export default function Properties() {
         isAnalyzing={isSmartAnalyzing}
         analyzingLabel={smartAnalyzingLabel}
         activeCriteria={smartCriteria}
-        matchStats={smartMatchRanked}
+        matchStats={combinedMatchStats}
         onPublishFromCriteria={handlePublishFromSmartCriteria}
         quickFiltersSlot={
           <div className="space-y-3">
@@ -497,14 +523,14 @@ export default function Properties() {
             </div>
           </div>
 
-          {(isLoading || (Boolean(smartCriteria) && isLoadingMatchPool)) ? (
+          {(isLoading || (Boolean(smartCriteria) && (isLoadingMatchPool || isLoadingPrivateMatches))) ? (
             <div className="flex flex-col justify-center items-center py-36 text-zinc-400 gap-4">
               <Loader2 className="animate-spin w-10 h-10 text-primary" />
               <p className="text-xs uppercase tracking-widest font-bold text-zinc-500 animate-pulse">
                 Consultando inventario en PostgreSQL VPS...
               </p>
             </div>
-          ) : paginatedProperties.length === 0 ? (
+          ) : paginatedProperties.length === 0 && (privateNetworkMatches?.items?.length ?? 0) === 0 ? (
             <div className="text-center py-28 border-2 border-dashed border-white/10 rounded-3xl bg-zinc-950/40 p-8">
               <Building2 className="w-12 h-12 text-zinc-600 mx-auto mb-4" />
               <h3 className="text-lg font-bold text-white mb-2 uppercase tracking-wide">
@@ -657,6 +683,89 @@ export default function Properties() {
                 </div>
               )}
             </>
+          )}
+
+          {smartCriteria && (privateNetworkMatches?.items?.length ?? 0) > 0 && (
+            <div className={`${paginatedProperties.length > 0 ? 'mt-14 pt-10 border-t border-white/10' : ''} space-y-6`}>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-lg sm:text-xl font-black uppercase tracking-tight text-white flex items-center gap-2">
+                    <ShieldCheck className="w-5 h-5 text-emerald-400 shrink-0" />
+                    <span>Coincidencias verificadas en la Red Privada VECY (≤ 15 días)</span>
+                  </h3>
+                  <p className="text-xs text-zinc-400 mt-1">
+                    Evaluamos {privateNetworkMatches?.totalEvaluated ?? 0} inmuebles recientes de la red colaborativa. Por seguridad antielusión (40/20/40), los contactos y el origen permanecen protegidos.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
+                {(privateNetworkMatches?.items || []).map((item: any) => {
+                  const waText = `Hola Eduardo / Jani, encontré este MATCH en la Barra Mágica de VECY: ${item.code} (${item.score}% · ${item.propertyTypeLabel} en ${item.transactionTypeLabel}, ${item.zone}, ${item.city}, ${item.priceLabel}). Quiero conectar las puntas bajo 40/20/40.`;
+                  return (
+                    <div
+                      key={item.code}
+                      className="panel-card p-5 border border-[#d4af37]/30 flex flex-col justify-between gap-4"
+                    >
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+                              item.tier === 'match'
+                                ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-200'
+                                : 'bg-amber-500/15 border-amber-500/35 text-amber-200'
+                            }`}
+                          >
+                            {item.tier === 'match' ? `🔥 ${item.score}% MATCH` : `✨ ${item.score}% Cercano`}
+                          </span>
+                          <span className="font-mono text-xs font-black text-[#fcf6ba]">{item.code}</span>
+                        </div>
+
+                        <div>
+                          <p className="text-sm font-black text-white">
+                            {item.propertyTypeLabel} · {item.transactionTypeLabel}
+                          </p>
+                          <p className="text-xs text-zinc-300 mt-0.5">
+                            {item.zone}, {item.city} · Hace {item.daysAgo === 0 ? 'hoy' : `${item.daysAgo}d`}
+                          </p>
+                        </div>
+
+                        <p className="text-base font-black text-[#f5d77f]">{item.priceLabel}</p>
+
+                        <div className="flex flex-wrap gap-1.5 text-[11px] text-zinc-200">
+                          {item.area && <span className="px-2 py-0.5 rounded-lg bg-white/5 border border-white/10">{item.area} m²</span>}
+                          {item.bedrooms && <span className="px-2 py-0.5 rounded-lg bg-white/5 border border-white/10">{item.bedrooms} hab</span>}
+                          {item.bathrooms && <span className="px-2 py-0.5 rounded-lg bg-white/5 border border-white/10">{item.bathrooms} baños</span>}
+                          {item.garages && <span className="px-2 py-0.5 rounded-lg bg-white/5 border border-white/10">{item.garages} garajes</span>}
+                        </div>
+
+                        {Array.isArray(item.reasons) && item.reasons.length > 0 && (
+                          <p className="text-[11px] text-emerald-300/90 leading-snug">
+                            Coincide en: {item.reasons.join(' · ')}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="space-y-2.5 pt-3 border-t border-white/10">
+                        <p className="text-[10px] font-bold text-zinc-400 flex items-center gap-1.5">
+                          <Lock className="w-3.5 h-3.5 text-[#d4af37] shrink-0" />
+                          <span>Contacto y origen protegidos (40/20/40)</span>
+                        </p>
+                        <a
+                          href={`https://wa.me/573166569719?text=${encodeURIComponent(waText)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn-gold w-full py-2.5 px-4 text-xs font-black uppercase tracking-wider inline-flex items-center justify-center gap-2"
+                        >
+                          <MessageCircle className="w-4 h-4 shrink-0" />
+                          <span>Conectar este MATCH</span>
+                        </a>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           )}
         </div>
       </section>

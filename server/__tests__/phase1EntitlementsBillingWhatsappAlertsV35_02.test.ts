@@ -124,8 +124,14 @@ describe("Fase 1 (v35.02.0) — plan_entitlements, recargas, Wompi, RBAC, WhatsA
     expect(micrositeSrc).toContain("https://vecygroup.com/@");
     expect(micrositeSrc).toContain('id="contacto-agencia"');
     expect(micrositeSrc).toContain("wa.me/${normalizedWhatsappDigits}");
-    expect(smartBarSrc).toContain("Wasi");
+    expect(smartBarSrc).toContain("portal o CRM inmobiliario");
     expect(smartBarSrc).toContain("requerimiento");
+    expect(smartBarSrc).not.toMatch(/\bwasi\b/i);
+    expect(planesSrc).not.toMatch(/\bwasi\b/i);
+    expect(micrositeSrc).not.toMatch(/\bwasi\b/i);
+    expect(JSON.stringify(DEFAULT_PLAN_CATALOG)).not.toMatch(/\bwasi\b/i);
+    expect(salesPrompt).toContain("portal o CRM inmobiliario");
+    expect(salesPrompt).not.toContain("tipo Wasi");
   });
 
   it("2. Wompi: firma SHA-256 de add-on, recordatorio de renovación, gracia 3d y downgrade limpio a free", async () => {

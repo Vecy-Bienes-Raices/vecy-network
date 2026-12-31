@@ -1940,7 +1940,7 @@ export default function AgentDashboard() {
                         Modo Experiencia en Vivo — Agente IA Propio
                       </span>
                       <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed">
-                        En tu <strong>Plan Profesional</strong> tu sitio web muestra tu <strong>Botón Flotante Directo a WhatsApp</strong> (tipo Wasi). Para encender tu propio <strong>Agente IA 24/7</strong> (con el nombre, avatar y saludo que elijas · 1.500 respuestas/mes) y tu dominio <strong>.com/.co</strong>, activa el <strong>Plan Inmobiliaria ($129.900/mes)</strong> — mientras tanto puedes probarlo en la Vista Previa interactiva.
+                        En tu <strong>Plan Profesional</strong> tu sitio web muestra tu <strong>Botón Flotante Directo a WhatsApp</strong>. Para encender tu propio <strong>Agente IA 24/7</strong> (con el nombre, avatar y saludo que elijas · 1.500 respuestas/mes) y tu dominio <strong>.com/.co</strong>, activa el <strong>Plan Inmobiliaria ($129.900/mes)</strong> — mientras tanto puedes probarlo en la Vista Previa interactiva.
                       </p>
                     </div>
                     <a

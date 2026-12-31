@@ -9,6 +9,7 @@ import {
 } from "../_core/planEntitlements";
 
 import { getDb } from "../db";
+import { searchPrivateOffersNetworkForDemand } from "../_core/smartMatchNetworkService";
 import {
   clientLedger,
   leads,
@@ -990,6 +991,21 @@ export const propertiesRouter = router({
         ...p,
         bolsaStatus: bolsaMap[Number(p.id)] ?? null,
       }));
+    }),
+
+  smartMatchNetwork: publicProcedure
+    .input(
+      z.object({
+        criteria: z.any(),
+        excludeIds: z.array(z.number()).optional(),
+        limit: z.number().min(1).max(30).default(18),
+      }),
+    )
+    .query(async ({ input }) => {
+      return await searchPrivateOffersNetworkForDemand(input.criteria, {
+        excludeIds: input.excludeIds,
+        limit: input.limit,
+      });
     }),
 
   listCatalog: publicProcedure

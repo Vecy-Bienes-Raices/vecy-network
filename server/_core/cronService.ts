@@ -2385,6 +2385,27 @@ export function initCronScheduler() {
     }
   }, { timezone: 'America/Bogota' });
 
+  // 🎯 TODOS LOS DÍAS 02:30 PM y 07:30 PM — Barridos adicionales de respaldo Grupo 1 (cero duplicados, respeta silencio nocturno)
+  cron.schedule('30 14 * * *', async () => {
+    try {
+      const { dispatchPendingGroup1MatchAlerts } = await import('./jania/group1CommunityService');
+      const res = await dispatchPendingGroup1MatchAlerts();
+      console.log('[CRON-GROUP1-MATCH-SWEEP] Barrido 02:30 PM:', res);
+    } catch (err: any) {
+      console.warn('[CRON-GROUP1-MATCH-SWEEP] ⚠️ Error en barrido 02:30 PM:', err?.message || err);
+    }
+  }, { timezone: 'America/Bogota' });
+
+  cron.schedule('30 19 * * *', async () => {
+    try {
+      const { dispatchPendingGroup1MatchAlerts } = await import('./jania/group1CommunityService');
+      const res = await dispatchPendingGroup1MatchAlerts();
+      console.log('[CRON-GROUP1-MATCH-SWEEP] Barrido 07:30 PM:', res);
+    } catch (err: any) {
+      console.warn('[CRON-GROUP1-MATCH-SWEEP] ⚠️ Error en barrido 07:30 PM:', err?.message || err);
+    }
+  }, { timezone: 'America/Bogota' });
+
   // 🚀 TODOS LOS DÍAS 09:00 AM — Campaña Lanzamiento VECY 2027 (Episodios matutinos)
   cron.schedule('0 9 * * *', async () => {
     try {

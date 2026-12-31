@@ -16,6 +16,7 @@ import {
   VECY_MIN_MATCH_SCORE,
 } from './matching';
 import { stripExternalBrokerContactsFromText } from '../../shared/antiBypassSanitizer';
+import { searchPrivateDemandsNetworkForProperty } from '../_core/smartMatchNetworkService';
 import {
   isRequirementPubliclyVisible,
   isStorePublicationCurrent,
@@ -2502,6 +2503,21 @@ export const janIARouter = router({
           return true;
         })
         .slice(0, input?.limit || 150);
+    }),
+
+  smartMatchNetwork: publicProcedure
+    .input(
+      z.object({
+        criteria: z.any(),
+        excludeIds: z.array(z.number()).optional(),
+        limit: z.number().min(1).max(30).default(18),
+      }),
+    )
+    .query(async ({ input }) => {
+      return await searchPrivateDemandsNetworkForProperty(input.criteria, {
+        excludeIds: input.excludeIds,
+        limit: input.limit,
+      });
     }),
 
   // Guardar y persistir permanentemente los datos de un asesor en PostgreSQL (v31.88)

@@ -23,6 +23,7 @@ import {
   Lock,
   CheckCircle2,
   FileSignature,
+  MessageCircle,
 } from 'lucide-react';
 import NetworkBackground from '@/components/NetworkBackground';
 import { ScrollReveal } from '@/components/ScrollReveal';
@@ -245,6 +246,20 @@ export default function RequirementsMarketplace() {
     }
   }, [user]);
 
+  // Red Privada VECY (≤ 15 días): devuelve compradores/arrendatarios compatibles 100 % blindados
+  const excludeReqIds = useMemo(
+    () => (requirements as any[]).map((r) => Number(r.id)).filter(Boolean),
+    [requirements],
+  );
+  const { data: privateDemandMatches, isFetching: isLoadingPrivateDemands } = trpc.janIA.smartMatchNetwork.useQuery(
+    {
+      criteria: smartCriteria,
+      excludeIds: excludeReqIds,
+      limit: 18,
+    },
+    { enabled: Boolean(smartCriteria) },
+  );
+
   const smartMatchRanked = useMemo(() => {
     if (!smartCriteria) return null;
     const scored: Array<{ req: any; match: SmartMatchResult }> = [];
@@ -264,6 +279,15 @@ export default function RequirementsMarketplace() {
       totalEvaluated: requirements.length,
     };
   }, [smartCriteria, requirements]);
+
+  const combinedMatchStats = useMemo(() => {
+    if (!smartMatchRanked) return null;
+    return {
+      exactCount: smartMatchRanked.exactCount + (privateDemandMatches?.exactCount ?? 0),
+      closeCount: smartMatchRanked.closeCount + (privateDemandMatches?.closeCount ?? 0),
+      totalEvaluated: smartMatchRanked.totalEvaluated + (privateDemandMatches?.totalEvaluated ?? 0),
+    };
+  }, [smartMatchRanked, privateDemandMatches]);
 
   const smartMatchMap = useMemo(() => {
     const map = new Map<number, SmartMatchResult>();
@@ -421,7 +445,7 @@ export default function RequirementsMarketplace() {
         isAnalyzing={isSmartAnalyzing}
         analyzingLabel={smartAnalyzingLabel}
         activeCriteria={smartCriteria}
-        matchStats={smartMatchRanked}
+        matchStats={combinedMatchStats}
         onPublishFromCriteria={handlePublishPropertyFromCriteria}
         quickFiltersSlot={
           <div className="space-y-3">
@@ -518,12 +542,12 @@ export default function RequirementsMarketplace() {
               )}
             </div>
           </div>
-          {loading ? (
+          {loading || (Boolean(smartCriteria) && isLoadingPrivateDemands) ? (
             <div className="flex flex-col items-center justify-center py-40 gap-4">
               <Loader2 className="w-10 h-10 text-primary animate-spin" />
               <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-gray-500">Sincronizando Demandas...</p>
             </div>
-          ) : filteredRequirements.length === 0 ? (
+          ) : filteredRequirements.length === 0 && (privateDemandMatches?.items?.length ?? 0) === 0 ? (
             <div className="text-center py-40 border-2 border-dashed border-white/5 rounded-[2rem]">
               <Users className="w-12 h-12 text-gray-700 mx-auto mb-6" />
               <p className="text-gray-500 uppercase tracking-widest font-bold">No se encontraron requerimientos activos.</p>
@@ -775,6 +799,89 @@ export default function RequirementsMarketplace() {
             )}
           </>
         )}
+
+          {smartCriteria && (privateDemandMatches?.items?.length ?? 0) > 0 && (
+            <div className={`${filteredRequirements.length > 0 ? 'mt-14 pt-10 border-t border-white/10' : ''} space-y-6`}>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-lg sm:text-xl font-black uppercase tracking-tight text-white flex items-center gap-2">
+                    <ShieldCheck className="w-5 h-5 text-emerald-400 shrink-0" />
+                    <span>Compradores y arrendatarios compatibles en la Red Privada VECY (≤ 15 días)</span>
+                  </h3>
+                  <p className="text-xs text-zinc-400 mt-1">
+                    Evaluamos {privateDemandMatches?.totalEvaluated ?? 0} requerimientos activos recientes. Los datos de contacto y el origen permanecen protegidos bajo acuerdo 40/20/40.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {(privateDemandMatches?.items || []).map((item: any) => {
+                  const waText = `Hola Eduardo / Jani, encontré este comprador/arrendatario en la Barra Mágica de VECY: ${item.code} (${item.score}% · Busca ${item.propertyTypeLabel} en ${item.transactionTypeLabel}, ${item.zone}, ${item.city}, ${item.budgetLabel}). Quiero conectar las puntas bajo 40/20/40.`;
+                  return (
+                    <div
+                      key={item.code}
+                      className="panel-card p-5 border border-[#d4af37]/30 flex flex-col justify-between gap-4"
+                    >
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+                              item.tier === 'match'
+                                ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-200'
+                                : 'bg-amber-500/15 border-amber-500/35 text-amber-200'
+                            }`}
+                          >
+                            {item.tier === 'match' ? `🔥 ${item.score}% MATCH` : `✨ ${item.score}% Cercano`}
+                          </span>
+                          <span className="font-mono text-xs font-black text-[#fcf6ba]">{item.code}</span>
+                        </div>
+
+                        <div>
+                          <p className="text-sm font-black text-white">
+                            Busca {item.propertyTypeLabel} · {item.transactionTypeLabel}
+                          </p>
+                          <p className="text-xs text-zinc-300 mt-0.5">
+                            {item.zone}, {item.city} · Hace {item.daysAgo === 0 ? 'hoy' : `${item.daysAgo}d`}
+                          </p>
+                        </div>
+
+                        <p className="text-base font-black text-[#f5d77f]">{item.budgetLabel}</p>
+
+                        <div className="flex flex-wrap gap-1.5 text-[11px] text-zinc-200">
+                          {item.areaMin && <span className="px-2 py-0.5 rounded-lg bg-white/5 border border-white/10">≥ {item.areaMin} m²</span>}
+                          {item.bedroomsMin && <span className="px-2 py-0.5 rounded-lg bg-white/5 border border-white/10">{item.bedroomsMin} hab</span>}
+                          {item.bathroomsMin && <span className="px-2 py-0.5 rounded-lg bg-white/5 border border-white/10">{item.bathroomsMin}+ baños</span>}
+                          {item.garagesMin && <span className="px-2 py-0.5 rounded-lg bg-white/5 border border-white/10">{item.garagesMin}+ garajes</span>}
+                        </div>
+
+                        {Array.isArray(item.reasons) && item.reasons.length > 0 && (
+                          <p className="text-[11px] text-emerald-300/90 leading-snug">
+                            Coincide en: {item.reasons.join(' · ')}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="space-y-2.5 pt-3 border-t border-white/10">
+                        <p className="text-[10px] font-bold text-zinc-400 flex items-center gap-1.5">
+                          <Lock className="w-3.5 h-3.5 text-[#d4af37] shrink-0" />
+                          <span>Contacto protegido (40/20/40)</span>
+                        </p>
+                        <a
+                          href={`https://wa.me/573166569719?text=${encodeURIComponent(waText)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn-gold w-full py-2.5 px-4 text-xs font-black uppercase tracking-wider inline-flex items-center justify-center gap-2"
+                        >
+                          <MessageCircle className="w-4 h-4 shrink-0" />
+                          <span>Conectar este MATCH</span>
+                        </a>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       </section>
 

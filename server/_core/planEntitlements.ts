@@ -178,7 +178,7 @@ export const DEFAULT_PLAN_CATALOG: SubscriptionPlanDefinition[] = [
       "Hasta 40 inmuebles o búsquedas en Tienda pública web (15 días)",
       "50 cargas automáticas al mes con JanIA",
       "Tu sitio web en vecygroup.com/@tu-marca (4 plantillas, tu logo y colores)",
-      "Botón flotante directo a tu WhatsApp (tipo Wasi · sin Agente IA)",
+      "Botón flotante directo a tu WhatsApp (sin Agente IA)",
       "25 verificaciones de identidad en Agenda al mes",
       "5 estudios jurídicos de documentos al mes (Tradición y Libertad, escrituras, gravámenes)",
       "Bolsa Colaborativa: sube 10 inmuebles propios y difunde 20",
