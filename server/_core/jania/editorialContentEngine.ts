@@ -14,6 +14,7 @@ import { desc, gte, sql } from "drizzle-orm";
 import { getDb } from "../../db";
 import { requirements } from "../../../drizzle/schema";
 import { OFFICIAL_GROUPS_GUIDE } from "./group1PublishingGuide";
+import { VECY_OFFICIAL_GROUPS } from "../../../shared/const";
 
 export interface EditorialTopicItem {
   key: string;
@@ -51,7 +52,7 @@ export const EDITORIAL_TOPICS_LIBRARY: EditorialTopicItem[] = [
     topicTitle: "Anatomía de un Requerimiento Ganador en Tienda Demandas",
     themeKey: "tecnica_demanda",
     angle:
-      "Guía práctica para redactar requerimientos en Grupo 1 o vecygroup.com/demandas con barrio exacto, presupuesto real, forma de pago y vigencia de 15 días.",
+      `Guía práctica para redactar requerimientos en ${VECY_OFFICIAL_GROUPS.grupo1.name} o vecygroup.com/demandas con barrio exacto, presupuesto real, forma de pago y vigencia de 15 días.`,
     searchQuery: "tendencias búsqueda vivienda usada arriendo compra Colombia",
     teaserQuestion:
       "Cuando publicas un cliente buscando inmueble, ¿incluyes rango real y forma de pago?",
@@ -238,7 +239,7 @@ export const EDITORIAL_TOPICS_LIBRARY: EditorialTopicItem[] = [
     topicTitle: "Qué Es el MATCH de VECY y Cómo Recibir Alertas en Grupo 1",
     themeKey: "matches",
     angle:
-      "Explica paso a paso con ejemplos reales qué es el MATCH (cruzar inmuebles/Ofertas con requerimientos/Demandas de todo tipo y de todo el país en segundos, 85%–100%), cómo probar la Barra Mágica en vecygroup.com/ofertas y /demandas y cómo recibir alertas personalizadas #M... etiquetándote en el Grupo 1 oficial.",
+      `Explica paso a paso con ejemplos reales qué es el MATCH efectivo (cruzar inmuebles/Ofertas con requerimientos/Demandas de todo tipo y de todo el país en segundos, 85%–100%, incluso rastreando grupos externos), cómo registrarse gratis en el Súper Portal con CRM integrado en vecygroup.com y cómo recibir alertas personalizadas #M... etiquetándote en ${VECY_OFFICIAL_GROUPS.grupo1.name}.`,
     searchQuery: "coincidencias automáticas inmobiliarias compradores vendedores Colombia",
     teaserQuestion:
       "¿Tienes hoy un inmueble sin comprador o un cliente buscando urgente para probar el MATCH?",
@@ -535,44 +536,44 @@ export function buildVariedGroupTeaser(params: {
   switch (variant) {
     case 0:
       return (
-        `💡 *TEMA PRÁCTICO DE HOY EN NUESTRO CANAL:* ${params.topicTitle}\n\n` +
-        `Preparamos una guía accionable con pasos reales para aplicarlo hoy mismo en tus captaciones y cierres en https://vecygroup.com.\n\n` +
-        `👉 *Léela completa aquí:* ${params.channelUrl}\n\n` +
+        `💡 *TEMA PRÁCTICO DE HOY EN EL CANAL OFICIAL DE VECY BIENES RAÍCES:* ${params.topicTitle}\n\n` +
+        `Llévate el paso a paso para cerrar más rápido y *regístrate gratis en nuestro Súper Portal con CRM integrado y Cruces Inteligentes con MATCH efectivo* 👉 https://vecygroup.com\n\n` +
+        `📰 *Léelo completo en el Canal Oficial de VECY BIENES RAÍCES:* ${params.channelUrl}\n\n` +
         `🗣️ ${params.teaserQuestion}`
       );
     case 1:
       return (
-        `📌 *CLAVE DEL DÍA PARA CORREDORES VECY:* ${params.topicTitle}\n\n` +
-        `Ya está publicada la cápsula completa con ejemplos de mercado colombiano e infografía del día.\n\n` +
-        `📲 *Mírala en el Canal Oficial:* ${params.channelUrl}\n\n` +
+        `📌 *CLAVE DE NEGOCIO PARA CORREDORES VECY:* ${params.topicTitle}\n\n` +
+        `Ya subimos el análisis completo al *Canal Oficial de VECY BIENES RAÍCES*. Además, crea tu cuenta gratis hoy en el *Súper Portal con CRM integrado y MATCH efectivo*: https://vecygroup.com\n\n` +
+        `📲 *Míralo aquí:* ${params.channelUrl}\n\n` +
         `💬 ${params.teaserQuestion}`
       );
     case 2:
       return (
-        `⚖️ *BLINDA TU GESTIÓN INMOBILIARIA:* ${params.topicTitle}\n\n` +
-        `Compartimos criterios concretos para evitar reprocesos, rechazos en notaría o pérdida de comisiones.\n\n` +
-        `👉 *Consulta la guía completa:* ${params.channelUrl}\n\n` +
+        `⚖️ *BLINDA TU COMISIÓN Y TU TIEMPO:* ${params.topicTitle}\n\n` +
+        `Evita reprocesos y negocios perdidos. Entra al *Canal Oficial de VECY BIENES RAÍCES* y *regístrate gratis en el Súper Portal con CRM y MATCH efectivo* 👉 https://vecygroup.com\n\n` +
+        `👉 *Guía completa:* ${params.channelUrl}\n\n` +
         `👇 Cuéntanos tu experiencia: ${params.teaserQuestion}`
       );
     case 3:
       return (
-        `🚀 *CONSEJO ACCIONABLE EN VECY BIENES RAÍCES:* ${params.topicTitle}\n\n` +
-        `Cada detalle bien publicado acelera el Match 85%–100% y fortalece tus cierres con respaldo digital.\n\n` +
-        `🔗 *Entra al Canal Oficial:* ${params.channelUrl}\n\n` +
+        `🚀 *MÁS CIERRES EN MENOS TIEMPO CON VECY:* ${params.topicTitle}\n\n` +
+        `Regístrate gratis en nuestro *Súper Portal Inmobiliario con CRM integrado («Mis Inmuebles») y Búsquedas y Cruces Inteligentes con MATCH efectivo* 👉 https://vecygroup.com\n\n` +
+        `🔗 *Lee la cápsula en el Canal Oficial de VECY BIENES RAÍCES:* ${params.channelUrl}\n\n` +
         `🤝 ${params.teaserQuestion}`
       );
     case 4:
       return (
-        `📊 *ACTUALIDAD Y MÉTODO VECY:* ${params.topicTitle}\n\n` +
-        `Subimos al Canal Oficial el análisis práctico del día para el gremio inmobiliario en Colombia.\n\n` +
+        `📊 *ACTUALIDAD Y VENTAJA REAL VECY:* ${params.topicTitle}\n\n` +
+        `Publicamos el análisis del día en el *Canal Oficial de VECY BIENES RAÍCES*. Prueba el *Súper Portal con CRM integrado y MATCH efectivo gratis* en https://vecygroup.com\n\n` +
         `👉 *Léelo aquí:* ${params.channelUrl}\n\n` +
         `💭 ${params.teaserQuestion}`
       );
     default:
       return (
-        `🏠 *CÁPSULA DE ALTO VALOR VECY:* ${params.topicTitle}\n\n` +
-        `Descubre cómo aplicar esta fórmula hoy tanto en tus publicaciones de https://vecygroup.com como en tu asesoría con clientes.\n\n` +
-        `📲 *Ver publicación completa:* ${params.channelUrl}\n\n` +
+        `🏠 *OPORTUNIDAD DEL DÍA EN VECY BIENES RAÍCES:* ${params.topicTitle}\n\n` +
+        `Deja de depender de chats perdidos: *regístrate gratis en nuestro Súper Portal con CRM integrado y Cruces Inteligentes con MATCH efectivo* 👉 https://vecygroup.com\n\n` +
+        `📲 *Ver en el Canal Oficial de VECY BIENES RAÍCES:* ${params.channelUrl}\n\n` +
         `🗣️ ${params.teaserQuestion}`
       );
   }
@@ -593,12 +594,12 @@ const WEEKLY_SPOTLIGHTS: WeeklySpotlightEdition[] = [
     headline: "🌐 *CÓMO FUNCIONA VECY BIENES RAÍCES EN vecygroup.com*",
     channelBody:
       `¿Quieres saber cómo aprovechar al 100% nuestro ecosistema y escalar tus cierres?\n\n` +
-      `✅ *Tiendas Vivas (Ofertas /ofertas y Demandas /demandas):* Inventario fresco (≤ 15 días), Barra Mágica sobre la red viva y blindaje anti-bypass.\n` +
-      `✅ *Motor de MATCH 85 %–100 %:* Cruza inmuebles y búsquedas de todo tipo y de todo Colombia; en el Grupo 1 te etiquetamos con código *#M...*.\n` +
+      `✅ *Súper Portal + CRM integrado («Mis Inmuebles») + Tiendas Vivas (/ofertas y /demandas):* Inventario fresco (≤ 15 días), Barra Mágica sobre la red viva y blindaje anti-bypass.\n` +
+      `✅ *Motor de MATCH efectivo (85 %–100 %):* Cruza inmuebles y búsquedas de todo tipo y de todo Colombia —incluso rastreando grupos externos—; en *${VECY_OFFICIAL_GROUPS.grupo1.name}* te etiquetamos con código *#M...*.\n` +
       `✅ *Red Abierta 40/20/40 y Bolsa 40/10/10/40:* VECY solo retiene el 10 % en Bolsa (el otro 10 % es para colegas difusores).\n` +
       `✅ *Planes en español:* Gratis ($0 · 3 fichas), Profesional ($69.900 · 20 fichas + web propia), Inmobiliaria ($129.900 · 60 fichas + 5 colegas + Agente IA 24/7 + dominio .com/.co) y Corporativo IA ($189.900 · 150 fichas + 10 colegas + Marca Blanca Total) en https://vecygroup.com/planes.`,
     groupTeaser:
-      `🌐 *¿CONOCES TODO LO QUE HACE vecygroup.com POR TU NEGOCIO?*\nHoy publicamos en el Canal la guía paso a paso de Ofertas, Demandas, MATCH 85 %–100 %, Bolsa 40/10/10/40 y planes 👉`,
+      `🌐 *REGÍSTRATE GRATIS EN NUESTRO SÚPER PORTAL CON CRM Y MATCH EFECTIVO:*\nHoy publicamos en el *Canal Oficial de VECY BIENES RAÍCES* la guía paso a paso de Ofertas, Demandas, MATCH 85 %–100 %, Bolsa 40/10/10/40 y planes 👉`,
   },
   {
     key: "tutorial_tramites_gratis_jania",

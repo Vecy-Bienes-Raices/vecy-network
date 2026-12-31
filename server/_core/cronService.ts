@@ -1688,16 +1688,14 @@ export async function publishEveningPollNow(force: boolean = false) {
     // 2. Grupos 2 y 3: Encuesta nativa interactiva en los grupos + Gancho de Servicios de JanIA (Doctrina Eduardo A. Rivera v33.88)
     // Se erradica la falsedad de anunciar la encuesta interactiva en el canal: las encuestas interactivas de votación
     // en vivo operan exclusivamente en los grupos oficiales de la comunidad donde los miembros pueden votar y debatir.
-    const pollTeaser = `📊 *ENCUESTA Y DEBATE OFICIAL EN NUESTROS GRUPOS VECY* 🗳️🏆\n\n` +
-      `Acabamos de activar nuestra encuesta interactiva aquí en nuestros grupos oficiales de WhatsApp:\n` +
+    const pollTeaser = `📊 *ENCUESTA Y DEBATE OFICIAL — ${VECY_OFFICIAL_GROUPS.grupo2.name} y ${VECY_OFFICIAL_GROUPS.grupo3.name}* 🗳️🏆\n\n` +
+      `Acabamos de activar nuestra encuesta interactiva:\n` +
       `*«${poll.question}»*\n\n` +
-      `👆 *Colegas, ¡los invitamos a votar en la encuesta nativa aquí arriba y compartir su opinión en este chat!* 💬\n\n` +
-      `✨ *Recuerda todo lo que puedes pedirme 24/7 en mi chat directo (${VECY_DM_LINK}):*\n` +
-      `🎨 *NUEVO — Estudio Creativo de Imágenes IA:* Pídeme con tu propio prompt *Flyers para tus inmuebles, Banners, Posts para redes o Infografías 1:1*.\n` +
-      `📑 *Minutas y Cartas en PDF Membretado con QR:* Promesas, arriendos, corretaje, cartas de restitución (Ley 820) y presentación de clientes.\n` +
-      `🛡️ *Verificación SARLAFT, ADRES, RUES, Predial, IDU, Avalúos ACM y Matching 40/20/40.*\n\n` +
-      `👉 *Sigue también nuestro Canal Oficial de novedades:* ${VECY_SOCIAL_NETWORKS.whatsappChannel}\n` +
-      `Colegas, ¿cómo manejan este caso en su día a día? ¡Los leemos aquí abajo! 👇`;
+      `👆 *¡Vota aquí arriba y cuéntanos tu experiencia en este chat!* 💬\n\n` +
+      `🚀 *Además, regístrate gratis hoy en nuestro Súper Portal con CRM integrado («Mis Inmuebles») y Búsquedas y Cruces Inteligentes con MATCH efectivo:* https://vecygroup.com\n\n` +
+      `✨ *Y recuerda todo lo que puedes pedirle 24/7 a JanIA (${VECY_DM_LINK}):*\n` +
+      `🛡️ *Predial Bogotá, Ficha Catastral IDECA, IDU, verificación ADRES/Antecedentes, RUES, Estudio de Títulos CTL, Avalúos ACM reales, POT y Minutas PDF con QR.*\n\n` +
+      `👉 *Sigue nuestro Canal Oficial de VECY BIENES RAÍCES:* ${VECY_SOCIAL_NETWORKS.whatsappChannel}`;
 
     const targetGroup2 = whatsappBot.buzonGroupId || VECY_OFFICIAL_GROUPS.grupo2.id;
     if (targetGroup2) {
@@ -1788,7 +1786,8 @@ export async function publishEveningServicesNow(force: boolean = false) {
     // 2. Despachar micro-gancho rotativo a Grupos 2 y 3 (sin texto estático repetido)
     const servicesTeaser =
       `${spotlight.groupTeaser} ${VECY_SOCIAL_NETWORKS.whatsappChannel}\n\n` +
-      `💬 *Privado JanIA:* ${VECY_DM_LINK} | *Portal Oficial:* https://vecygroup.com/`;
+      `🚀 *Regístrate gratis en el Súper Portal con CRM y MATCH efectivo:* https://vecygroup.com\n` +
+      `💬 *Privado JanIA:* ${VECY_DM_LINK}`;
 
     const targetGroup2 = whatsappBot.buzonGroupId || VECY_OFFICIAL_GROUPS.grupo2.id;
     if (targetGroup2) {
@@ -1865,53 +1864,59 @@ export async function publishChannelGroupInvitation(targetGroupKey: 'grupo1' | '
   const targetG2 = whatsappBot.buzonGroupId || VECY_OFFICIAL_GROUPS.grupo2.id;
   const targetG3 = whatsappBot.circuloGroupId || VECY_OFFICIAL_GROUPS.grupo3.id;
 
+  const g1Name = VECY_OFFICIAL_GROUPS.grupo1.name;
+  const g2Name = VECY_OFFICIAL_GROUPS.grupo2.name;
+  const g3Name = VECY_OFFICIAL_GROUPS.grupo3.name;
+
   if (targetGroupKey === 'grupo1') {
-    groupTitle = VECY_OFFICIAL_GROUPS.grupo1.name;
-    text = `🎯 *PRUEBA LOS AVISOS DE MATCH EN TIEMPO REAL — GRUPO 1 OFICIAL* 🇨🇴\n\n` +
-      `*¿Qué es el MATCH de VECY y cómo funciona paso a paso?*\n` +
+    groupTitle = g1Name;
+    text = `🎯 *¿QUIERES QUE TE LLEGUEN COMPRADORES E INMUEBLES COMPATIBLES EN AUTOMÁTICO?* 🇨🇴\n\n` +
+      `Únete a *${g1Name}* y *regístrate gratis en nuestro Súper Portal con CRM integrado y Búsquedas y Cruces Inteligentes con MATCH efectivo*.\n\n` +
+      `*¿Cómo te consigue negocios JanIA?*\n` +
       `1️⃣ Publicas tu *inmueble (Oferta)* o el *requerimiento (Demanda)* de tu cliente —de *cualquier tipo* (apartamento, casa, lote, finca, bodega, local, oficina, consultorio, parqueadero, edificio) y de *cualquier ciudad de Colombia*.\n` +
-      `2️⃣ *JanIA* lee tu aviso, lo clasifica con un emoji y lo cruza 24/7 contra nuestra red viva (publicaciones frescas ≤ 15 días).\n` +
-      `3️⃣ Si aparece una coincidencia real (*85 % a 100 %*), JanIA te *etiqueta personalmente en el Grupo 1* con un código *#M...* para confirmar disponibilidad y cerrar en *red abierta (40/20/40)*.\n\n` +
-      `• Canal 100 % comercial (cero spam ni cadenas).\n` +
-      `• También puedes probarlo ya con la *Barra Mágica* en https://vecygroup.com/ofertas y https://vecygroup.com/demandas.\n\n` +
-      `👉 *Únete al Grupo 1 (Ofertas, Demandas y alertas MATCH):* ${VECY_OFFICIAL_GROUPS.grupo1.inviteLink}\n\n` +
+      `2️⃣ *JanIA* lo cruza 24/7 contra nuestra red viva (≤ 15 días) *y también rastrea inmuebles y requerimientos en grupos externos* para encontrarle pareja a tu negocio.\n` +
+      `3️⃣ Cuando aparece un cruce real (*85 % a 100 %*), JanIA te *etiqueta personalmente en ${g1Name}* con un código *#M...* para confirmar disponibilidad y cerrar en *red abierta (40/20/40)*.\n\n` +
+      `🚀 *Regístrate gratis en el Súper Portal + CRM:* https://vecygroup.com\n` +
+      `🔎 *Barra Mágica:* https://vecygroup.com/ofertas | https://vecygroup.com/demandas\n` +
+      `👉 *Únete a ${g1Name}:* ${VECY_OFFICIAL_GROUPS.grupo1.inviteLink}\n\n` +
       `${VECY_MOTTO_FOOTER}`;
     groupShortInvite =
-      `🎯 *¿QUIERES RECIBIR AVISOS PERSONALIZADOS DE MATCH (#M...)?*\n\n` +
-      `Únete al *Grupo 1 Oficial (Ofertas y Demandas)*: publicas tu *inmueble (Oferta)* o *requerimiento (Demanda)* de todo tipo y de todo Colombia, y *JanIA* te etiqueta cuando encuentre coincidencia real del *85 % al 100 %*.\n\n` +
-      `👉 *Entra al Grupo 1:* ${VECY_OFFICIAL_GROUPS.grupo1.inviteLink}\n` +
-      `🔎 *Barra Mágica:* https://vecygroup.com/ofertas | https://vecygroup.com/demandas`;
+      `🎯 *¡NO DEJES ESCAPAR TU PRÓXIMO CIERRE!*\n\n` +
+      `En *${g1Name}* publicas tu *inmueble (Oferta)* o *requerimiento (Demanda)* de todo tipo y de todo Colombia. *JanIA rastrea grupos externos y nuestra red viva* y te etiqueta con código *#M...* apenas encuentre coincidencia real (*85 % a 100 %*).\n\n` +
+      `👉 *Únete a ${g1Name}:* ${VECY_OFFICIAL_GROUPS.grupo1.inviteLink}\n` +
+      `🚀 *Regístrate gratis (Súper Portal + CRM + MATCH efectivo):* https://vecygroup.com`;
     crossTargets = [targetG2, targetG3].filter(Boolean);
   } else if (targetGroupKey === 'grupo2') {
-    groupTitle = VECY_OFFICIAL_GROUPS.grupo2.name;
-    text = `💡 *GRUPO 2 — CONSULTORIO INMOBILIARIO, NOTICIAS Y TIPS* 📰\n\n` +
-      `¿Quieres estar al día en leyes, tasas, arriendo Ley 820, promesas de compraventa, retención en la fuente, Predial, IDU o avalúos ACM con comparables reales?\n\n` +
-      `📌 *¿Para qué es este grupo?*\n` +
-      `• Hacer preguntas directas citando o arrobando a *@JanIA* sobre temas jurídicos, tributarios o comerciales.\n` +
-      `• Recibir noticias relevantes del sector inmobiliario en Colombia y consejos prácticos de cierre.\n` +
-      `• Resolver dudas con respaldo real de colegas y herramientas verificadas 24/7.\n\n` +
-      `👉 *Únete al Grupo 2 (Consultorio y Noticias):* ${VECY_OFFICIAL_GROUPS.grupo2.inviteLink}\n\n` +
+    groupTitle = g2Name;
+    text = `💡 *${g2Name} — TU VENTAJA LEGAL Y COMERCIAL EN COLOMBIA* 📰\n\n` +
+      `Los agentes que cierran más rápido no adivinan: verifican leyes, tasas, impuestos, contratos y avalúos con respaldo real.\n\n` +
+      `📌 *¿Qué encuentras al unirte?*\n` +
+      `• Preguntas directas citando a *@JanIA* sobre promesas, Ley 820, retención DIAN, Predial, IDU o avalúos ACM con datos reales.\n` +
+      `• Noticias clave del sector inmobiliario en Colombia y consejos accionables para vender y arrendar mejor.\n` +
+      `• Acceso directo al *Súper Portal con CRM integrado y Cruces Inteligentes con MATCH efectivo*.\n\n` +
+      `👉 *Únete a ${g2Name}:* ${VECY_OFFICIAL_GROUPS.grupo2.inviteLink}\n` +
+      `🚀 *Regístrate gratis en el Súper Portal + CRM:* https://vecygroup.com\n\n` +
       `${VECY_MOTTO_FOOTER}`;
     groupShortInvite =
-      `💡 *¿Tienes dudas jurídicas, tributarias o de avalúos ACM?*\n\n` +
-      `En el *Grupo 2 (Consultorio y Noticias)* recibes análisis diarios del sector y puedes citar a *@JanIA* para resolver casos reales en Colombia.\n\n` +
-      `👉 *Entra al Grupo 2:* ${VECY_OFFICIAL_GROUPS.grupo2.inviteLink}`;
+      `💡 *¿Tienes dudas jurídicas, tributarias o de avalúos ACM antes de cerrar?*\n\n` +
+      `Únete a *${g2Name}*: recibe noticias clave del sector y cita a *@JanIA* para resolver casos reales.\n\n` +
+      `👉 *Entra a ${g2Name}:* ${VECY_OFFICIAL_GROUPS.grupo2.inviteLink}\n` +
+      `🚀 *Regístrate gratis (Súper Portal + CRM + MATCH efectivo):* https://vecygroup.com`;
     crossTargets = [targetG3].filter(Boolean);
   } else if (targetGroupKey === 'grupo3') {
-    groupTitle = VECY_OFFICIAL_GROUPS.grupo3.name;
-    text = `🚀 *GRUPO 3 — PROYECTO VECY, PLANES Y COMUNIDAD* 🌐\n\n` +
-      `¿Quieres conocer cómo funciona la *red abierta 40/20/40*, nuestra *Bolsa Colaborativa 40/10/10/40* (donde VECY solo retiene el 10 % y cede el otro 10 % a colegas difusores) o elegir el plan ideal para ti o tu inmobiliaria?\n\n` +
-      `📌 *¿Para qué es este grupo?*\n` +
-      `• Conversar sobre el proyecto, mejoras, alianzas y experiencias del gremio.\n` +
-      `• Conocer nuestros *4 planes claros en español* (Gratis $0 / 3 fichas, Profesional $69.900 / 20 fichas, Inmobiliaria $129.900 / 60 fichas + 5 colegas + Agente IA 24/7, Corporativo IA $189.900 / 150 fichas + 10 colegas + Marca Blanca Total).\n\n` +
-      `👉 *Únete al Grupo 3 (Proyecto VECY):* ${VECY_OFFICIAL_GROUPS.grupo3.inviteLink}\n` +
-      `💼 *Planes y detalle:* https://vecygroup.com/planes\n\n` +
+    groupTitle = g3Name;
+    text = `🚀 *${g3Name} — DEJA DE TRABAJAR SOLO Y PAGAR HERRAMIENTAS REGADAS* 🌐\n\n` +
+      `Conoce cómo multiplicar tus cierres con *red abierta 40/20/40*, *Bolsa Colaborativa 40/10/10/40* (donde VECY solo retiene el 10 % y cede el otro 10 % a colegas difusores) y nuestro *Súper Portal con CRM integrado y MATCH efectivo*.\n\n` +
+      `📌 *Planes claros en español para empezar hoy:*\n` +
+      `• *Gratis ($0):* 3 fichas privadas · *Profesional ($69.900):* 20 fichas + web propia + botón WhatsApp · *Inmobiliaria ($129.900):* 60 fichas + 5 colegas + Agente IA 24/7 + dominio .com/.co · *Corporativo IA ($189.900):* 150 fichas + 10 colegas + Marca Blanca Total.\n\n` +
+      `👉 *Únete a ${g3Name}:* ${VECY_OFFICIAL_GROUPS.grupo3.inviteLink}\n` +
+      `🚀 *Regístrate gratis y mira planes:* https://vecygroup.com/planes\n\n` +
       `${VECY_MOTTO_FOOTER}`;
     groupShortInvite =
-      `🚀 *Conoce los planes y el modelo colaborativo de VECY BIENES RAÍCES*\n\n` +
-      `En el *Grupo 3 (Proyecto VECY)* compartimos mejoras, comunidad y cómo operar en red abierta *40/20/40* y Bolsa *40/10/10/40*.\n\n` +
-      `👉 *Entra al Grupo 3:* ${VECY_OFFICIAL_GROUPS.grupo3.inviteLink}\n` +
-      `💼 *Planes:* https://vecygroup.com/planes`;
+      `🚀 *Multiplica tus cierres en red abierta y con tu propio CRM + MATCH efectivo*\n\n` +
+      `Únete a *${g3Name}* para conocer mejoras, alianzas *40/20/40*, Bolsa *40/10/10/40* y nuestros planes claros en español.\n\n` +
+      `👉 *Entra a ${g3Name}:* ${VECY_OFFICIAL_GROUPS.grupo3.inviteLink}\n` +
+      `💼 *Regístrate gratis:* https://vecygroup.com/planes`;
     crossTargets = [targetG2].filter(Boolean);
   }
 
@@ -1943,43 +1948,44 @@ export async function publishChannelGroupInvitation(targetGroupKey: 'grupo1' | '
  */
 export function buildGroup1EngagementReminderMessage(variantIndex: number = 0): string {
   const idx = Math.abs(Math.floor(variantIndex)) % 4;
+  const g1Name = VECY_OFFICIAL_GROUPS.grupo1.name;
   switch (idx) {
     case 0:
       return (
-        `🏠 *¿Tienes hoy un inmueble disponible o un cliente buscando?*\n\n` +
-        `Puedes publicar aquí tu *inmueble (Oferta)* o tu *requerimiento (Demanda)*: recibimos *todo tipo de inmuebles* (apartamentos, casas, lotes, fincas, bodegas, locales, oficinas, consultorios, parqueaderos y edificios) y de *cualquier ciudad de Colombia*.\n\n` +
-        `🎯 *Cómo activar tu alerta MATCH:* indica si ofreces o buscas, venta/arriendo/permuta, ciudad y barrio, área, alcobas o capacidad y precio o presupuesto. *JanIA* te responde con un emoji y te etiqueta con código *#M...* apenas encuentre una coincidencia real (*85 % a 100 %*).\n\n` +
-        `🔎 *Pruébalo ya:* https://vecygroup.com/ofertas | https://vecygroup.com/demandas\n` +
-        `🤖 *JanIA directo (Predial, IDECA, IDU, RUES, CTL, ACM, POT y minutas PDF):* ${VECY_DM_LINK}`
+        `🏠 *¿Tienes hoy un inmueble sin comprador o un cliente buscando urgente?*\n\n` +
+        `Publica aquí en *${g1Name}* tu *inmueble (Oferta)* o tu *requerimiento (Demanda)*: recibimos *todo tipo de inmuebles* (apartamentos, casas, lotes, fincas, bodegas, locales, oficinas, consultorios, parqueaderos y edificios) y de *cualquier ciudad de Colombia*.\n\n` +
+        `🎯 *Alerta MATCH efectiva:* *JanIA* cruza tu aviso contra nuestra red viva (≤ 15 días) *y también rastrea grupos externos*; si encuentra coincidencia (*85 % a 100 %*), te etiqueta con un código *#M...*.\n\n` +
+        `🚀 *Regístrate gratis en nuestro Súper Portal con CRM integrado y Cruces Inteligentes con MATCH efectivo:* https://vecygroup.com\n` +
+        `🔎 *Barra Mágica:* https://vecygroup.com/ofertas | https://vecygroup.com/demandas`
       );
     case 1:
       return (
         `🤖 *¿Sabías todo lo que JanIA ya resuelve hoy por ti (+57 319 291 9978)?*\n\n` +
-        `Mientras tú publicas aquí *inmuebles (Ofertas)* y *requerimientos (Demandas)* de todo el país para que nuestro motor de *MATCH* te etiquete con cruces reales (*#M...*), en el chat privado de JanIA puedes pedir:\n` +
-        `• *Factura Predial Bogotá* (con CHIP + cédula o NIT) y *Ficha Catastral IDECA + Estrato + Metro L1*\n` +
+        `Mientras publicas aquí en *${g1Name}* *inmuebles (Ofertas)* y *requerimientos (Demandas)* —que JanIA cruza incluso con *grupos externos* para avisarte con código *#M...*—, en su chat privado puedes pedir:\n` +
+        `• *Factura Predial Bogotá* (CHIP + cédula o NIT) y *Ficha Catastral IDECA + Estrato + Metro L1*\n` +
         `• *Paz y Salvo IDU* y *verificación ADRES, Procuraduría, Contraloría y Policía*\n` +
         `• *Empresas RUES / NIT + Supersociedades* y *Estudio de Títulos CTL en PDF*\n` +
         `• *Avalúos ACM con datos reales + UPRA/IGAC*, *POT Bogotá*, *minutas PDF* y *Fichas Marca Blanca*\n\n` +
-        `📲 Escríbele a JanIA: ${VECY_DM_LINK} | 💼 *Planes claros:* https://vecygroup.com/planes`
+        `🚀 *Regístrate gratis en nuestro Súper Portal con CRM integrado y MATCH efectivo:* https://vecygroup.com/planes`
       );
     case 2:
       return (
         `🇨🇴 *Recibimos inmuebles (Ofertas) y requerimientos (Demandas) de toda Colombia*\n\n` +
-        `No importa si mueves *apartamentos, casas, fincas, lotes, bodegas, locales, oficinas, consultorios, edificios o parqueaderos*: compártelo aquí en *Grupo 1* y *JanIA* lo cruza automáticamente con publicaciones frescas (*≤ 15 días*) de nuestra red.\n\n` +
-        `✅ *Tip para más MATCH:* escribe siempre el presupuesto real (en arriendo aclara si incluye administración), ciudad y barrios aceptados, área y alcobas exactas.\n` +
+        `No importa si mueves *apartamentos, casas, fincas, lotes, bodegas, locales, oficinas, consultorios, edificios o parqueaderos*: compártelo aquí en *${g1Name}* y *JanIA* busca cruces *incluso en grupos externos* (*≤ 15 días*).\n\n` +
+        `✅ *Tip para más MATCH:* indica presupuesto real (en arriendo aclara si incluye administración), ciudad y barrios aceptados, área y alcobas exactas.\n` +
         `✅ *Red abierta:* en *Bolsa Colaborativa (40/10/10/40)* VECY solo retiene el 10 % y cede el otro 10 % a colegas difusores.\n\n` +
-        `🔎 *Barra Mágica:* https://vecygroup.com/ofertas | https://vecygroup.com/demandas`
+        `🚀 *Regístrate gratis (Súper Portal + CRM integrado + MATCH efectivo):* https://vecygroup.com`
       );
     default:
       return (
-        `💼 *Convierte este grupo en tu oficina inmobiliaria digital*\n\n` +
-        `Sigue publicando aquí tus *inmuebles (Ofertas)* y *requerimientos (Demandas)* de todo tipo y de cualquier ciudad del país para recibir avisos personalizados de *MATCH (#M...)*.\n\n` +
-        `Cuando quieras dar el siguiente paso en *https://vecygroup.com/planes*:\n` +
+        `💼 *Convierte ${g1Name} en tu máquina de cierres*\n\n` +
+        `Sigue publicando aquí tus *inmuebles (Ofertas)* y *requerimientos (Demandas)* de todo tipo y de cualquier ciudad del país: *JanIA* busca compatibilidades en toda la red *y en grupos externos* para enviarte alertas de *MATCH (#M...)*.\n\n` +
+        `🚀 *Regístrate gratis hoy en nuestro Súper Portal con CRM integrado y Cruces Inteligentes con MATCH efectivo:* https://vecygroup.com/planes\n` +
         `• *Plan Gratis ($0):* 3 fichas en motor privado de MATCH.\n` +
         `• *Plan Profesional ($69.900/mes):* 20 fichas en Tienda pública + sitio propio (4 plantillas) + botón WhatsApp.\n` +
         `• *Plan Inmobiliaria ($129.900/mes):* 60 fichas + *5 colegas* + *Agente IA 24/7* + dominio *.com/.co*.\n` +
         `• *Plan Corporativo IA ($189.900/mes):* 150 fichas + *10 colegas* + *Marca Blanca Total (0 % VECY)*.\n\n` +
-        `📲 Soporte y consultas con JanIA: ${VECY_DM_LINK}`
+        `📲 Consultas con JanIA: ${VECY_DM_LINK}`
       );
   }
 }
@@ -2112,8 +2118,8 @@ export const DAILY_EDITORIAL_PILLARS_V34_41: DailyEditorialPillar[] = [
   },
   {
     key: "sinergia_grupos_comunidad",
-    label: "Sinergia de Grupos Oficiales + Externos y Participación con @JanIA",
-    angle: "Enseña con un ejemplo dónde poner una oferta o búsqueda, qué indican las seis reacciones y cómo citar o etiquetar a @JanIA en el Grupo 2 o 3.",
+    label: "Sinergia de Comunidades Oficiales + Grupos Externos y Participación con @JanIA",
+    angle: `Enseña con un ejemplo dónde poner una oferta o búsqueda (${VECY_OFFICIAL_GROUPS.grupo1.name}), qué indican las seis reacciones y cómo citar o etiquetar a @JanIA en ${VECY_OFFICIAL_GROUPS.grupo2.name} o ${VECY_OFFICIAL_GROUPS.grupo3.name}.`,
   },
 ];
 
@@ -2129,7 +2135,7 @@ export function buildDailyRoutineGuidanceBlock(dayOfMonth: number = 1): string {
     `  * ${pillar.angle}\n` +
     `  * Recuerda con claridad a los colegas cómo participar con @JanIA en https://vecygroup.com y WhatsApp:\n` +
     `    - Citar o arrobar a @JanIA para resolver dudas legales, tributarias, avalúos ACM o sobre el ecosistema.\n` +
-    `    - Cuando expliques el Grupo 1, cuenta que JanIA lee los avisos, identifica el negocio y guarda los datos que puede validar para buscar coincidencias. La reacción indica la clasificación. La publicación en las tiendas de vecygroup.com tiene su propia revisión. Si se avisa un Match >= 85% con código #M, indica que VECY revisa el caso.\n` +
+    `    - Cuando expliques ${VECY_OFFICIAL_GROUPS.grupo1.name}, cuenta que JanIA lee los avisos, identifica el negocio y guarda los datos que puede validar para buscar coincidencias (incluso en grupos externos). PROHIBIDO escribir "Grupo 1", "Grupo 2" o "Grupo 3"; usa siempre el título oficial exacto de cada comunidad y llama al canal "Canal Oficial de VECY BIENES RAÍCES". Invita siempre a registrarse gratis en nuestro Súper Portal con CRM integrado y Cruces Inteligentes con MATCH efectivo (https://vecygroup.com). Si se avisa un Match >= 85% con código #M, indica que VECY revisa el caso.\n` +
     `    - Si explicas los emojis, usa esta leyenda completa sin sustituir símbolos:\n${GROUP1_REACTION_LEGEND}\n` +
     `    - Invita activamente a publicar requerimientos completos (tipo, negocio, ciudad/barrio, presupuesto COP, área m², alcobas exactas, baños, garajes y forma de pago) y a compartir noticias o experiencias en comunidad.`
   );
@@ -2777,9 +2783,10 @@ function buildMorningTeaserFallback(topicTitle: string): string {
   return (
     `💡 *HOY EN EL CANAL OFICIAL DE VECY BIENES RAÍCES* 🇨🇴👩🏻‍💼\n\n` +
     `📌 *${topicTitle}*\n` +
-    `Acabamos de publicar en el Canal Oficial el análisis legal, técnico y comercial con su infografía ejecutiva del día para blindar tus operaciones y comisiones.\n\n` +
-    `👉 Sigue el Canal Oficial y lee la guía completa aquí: ${VECY_SOCIAL_NETWORKS.whatsappChannel}\n\n` +
-    `Colegas, ¿ustedes cómo están manejando este tema en el día a día? Cuéntennos su experiencia y debatimos aquí abajo 👇`
+    `Acabamos de publicar en el *Canal Oficial de VECY BIENES RAÍCES* el análisis legal, técnico y comercial del día.\n\n` +
+    `🚀 *Regístrate gratis hoy en nuestro Súper Portal con CRM integrado y Búsquedas y Cruces Inteligentes con MATCH efectivo:* https://vecygroup.com\n` +
+    `👉 *Lee la guía completa en el Canal Oficial de VECY BIENES RAÍCES:* ${VECY_SOCIAL_NETWORKS.whatsappChannel}\n\n` +
+    `Colegas, ¿ustedes cómo están manejando este tema en el día a día? ¡Los leemos aquí abajo! 👇`
   );
 }
 

@@ -1,3 +1,9 @@
+### 31 de diciembre de 2026 — Marketing Súper Portal + CRM + MATCH efectivo y nombres oficiales exactos (`v35.37.0`)
+
+- **Títulos oficiales exactos (`metaAiDailyDigestService.ts`, `cronService.ts`, `editorialContentEngine.ts`, `group1CommunityService.ts`):** elimina `"Grupo 1/2/3"` de todos los mensajes de difusión/invitación/recordatorio/teaser al público y usa `VECY_OFFICIAL_GROUPS.grupo{1,2,3}.name` + **`Canal Oficial de VECY BIENES RAÍCES`**.
+- **Alto gancho comercial:** invita en todas las piezas a **registrarse gratis** en el **Súper Portal Inmobiliario con CRM integrado y Búsquedas y Cruces Inteligentes con MATCH efectivo (`https://vecygroup.com`)**, aclarando que JanIA también rastrea **grupos externos** para avisar con `#M...` a los miembros de la comunidad oficial de Ofertas y Demandas.
+- **Pruebas:** ampliado `metaAiDigestPlansAndMarketingV35_36.test.ts` verificando `0` apariciones de `Grupo 1/2/3` en las 4 variantes Meta AI, las 4 variantes de recordatorio y las 6 variantes de teaser.
+
 ### 31 de diciembre de 2026 — Cupos `3 / 20 / 60 / 150`, pausa Campaña 2027, captura pasiva Meta AI y difusión de alto marketing (`v35.36.0`)
 
 - **Limpieza IDE y cupos (`3 / 20 / 60 / 150`):** `.markdownlint.json` (`default: false`, `MD042: true`), `planEntitlements.ts`, `Planes.tsx`, `promptRagService.ts`, `founderKnowledgeService.ts`, `launch2027CampaignService.ts` y `phase1EntitlementsBillingWhatsappAlertsV35_02.test.ts` (más sincronización en `plan_entitlements` Contabo).

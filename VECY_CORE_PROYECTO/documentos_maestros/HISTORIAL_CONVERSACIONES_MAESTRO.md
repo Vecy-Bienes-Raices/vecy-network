@@ -7,6 +7,11 @@
 > 4. **ROL DE GUARDIÁN CRÍTICO**: Si el usuario (Eduardo A. Rivera) da una instrucción que pueda romper una regla doctrinal, degradar el motor de matching o alterar una funcionalidad probada previa, la IA DEBE frenar prudentemente, explicar el riesgo con amabilidad y proponer la alternativa aditiva más segura.
 > 5. **REGLA DE CÓDIGO PURO ADITIVO**: Cada nueva modificación debe ser 100% aditiva, enriqueciendo el sistema sin romper, borrar o alterar funcionalidades previas validadas.
 
+### 31 de diciembre de 2026 — Marketing de alto gancho (Súper Portal + CRM + MATCH efectivo) y nombres oficiales exactos de grupos y canal (`v35.37.0`)
+
+- **Solicitud de Eduardo:** reforzar todos los mensajes de grupos y canal invitando a registrarse gratis en el Súper Portal con CRM integrado y Búsquedas y Cruces Inteligentes con MATCH efectivo, resaltar que JanIA busca inmuebles y requerimientos en grupos externos para los miembros de la comunidad de Ofertas y Demandas, y nombrar SIEMPRE cada grupo por su título oficial exacto (nunca `Grupo 1`, `Grupo 2` ni `Grupo 3`) y el canal como **`Canal Oficial de VECY BIENES RAÍCES`**.
+- **Cambios ejecutados:** `metaAiDailyDigestService.ts`, `cronService.ts`, `editorialContentEngine.ts`, `group1CommunityService.ts`, `metaAiDigestPlansAndMarketingV35_36.test.ts`, `package.json` (`35.37.0`), `shared/const.ts` (`v35.37`) y las 4 bitácoras. Verificadas también en Contabo las automatizaciones MATCH en tiempo real (`dispatchGroup1CounterpartMatchAlertsIfEligible`) + barrido post-arranque (`45 s`) + 4 barridos diarios (`11:30 / 14:30 / 17:30 / 19:30` Bogotá).
+
 ### 31 de diciembre de 2026 — Cupos `3 / 20 / 60 / 150`, pausa Campaña 2027, Meta AI pasivo → difusión marketing VECY e invitaciones a grupos (`v35.36.0`)
 
 - **Solicitud de Eduardo:** silenciar el ruido de `396` avisos cosméticos en `.md`, pausar `vecy_launch_2027_campaign_v1` dejando activas las publicaciones diarias en Canal y Grupos 2/3 con alto marketing propio (noticias, consejos, casos, servicios reales, planes y explicación de MATCH), aprovechar de forma pasiva los reportes diarios e imágenes que Meta AI le envía a `+57 319 291 9978`, invitar de forma individual a los 3 grupos (en especial Grupo 1), agregar recordatorios sobrios dentro de Grupo 1 (todo tipo de inmuebles y toda Colombia) y aprobar la tabla de cupos `3 / 20 / 60 / 150`.

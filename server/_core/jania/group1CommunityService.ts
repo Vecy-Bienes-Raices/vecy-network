@@ -876,7 +876,7 @@ export function buildGroup1MatchAlertPayload(params: {
     `${matchLines.join("\n\n")}\n\n` +
     `📲 *¿Cómo conectar de inmediato?*\n` +
     `Escribe ahora mismo a *Eduardo Rivera o Jani Alves al ${OFFICIAL_BROKER_PHONE_DISPLAY}* indicando el código (${matchCodes.join(", ")}) para validar disponibilidad, agendar por *Vecy Agenda Pro* y coordinar el cierre (*40/20/40* colaborativo o *50/50* en directos VECY). 🤝✨\n\n` +
-    `✨ _¿Quieres probar cruces al instante en la Barra Mágica o activar alertas privadas y tu propio sitio web? 👉 https://vecygroup.com/planes_`;
+    `🚀 _Regístrate gratis en nuestro Súper Portal con CRM integrado, Barra Mágica de cruces inteligentes y alertas privadas de MATCH 👉 https://vecygroup.com/planes_`;
 
   return {
     text,
@@ -1114,7 +1114,7 @@ export function buildGroup1CounterpartMatchAlertPayload(params: {
     `${matchLines.join("\n\n")}\n\n` +
     `📲 *¿Cómo conectar de inmediato?*\n` +
     `Escribe ahora mismo a *Eduardo Rivera o Jani Alves al ${OFFICIAL_BROKER_PHONE_DISPLAY}* indicando el código (${matchCodes.join(", ")}) para validar disponibilidad, agendar por *Vecy Agenda Pro* y coordinar el cierre (*40/20/40* colaborativo o *50/50* en directos VECY). 🤝✨\n\n` +
-    `✨ _¿Quieres probar cruces al instante en la Barra Mágica o activar alertas privadas y tu propio sitio web? 👉 https://vecygroup.com/planes_`;
+    `🚀 _Regístrate gratis en nuestro Súper Portal con CRM integrado, Barra Mágica de cruces inteligentes y alertas privadas de MATCH 👉 https://vecygroup.com/planes_`;
 
   return {
     text,

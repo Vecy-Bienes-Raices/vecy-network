@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 31 de diciembre de 2026 — Títulos oficiales exactos de grupos/canal y gancho Súper Portal + CRM + MATCH efectivo (`v35.37.0`)
+
+- `metaAiDailyDigestService.ts`, `cronService.ts`, `editorialContentEngine.ts`, `group1CommunityService.ts`, `metaAiDigestPlansAndMarketingV35_36.test.ts`: sustituye `Grupo 1/2/3` en mensajes públicos por `VECY_OFFICIAL_GROUPS.grupo{1,2,3}.name` y `Canal Oficial de VECY BIENES RAÍCES`, refuerza CTA de registro gratuito en Súper Portal con CRM integrado y Cruces Inteligentes con MATCH efectivo (`https://vecygroup.com`) y destaca el rastreo activo de grupos externos.
+
 ### 31 de diciembre de 2026 — Cupos `3 / 20 / 60 / 150`, Meta AI Daily Digest pasivo, invitaciones semanales y Grupo 1 (`v35.36.0`)
 
 - `.markdownlint.json`, `planEntitlements.ts`, `Planes.tsx`, `promptRagService.ts`, `founderKnowledgeService.ts`, `launch2027CampaignService.ts`, `metaAiDailyDigestService.ts`, `whatsapp-match.ts` (`botInvokeMessage`, captura silenciosa antes del `return` anti-loop, `sendImageToGroups`), `cronService.ts` (`publishTodayTipNow`, `publishChannelGroupInvitation` lun/mié/sáb, `publishGroup1EngagementReminderNow` lun/jue sin `@todos`), `editorialContentEngine.ts`, `metaAiDigestPlansAndMarketingV35_36.test.ts`: reactiva difusión rutinaria pausando `vecy_launch_2027_campaign_v1`, aplica cupos `3 / 20 / 60 / 150`, captura y reempaqueta reportes diarios + imagen de Meta AI (`$0 COP`).

@@ -19,6 +19,12 @@
 
 ---
 
+### 31 de diciembre de 2026 — Marketing de alto gancho (Súper Portal + CRM + MATCH efectivo) y títulos oficiales exactos de grupos y canal (`v35.37.0`)
+
+- Elimina todo texto genérico `"Grupo 1"` / `"Grupo 2"` / `"Grupo 3"` de los mensajes al público en `metaAiDailyDigestService.ts`, `cronService.ts`, `editorialContentEngine.ts` y cierres de `group1CommunityService.ts`, reemplazándolos por los **títulos oficiales exactos** (`VECY_OFFICIAL_GROUPS.grupo{1,2,3}.name`) y **`Canal Oficial de VECY BIENES RAÍCES`**.
+- Refuerza todos los cierres, invitaciones semanales, recordatorios (`lun/jue 10:30` sin `@todos`), encuestas, servicios y teasers para invitar a **registrarse gratis en nuestro Súper Portal Inmobiliario con CRM integrado y Búsquedas y Cruces Inteligentes con MATCH efectivo (`https://vecygroup.com`)**, destacando que JanIA también rastrea **grupos externos** para cruzar contra los miembros de `VECY INMO OFERTAS Y DEMANDAS COLOMBIA`.
+- Amplía `metaAiDigestPlansAndMarketingV35_36.test.ts` validando cero `"Grupo 1/2/3"`, títulos exactos y CTA de registro gratuito.
+
 ### 31 de diciembre de 2026 — Cupos `3 / 20 / 60 / 150`, pausa Campaña 2027, captura pasiva Meta AI → difusión marketing VECY, invitaciones a grupos y `.markdownlint.json` (`v35.36.0`)
 
 - Crea `.markdownlint.json` (`default: false`, `MD042: true`) para limpiar los 396 avisos cosméticos de estilo en las bitácoras `.md`.

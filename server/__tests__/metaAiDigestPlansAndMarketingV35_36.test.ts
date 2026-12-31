@@ -14,6 +14,8 @@ import {
   sanitizeMetaAiRawDigest,
 } from "../_core/jania/metaAiDailyDigestService";
 import { buildGroup1EngagementReminderMessage } from "../_core/cronService";
+import { buildVariedGroupTeaser } from "../_core/jania/editorialContentEngine";
+import { VECY_OFFICIAL_GROUPS } from "../../shared/const";
 
 const TEST_IMG_DIR = "/tmp/vecy-test-meta-ai-v35-36";
 
@@ -156,29 +158,62 @@ Ver detalles`;
     const post = await buildVecyMarketingPostFromMetaAiDigest({
       digest: saved!,
       dateBogota: "2027-01-01",
-      dayOfYear: 4, // variante 0: Grupo 1 & MATCH
+      dayOfYear: 4, // variante 0: portal_match_comunidad
       skipLlm: true,
     });
     expect(post.usedMetaAiImage).toBe(true);
     expect(post.imagePath).toBe(saved?.imagePath);
-    expect(post.channelCaption).toContain("Grupo 1");
-    expect(post.channelCaption).toContain("MATCH");
-    expect(post.channelCaption).toContain("https://vecygroup.com/ofertas");
+    expect(post.channelCaption).toContain(VECY_OFFICIAL_GROUPS.grupo1.name);
+    expect(post.channelCaption).toContain("Canal Oficial de VECY BIENES RAÍCES");
+    expect(post.channelCaption).toContain("Súper Portal");
+    expect(post.channelCaption).toContain("CRM");
+    expect(post.channelCaption).toContain("MATCH efectivo");
+    expect(post.channelCaption).not.toMatch(/\bGrupo\s*[123]\b/i);
     expect(post.channelCaption).not.toMatch(/wasi|qrador|metrocuadrado|fincara[ií]z|ciencuadras|wompi|whatsapp\s+empresarial/i);
-    expect(post.groupBroadcastText).toContain("https://vecygroup.com/demandas");
+    expect(post.groupBroadcastText).toContain(VECY_OFFICIAL_GROUPS.grupo1.name);
+    expect(post.groupBroadcastText).not.toMatch(/\bGrupo\s*[123]\b/i);
+
+    for (let d = 0; d < 4; d++) {
+      const p = await buildVecyMarketingPostFromMetaAiDigest({
+        digest: saved!,
+        dateBogota: "2027-01-01",
+        dayOfYear: d,
+        skipLlm: true,
+      });
+      expect(p.channelCaption).not.toMatch(/\bGrupo\s*[123]\b/i);
+      expect(p.groupBroadcastText).not.toMatch(/\bGrupo\s*[123]\b/i);
+      expect(p.channelCaption).toMatch(/Súper Portal.*CRM|CRM.*MATCH/i);
+    }
   });
 
-  it("5. Recordatorio periódico del Grupo 1: 4 variantes sobrias sin @todos y con capacidades reales", () => {
+  it("5. Recordatorio periódico en comunidad de Ofertas y Demandas: 4 variantes sin @todos, sin 'Grupo 1/2/3' y con títulos oficiales", () => {
     for (let i = 0; i < 4; i++) {
       const msg = buildGroup1EngagementReminderMessage(i);
       expect(msg).not.toMatch(/@todos\b|@all\b/i);
+      expect(msg).not.toMatch(/\bGrupo\s*[123]\b/i);
       expect(msg).not.toMatch(/wasi|qrador|metrocuadrado|fincara[ií]z|ciencuadras|wompi|whatsapp\s+empresarial/i);
+      expect(msg).toContain(VECY_OFFICIAL_GROUPS.grupo1.name);
+      expect(msg).toMatch(/Súper Portal.*CRM/i);
       expect(msg).toMatch(/inmuebles?\s*\(Oferta|inmueble\s*\(Oferta/i);
       expect(msg).toMatch(/requerimientos?\s*\(Demanda|requerimiento\s*\(Demanda/i);
     }
     expect(buildGroup1EngagementReminderMessage(0)).toContain("cualquier ciudad de Colombia");
+    expect(buildGroup1EngagementReminderMessage(0)).toContain("grupos externos");
     expect(buildGroup1EngagementReminderMessage(1)).toContain("IDECA");
     expect(buildGroup1EngagementReminderMessage(3)).toContain("150 fichas");
+
+    for (let d = 0; d < 6; d++) {
+      const teaser = buildVariedGroupTeaser({
+        topicTitle: "Tasas Hipotecarias",
+        teaserQuestion: "¿Qué opinas?",
+        channelUrl: "https://whatsapp.com/channel/0029Vb5iYUYCMY0A94zqti1b",
+        dayOfYear: d,
+      });
+      expect(teaser).not.toMatch(/\bGrupo\s*[123]\b/i);
+      expect(teaser).toContain("Canal Oficial de VECY BIENES RAÍCES");
+      expect(teaser).toMatch(/Súper Portal.*CRM/i);
+      expect(teaser).toContain("MATCH efectivo");
+    }
   });
 
   it("6. .markdownlint.json existe y es JSON válido con default=false y MD042=true", () => {
