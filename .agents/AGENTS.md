@@ -19,6 +19,11 @@
 
 ---
 
+### 31 de diciembre de 2026 — Parada de encuestas automáticas y captura pasiva Meta AI (`richResponseMessage` / `messages.update`) (`v35.40.0`)
+
+- Detiene las encuestas vespertinas automáticas (`ROUTINE_EVENING_POLLS_ENABLED = false`) en `cronService.ts` (cron `30 18 * * 2,4` y failsafe minutero), preservando activos los crons diarios de difusión (`08:45` Meta AI + motor editorial), invitaciones semanales (`lun 13:00`, `mié 13:00`, `sáb 11:00`), recordatorio Grupo 1 (`lun/jue 10:30` sin `@todos`) y servicios (`vie 18:30`).
+- Blinda la captura pasiva de Meta AI (`metaAiDailyDigestService.ts`, `whatsapp-match.ts`): reconoce `867051314767696@bot`, extrae texto de `richResponseMessage.submessages` / `protocolMessage.editedMessage` / `botInvokeMessage`, agrega listener `messages.update` y logs `[JANIA-META-AI-RX]`/`[JANIA-META-AI-UPDATE]` en silencio absoluto, más pruebas #7 y #8 en `metaAiDigestPlansAndMarketingV35_36.test.ts`.
+
 ### 31 de diciembre de 2026 — Fix extracción `#8720`/`#8725` y blindaje total de moderación en Grupos 1, 2 y 3 (`v35.39.0`)
 
 - Corrige `#8720` (`"avenida Boyaca con 167"` → `Bogotá, D.C.` / `Suba` / `Cantalejo`, nunca `Boyacá` ni `La Catedral`) en `colombia-geography.ts`, `geography.ts` (`extractIntersectionFromText` + corredores viales + guardia anti-`pisos 1 y 2`) y `parsers.ts`.

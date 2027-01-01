@@ -1618,11 +1618,17 @@ async function getEvolutionRoutinePauseStatus(force: boolean) {
   return isRoutineBroadcastPausedForLaunch2027Campaign();
 }
 
+export const ROUTINE_EVENING_POLLS_ENABLED = false;
+
 export async function publishEveningPollNow(force: boolean = false) {
   const pauseStatus = await getEvolutionRoutinePauseStatus(force);
   if (pauseStatus.paused) {
     console.log(`[CRON-POLL] ⏸️ Encuesta vespertina rutinaria pausada por Serie Evolutiva VECY (${pauseStatus.reason}).`);
     return { success: false, skipped: true, reason: pauseStatus.reason };
+  }
+  if (!force && !ROUTINE_EVENING_POLLS_ENABLED) {
+    console.log('[CRON-POLL] ⏸️ Encuestas vespertinas detenidas por instrucción de Eduardo (baja votación).');
+    return { success: false, skipped: true, disabled: true, reason: 'polls_paused_by_founder' };
   }
   const dateBogota = getBogotaDateString();
   const d = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Bogota" }));
@@ -2424,7 +2430,7 @@ export function initCronScheduler() {
     return;
   }
   cronSchedulerInitialized = true;
-  console.log('[CRON-SERVICE] Inicializando orquestador v33.32 (Mañana 08:45 AM Píldora + Teaser Trampolín, Tarde 06:30 PM Encuestas/Servicios, Capa 1 Multimedia Resiliente)...');
+  console.log('[CRON-SERVICE] Inicializando orquestador v35.40 (Mañana 08:45 AM Meta AI + Editorial VECY, Invitaciones Lun/Mié/Sáb, Recordatorio Grupo 1 Lun/Jue 10:30 AM, Viernes 06:30 PM Servicios JanIA; encuestas automáticas pausadas)...');
 
   // ☀️ 08:45 AM DIARIO — Píldora de alto valor en el Canal (con imagen HD) + Micro-gancho persuasivo en Grupos 2 y 3
   cron.schedule('45 8 * * *', async () => {
@@ -2432,11 +2438,13 @@ export function initCronScheduler() {
     await publishTodayTipNow(false);
   }, { timezone: 'America/Bogota' });
 
-  // 📊 MARTES Y JUEVES 06:30 PM — Encuesta Nativa en Canal Oficial + Teaser de Debate en Grupos 2 y 3
-  cron.schedule('30 18 * * 2,4', async () => {
-    console.log('[CRON-SERVICE] Disparando encuesta nativa interactiva vespertina (Martes/Jueves 18:30)...');
-    await publishEveningPollNow(false);
-  }, { timezone: 'America/Bogota' });
+  // 📊 MARTES Y JUEVES 06:30 PM — Encuesta Nativa en Canal Oficial + Teaser de Debate en Grupos 2 y 3 (pausada por Eduardo)
+  if (ROUTINE_EVENING_POLLS_ENABLED) {
+    cron.schedule('30 18 * * 2,4', async () => {
+      console.log('[CRON-SERVICE] Disparando encuesta nativa interactiva vespertina (Martes/Jueves 18:30)...');
+      await publishEveningPollNow(false);
+    }, { timezone: 'America/Bogota' });
+  }
 
   // 🛡️ VIERNES 06:30 PM — Servicios Gratuitos de Verificación con JanIA (Canal + Teaser Grupos)
   cron.schedule('30 18 * * 5', async () => {
@@ -2670,8 +2678,8 @@ export function initCronScheduler() {
         await dispatchScheduledLaunch2027Slot('evening');
       }
 
-      // Ventana de seguridad de encuesta vespertina: Martes y Jueves entre 18:31 y 18:45 PM
-      if ((day === 2 || day === 4) && hour === 18 && min >= 31 && min <= 45) {
+      // Ventana de seguridad de encuesta vespertina: solo si está habilitada
+      if (ROUTINE_EVENING_POLLS_ENABLED && (day === 2 || day === 4) && hour === 18 && min >= 31 && min <= 45) {
         await publishEveningPollNow(false);
       }
 

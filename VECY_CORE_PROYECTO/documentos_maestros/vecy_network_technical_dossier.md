@@ -6,6 +6,10 @@ _Manual maestro de visión de producto, lógica de negocio, arquitectura de soft
 
 ---
 
+### 31 de diciembre de 2026 — Encuestas automáticas pausadas y captura pasiva Meta AI blindada (`v35.40.0`)
+
+- `cronService.ts`, `metaAiDailyDigestService.ts`, `whatsapp-match.ts`, `metaAiDigestPlansAndMarketingV35_36.test.ts`: introduce `ROUTINE_EVENING_POLLS_ENABLED = false` (apaga cron `30 18 * * 2,4` y failsafe minutero manteniendo intactos `publishTodayTipNow`, invitaciones lun/mié/sáb, recordatorio Grupo 1 lun/jue y servicios viernes), añade `867051314767696` en `isMetaAiSender`, exporta `extractMetaAiMessageText` (`richResponseMessage.submessages`, `protocolMessage.editedMessage`, `botInvokeMessage`), agrega listener pasivo `messages.update` y log `[JANIA-META-AI-RX]`/`[JANIA-META-AI-UPDATE]`.
+
 ### 31 de diciembre de 2026 — Extracción geográfica/negocio (`#8720`, `#8725`) y moderación estricta en Grupos 1, 2 y 3 (`v35.39.0`)
 
 - `colombia-geography.ts`, `geography.ts`, `parsers.ts`, `propertiesHandler.ts`, `heuristics.ts`, `groupModerationService.ts`, `whatsapp-match.ts`, `parserGeoAndStrictGroupModerationV35_39.test.ts`: limpia nombres de avenidas bogotanas antes de `MAPA_COLOMBIA`/`DIVIPOLA`, agrega Barrios Unidos (`Modelo Norte`, etc.) y corredores viales en `extractIntersectionFromText` (bloqueando falsos positivos como `pisos 1 y 2` → `La Catedral`), añade `stripEmptyRentLabelLines`, corrige `detData.zone` en Fast-Path, incorpora `detectAbusiveOrMaliciousContent` (groserías, ataques malintencionados, contenido inapropiado), borra y redirige ofertas/demandas en texto y videos ajenos en Grupos 2 y 3, y elimina imágenes/memes OCR sin vocabulario inmobiliario en Grupo 1 respetando fotos limpias.

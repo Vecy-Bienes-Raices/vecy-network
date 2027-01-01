@@ -1,3 +1,8 @@
+### 31 de diciembre de 2026 — Parada de encuestas automáticas y blindaje pasivo de Meta AI (`v35.40.0`)
+
+- **Encuestas pausadas (`cronService.ts`):** `ROUTINE_EVENING_POLLS_ENABLED = false` apaga el cron `30 18 * * 2,4` y su failsafe minutero (conservando `publishEveningPollNow` para compatibilidad), manteniendo activas las publicaciones diarias (`08:45` priorizando Meta AI + motor editorial), invitaciones lun/mié/sáb, recordatorio Grupo 1 lun/jue `10:30` y servicios viernes `18:30`.
+- **Captura Meta AI (`metaAiDailyDigestService.ts`, `whatsapp-match.ts`):** soporta `867051314767696@bot`, `richResponseMessage.submessages`, `protocolMessage.editedMessage` y `messages.update` con logs `[JANIA-META-AI-RX]` / `[JANIA-META-AI-UPDATE]` en modo 100 % pasivo; pruebas #7 y #8 en `metaAiDigestPlansAndMarketingV35_36.test.ts`.
+
 ### 31 de diciembre de 2026 — Fix extracción `#8720`/`#8725` y blindaje total de moderación Grupos 1, 2 y 3 (`v35.39.0`)
 
 - **Extracción (`colombia-geography.ts`, `geography.ts`, `parsers.ts`, `propertiesHandler.ts`, `whatsapp-match.ts`):** evita confundir avenidas bogotanas (`Av. Boyacá`) con departamentos/ciudades, agrega `Modelo Norte` y barrios de Barrios Unidos, añade corredores viales + guardia anti-`La Catedral` en `extractIntersectionFromText`, exporta `stripEmptyRentLabelLines` para ignorar `"Valor arriendo:"` vacío y corrige `detData.zone` en Fast-Path.

@@ -7,13 +7,20 @@ import { SEED_TEACHINGS } from "../_core/jania/founderKnowledgeService";
 import {
   buildVecyMarketingPostFromMetaAiDigest,
   captureIncomingMetaAiDigest,
+  extractMetaAiMessageText,
   getCapturedMetaAiDigestForDate,
   isMetaAiSender,
   isRealEstateMetaAiDigest,
   resetMetaAiDigestForTests,
   sanitizeMetaAiRawDigest,
 } from "../_core/jania/metaAiDailyDigestService";
-import { buildGroup1EngagementReminderMessage } from "../_core/cronService";
+import {
+  buildGroup1EngagementReminderMessage,
+  publishEveningPollNow,
+  ROUTINE_EVENING_POLLS_ENABLED,
+} from "../_core/cronService";
+import { setEvolutionSeriesEnabled } from "../_core/jania/evolutionSeriesCampaignService";
+import { setLaunch2027Enabled } from "../_core/jania/launch2027CampaignService";
 import { buildVariedGroupTeaser } from "../_core/jania/editorialContentEngine";
 import { VECY_OFFICIAL_GROUPS } from "../../shared/const";
 
@@ -222,5 +229,50 @@ Ver detalles`;
     const parsed = JSON.parse(fs.readFileSync(mlPath, "utf-8"));
     expect(parsed.default).toBe(false);
     expect(parsed.MD042).toBe(true);
+  });
+
+  it("7. Encuestas vespertinas automáticas quedan detenidas por instrucción de Eduardo", async () => {
+    await setEvolutionSeriesEnabled(false);
+    await setLaunch2027Enabled(false);
+    expect(ROUTINE_EVENING_POLLS_ENABLED).toBe(false);
+    const res = await publishEveningPollNow(false);
+    expect(res).toEqual({
+      success: false,
+      skipped: true,
+      disabled: true,
+      reason: "polls_paused_by_founder",
+    });
+  });
+
+  it("8. extractMetaAiMessageText lee richResponseMessage/editedMessage e isMetaAiSender detecta 867051314767696@bot", () => {
+    expect(isMetaAiSender({ senderId: "867051314767696@bot", rawPhone: "867051314767696" })).toBe(true);
+    expect(isMetaAiSender({ senderId: "573192510001@s.whatsapp.net", rawPhone: "573192510001", pushName: "Virgin Mobile" })).toBe(false);
+    expect(isMetaAiSender({ senderId: "0@s.whatsapp.net", rawPhone: "0" })).toBe(false);
+
+    const richWrapped = {
+      botInvokeMessage: {
+        message: {
+          richResponseMessage: {
+            submessages: [
+              { messageText: "Tasas hipotecarias y DTF/IBR hoy en Colombia." },
+              { markdown: "Reajuste de arriendo según Ley 820 de 2003." },
+            ],
+          },
+        },
+      },
+    };
+    expect(extractMetaAiMessageText(richWrapped)).toContain("DTF/IBR");
+    expect(extractMetaAiMessageText(richWrapped)).toContain("Ley 820 de 2003");
+
+    const editedWrapped = {
+      protocolMessage: {
+        editedMessage: {
+          extendedTextMessage: {
+            text: "Panorama completo de avalúos ACM y corretaje art. 1340.",
+          },
+        },
+      },
+    };
+    expect(extractMetaAiMessageText(editedWrapped)).toContain("art. 1340");
   });
 });

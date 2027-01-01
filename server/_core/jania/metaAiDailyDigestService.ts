@@ -77,8 +77,66 @@ export function isMetaAiSender(params: {
     senderId.includes("@bot") ||
     senderId.includes("13135550002") ||
     rawPhone === "13135550002" ||
+    senderId.includes("867051314767696") ||
+    rawPhone === "867051314767696" ||
     /meta[\s_-]?ai/i.test(pushName)
   );
+}
+
+/**
+ * Extrae texto de mensajes de Meta AI contemplando envolturas de bot/edición/streaming
+ * (`botInvokeMessage`, `editedMessage`, `protocolMessage.editedMessage`, `richResponseMessage`, etc.).
+ */
+export function extractMetaAiMessageText(rawMsg: any): string {
+  if (!rawMsg || typeof rawMsg !== "object") return "";
+
+  let node: any = rawMsg;
+  for (let i = 0; i < 6; i += 1) {
+    const next =
+      node?.botInvokeMessage?.message ||
+      node?.editedMessage?.message ||
+      node?.protocolMessage?.editedMessage ||
+      node?.ephemeralMessage?.message ||
+      node?.documentWithCaptionMessage?.message ||
+      node?.viewOnceMessage?.message ||
+      node?.viewOnceMessageV2?.message;
+    if (!next || typeof next !== "object") break;
+    node = next;
+  }
+
+  const parts: string[] = [];
+  const push = (val: unknown) => {
+    if (typeof val === "string" && val.trim()) {
+      parts.push(val.trim());
+    }
+  };
+
+  push(node?.conversation);
+  push(node?.extendedTextMessage?.text);
+  push(node?.imageMessage?.caption);
+  push(node?.documentMessage?.caption);
+  push(node?.videoMessage?.caption);
+
+  const rich = node?.richResponseMessage;
+  if (rich && typeof rich === "object") {
+    push(rich?.text);
+    push(rich?.body);
+    if (Array.isArray(rich?.submessages)) {
+      for (const sub of rich.submessages) {
+        if (!sub || typeof sub !== "object") continue;
+        push(sub?.messageText);
+        push(sub?.text);
+        push(sub?.markdown);
+        push(sub?.caption);
+      }
+    }
+  }
+
+  push(node?.interactiveMessage?.body?.text);
+  push(node?.buttonsMessage?.contentText);
+  push(node?.templateMessage?.hydratedTemplate?.hydratedContentText);
+
+  return parts.join("\n").trim();
 }
 
 const REAL_ESTATE_KEYWORD_PATTERNS: RegExp[] = [

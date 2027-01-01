@@ -2621,6 +2621,38 @@ export class JaniaMatchBot {
       }
     });
 
+    // 📰 CAPTURA 100 % PASIVA DE EDICIONES/STREAMING DE META AI (messages.update)
+    this.sock.ev.on('messages.update', async (updates: any[]) => {
+      try {
+        if (!Array.isArray(updates) || updates.length === 0) return;
+        const { isMetaAiSender, extractMetaAiMessageText, captureIncomingMetaAiDigest } = await import('./jania/metaAiDailyDigestService');
+        for (const u of updates) {
+          if (!u?.key || u.key.fromMe) continue;
+          const updRemote = cleanJid(String(u.key.remoteJid || ''));
+          const updPhone = updRemote.split('@')[0].split(':')[0].replace(/\D/g, '');
+          if (!isMetaAiSender({ senderId: updRemote, rawPhone: updPhone, pushName: '' })) continue;
+          const updMsg = u?.update?.message;
+          if (!updMsg) continue;
+          const metaText = extractMetaAiMessageText(updMsg);
+          const metaRawMsg = unwrapMessage(updMsg);
+          const metaImageBuffer = metaRawMsg?.imageMessage
+            ? await downloadMediaSafely({ key: u.key, message: updMsg } as any, 'image').catch(() => null)
+            : null;
+          if (!metaText && !metaImageBuffer) continue;
+          const capRes = await captureIncomingMetaAiDigest({
+            text: metaText,
+            imageBuffer: metaImageBuffer,
+            messageId: u.key?.id || undefined,
+          });
+          if (capRes.captured) {
+            console.log(`[JANIA-META-AI-UPDATE] 📰 Actualizado reporte diario Meta AI (texto=${capRes.hasText}, len=${metaText.length}, imagen=${capRes.hasImage}${capRes.imagePath ? `, archivo=${capRes.imagePath}` : ''}).`);
+          }
+        }
+      } catch (metaUpdErr: any) {
+        console.warn('[JANIA-META-AI-UPDATE] ⚠️ Error en captura pasiva de actualización Meta AI:', metaUpdErr?.message || metaUpdErr);
+      }
+    });
+
     this.sock.ev.on('messages.upsert', async (m: { messages: proto.IWebMessageInfo[], type: string }) => {
       // Permitir tanto mensajes en vivo ('notify') como mensajes encolados durante micro-reconexiones ('append')
       if (m.type !== 'notify' && m.type !== 'append') return;
@@ -3495,22 +3527,15 @@ export class JaniaMatchBot {
             const userName = msg.pushName || (rawPhone === "182781141344345" || rawPhone === "573188096811" || rawPhone === "218820279050385" ? "Jani Alves" : (rawPhone === "573166569719" ? "VECY BIENES RAÍCES" : (rawPhone === "225954035179724" || rawPhone === "573192919978" || rawPhone === "167108705018103" ? "Eduardo Rivera" : `Asesor +${rawPhone}`)));
 
             // 🛡️ ESCUDO ANTI-BOTS / META AI / OPERADORES (Virgin Mobile): Jamás procesar ni responder a bots, Meta AI ni operadores móviles
-            const isBotOrMetaAi = senderId.includes('@bot') || senderId.includes('13135550002') || senderId.startsWith('0@') || rawPhone === '13135550002' || /meta[\s_-]?ai/i.test(userName || '') || senderId.includes('3192510001') || rawPhone === '573192510001' || rawPhone === '3192510001' || senderId.includes('148150702633067') || rawPhone === '148150702633067' || /virgin[\s_-]?mobile/i.test(userName || '');
+            const isBotOrMetaAi = senderId.includes('@bot') || senderId.includes('13135550002') || senderId.includes('867051314767696') || senderId.startsWith('0@') || rawPhone === '13135550002' || rawPhone === '867051314767696' || /meta[\s_-]?ai/i.test(userName || '') || senderId.includes('3192510001') || rawPhone === '573192510001' || rawPhone === '3192510001' || senderId.includes('148150702633067') || rawPhone === '148150702633067' || /virgin[\s_-]?mobile/i.test(userName || '');
             if (isBotOrMetaAi) {
               // 📰 Captura 100 % pasiva del boletín diario inmobiliario de Meta AI (cero respuesta, cero reacción, cero loop)
               if (!msg.key.fromMe) {
                 try {
-                  const { isMetaAiSender, captureIncomingMetaAiDigest } = await import('./jania/metaAiDailyDigestService');
+                  const { isMetaAiSender, extractMetaAiMessageText, captureIncomingMetaAiDigest } = await import('./jania/metaAiDailyDigestService');
                   if (isMetaAiSender({ senderId, rawPhone, pushName: userName })) {
                     const metaRawMsg = unwrapMessage(msg.message);
-                    let metaText = '';
-                    if (metaRawMsg?.conversation) metaText = metaRawMsg.conversation;
-                    else if (metaRawMsg?.extendedTextMessage) metaText = metaRawMsg.extendedTextMessage.text || '';
-                    else if (metaRawMsg?.imageMessage) metaText = metaRawMsg.imageMessage.caption || '';
-                    else if (metaRawMsg?.documentMessage) metaText = metaRawMsg.documentMessage.caption || '';
-                    if (!metaText) {
-                      metaText = extractWhatsAppBusinessMessageText(metaRawMsg);
-                    }
+                    const metaText = extractMetaAiMessageText(metaRawMsg) || extractWhatsAppBusinessMessageText(metaRawMsg);
                     const metaImageBuffer = metaRawMsg?.imageMessage
                       ? await downloadMediaSafely(msg, 'image')
                       : null;
@@ -3519,6 +3544,7 @@ export class JaniaMatchBot {
                       imageBuffer: metaImageBuffer,
                       messageId: msg.key?.id || undefined,
                     });
+                    console.log(`[JANIA-META-AI-RX] sender=${senderId} keys=${Object.keys(metaRawMsg || {}).slice(0, 6).join(',')} len=${metaText.length} hasImg=${Boolean(metaImageBuffer)} captured=${capRes.captured} reason=${capRes.reason}`);
                     if (capRes.captured) {
                       console.log(`[JANIA-META-AI-DIGEST] 📰 Capturado reporte diario Meta AI (texto=${capRes.hasText}, imagen=${capRes.hasImage}${capRes.imagePath ? `, archivo=${capRes.imagePath}` : ''}).`);
                     }
